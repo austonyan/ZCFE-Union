@@ -158,5 +158,5 @@
 ### 未覆盖 / 已知
 
 - `XxtRepository.checkAccount()` 依赖真实会话，没有单测；行为由模拟器上的未绑定路径（显示「未绑定」）与既有 `XxtFlowTest` 的会话链路覆盖。
-- `lintDebug` 仍有 2 条 error：`work/UnionNotifications.kt:128` MissingPermission 与 `local.properties` 的 Windows 路径转义，两条都不在本次改动范围内（前者来自上一版通知权限修复，后者是环境文件），未在本次一并处理。
+- `lintDebug`：0 error / 18 warning / 2 hint。修掉的两条 error 是 `work/UnionNotifications.kt` 的 MissingPermission（`notify()` 前补显式权限检查，权限检查原本放在跨方法的 `canPost()` 里，Lint 认不出来）与本机 `local.properties` 的路径转义（改为 `D\:/Android/Sdk`，该文件不入库）。剩余 18 条 warning 均为既有项。
 - 本机没有 release keystore，只交付 debug 包；签名 release 与 GitHub Release 附件需在发布时另行构建。
