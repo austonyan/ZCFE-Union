@@ -122,6 +122,15 @@ class XxtClient(
         lastRequestAt = System.currentTimeMillis()
     }
 
+    /**
+     * 网络请求与响应体读取都在 IO 上完成。
+     *
+     * 之前只有 execute() 在 IO 里，`ResponseBody.string()` 会回到调用方线程：
+     * 从主线程（rememberCoroutineScope 启动的同步）读 body 时会抛
+     * NetworkOnMainThreadException，整轮同步被误报成「同步失败」。
+     */
+    private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
+
     private suspend fun get(url: String, referer: String = "https://i.chaoxing.com/"): Response =
         withContext(Dispatchers.IO) {
             throttle()
@@ -179,42 +188,44 @@ class XxtClient(
      * @throws AppError.BadCredentials 账号/密码错误（或需要网页端验证码）
      */
     suspend fun login(account: String, password: String) {
-        val form = linkedMapOf(
-            "fid" to "-1",
-            "uname" to XxtCrypto.loginEncrypt(account),
-            "password" to XxtCrypto.loginEncrypt(password),
-            "refer" to "https%3A%2F%2Fi.chaoxing.com",
-            "t" to "true",
-            "forbidotherlogin" to "0",
-            "validate" to "",
-            "doubleFactorLogin" to "0",
-            "independentId" to "0",
-        )
-        val text = postForm(endpoints.login, form, "https://passport2.chaoxing.com/login").use { resp ->
-            resp.body?.string().orEmpty()
-        }
-        val obj = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
-            ?: throw AppError.Upstream("登录响应不是 JSON：" + XxtParse.stripTags(text).take(80))
-        val status = obj["status"]?.jsonPrimitive?.booleanOrNull
-            ?: obj["status"]?.jsonPrimitive?.content?.equals("true", ignoreCase = true)
-            ?: false
-        if (!status) {
-            val msg = obj["msg2"]?.jsonPrimitive?.content
-                ?: obj["msg"]?.jsonPrimitive?.content
-                ?: "账号或密码错误，也可能需要先在网页端完成验证码"
-            throw AppError.BadCredentials(AppError.Module.XXT, msg)
-        }
-        signatureCache.clear()
-        if (cookieJar.isEmpty()) {
-            // 少数节点先返回 302 再种 cookie，这里补一次主页访问把会话落全
-            runCatching { get(endpoints.base).use { it.body?.string() } }
+        io {
+            val form = linkedMapOf(
+                "fid" to "-1",
+                "uname" to XxtCrypto.loginEncrypt(account),
+                "password" to XxtCrypto.loginEncrypt(password),
+                "refer" to "https%3A%2F%2Fi.chaoxing.com",
+                "t" to "true",
+                "forbidotherlogin" to "0",
+                "validate" to "",
+                "doubleFactorLogin" to "0",
+                "independentId" to "0",
+            )
+            val text = postForm(endpoints.login, form, "https://passport2.chaoxing.com/login").use { resp ->
+                resp.body?.string().orEmpty()
+            }
+            val obj = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+                ?: throw AppError.Upstream("登录响应不是 JSON：" + XxtParse.stripTags(text).take(80))
+            val status = obj["status"]?.jsonPrimitive?.booleanOrNull
+                ?: obj["status"]?.jsonPrimitive?.content?.equals("true", ignoreCase = true)
+                ?: false
+            if (!status) {
+                val msg = obj["msg2"]?.jsonPrimitive?.content
+                    ?: obj["msg"]?.jsonPrimitive?.content
+                    ?: "账号或密码错误，也可能需要先在网页端完成验证码"
+                throw AppError.BadCredentials(AppError.Module.XXT, msg)
+            }
+            signatureCache.clear()
+            if (cookieJar.isEmpty()) {
+                // 少数节点先返回 302 再种 cookie，这里补一次主页访问把会话落全
+                runCatching { get(endpoints.base).use { it.body?.string() } }
+            }
         }
     }
 
     /** 登录态是否仍有效（用 i.chaoxing.com/base 探测，未登录会被 302 到 passport2）。 */
-    suspend fun checkLogin(): Boolean {
-        if (cookieJar.isEmpty()) return false
-        return get(endpoints.base).use { resp ->
+    suspend fun checkLogin(): Boolean = io {
+        if (cookieJar.isEmpty()) return@io false
+        get(endpoints.base).use { resp ->
             val body = resp.body?.string().orEmpty()
             resp.isSuccessful &&
                 !XxtParse.looksLikeLogin(resp.request.url.toString(), body) &&
@@ -254,13 +265,13 @@ class XxtClient(
             ?: "0"
     }
 
-    suspend fun fetchCourses(): List<XxtCourse> {
+    suspend fun fetchCourses(): List<XxtCourse> = io {
         val fid = fetchFid()
         val body = bodyText(
             "${endpoints.courseList}?courseType=1&courseFid=$fid&courseTeacherid=0&courseOrderBy=0",
             referer = endpoints.courseList,
         )
-        return XxtParse.parseCourses(body)
+        XxtParse.parseCourses(body)
     }
 
     /** 课程中间页的隐藏签名；workEnc 才是作业列表能用的 enc。 */
@@ -285,9 +296,9 @@ class XxtClient(
     }
 
     /** 某门课的作业列表；签名失效（页面提示无权限）时重拉课程页再试一次。 */
-    suspend fun fetchHomeworkList(course: XxtCourse): XxtParse.WorkPage {
-        fetchWorkList(course, refreshSignature = false)?.let { return it }
-        return fetchWorkList(course, refreshSignature = true)
+    suspend fun fetchHomeworkList(course: XxtCourse): XxtParse.WorkPage = io {
+        fetchWorkList(course, refreshSignature = false)
+            ?: fetchWorkList(course, refreshSignature = true)
             ?: throw AppError.Upstream("${course.name} 的作业签名已失效，稍后再试")
     }
 
@@ -307,15 +318,15 @@ class XxtClient(
     }
 
     /** 作业详情（题量 / 满分 / 作答起止时间）。 */
-    suspend fun fetchHomeworkDetail(url: String): XxtParse.WorkDetail {
+    suspend fun fetchHomeworkDetail(url: String): XxtParse.WorkDetail = io {
         if (!url.startsWith("http")) throw AppError.Upstream("该作业没有可用的详情链接")
-        return XxtParse.parseHomeworkDetail(bodyText(url))
+        XxtParse.parseHomeworkDetail(bodyText(url))
     }
 
     // ---------------------------------------------------------------- 通知
 
     /** 通知中心列表（游标翻页，只读）。 */
-    suspend fun fetchNotices(limit: Int = 20, maxPages: Int = 2): List<XxtNotice> {
+    suspend fun fetchNotices(limit: Int = 20, maxPages: Int = 2): List<XxtNotice> = io {
         val items = mutableListOf<XxtNotice>()
         var lastId = ""
         repeat(maxPages.coerceAtLeast(1)) {
@@ -337,9 +348,9 @@ class XxtClient(
             items += page.items
             lastId = page.lastId
             if (page.items.isEmpty() || page.lastPage || items.size >= limit) {
-                return items.take(limit)
+                return@io items.take(limit)
             }
         }
-        return items.take(limit)
+        items.take(limit)
     }
 }

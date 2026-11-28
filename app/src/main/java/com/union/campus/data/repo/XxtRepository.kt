@@ -1,5 +1,6 @@
 package com.union.campus.data.repo
 
+import android.util.Log
 import com.union.campus.core.AccountCheck
 import com.union.campus.core.AccountCheckState
 import com.union.campus.core.AppError
@@ -186,6 +187,8 @@ class XxtRepository constructor(
                 errors += "${course.name}：${e.userMessage}"
                 return@forEachIndexed
             } catch (e: Exception) {
+                // 这里以前静默吞成「同步失败」，异常类型看不到；留一行告警便于定位解析/线程问题。
+                Log.w("XxtSync", "course ${course.name} failed", e)
                 errors += "${course.name}：同步失败"
                 return@forEachIndexed
             }
