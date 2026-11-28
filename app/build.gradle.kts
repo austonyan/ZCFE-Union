@@ -45,6 +45,13 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // 和真机上的正式版共存：独立包名 → 独立安装、独立数据目录（凭证/设置/缓存互不影响）
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            // 主屏与最近任务里区分：正式版「郑财校园」/ 调试版「郑财校园 Dev」
+            resValue("string", "app_name", "郑财校园 Dev")
+        }
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("release")
@@ -61,6 +68,8 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        // debug 构建用 resValue 覆盖 app_name（郑财校园 Dev），需要显式开启
+        resValues = true
     }
 }
 

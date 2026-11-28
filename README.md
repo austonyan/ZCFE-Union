@@ -45,7 +45,7 @@
 ## 构建
 
 ```bash
-./gradlew.bat assembleDebug          # 调试包
+./gradlew.bat assembleDebug          # 调试包（包名 com.union.campus.debug，主屏「郑财校园 Dev」，可与正式版共存）
 ./gradlew.bat assembleRelease        # 签名 release 包
 ./gradlew.bat testDebugUnitTest      # 单元测试（含加密算法基准对照 + 网络冒烟）
 ```
