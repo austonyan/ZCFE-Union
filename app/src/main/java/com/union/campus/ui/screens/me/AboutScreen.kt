@@ -1,6 +1,8 @@
 package com.union.campus.ui.screens.me
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,39 +11,112 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.union.campus.BuildConfig
+import com.union.campus.data.remote.update.AppRelease
+import com.union.campus.data.remote.update.UpdateCheckResult
+import com.union.campus.data.remote.update.UpdateChecker
+import com.union.campus.data.remote.update.normalizeVersion
+import com.union.campus.ui.common.ExternalLinks
 import com.union.campus.ui.common.UnionScreenScaffold
+import com.union.campus.ui.common.openExternalLink
 import com.union.campus.ui.prism.CardHeader
 import com.union.campus.ui.prism.IconBadge
+import com.union.campus.ui.prism.LocalPrismMessenger
+import com.union.campus.ui.prism.PrismAlertDialog
+import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
-import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
+import com.union.campus.ui.prism.prismShape
+import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.subheadlineStyle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** 关于：版本、作者、版权与数据来源。 */
+/** 关于：版本与检查更新、外部链接、作者版权、数据来源与开源许可入口。 */
 @Composable
 fun AboutScreen(
     onBack: () -> Unit,
+    onOpenLicenses: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val messenger = LocalPrismMessenger.current
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var latestRelease by remember { mutableStateOf<AppRelease?>(null) }
+
+    fun openUrl(url: String) {
+        if (!openExternalLink(url)) messenger.error("未能打开链接，请检查浏览器设置")
+    }
+
+    fun checkUpdate() {
+        if (checking) return
+        checking = true
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    UpdateChecker.check(BuildConfig.VERSION_NAME)
+                }
+                when (result) {
+                    is UpdateCheckResult.UpToDate ->
+                        messenger.info("已是最新版本 · v${result.currentVersion}")
+                    is UpdateCheckResult.NewerAvailable ->
+                        latestRelease = result.release
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                messenger.error("检查更新失败，请检查网络后重试")
+            } finally {
+                checking = false
+            }
+        }
+    }
+
+    latestRelease?.let { release ->
+        PrismAlertDialog(
+            title = "发现新版本 v${release.version}",
+            body = releaseNotesPreview(release.notes),
+            confirmText = "去下载",
+            onConfirm = {
+                latestRelease = null
+                openUrl(release.pageUrl)
+            },
+            onDismiss = { latestRelease = null },
+        )
+    }
+
     UnionScreenScaffold(
         title = "关于",
         onBack = onBack,
@@ -61,12 +136,23 @@ fun AboutScreen(
                 contentPadding = PaddingValues(20.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Outlined.School,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(end = 12.dp),
-                    )
+                    Box(
+                        Modifier
+                            .size(56.dp)
+                            .clip(prismShape(18f))
+                            .background(
+                                MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.10f),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Outlined.School,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(30.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
                             "郑财校园",
@@ -78,7 +164,45 @@ fun AboutScreen(
                             style = subheadlineStyle(),
                             color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
                         )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "v${normalizeVersion(BuildConfig.VERSION_NAME)}",
+                            style = footnoteStyle(),
+                            color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
+                        )
                     }
+                }
+                Spacer(Modifier.height(16.dp))
+                PrismButton(onClick = ::checkUpdate, loading = checking) {
+                    Icon(
+                        Icons.Outlined.SystemUpdate,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text("检查更新")
+                }
+            }
+
+            PrismSection("链接") {
+                PrismGroupedList {
+                    PrismRow(
+                        title = "发布与更新日志",
+                        subtitle = "GitHub Releases",
+                        leading = { IconBadge(Icons.Outlined.SystemUpdate) },
+                        onClick = { openUrl(UpdateChecker.ReleasesPage) },
+                    )
+                    PrismRow(
+                        title = "问题反馈",
+                        subtitle = "GitHub Issues",
+                        leading = { IconBadge(Icons.Outlined.BugReport) },
+                        onClick = { openUrl(ExternalLinks.Feedback) },
+                    )
+                    PrismRow(
+                        title = "项目主页",
+                        subtitle = "github.com/austonyan/ZCFE-Union",
+                        leading = { IconBadge(Icons.Outlined.Code) },
+                        onClick = { openUrl(UpdateChecker.RepositoryPage) },
+                    )
                 }
             }
 
@@ -102,6 +226,17 @@ fun AboutScreen(
                 }
             }
 
+            PrismSection("开放源代码") {
+                PrismGroupedList {
+                    PrismRow(
+                        title = "开源许可",
+                        subtitle = "本应用使用的第三方库与许可证",
+                        leading = { IconBadge(Icons.Outlined.Description) },
+                        onClick = onOpenLicenses,
+                    )
+                }
+            }
+
             PrismCard(modifier = Modifier.fillMaxWidth()) {
                 CardHeader("数据来源")
                 Spacer(Modifier.height(6.dp))
@@ -120,4 +255,14 @@ fun AboutScreen(
             Spacer(Modifier.height(12.dp))
         }
     }
+}
+
+/** 发布说明取前几行，过长的 Markdown 留在发布页里看。 */
+private fun releaseNotesPreview(notes: String): String {
+    val cleaned = notes.lines()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("#") }
+        .joinToString("\n")
+    if (cleaned.isBlank()) return "打开发布页查看本次更新内容。"
+    return if (cleaned.length > 320) cleaned.take(320).trimEnd() + "…" else cleaned
 }

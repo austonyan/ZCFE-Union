@@ -42,6 +42,7 @@ import com.union.campus.ui.screens.homework.HomeworkScreen
 import com.union.campus.ui.screens.me.CredentialsCenterScreen
 import com.union.campus.ui.screens.me.AboutScreen
 import com.union.campus.ui.screens.me.HelpScreen
+import com.union.campus.ui.screens.me.LicensesScreen
 import com.union.campus.ui.screens.me.PrivacyScreen
 import com.union.campus.ui.screens.me.ProfileScreen
 import com.union.campus.ui.screens.me.RemindersCenterScreen
@@ -536,7 +537,13 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 )
             }
             composable(Screen.About.route) {
-                AboutScreen(onBack = { navController.popBackStack() })
+                AboutScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenLicenses = { navController.navigate(Screen.Licenses.route) },
+                )
+            }
+            composable(Screen.Licenses.route) {
+                LicensesScreen(onBack = { navController.popBackStack() })
             }
             composable(Screen.Help.route) {
                 HelpScreen(onBack = { navController.popBackStack() })
