@@ -3,6 +3,7 @@ package com.union.campus.ui.prism
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -13,10 +14,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -30,19 +29,17 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
 /**
- * 52×32 胶囊开关，对齐 material3 `Switch` 的尺寸与状态语义：
+ * 52×32 胶囊开关，状态、尺寸与颜色全部对齐 material3 `Switch`：
  *
  * - 轨道 52×32、滑块 24，四周留 4dp；按下时滑块临时长到 28（M3 的 pressed handle）。
- * - 选中：轨道 primary / 滑块 onPrimary / 图标 onPrimaryContainer；
- *   未选中：轨道 surfaceContainerHighest / 滑块 outline；
- *   禁用：轨道 12%、滑块 38%（onSurface），与 M3 disabled 一致。
+ * - 选中 / 未选中 / 禁用的轨道、滑块、描边、图标颜色直接取 [SwitchDefaults.colors]，
+ *   不再自定义「禁用选中保留 38% primary」——实测那套会让禁用行看起来像未选中，
+ *   且与官方 disabled token 不一致。
+ * - 未选中时按 M3 画 2dp outline 描边；选中不画描边。
  * - 选中时滑块内画一个 16dp 对勾（M3「带图标开关」），只画图形、不参与读屏。
  * - 触控区固定 52×48，视觉轨道仍是 52×32（上下各留 8dp）。
  * - [interactive] = false 时只作指示，由外层 PrismToggleRow 承接整行点击，
  *   同时清空自身语义，避免读屏出现两个指向同一状态的节点。
- *
- * 唯一的刻意偏差：禁用且选中时轨道保留 38% 的 primary，而不是变成中性灰——
- * 否则「总开关关掉」后子开关全部长成未选中的样子，用户看不出哪些本来是开的。
  */
 @Composable
 fun PrismSwitch(
@@ -60,41 +57,54 @@ fun PrismSwitch(
     val pressed by source.collectIsPressedAsState()
     val showPressed = pressed && enabled
     val pill = prismShape(32f)
+    val colors = SwitchDefaults.colors()
 
+    val targetTrack = when {
+        !enabled && checked -> colors.disabledCheckedTrackColor
+        !enabled -> colors.disabledUncheckedTrackColor
+        checked -> colors.checkedTrackColor
+        else -> colors.uncheckedTrackColor
+    }
     val trackColor by animateColorAsState(
-        targetValue = when {
-            checked && !enabled -> MaterialTheme.colorScheme.primary.withAlpha(PrismAlpha.Disabled)
-            checked -> MaterialTheme.colorScheme.primary
-            !enabled -> MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Track)
-            else -> MaterialTheme.colorScheme.surfaceContainerHighest
-        },
+        targetValue = targetTrack,
         animationSpec = motion.tween(PrismMotion.Standard),
         label = "switch-track",
     )
+
+    val targetThumb = when {
+        !enabled && checked -> colors.disabledCheckedThumbColor
+        !enabled -> colors.disabledUncheckedThumbColor
+        checked -> colors.checkedThumbColor
+        else -> colors.uncheckedThumbColor
+    }
     val thumbColor by animateColorAsState(
-        targetValue = when {
-            checked && !enabled -> MaterialTheme.colorScheme.onPrimary.withAlpha(0.70f)
-            checked -> MaterialTheme.colorScheme.onPrimary
-            !enabled -> MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Disabled)
-            else -> MaterialTheme.colorScheme.outline
-        },
+        targetValue = targetThumb,
         animationSpec = motion.tween(PrismMotion.Standard),
         label = "switch-thumb",
     )
-    val iconColor = when {
-        !enabled && checked -> MaterialTheme.colorScheme.onPrimaryContainer.withAlpha(0.60f)
-        checked -> MaterialTheme.colorScheme.onPrimaryContainer
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+
+    val iconColor = if (enabled) colors.checkedIconColor else colors.disabledCheckedIconColor
+    val borderColor = when {
+        !enabled && checked -> colors.disabledCheckedBorderColor
+        !enabled -> colors.disabledUncheckedBorderColor
+        checked -> colors.checkedBorderColor
+        else -> colors.uncheckedBorderColor
     }
 
-    // M3：按下时 handle 24 → 28，右内边距始终 4dp。
+    // M3：按下时 handle 24 → 28；位置与尺寸分开动画，避免两者互相追着改目标。
+    val targetThumbSize = if (showPressed) 28.dp else 24.dp
     val thumbSize by animateDpAsState(
-        targetValue = if (showPressed) 28.dp else 24.dp,
+        targetValue = targetThumbSize,
         animationSpec = motion.springSnappy(),
         label = "switch-thumb-size",
     )
+    val thumbOffset by animateDpAsState(
+        targetValue = switchThumbOffsetDp(checked, targetThumbSize),
+        animationSpec = motion.springSnappy(),
+        label = "switch-thumb-offset",
+    )
     val density = LocalDensity.current
-    val thumbOffsetPx = with(density) { (52.dp - thumbSize - 4.dp).roundToPx() }
+    val thumbOffsetPx = with(density) { thumbOffset.roundToPx() }
     val verticalOffsetPx = with(density) { ((32.dp - thumbSize) / 2).roundToPx() }
 
     Box(
@@ -123,7 +133,11 @@ fun PrismSwitch(
             modifier = Modifier
                 .size(width = 52.dp, height = 32.dp)
                 .clip(pill)
-                .background(trackColor),
+                .background(trackColor)
+                .then(
+                    // M3：未选中时 2dp 描边；选中不描边。
+                    if (!checked) Modifier.border(2.dp, borderColor, pill) else Modifier,
+                ),
             contentAlignment = Alignment.CenterStart,
         ) {
             Box(
@@ -136,13 +150,12 @@ fun PrismSwitch(
                 contentAlignment = Alignment.Center,
             ) {
                 if (thumbIcon && checked) {
-                    CompositionLocalProvider(LocalContentColor provides iconColor) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = iconColor,
+                        modifier = Modifier.size(SwitchDefaults.IconSize),
+                    )
                 }
             }
         }
