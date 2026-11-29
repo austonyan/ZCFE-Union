@@ -19,6 +19,13 @@ sealed class AppError(val userMessage: String, val debugDetail: String? = null) 
     /** 输入不合法 */
     class Validation(val reason: String) : AppError(reason)
 
+    /**
+     * 构建期配置缺失（例如未注入教务 H5 加密常量）。
+     * 原因本身就是给用户/部署者的可执行说明，所以直接作为 userMessage 展示，
+     * 不能塞进 debugDetail——界面只渲染 userMessage。
+     */
+    class ConfigMissing(reason: String) : AppError(reason)
+
     /** 其它未知错误 */
     class Unknown(detail: String? = null) : AppError("操作失败，请稍后重试", detail)
 

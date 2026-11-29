@@ -8,6 +8,7 @@
 
 构建产物（`*.apk`）与签名密钥不入库；以下版本说明仅作发布记录。
 
+- 开发中 v0.2.56（debug 验收，未签名发布）：界面层级与 UX 重排 —— 学习通正式进入账号体系（我的页四个平台行 + 行内体检、凭证中心四张卡、全部退出与清除数据一并退出学习通）；学习通作业从「教务事务」独立为「教务」页的单独分组并按缓存显示未交条数与最近截止；空闲教室收敛到「教务 → 全部教务事务」唯一主入口；设置页收敛为 外观 / 学习 / 通知 / 隐私与数据 / 支持 五个分区（外观合并主题色与动态取色，关于改为一行）；提醒中心按「课程与考试 / 生活 / 学习通 / 免打扰」分组；帮助页按新层级重写入口路径。设计与证据见 `docs/ui-ia-redesign-2026-11-28.md`
 - **`郑财校园-release-v0.2.55.apk`** — 已签名 release APK（versionCode 60，v2 签名，CN=Zhengcai Union，有效期 10000 天）
 - **GitHub Release**：<https://github.com/austonyan/ZCFE-Union/releases/tag/v0.2.55> — 附件 `ZCFE-Union-v0.2.55.apk`（v0.2.54 / v0.2.53 / v0.2.52 / v0.2.51 仍在）
 - v0.2.55 变更：真实账号端到端跑通（7 门课 / 54 条作业 / 9 项未交 / 7 条未读通知）；修复登录后 `/base` 明文 302 被系统拦截导致的“课程全部拉不到”，全部失败时提示真实原因；单元测试 131 项、设备端 5 项通过
@@ -39,12 +40,12 @@
 - v0.2.18 变更：课表单元格按块高等比排版（课名/地点/教师完整显示）、去掉「本周 N 节课」与「显示周末」开关、周末有课时自动出列
 - v0.2.17 变更：UI 质感与动效第一批（表面层级 / 1px 边缘 / 文字层级 / tab fade-through / 按压形变 / Dock tonal 选中态），详见 `docs/ui-polish-direction.md`
 - 签名密钥：`app/union-release.keystore`（仅本地保留，已被 git 忽略；store/key 密码从 `local.properties` 的 `union.storePassword` / `union.keyPassword` 读取，或使用 `UNION_STORE_PASSWORD` / `UNION_KEY_PASSWORD` 环境变量，alias `union`）
-- H5 加密常量：`local.properties` 的 `jw.h5EncryptKey`，或 `JW_H5_ENCRYPT_KEY` 环境变量（仓库不保存）
+- H5 加密常量：`local.properties` 的 `jw.h5EncryptKey`，或 `JW_H5_ENCRYPT_KEY` 环境变量（仓库不保存）。缺失时教务 H5 接口一律返回「错误:无效访问请求」，课表/成绩/考试为空；现在会在页面上直接提示「当前构建没有配置教务 H5 加密常量」，不再显示成空数据
 
 ## 构建
 
 ```bash
-./gradlew.bat assembleDebug          # 调试包
+./gradlew.bat assembleDebug          # 调试包（包名 com.union.campus.debug，主屏「郑财校园 Dev」，可与正式版共存）
 ./gradlew.bat assembleRelease        # 签名 release 包
 ./gradlew.bat testDebugUnitTest      # 单元测试（含加密算法基准对照 + 网络冒烟）
 ```

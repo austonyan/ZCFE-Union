@@ -223,6 +223,14 @@ class JwClient(
                 putAll(params)
             }
             val qs = biz.entries.joinToString("&") { "${it.key}=${it.value}" }
+            // 没有 H5 加密常量时 param 会原样发出，服务端一律回「无效访问请求」；
+            // 与其让课表/成绩显示成空，不如直接说清是构建配置缺失（常见于本机 debug 包）。
+            // 用 ConfigMissing 让这句话作为 userMessage 上屏；Upstream 会把原因藏进 debugDetail。
+            if (JwCrypto.H5_ENCRYPT_KEY.isEmpty()) {
+                throw AppError.ConfigMissing(
+                    "当前构建没有配置教务 H5 加密常量（local.properties 的 jw.h5EncryptKey），课表与成绩无法加载",
+                )
+            }
             val param = JwCrypto.ofEncrypt(qs)
             val param2 = JwCrypto.getMd5_2(qs)
             val form = FormBody.Builder()

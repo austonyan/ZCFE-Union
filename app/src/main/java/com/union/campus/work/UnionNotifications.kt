@@ -13,6 +13,7 @@ import android.os.Build
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.union.campus.MainActivity
 import com.union.campus.R
 import java.time.LocalDate
@@ -124,6 +125,14 @@ object UnionNotifications {
             .setContentIntent(pending)
             .setAutoCancel(true)
             .build()
+        // 权限检查在 canPost() 里跨了一层方法，Lint 的 MissingPermission 只认调用点附近；
+        // 这里显式再确认一次，顺带兜住「Worker 执行期间用户撤掉权限」的 SecurityException。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
         return runCatching {
             NotificationManagerCompat.from(context).notify(id, notification)
             true
