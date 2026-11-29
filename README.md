@@ -8,9 +8,9 @@
 
 构建产物（`*.apk`）与签名密钥不入库；以下版本说明仅作发布记录。
 
-- **`郑财校园-release-v0.2.56.apk`** — 已签名 release APK（versionCode 61，v2 签名，CN=Zhengcai Union，有效期 10000 天）
-- **GitHub Release**：<https://github.com/austonyan/ZCFE-Union/releases/tag/v0.2.56> — 附件 `ZCFE-Union-v0.2.56.apk`（v0.2.55 / v0.2.54 / v0.2.53 / v0.2.52 / v0.2.51 仍在）
-- v0.2.56 变更：界面层级与 UX 重排 —— 学习通正式进入账号体系（我的页四个平台行 + 行内体检、凭证中心四张卡、全部退出与清除数据一并退出学习通）；学习通作业从「教务事务」独立为「教务」页的单独分组并按缓存显示未交条数与最近截止；空闲教室收敛到「教务 → 全部教务事务」唯一主入口；设置页收敛为 外观 / 学习 / 通知 / 隐私与数据 / 支持 五个分区；提醒中心按「课程与考试 / 生活 / 学习通 / 免打扰」分组；关于页接入检查更新、链接组与开源许可；Prism 开关对齐 material3；另修成绩刷新误报、电费解绑误报与学习通副标题过期三处小问题。设计与证据见 `docs/ui-ia-redesign-2026-11-28.md`、`docs/about-page-2026-11-29.md`
+- **`郑财校园-release-v0.2.57.apk`** — 已签名 release APK（versionCode 62，v2 签名，CN=Zhengcai Union，有效期 10000 天）
+- **GitHub Release**：<https://github.com/austonyan/ZCFE-Union/releases/tag/v0.2.57> — 附件 `ZCFE-Union-v0.2.57.apk`（v0.2.55 / v0.2.54 / v0.2.53 / v0.2.52 / v0.2.51 仍在）
+- v0.2.57 变更：修复 Prism 开关——开 / 关滑块位置、禁用态按 material3 disabled token 重做、未选中补 2dp 描边、位置与尺寸分离动画。其余同 v0.2.56（v0.2.56 因开关状态 bug 已撤回）：界面层级与 UX 重排、学习通正式进入账号体系（我的页四个平台行 + 行内体检、凭证中心四张卡、全部退出与清除数据一并退出学习通）、学习通作业独立分组并按缓存显示未交条数与最近截止、空闲教室收敛到「教务 → 全部教务事务」、设置与提醒中心按新层级分组、关于页接入检查更新 / 链接组 / 开源许可；另修成绩刷新误报、电费解绑误报与学习通副标题过期。设计与证据见 `docs/ui-ia-redesign-2026-11-28.md`、`docs/about-page-2026-11-29.md`、`docs/ux-heuristic-audit-2026-11-28.md`
 - **`郑财校园-release-v0.2.55.apk`** — 已签名 release APK（versionCode 60，v2 签名，CN=Zhengcai Union，有效期 10000 天）
 - **GitHub Release**：<https://github.com/austonyan/ZCFE-Union/releases/tag/v0.2.55> — 附件 `ZCFE-Union-v0.2.55.apk`（v0.2.54 / v0.2.53 / v0.2.52 / v0.2.51 仍在）
 - v0.2.55 变更：真实账号端到端跑通（7 门课 / 54 条作业 / 9 项未交 / 7 条未读通知）；修复登录后 `/base` 明文 302 被系统拦截导致的“课程全部拉不到”，全部失败时提示真实原因；单元测试 131 项、设备端 5 项通过
