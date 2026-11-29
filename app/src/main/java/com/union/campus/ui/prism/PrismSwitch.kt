@@ -105,7 +105,8 @@ fun PrismSwitch(
     )
     val density = LocalDensity.current
     val thumbOffsetPx = with(density) { thumbOffset.roundToPx() }
-    val verticalOffsetPx = with(density) { ((32.dp - thumbSize) / 2).roundToPx() }
+    // 父 Box 是 CenterStart：垂直方向已经居中，offset 只负责水平位移。
+    // 再叠加 (32 - 滑块)/2 会把滑块压到轨道下沿（旧版本的居中 bug）。
 
     Box(
         modifier = modifier
@@ -142,7 +143,7 @@ fun PrismSwitch(
         ) {
             Box(
                 Modifier
-                    .offset { IntOffset(thumbOffsetPx, verticalOffsetPx) }
+                    .offset { IntOffset(thumbOffsetPx, 0) }
                     .size(thumbSize)
                     .shadow(2.dp, CircleShape)
                     .clip(CircleShape)
