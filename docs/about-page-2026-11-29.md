@@ -19,7 +19,7 @@
 
 工程当前 Kotlin 2.3.0（AGP 9.3.2 内置）、Compose BOM 2026.09.00（Compose 1.12.1），向上兼容 1.10 编译的库。等 Kotlin 升到 2.4 后再平移到 15.x 即可。
 
-许可证元数据在构建期由 `com.mikepenz.aboutlibraries.plugin.android` 生成到 `res/raw/aboutlibraries.json`，运行时零解析开销；`offlineMode = true` 避免构建机无网或 GitHub 限流时失败。
+许可证元数据在构建期由 `com.mikepenz.aboutlibraries.plugin.android` 生成到 `res/raw/aboutlibraries.json`，运行时零解析开销。许可证全文由插件在构建期补齐（`offlineMode` 默认关闭时写入）；**不要开启 `offlineMode`**——实测开启后生成的 JSON 里 `licenses.*.content` 为空，「开源许可」页只剩名称与链接。
 
 ## 改动
 

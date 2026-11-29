@@ -5,6 +5,8 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    // 注意：不要配 aboutLibraries.offlineMode = true。开启后生成的 aboutlibraries.json
+    // 里许可证 content 为空，「开源许可」页就只剩名称与链接。
     alias(libs.plugins.aboutlibraries)
 }
 
