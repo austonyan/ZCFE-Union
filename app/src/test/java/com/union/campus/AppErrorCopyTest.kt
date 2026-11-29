@@ -43,4 +43,14 @@ class AppErrorCopyTest {
         val expired = AppError.AuthExpired(AppError.Module.JW)
         assertEquals("教务登录失效，请重新登录", expired.userFacingMessage())
     }
+
+    @Test
+    fun buildConfigMissingMessageIsVisibleNotHiddenInDebugDetail() {
+        val reason = "当前构建没有配置教务 H5 加密常量（local.properties 的 jw.h5EncryptKey），课表与成绩无法加载"
+        val error = AppError.ConfigMissing(reason)
+        // 这句话必须作为 userMessage 上屏；Upstream 会把原因藏进 debugDetail。
+        assertEquals(reason, error.userFacingMessage())
+        assertEquals(reason, error.userMessage)
+        assertEquals(null, error.debugDetail)
+    }
 }
