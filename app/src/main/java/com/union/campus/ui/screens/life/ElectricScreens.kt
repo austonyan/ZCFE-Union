@@ -350,11 +350,22 @@ fun ElectricScreen(
             onConfirm = {
                 unbindConfirm = false
                 launchUi {
+                    val room = currentRoom ?: return@launchUi
                     try {
-                        currentRoom?.let { electric.unbindRooms(listOf(it.roomVerify)) }
-                        // 解绑后按服务端重建房间列表：切换菜单里不再残留已解绑房间，
-                        // 还剩其他房间时直接落到下一间，避免页面停在“未选择房间”。
-                        rooms = electric.rooms(true)
+                        electric.unbindRooms(listOf(room.roomVerify))
+                    } catch (e: AppError) {
+                        result = e.userMessage
+                        return@launchUi
+                    } catch (e: Exception) {
+                        result = "解绑失败：${e.userFacingMessage()}"
+                        return@launchUi
+                    }
+
+                    // 解绑已经成功；后续刷新失败不能再报成「解绑失败」。
+                    // 刷新成功时按服务端重建列表，仍剩房间就落到下一间，避免停在“未选择房间”。
+                    val refreshed = runCatching { electric.rooms(true) }.getOrNull()
+                    if (refreshed != null) {
+                        rooms = refreshed
                         val lastRoomVerify = settings.lastElectricRoom.first()
                         currentRoom = rooms.firstOrNull { it.roomVerify == lastRoomVerify }
                             ?: rooms.firstOrNull()
@@ -367,10 +378,17 @@ fun ElectricScreen(
                             actionLabel = "重新绑定",
                             onAction = onOpenBind,
                         )
-                    } catch (e: AppError) {
-                        result = e.userMessage
-                    } catch (e: Exception) {
-                        result = "解绑失败：${e.userFacingMessage()}"
+                    } else {
+                        // 至少把这一间从本地列表移除，切换菜单不再显示已解绑房间。
+                        rooms = rooms.filterNot { it.roomVerify == room.roomVerify }
+                        currentRoom = rooms.firstOrNull()
+                        balance = null
+                        messenger.show(
+                            text = "已解绑房间，但房间列表刷新失败",
+                            tone = PrismMessageTone.Warning,
+                            actionLabel = "重新绑定",
+                            onAction = onOpenBind,
+                        )
                     }
                 }
             },

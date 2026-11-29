@@ -91,6 +91,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** 一次成绩加载的数据来源；刷新提示要据此区分“真的取到”还是“读了缓存”。 */
+private enum class GradesLoadSource { Network, Cache, None }
+
 /** 成绩：学期绩点尺、学分账本、按类别分组的课程列表与成绩分布。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -138,21 +141,30 @@ fun GradesScreen(
             .orEmpty()
     }
 
-    suspend fun loadInner(force: Boolean) {
-        state = if (!jw.isBound()) {
-            entities.read("jw.grades.$semesterDm.${if (effective) 1 else 0}", GradesData.serializer())
-                ?.let { UiState.Ready(it.data, it.updatedAt) }
+    suspend fun loadInner(force: Boolean): GradesLoadSource {
+        if (!jw.isBound()) {
+            val cached = entities.read(
+                "jw.grades.$semesterDm.${if (effective) 1 else 0}",
+                GradesData.serializer(),
+            )
+            state = cached?.let { UiState.Ready(it.data, it.updatedAt) }
                 ?: UiState.Empty("在「我的 → 凭证中心」登录教务账号")
-        } else {
-            try {
-                UiState.Ready(jw.grades(semesterDm, effective, forceRefresh = force))
-            } catch (e: AppError.AuthExpired) {
-                entities.read("jw.grades.$semesterDm.${if (effective) 1 else 0}", GradesData.serializer())
-                    ?.let { UiState.Ready(it.data, it.updatedAt) }
-                    ?: UiState.Failed(e.userMessage, isAuth = true)
-            } catch (e: AppError) {
-                UiState.Failed(e.userMessage)
-            }
+            return if (cached != null) GradesLoadSource.Cache else GradesLoadSource.None
+        }
+        return try {
+            state = UiState.Ready(jw.grades(semesterDm, effective, forceRefresh = force))
+            GradesLoadSource.Network
+        } catch (e: AppError.AuthExpired) {
+            val cached = entities.read(
+                "jw.grades.$semesterDm.${if (effective) 1 else 0}",
+                GradesData.serializer(),
+            )
+            state = cached?.let { UiState.Ready(it.data, it.updatedAt) }
+                ?: UiState.Failed(e.userMessage, isAuth = true)
+            if (cached != null) GradesLoadSource.Cache else GradesLoadSource.None
+        } catch (e: AppError) {
+            state = UiState.Failed(e.userMessage)
+            GradesLoadSource.None
         }
     }
 
@@ -197,15 +209,23 @@ fun GradesScreen(
         refreshing = true
         launchUi {
             try {
-                loadInner(force = true)
-                when (val current = state) {
-                    is UiState.Failed -> messenger.error(current.message)
-                    is UiState.Ready -> messenger.success("成绩已刷新")
-                    // 空态也要有反馈：未登录说清楚原因，已登录说明这门课还没出分。
-                    is UiState.Empty -> messenger.info(
-                        if (jw.isBound()) "已刷新，当前学期暂无成绩" else "登录教务后才能同步成绩",
-                    )
-                    else -> Unit
+                val source = loadInner(force = true)
+                when {
+                    // 未登录但有缓存：不冒充“已刷新”。
+                    source == GradesLoadSource.Cache && !jw.isBound() ->
+                        messenger.info("登录教务后才能同步成绩")
+                    // 已登录但会话过期时回退到缓存：说清楚看到的是旧数据。
+                    source == GradesLoadSource.Cache ->
+                        messenger.warning("登录已失效，显示的是上次缓存")
+                    else -> when (val current = state) {
+                        is UiState.Failed -> messenger.error(current.message)
+                        is UiState.Ready -> messenger.success("成绩已刷新")
+                        // 空态也要有反馈：未登录说清楚原因，已登录说明这门课还没出分。
+                        is UiState.Empty -> messenger.info(
+                            if (jw.isBound()) "已刷新，当前学期暂无成绩" else "登录教务后才能同步成绩",
+                        )
+                        else -> Unit
+                    }
                 }
             } finally {
                 refreshing = false
