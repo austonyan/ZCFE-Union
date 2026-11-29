@@ -47,6 +47,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.JwNotice
 import com.union.campus.domain.SemesterCalc
@@ -105,6 +107,11 @@ fun AcademicsScreen(
         if (jw.isBound()) {
             notices = runCatching { jw.notices() }.getOrDefault(emptyList()).take(3)
         }
+        homeworkHint = runCatching { homeworkSubtitle() }.getOrDefault(HOMEWORK_UNBOUND_SUMMARY)
+    }
+
+    // 从学习通作业页同步完返回时，这个 tab 页面不会重建；副标题要跟着本地缓存重读一次。
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         homeworkHint = runCatching { homeworkSubtitle() }.getOrDefault(HOMEWORK_UNBOUND_SUMMARY)
     }
 
