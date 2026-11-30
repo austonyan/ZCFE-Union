@@ -100,7 +100,10 @@ fun PrismDock(
                     .clip(pill)
                     .background(
                         MaterialTheme.colorScheme.secondaryContainer,
-                    ),
+                    )
+                    // testTag 必须排在 offset 之后：排在之前会附着在位移前的静态
+                    // 布局包装层上，语义边界不包含位移量，测不出指示器真实移动到哪。
+                    .testTag("dock-indicator"),
             )
             Row(Modifier.fillMaxSize().selectableGroup()) {
                 tabs.forEach { tab ->
@@ -126,6 +129,7 @@ fun PrismDock(
                     )
                     Box(
                         modifier = Modifier
+                            .testTag("dock-tab-${tabs.indexOf(tab)}")
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(pill)

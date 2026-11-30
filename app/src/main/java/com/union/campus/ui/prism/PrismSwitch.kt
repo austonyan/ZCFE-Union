@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
@@ -50,6 +51,11 @@ fun PrismSwitch(
     interactive: Boolean = true,
     thumbIcon: Boolean = true,
     interactionSource: MutableInteractionSource? = null,
+    /**
+     * 仅供测试寻址滑块真实渲染位置（如 [com.union.campus.PrismSwitchGeometryTest]），
+     * 不参与无障碍语义、不影响任何现有调用方（默认 null 即不打标签）。
+     */
+    thumbTestTag: String? = null,
 ) {
     val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
@@ -147,7 +153,8 @@ fun PrismSwitch(
                     .size(thumbSize)
                     .shadow(2.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(thumbColor),
+                    .background(thumbColor)
+                    .then(if (thumbTestTag != null) Modifier.testTag(thumbTestTag) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
                 if (thumbIcon && checked) {

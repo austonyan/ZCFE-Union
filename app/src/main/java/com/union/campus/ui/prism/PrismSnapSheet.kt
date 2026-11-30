@@ -37,6 +37,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.paneTitle
@@ -71,6 +72,13 @@ fun PrismSnapSheet(
     modifier: Modifier = Modifier,
     startAt: Float = SnapSheetDefaults.Half,
     paneTitle: String = "选项面板",
+    /**
+     * 仅供测试寻址真正的面板节点（如 PrismSnapSheetGeometryTest），默认 null
+     * 不影响任何现有调用方。打在带 paneTitle 语义的面板 Box 本身，而不是
+     * content() 内部——内部区域已经被顶部把手留白和 navigationBars/ime padding
+     * 挤掉一部分高度，不能代表面板的真实几何尺寸。
+     */
+    panelTestTag: String? = null,
     content: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -172,6 +180,7 @@ fun PrismSnapSheet(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .height(sheetHeightDp)
+                .then(if (panelTestTag != null) Modifier.testTag(panelTestTag) else Modifier)
                 .semantics {
                     this.paneTitle = paneTitle
                     dismiss {
