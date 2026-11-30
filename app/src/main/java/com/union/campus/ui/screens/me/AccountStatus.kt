@@ -23,6 +23,9 @@ import com.union.campus.core.AccountCheck
 import com.union.campus.core.AccountCheckState
 import com.union.campus.ui.prism.PrismLoadingIndicator
 import com.union.campus.ui.prism.PrismStatus
+import com.union.campus.ui.prism.PrismTextRole
+import com.union.campus.ui.prism.color
+import com.union.campus.ui.prism.prismTextMuted
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -135,7 +138,7 @@ internal fun AccountStatusPill(
         }
         AccountCheckUi.Expired -> {
             container = MaterialTheme.colorScheme.errorContainer
-            content = MaterialTheme.colorScheme.onErrorContainer
+            content = prismTextMuted(MaterialTheme.colorScheme.onErrorContainer)
         }
         AccountCheckUi.Unavailable -> {
             container = PrismStatus.warningContainer()
@@ -144,10 +147,10 @@ internal fun AccountStatusPill(
         else -> {
             if (bound) {
                 container = MaterialTheme.colorScheme.secondaryContainer
-                content = MaterialTheme.colorScheme.onSecondaryContainer
+                content = prismTextMuted(MaterialTheme.colorScheme.onSecondaryContainer)
             } else {
                 container = MaterialTheme.colorScheme.surfaceContainerHigh
-                content = MaterialTheme.colorScheme.onSurfaceVariant
+                content = PrismTextRole.Secondary.color()
             }
         }
     }

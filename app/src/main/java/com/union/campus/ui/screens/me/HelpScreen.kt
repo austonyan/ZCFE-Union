@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Icon
@@ -42,9 +42,15 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
+import com.union.campus.ui.prism.PrismShapeRole
+import com.union.campus.ui.prism.PrismTextRole
 import com.union.campus.ui.prism.bodyStyle
+import com.union.campus.ui.prism.color
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
+import com.union.campus.ui.prism.prismEdge
+import com.union.campus.ui.prism.prismShape
+import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.subheadlineStyle
 
 private data class HelpQa(val question: String, val answer: String)
@@ -223,14 +229,14 @@ fun HelpScreen(
                 Text(
                     "先在这里找答案",
                     style = headlineStyle(),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "常见问题按主题分组，点问题展开答案。这个页面在「我的 → 设置 → 支持」里。" +
                         "仍然解决不了，可以到 GitHub 反馈。",
                     style = subheadlineStyle(),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
                 )
             }
 
@@ -256,11 +262,13 @@ fun HelpScreen(
             }
 
             PrismSection("反馈") {
-                PrismGroupedList {
+                PrismGroupedList(
+                    modifier = Modifier.prismEdge(prismShape(PrismShapeRole.GroupOuter)),
+                ) {
                     PrismRow(
                         title = "提交问题或建议",
                         subtitle = "在 GitHub Issues 里描述复现步骤",
-                        leading = { IconBadge(Icons.Outlined.Chat) },
+                        leading = { IconBadge(Icons.AutoMirrored.Outlined.Chat) },
                         onClick = {
                             openExternalLink(ExternalLinks.Feedback, onFailure = {
                                 messenger.error("无法打开反馈页面")
@@ -273,7 +281,7 @@ fun HelpScreen(
             Text(
                 "反馈时附上「设置 → 支持」里显示的版本号，更容易定位问题。",
                 style = footnoteStyle(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = PrismTextRole.Secondary.color(),
             )
             Spacer(Modifier.height(12.dp))
         }
@@ -298,13 +306,13 @@ private fun HelpQaRow(
             Text(
                 qa.question,
                 style = bodyStyle(),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = PrismTextRole.Primary.color(),
                 modifier = Modifier.weight(1f),
             )
             Icon(
                 imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = PrismTextRole.Secondary.color(),
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -313,7 +321,7 @@ private fun HelpQaRow(
             Text(
                 qa.answer,
                 style = footnoteStyle(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = PrismTextRole.Secondary.color(),
             )
         }
     }

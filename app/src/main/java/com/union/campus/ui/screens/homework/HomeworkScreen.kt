@@ -62,15 +62,20 @@ import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
+import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.PrismTextRole
 import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.caption2Style
+import com.union.campus.ui.prism.color
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
+import com.union.campus.ui.prism.prismEdge
 import com.union.campus.ui.prism.prismShape
+import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -240,19 +245,19 @@ private fun BindHomeworkCard(onLogin: () -> Unit, modifier: Modifier = Modifier)
             Text(
                 "未交作业，一眼看完",
                 style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 "登录后按截止时间排列未交作业，截止前 24 / 6 / 1 小时提醒。只读，不改动学习通数据。",
                 style = subheadlineStyle(),
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
             )
             Spacer(Modifier.height(16.dp))
             PrismButton(
                 onClick = onLogin,
                 containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                contentColor = prismTextMuted(MaterialTheme.colorScheme.onPrimary),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("绑定学习通账号")
@@ -269,6 +274,10 @@ private fun HomeworkHero(snapshot: XxtHomeworkSnapshot, syncing: Boolean, progre
     val nearest = pending.filter { it.deadlineAt > 0 }.minByOrNull { it.deadlineAt }
     val remain = nearest?.let { XxtHomeworkRules.remainHours(it.deadlineAt) }
     val urgent = remain != null && remain <= 6
+    val content = prismTextMuted(
+        if (urgent) MaterialTheme.colorScheme.onErrorContainer
+        else MaterialTheme.colorScheme.onPrimaryContainer,
+    )
     PrismCard(
         modifier = Modifier.fillMaxWidth(),
         corner = PrismCorner.Xxl,
@@ -276,8 +285,6 @@ private fun HomeworkHero(snapshot: XxtHomeworkSnapshot, syncing: Boolean, progre
         else MaterialTheme.colorScheme.primaryContainer,
         contentPadding = PaddingValues(20.dp),
     ) {
-        val content = if (urgent) MaterialTheme.colorScheme.onErrorContainer
-        else MaterialTheme.colorScheme.onPrimaryContainer
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -340,7 +347,7 @@ private fun HomeworkEmpty(snapshot: XxtHomeworkSnapshot, showAll: Boolean) {
                 else -> "这里还没有作业"
             },
             style = headlineStyle(),
-            color = MaterialTheme.colorScheme.onSurface,
+            color = PrismTextRole.Primary.color(),
         )
         Spacer(Modifier.height(4.dp))
         Text(
@@ -350,7 +357,7 @@ private fun HomeworkEmpty(snapshot: XxtHomeworkSnapshot, showAll: Boolean) {
                 else -> "换个筛选条件试试。"
             },
             style = footnoteStyle(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = PrismTextRole.Secondary.color(),
         )
     }
 }
@@ -409,9 +416,9 @@ private fun HomeworkRow(item: XxtHomework) {
                 },
                 style = footnoteStyle(),
                 color = when {
-                    item.done || item.deadlineAt <= 0L -> MaterialTheme.colorScheme.onSurfaceVariant
-                    (remain ?: 999.0) <= 6 -> MaterialTheme.colorScheme.error
-                    else -> MaterialTheme.colorScheme.primary
+                    item.done || item.deadlineAt <= 0L -> PrismTextRole.Secondary.color()
+                    (remain ?: 999.0) <= 6 -> PrismTextRole.Danger.color()
+                    else -> PrismTextRole.Accent.color()
                 },
                 maxLines = 1,
             )
@@ -432,11 +439,11 @@ private fun DeadlineBadge(item: XxtHomework) {
         else -> MaterialTheme.colorScheme.secondaryContainer
     }
     val content = when {
-        item.done -> MaterialTheme.colorScheme.onSurfaceVariant
-        item.deadlineAt <= 0L -> MaterialTheme.colorScheme.onSurfaceVariant
-        remain != null && remain <= 6 -> MaterialTheme.colorScheme.onErrorContainer
+        item.done -> PrismTextRole.Secondary.color()
+        item.deadlineAt <= 0L -> PrismTextRole.Secondary.color()
+        remain != null && remain <= 6 -> prismTextMuted(MaterialTheme.colorScheme.onErrorContainer)
         remain != null && remain <= 24 -> PrismStatus.onWarningContainer()
-        else -> MaterialTheme.colorScheme.onSecondaryContainer
+        else -> prismTextMuted(MaterialTheme.colorScheme.onSecondaryContainer)
     }
     val label = when {
         item.done -> "已交"
@@ -454,7 +461,7 @@ private fun DeadlineBadge(item: XxtHomework) {
         modifier = Modifier.size(44.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(label, style = caption2Style().copy(fontWeight = FontWeight.Bold), color = content, maxLines = 1)
+            Text(label, style = caption2Style().copy(fontWeight = FontWeight.Bold), maxLines = 1)
         }
     }
 }
@@ -511,7 +518,9 @@ internal fun HomeworkReadyContent(
             homeworkGroups(visible).forEach { group ->
                 item(key = group.title) {
                     PrismSection(title = group.title) {
-                        PrismGroupedList {
+                        PrismGroupedList(
+                            modifier = Modifier.prismEdge(prismShape(PrismShapeRole.GroupOuter)),
+                        ) {
                             group.items.forEach { item -> HomeworkRow(item) }
                         }
                     }
@@ -521,7 +530,9 @@ internal fun HomeworkReadyContent(
         if (snapshot.notices.isNotEmpty()) {
             item {
                 PrismSection(title = "学习通通知 · ${snapshot.unreadNotices.size} 条未读") {
-                    PrismGroupedList {
+                    PrismGroupedList(
+                        modifier = Modifier.prismEdge(prismShape(PrismShapeRole.GroupOuter)),
+                    ) {
                         snapshot.notices.take(5).forEach { notice -> NoticeRow(notice) }
                     }
                 }
@@ -531,7 +542,7 @@ internal fun HomeworkReadyContent(
             Text(
                 "上次同步 ${formatUpdatedAt(snapshot.syncedAt)} · 课程 ${snapshot.courseCount} 门",
                 style = footnoteStyle(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = PrismTextRole.Secondary.color(),
             )
         }
     }
@@ -553,7 +564,7 @@ private fun NoticeRow(notice: XxtNotice) {
                 Text(
                     "未读",
                     style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.primary,
+                    color = PrismTextRole.Accent.color(),
                 )
             }
         },

@@ -42,18 +42,23 @@ import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
+import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCorner
 import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismTextField
+import com.union.campus.ui.prism.PrismTextRole
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismToggleRow
 import com.union.campus.ui.prism.bodyStyle
+import com.union.campus.ui.prism.color
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
+import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.subheadlineStyle
+import com.union.campus.ui.prism.withAlpha
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -138,26 +143,27 @@ fun HomeworkLoginScreen(
                 Text(
                     "把作业截止时间搬到手机里",
                     style = headlineStyle(),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "登录后自动整理未交作业，按截止时间排序并分档提醒。",
                     style = subheadlineStyle(),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
                 )
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconBadge(
                         Icons.Outlined.Lock,
-                        container = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        container = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer)
+                            .withAlpha(PrismAlpha.ContainerTint),
+                        tint = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
                     )
                     Spacer(Modifier.width(12.dp))
                     Text(
                         "只读 · 账号密码仅在本机加密保存",
                         style = footnoteStyle(),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
                     )
                 }
             }
@@ -202,7 +208,7 @@ fun HomeworkLoginScreen(
                 Text(
                     it,
                     style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.error,
+                    color = PrismTextRole.Danger.color(),
       
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -228,7 +234,7 @@ fun HomeworkLoginScreen(
             Text(
                 "需要图形验证码时，请先在浏览器登录一次学习通再重试。",
                 style = footnoteStyle(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = PrismTextRole.Secondary.color(),
             )
             Spacer(Modifier.height(20.dp))
         }
