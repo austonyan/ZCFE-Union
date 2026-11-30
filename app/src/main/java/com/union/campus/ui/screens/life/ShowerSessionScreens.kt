@@ -146,8 +146,8 @@ fun ShowerSessionScreen(
                 value = "使用中",
                 detail = "离开前请结束洗浴并确认设备已关闭。",
                 icon = Icons.Rounded.Schedule,
-                container = MaterialTheme.colorScheme.tertiaryContainer,
-                onContainer = MaterialTheme.colorScheme.onTertiaryContainer,
+                container = surfaceColorOf(SurfaceLevel.Card),
+                onContainer = MaterialTheme.colorScheme.onSurface,
             )
             SectionHeader("本次洗浴")
             val minutes = elapsedSec / 60

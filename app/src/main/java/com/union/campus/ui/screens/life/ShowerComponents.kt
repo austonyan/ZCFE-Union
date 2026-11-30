@@ -59,14 +59,16 @@ import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SectionHeader
+import com.union.campus.ui.prism.IconBadge
+import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.pageTitleStyle
-import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
+import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.withAlpha
 
 internal fun buildingLabel(name: String): String {
@@ -258,7 +260,7 @@ internal fun DeviceCard(
 ) {
     val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
-    val (targetBg, targetOnBg, statusIcon) = deviceStatusColors(device.state, reservedByMe)
+    val (targetBadgeBg, targetBadgeTint, statusIcon) = deviceStatusColors(device.state, reservedByMe)
     val statusText = when {
         reservedByMe -> "已预约 · 等待启动"
         device.state == 0 -> "空闲 · 可预约"
@@ -267,12 +269,12 @@ internal fun DeviceCard(
         else -> "故障/维护"
     }
     val bg by animateColorAsState(
-        targetValue = targetBg,
+        targetValue = targetBadgeBg,
         animationSpec = motion.tween(PrismMotion.Standard),
         label = "device-bg",
     )
     val onBg by animateColorAsState(
-        targetValue = targetOnBg,
+        targetValue = targetBadgeTint,
         animationSpec = motion.tween(PrismMotion.Standard),
         label = "device-content",
     )
@@ -281,17 +283,17 @@ internal fun DeviceCard(
             haptics.tap()
             onClick()
         },
-        containerColor = bg,
+        containerColor = surfaceColorOf(SurfaceLevel.Card),
         corner = if (reservedByMe) 28f else 16f,
         modifier = modifier,
         contentPadding = PaddingValues(16.dp),
     ) {
-        Icon(statusIcon, null, tint = onBg, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.height(12.dp))
+        IconBadge(statusIcon, container = bg, tint = onBg)
+        Spacer(Modifier.height(8.dp))
         Text(
             device.name,
             style = headlineStyle(),
-            color = onBg,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
@@ -329,10 +331,10 @@ internal fun ReservationCard(
     }
     val motion = rememberPrismMotion()
     val urgent = remaining <= 60
-    val container = if (urgent) PrismStatus.warningContainer() else MaterialTheme.colorScheme.secondaryContainer
-    val onContainer = if (urgent) PrismStatus.onWarningContainer() else MaterialTheme.colorScheme.onSecondaryContainer
+    val timerColor = if (urgent) PrismStatus.warning() else MaterialTheme.colorScheme.secondary
+    val trackColor = MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Track)
     val ringColor by animateColorAsState(
-        targetValue = onContainer,
+        targetValue = timerColor,
         animationSpec = motion.tween(PrismMotion.Standard),
         label = "reservation-ring",
     )
@@ -340,7 +342,7 @@ internal fun ReservationCard(
     val fraction = (remaining.toFloat() / total).coerceIn(0f, 1f)
     PrismCard(
         modifier = Modifier.fillMaxWidth(),
-        containerColor = container,
+        containerColor = surfaceColorOf(SurfaceLevel.Card),
         corner = 28f,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -349,7 +351,7 @@ internal fun ReservationCard(
                     val stroke = 5.dp.toPx()
                     val inset = stroke / 2f
                     drawArc(
-                        color = onContainer.withAlpha(PrismAlpha.Track),
+                        color = trackColor,
                         startAngle = -90f,
                         sweepAngle = 360f,
                         useCenter = false,
@@ -370,12 +372,16 @@ internal fun ReservationCard(
                 Text(
                     text = "%d:%02d".format(remaining / 60, remaining % 60),
                     style = caption2Style().copy(fontFeatureSettings = "tnum"),
-                    color = onContainer,
+                    color = if (urgent) PrismStatus.warning() else MaterialTheme.colorScheme.onSurface,
                 )
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("已预约 ${reservation.deviceName} · 等待启动", style = headlineStyle(), color = onContainer)
+                Text(
+                    "已预约 ${reservation.deviceName} · 等待启动",
+                    style = headlineStyle(),
+                    color = if (urgent) PrismStatus.warning() else MaterialTheme.colorScheme.onSurface,
+                )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     if (remaining > 0) {
@@ -384,13 +390,13 @@ internal fun ReservationCard(
                         "预约已过期，正在取消，请重新预约"
                     },
                     style = footnoteStyle(),
-                    color = prismTextMuted(onContainer),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     "请在倒计时内手动启动设备。",
                     style = footnoteStyle(),
-                    color = prismTextMuted(onContainer),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

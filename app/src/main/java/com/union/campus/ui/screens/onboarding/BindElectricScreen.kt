@@ -56,6 +56,8 @@ import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.footnoteStyle
+import com.union.campus.ui.prism.SurfaceLevel
+import com.union.campus.ui.prism.surfaceColorOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -313,14 +315,14 @@ fun BindElectricScreen(
                 )
             } else if (boundRooms.isNotEmpty()) {
                 PrismCard(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    containerColor = surfaceColorOf(SurfaceLevel.Card),
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
                 ) {
                     Text(
                         "已绑定房间（${boundRooms.size}）",
                         style = headlineStyle(),
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     boundRooms.forEach { bound ->
                         Row(
@@ -331,19 +333,19 @@ fun BindElectricScreen(
                                 Text(
                                     bound.fullName,
                                     style = subheadlineStyle(),
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Text(
                                     bound.roomVerify,
                                     style = footnoteStyle(),
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             PrismTextButton(
                                 onClick = { chooseBoundRoom(bound) },
                                 enabled = !loading,
                             ) {
-                                Text("使用", color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1)
+                                Text("使用", color = MaterialTheme.colorScheme.primary, maxLines = 1)
                             }
                         }
                     }

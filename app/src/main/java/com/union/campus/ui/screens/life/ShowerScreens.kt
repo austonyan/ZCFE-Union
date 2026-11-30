@@ -55,15 +55,18 @@ import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.CardHeader
+import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SectionHeader
+import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.subheadlineStyle
+import com.union.campus.ui.prism.surfaceColorOf
 
 // ---------------- 洗浴首页 ----------------
 
@@ -727,14 +730,18 @@ fun ShowerScreen(
             if (hasActiveSession) {
                 PrismCard(
                 modifier = Modifier.fillMaxWidth(),
-                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                containerColor = surfaceColorOf(SurfaceLevel.Card),
                 onClick = onOpenSession,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Shower, null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
+                        IconBadge(
+                            Icons.Rounded.Shower,
+                            container = MaterialTheme.colorScheme.tertiaryContainer,
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
                         Spacer(Modifier.width(8.dp))
-                        Text("洗浴进行中 · 返回计时页", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onTertiaryContainer)
+                        Text("洗浴进行中 · 返回计时页", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -800,12 +807,16 @@ fun ShowerScreen(
             if (!loading && error == null && reservation == null && selectedArea != null && shower.isBound() &&
                 !queueElsewhere && (idleCount == 0 || myQueueAtArea != null)
             ) {
-                val queueContainer = if (queueTurn) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.tertiaryContainer
-                val queueOnContainer = if (queueTurn) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onTertiaryContainer
-                PrismCard(containerColor = queueContainer, corner = 28f, modifier = Modifier.fillMaxWidth()) {
+                val queueBadgeContainer = if (queueTurn) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.tertiaryContainer
+                val queueBadgeTint = if (queueTurn) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onTertiaryContainer
+                PrismCard(
+                    containerColor = surfaceColorOf(SurfaceLevel.Card),
+                    corner = 28f,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.Schedule, null, tint = queueOnContainer)
-                        Text("排队", style = headlineStyle(), color = queueOnContainer)
+                        IconBadge(Icons.Rounded.Schedule, container = queueBadgeContainer, tint = queueBadgeTint)
+                        Text("排队", style = headlineStyle(), color = MaterialTheme.colorScheme.onSurface)
                     }
                     Spacer(Modifier.height(6.dp))
                     if (myQueueAtArea != null) {
@@ -813,7 +824,7 @@ fun ShowerScreen(
                         Text(
                             if (queueTurn) "已到号" else if (pos > 0) "排队中 · 第 $pos 位" else "排队中",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = queueOnContainer,
+                            color = if (queueTurn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         )
                         val wait = myQueueAtArea.waitMinutes.takeIf { it > 0 }
                             ?: 0
@@ -824,7 +835,7 @@ fun ShowerScreen(
                                 else -> "到号后通知"
                             },
                             style = subheadlineStyle(),
-                            color = queueOnContainer,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (queueTurn) {
                             Spacer(Modifier.height(8.dp))
@@ -852,12 +863,12 @@ fun ShowerScreen(
                             Text("取消排队")
                         }
                     } else {
-                        Text("当前区域无空闲设备", style = headlineStyle(), color = queueOnContainer)
+                        Text("当前区域无空闲设备", style = headlineStyle(), color = MaterialTheme.colorScheme.onSurface)
                         Text(
                             if (queueNumAtArea > 0) "前方 $queueNumAtArea 人"
                             else "当前无人排队，加入后到号通知",
                             style = subheadlineStyle(),
-                            color = queueOnContainer,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         val otherQueue = queueInfo != null && queueInfo!!.areaId.isNotBlank() && queueInfo!!.areaId != areaId
                         PrismButton(

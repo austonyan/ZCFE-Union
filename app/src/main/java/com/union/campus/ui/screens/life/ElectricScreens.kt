@@ -82,6 +82,8 @@ import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.subheadlineStyle
+import com.union.campus.ui.prism.SurfaceLevel
+import com.union.campus.ui.prism.surfaceColorOf
 import kotlinx.coroutines.flow.first
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -149,7 +151,7 @@ fun WalletScreen(
                     val w = wallet
                     PrismCard(
                         modifier = Modifier.fillMaxWidth(),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        containerColor = surfaceColorOf(SurfaceLevel.Card),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
                     ) {
                         Text("余额 ¥ ${w?.balance ?: "—"}", style = pageTitleStyle(), color = MaterialTheme.colorScheme.onSurface)
@@ -527,7 +529,7 @@ fun ElectricScreen(
                             }
                         },
                         icon = Icons.Rounded.Bolt,
-                        container = if (isLow) PrismStatus.warningContainer() else MaterialTheme.colorScheme.surfaceContainerLow,
+                        container = if (isLow) PrismStatus.warningContainer() else surfaceColorOf(SurfaceLevel.Card),
                         onContainer = if (isLow) PrismStatus.onWarningContainer() else MaterialTheme.colorScheme.onSurface,
                         status = if (isLow) "余额低于 $lowThreshold 度" else null,
                         statusIcon = Icons.Rounded.WarningAmber,
@@ -793,7 +795,7 @@ fun UsageDetailScreen(
 
                     PrismCard(
                         modifier = Modifier.fillMaxWidth(),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        containerColor = surfaceColorOf(SurfaceLevel.Card),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
                     ) {
                         Text(

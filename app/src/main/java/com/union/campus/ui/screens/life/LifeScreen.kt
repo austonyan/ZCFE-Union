@@ -164,8 +164,8 @@ fun LifeScreen(
                 status = if (queueing) "有人排队 · 查看实时状态" else null,
                 statusIcon = Icons.Rounded.Schedule,
                 onClick = onOpenShower,
-                container = if (queueing) MaterialTheme.colorScheme.tertiaryContainer else surfaceColorOf(SurfaceLevel.Card),
-                onContainer = if (queueing) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface,
+                container = surfaceColorOf(SurfaceLevel.Card),
+                onContainer = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.fillMaxWidth(),
             )
 
