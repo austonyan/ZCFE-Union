@@ -35,7 +35,9 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Connected single-select controls: 24dp outside / 6dp inside, with a 2dp seam.
- * Selection changes shape as well as tone; every segment retains a 48dp touch target.
+ * Selection shares PrismChip's secondaryContainer/onSecondaryContainer tone and SelectedControl
+ * shape; disabled colors use the same 12% onSurface fill / 38% onSurface content pair.
+ * Every segment retains a 48dp touch target.
  * Minimum rather than fixed height allows the label to grow with the system font scale.
  */
 @Composable
@@ -115,8 +117,11 @@ private fun PrismSegment(
         bottomEnd = (if (last) outer else corner).dp,
     )
     val container by animateColorAsState(
-        targetValue = if (selected && enabled) MaterialTheme.colorScheme.secondaryContainer
-            else surfaceColorOf(SurfaceLevel.Inset),
+        targetValue = when {
+            !enabled -> MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Track)
+            selected -> MaterialTheme.colorScheme.secondaryContainer
+            else -> surfaceColorOf(SurfaceLevel.Inset)
+        },
         animationSpec = motion.tween(PrismMotion.Fast),
         label = "segment-container",
     )

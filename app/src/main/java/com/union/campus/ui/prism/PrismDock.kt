@@ -59,6 +59,8 @@ import com.union.campus.navigation.Screen
 
 /**
  * Prism 底部 dock：选中胶囊滑动、图标/文字颜色过渡、触感反馈。
+ * 选中项沿用 PrismChip/PrismSegmented 的 secondaryContainer/onSecondaryContainer 配色；
+ * 胶囊形状保留导航指示器自身的形态。
  * 与分组列表/卡片共享调和色阶；中等及以上窗口由原生 NavigationRail 接替。
  */
 @Composable

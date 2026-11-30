@@ -67,7 +67,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * 筛选芯片：中性未选中、secondaryContainer 配对选中、勾选与形状双重指示。
+ * 筛选芯片：中性未选中、secondaryContainer/onSecondaryContainer 配对选中；
+ * 禁用态统一用 onSurface 12% 底色与 38% 内容色，不再叠加第二层选中透明度。
  * 预留勾选位置，切换不会改变宽度；按压沿用统一的 motion / haptics。
  */
 @Composable
@@ -94,7 +95,7 @@ fun PrismChip(
     val pill = prismShape(radius)
     val container by animateColorAsState(
         targetValue = when {
-            !enabled -> surfaceColorOf(SurfaceLevel.Inset).withAlpha(PrismAlpha.Hint)
+            !enabled -> MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Track)
             selected -> MaterialTheme.colorScheme.secondaryContainer
             else -> surfaceColorOf(SurfaceLevel.Inset)
         },
@@ -103,7 +104,7 @@ fun PrismChip(
     )
     val content by animateColorAsState(
         targetValue = when {
-            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.withAlpha(PrismAlpha.Disabled)
+            !enabled -> MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Disabled)
             selected -> MaterialTheme.colorScheme.onSecondaryContainer
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
