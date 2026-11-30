@@ -126,13 +126,9 @@ fun UnionApp(modifier: Modifier = Modifier) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            enterTransition = { if (motion.enabled) PrismSpec.pushEnter else EnterTransition.None },
-            exitTransition = { if (motion.enabled) PrismSpec.pushExit else ExitTransition.None },
-            popEnterTransition = { if (motion.enabled) PrismSpec.popEnter else EnterTransition.None },
-            popExitTransition = { if (motion.enabled) PrismSpec.popExit else ExitTransition.None },
         ) {
             // ---------- 绑定流程 ----------
-            composable(Screen.Welcome.route) {
+            pushRoute(Screen.Welcome.route, motion.enabled) {
                 WelcomeScreen(
                     onStartBinding = { navController.navigate(Screen.LoginAcademic.route) },
                     onExplore = {
@@ -142,7 +138,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     },
                 )
             }
-            composable(Screen.LoginAcademic.route) {
+            pushRoute(Screen.LoginAcademic.route, motion.enabled) {
                 val credentialMode = navController.previousBackStackEntry?.destination?.route == Screen.Credentials.route
                 LoginAcademicScreen(
                     onBack = {
@@ -160,7 +156,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 )
             }
             // 初始化第三步：学习通（只读作业同步）。可从本页跳过，继续绑洗浴。
-            composable(Screen.LoginHomework.route) {
+            pushRoute(Screen.LoginHomework.route, motion.enabled) {
                 HomeworkLoginScreen(
                     onBack = { navController.popBackStack() },
                     onLoggedIn = { navController.navigate(Screen.LoginShower.route) },
@@ -168,7 +164,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     onSkip = { navController.navigate(Screen.LoginShower.route) },
                 )
             }
-            composable(Screen.LoginShower.route) {
+            pushRoute(Screen.LoginShower.route, motion.enabled) {
                 val credentialMode = navController.previousBackStackEntry?.destination?.route in
                     setOf(Screen.Credentials.route, Screen.Shower.route)
                 LoginShowerScreen(
@@ -186,7 +182,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     skipLabel = if (credentialMode) "取消" else "稍后绑定",
                 )
             }
-            composable(Screen.BindElectric.route) {
+            pushRoute(Screen.BindElectric.route, motion.enabled) {
                 val credentialMode = navController.previousBackStackEntry?.destination?.route == Screen.Credentials.route
                 BindElectricScreen(
                     onBack = {
@@ -203,7 +199,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     skipLabel = if (credentialMode) "取消" else "稍后绑定",
                 )
             }
-            composable(Screen.BindElectricAdd.route) {
+            pushRoute(Screen.BindElectricAdd.route, motion.enabled) {
                 BindElectricScreen(
                     onBack = { navController.popBackStack() },
                     onNext = {
@@ -215,7 +211,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     showProgress = false,
                 )
             }
-            composable(Screen.BindDone.route) {
+            pushRoute(Screen.BindDone.route, motion.enabled) {
                 BindDoneScreen(
                     onEnter = {
                         navController.navigate(Screen.Today.route) {
@@ -296,10 +292,10 @@ fun UnionApp(modifier: Modifier = Modifier) {
             }
 
             // ---------- 学习详情 ----------
-            composable(Screen.TimetableSettings.route) {
+            pushRoute(Screen.TimetableSettings.route, motion.enabled) {
                 TimetableSettingsScreen(onBack = { navController.popBackStack() })
             }
-            composable(Screen.CourseDetail.route) {
+            pushRoute(Screen.CourseDetail.route, motion.enabled) {
                 val cell = AppState.selectedCourse
                     ?: CourseCell("0", "未选择课程", "", "", 1, "1-2节", 1, 2, "")
                 CourseDetailScreen(
@@ -308,7 +304,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     onOpenTimetable = { navigateToTab(navController, Screen.Timetable) },
                 )
             }
-            composable(Screen.Grades.route) {
+            pushRoute(Screen.Grades.route, motion.enabled) {
                 GradesScreen(
                     onOpenGrade = { g ->
                         AppState.selectedGrade = g
@@ -317,7 +313,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     onBack = { navController.popBackStack() },
                 )
             }
-            composable(Screen.GradeDetail.route) {
+            pushRoute(Screen.GradeDetail.route, motion.enabled) {
                 val g = AppState.selectedGrade
                 if (g == null) {
                     navController.popBackStack()
@@ -325,7 +321,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     GradeDetailScreen(grade = g, onBack = { navController.popBackStack() })
                 }
             }
-            composable(Screen.Exams.route) {
+            pushRoute(Screen.Exams.route, motion.enabled) {
                 ExamsRoute(
                     onOpenExam = { e ->
                         AppState.selectedExam = e
@@ -334,7 +330,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     onBack = { navController.popBackStack() },
                 )
             }
-            composable(Screen.ExamDetail.route) {
+            pushRoute(Screen.ExamDetail.route, motion.enabled) {
                 val e = AppState.selectedExam
                 if (e == null) {
                     navController.popBackStack()
@@ -342,7 +338,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     ExamDetailScreen(exam = e, onBack = { navController.popBackStack() })
                 }
             }
-            composable(Screen.CourseSelect.route) {
+            pushRoute(Screen.CourseSelect.route, motion.enabled) {
                 CourseSelectScreen(
                     onBack = { navController.popBackStack() },
                     onConfirm = { c ->
@@ -351,7 +347,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     },
                 )
             }
-            composable(Screen.ConfirmSelection.route) {
+            pushRoute(Screen.ConfirmSelection.route, motion.enabled) {
                 val c = AppState.confirmCourse
                 if (c == null) {
                     navController.popBackStack()
@@ -362,13 +358,13 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     )
                 }
             }
-            composable(Screen.Evaluation.route) {
+            pushRoute(Screen.Evaluation.route, motion.enabled) {
                 EvaluationScreen(onBack = { navController.popBackStack() })
             }
-            composable(Screen.Textbooks.route) {
+            pushRoute(Screen.Textbooks.route, motion.enabled) {
                 TextbooksScreen(onBack = { navController.popBackStack() })
             }
-            composable(Screen.AcademicAffairs.route) {
+            pushRoute(Screen.AcademicAffairs.route, motion.enabled) {
                 AcademicAffairsScreen(
                     onBack = { navController.popBackStack() },
                     onOpen = { link ->
@@ -384,22 +380,22 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     },
                 )
             }
-            composable(Screen.StudentRecord.route) {
+            pushRoute(Screen.StudentRecord.route, motion.enabled) {
                 StudentRecordScreen(onBack = { navController.popBackStack() })
             }
-            composable(Screen.Homework.route) {
+            pushRoute(Screen.Homework.route, motion.enabled) {
                 HomeworkScreen(
                     onBack = { navController.popBackStack() },
                     onLogin = { navController.navigate(Screen.HomeworkLogin.route) },
                 )
             }
-            composable(Screen.HomeworkLogin.route) {
+            pushRoute(Screen.HomeworkLogin.route, motion.enabled) {
                 HomeworkLoginScreen(
                     onBack = { navController.popBackStack() },
                     onLoggedIn = { navController.popBackStack() },
                 )
             }
-            composable(Screen.Notices.route) {
+            pushRoute(Screen.Notices.route, motion.enabled) {
                 NoticesScreen(
                     onBack = { navController.popBackStack() },
                     onOpenNotice = { n ->
@@ -408,7 +404,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     },
                 )
             }
-            composable(Screen.NoticeDetail.route) {
+            pushRoute(Screen.NoticeDetail.route, motion.enabled) {
                 val n = AppState.selectedNotice
                 if (n == null) {
                     navController.popBackStack()
@@ -422,7 +418,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
             }
 
             // ---------- 生活详情 ----------
-            composable(Screen.Shower.route) {
+            pushRoute(Screen.Shower.route, motion.enabled) {
                 ShowerScreen(
                     onBack = { navController.popBackStack() },
                     onOpenWallet = { navController.navigate(Screen.Wallet.route) },
@@ -435,7 +431,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     onOpenSession = { navController.navigate(Screen.ShowerSession.route) },
                 )
             }
-            composable(Screen.DeviceDetail.route) {
+            pushRoute(Screen.DeviceDetail.route, motion.enabled) {
                 val d = AppState.selectedDevice
                 if (d == null) {
                     navController.popBackStack()
@@ -448,7 +444,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     )
                 }
             }
-            composable(Screen.ShowerSession.route) {
+            pushRoute(Screen.ShowerSession.route, motion.enabled) {
                 val session = activeSession
                 if (session == null) {
                     navController.popBackStack()
@@ -460,29 +456,29 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     )
                 }
             }
-            composable(Screen.Wallet.route) {
+            pushRoute(Screen.Wallet.route, motion.enabled) {
                 WalletScreen(
                     onBack = { navController.popBackStack() },
                     onOpenAllOrders = { navController.navigate(Screen.ShowerOrders.route) },
                 )
             }
-            composable(Screen.ShowerOrders.route) {
+            pushRoute(Screen.ShowerOrders.route, motion.enabled) {
                 ShowerOrdersScreen(onBack = { navController.popBackStack() })
             }
-            composable(Screen.Electric.route) {
+            pushRoute(Screen.Electric.route, motion.enabled) {
                 ElectricScreen(
                     onBack = { navController.popBackStack() },
                     onOpenUsage = { navController.navigate(Screen.UsageDetail.route) },
                     onOpenBind = { navController.navigate(Screen.BindElectricAdd.route) },
                 )
             }
-            composable(Screen.UsageDetail.route) {
+            pushRoute(Screen.UsageDetail.route, motion.enabled) {
                 UsageDetailScreen(onBack = { navController.popBackStack() })
             }
-            composable(Screen.FreeClassrooms.route) {
+            pushRoute(Screen.FreeClassrooms.route, motion.enabled) {
                 FreeClassroomsScreen(onBack = { navController.popBackStack() })
             }
-            composable(Screen.ClassroomDetail.route) {
+            pushRoute(Screen.ClassroomDetail.route, motion.enabled) {
                 ClassroomDetailScreen(
                     room = AppState.selectedAreaName.ifBlank { "教室" },
                     onBack = { navController.popBackStack() },
@@ -490,7 +486,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
             }
 
             // ---------- 我的详情 ----------
-            composable(Screen.Credentials.route) {
+            pushRoute(Screen.Credentials.route, motion.enabled) {
                 CredentialsCenterScreen(
                     onBack = { navController.popBackStack() },
                     onLogoutAll = {
@@ -512,10 +508,10 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     },
                 )
             }
-            composable(Screen.Reminders.route) {
+            pushRoute(Screen.Reminders.route, motion.enabled) {
                 RemindersCenterScreen(onBack = { navController.popBackStack() })
             }
-            composable(Screen.Settings.route) {
+            pushRoute(Screen.Settings.route, motion.enabled) {
                 SettingsScreen(
                     onBack = { navController.popBackStack() },
                     onOpenTimetableSettings = { navController.navigate(Screen.TimetableSettings.route) },
@@ -525,7 +521,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     onOpenHelp = { navController.navigate(Screen.Help.route) },
                 )
             }
-            composable(Screen.Privacy.route) {
+            pushRoute(Screen.Privacy.route, motion.enabled) {
                 PrivacyScreen(
                     onBack = { navController.popBackStack() },
                     onWipeAll = {
@@ -536,16 +532,16 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     requestBiometric = { MainActivityHolder.requestBiometric() },
                 )
             }
-            composable(Screen.About.route) {
+            pushRoute(Screen.About.route, motion.enabled) {
                 AboutScreen(
                     onBack = { navController.popBackStack() },
                     onOpenLicenses = { navController.navigate(Screen.Licenses.route) },
                 )
             }
-            composable(Screen.Licenses.route) {
+            pushRoute(Screen.Licenses.route, motion.enabled) {
                 LicensesScreen(onBack = { navController.popBackStack() })
             }
-            composable(Screen.Help.route) {
+            pushRoute(Screen.Help.route, motion.enabled) {
                 HelpScreen(onBack = { navController.popBackStack() })
             }
         }
@@ -564,6 +560,21 @@ private fun NavGraphBuilder.tabRoute(
         exitTransition = { if (animationsEnabled) PrismSpec.tabExit else ExitTransition.None },
         popEnterTransition = { if (animationsEnabled) PrismSpec.tabEnter else EnterTransition.None },
         popExitTransition = { if (animationsEnabled) PrismSpec.tabExit else ExitTransition.None },
+    ) { content() }
+}
+
+/** 详情/二级路由：统一使用 24dp push/pop，避免依赖 NavHost 默认转场。 */
+private fun NavGraphBuilder.pushRoute(
+    route: String,
+    animationsEnabled: Boolean,
+    content: @Composable () -> Unit,
+) {
+    composable(
+        route = route,
+        enterTransition = { if (animationsEnabled) PrismSpec.pushEnter else EnterTransition.None },
+        exitTransition = { if (animationsEnabled) PrismSpec.pushExit else ExitTransition.None },
+        popEnterTransition = { if (animationsEnabled) PrismSpec.popEnter else EnterTransition.None },
+        popExitTransition = { if (animationsEnabled) PrismSpec.popExit else ExitTransition.None },
     ) { content() }
 }
 
