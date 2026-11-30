@@ -8,6 +8,9 @@
 
 构建产物（`*.apk`）与签名密钥不入库；以下版本说明仅作发布记录。
 
+- **`郑财校园-release-v0.2.59.apk`** — 已签名 release APK（versionCode 64，v2 签名，CN=Zhengcai Union，有效期 10000 天）
+- v0.2.59 变更：交互体验协调性修复四项——洗浴/电费整卡容器色（tertiaryContainer/secondaryContainer）改为中性卡面 + 局部强调，低电量等告警状态色保留；筛选 chip / 分段控件 / 底部 Dock 选中态统一为 secondaryContainer/onSecondaryContainer 配对；帮助页、账号状态、学习通作业与登录页补齐 PrismTextRole 文字语义角色与 prismEdge() 卡片描边；UnionApp.kt 全部 44 个路由核验转场分类，5 个 Tab 根路由走 fade-through，其余二级/详情/表单页统一走 24dp push 位移，不再隐式依赖 NavHost 默认转场
+- v0.2.59 校验：146 项单元测试通过；lintDebug 0 error（既有 warning/hint 未增加）；assembleRelease/assembleDebug 均通过；v2 签名与 16 KB 对齐验证通过
 - **`郑财校园-release-v0.2.58.apk`** — 已签名 release APK（versionCode 63，v2 签名，CN=Zhengcai Union，有效期 10000 天）
 - **GitHub Release**：<https://github.com/austonyan/ZCFE-Union/releases/tag/v0.2.58> — 附件 `ZCFE-Union-v0.2.58.apk`（v0.2.55 / v0.2.54 / v0.2.53 / v0.2.52 / v0.2.51 仍在）
 - v0.2.58 变更：修复 Prism 开关滑块垂直居中——轨道容器已是 CenterStart，旧代码又叠加 `(32 - 滑块)/2` 的 offset，滑块被压到轨道下沿。其余同 v0.2.57（v0.2.56 / v0.2.57 因开关状态与居中 bug 已撤回）：开 / 关滑块位置、禁用态按 material3 disabled token 重做、未选中补 2dp 描边、位置与尺寸分离动画；界面层级与 UX 重排、学习通正式进入账号体系（我的页四个平台行 + 行内体检、凭证中心四张卡、全部退出与清除数据一并退出学习通）、学习通作业独立分组并按缓存显示未交条数与最近截止、空闲教室收敛到「教务 → 全部教务事务」、设置与提醒中心按新层级分组、关于页接入检查更新 / 链接组 / 开源许可；另修成绩刷新误报、电费解绑误报与学习通副标题过期。设计与证据见 `docs/ui-ia-redesign-2026-11-28.md`、`docs/about-page-2026-11-29.md`、`docs/ux-heuristic-audit-2026-11-28.md`
