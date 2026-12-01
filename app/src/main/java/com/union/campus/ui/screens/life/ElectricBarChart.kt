@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,8 +28,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.union.campus.domain.ElectricStats
@@ -41,6 +44,9 @@ import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.withAlpha
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /** 柱状图上的一个数据点。 */
 data class ElectricBar(val label: String, val value: Double)
@@ -70,12 +76,6 @@ fun ElectricBarChart(
     }
 
     val maxValue = bars.maxOf { it.value }.takeIf { it > 0.0 } ?: 1.0
-    val labelStep = when {
-        bars.size <= 7 -> 1
-        bars.size <= 14 -> 2
-        bars.size <= 31 -> 5
-        else -> 7
-    }
     val gridColor = MaterialTheme.colorScheme.outlineVariant.withAlpha(PrismAlpha.Hint)
     // 轴标签/数值标签是文字：不叠二次 alpha；网格线与柱体仍是上面的非文字 alpha。
     val labelColor = prismTextMuted()
@@ -112,7 +112,7 @@ fun ElectricBarChart(
             }
         }
         Spacer(Modifier.height(6.dp))
-        Box(Modifier.fillMaxWidth().height(160.dp)) {
+        Box(Modifier.fillMaxWidth().height(180.dp)) {
             Canvas(Modifier.fillMaxSize()) {
                 for (index in 0..3) {
                     val y = size.height * index / 3f
@@ -193,16 +193,19 @@ fun ElectricBarChart(
                                     ),
                             )
                         }
-                        Text(
-                            if (index % labelStep == 0 || index == bars.lastIndex) bar.label else "",
-                            style = caption2Style(),
-                            color = labelColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Clip,
-                        )
+                        // 轴标签统一由 AxisLabelRow 画在下方；这里只给文字留出高度。
+                        Spacer(Modifier.height(20.dp))
                     }
                 }
             }
+            AxisLabelRow(
+                bars = bars,
+                color = labelColor,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(20.dp),
+            )
         }
     }
 }
@@ -210,4 +213,83 @@ fun ElectricBarChart(
 private fun indexAt(x: Float, width: Int, count: Int): Int {
     if (width <= 0 || count <= 0) return 0
     return (x / width * count).toInt().coerceIn(0, count - 1)
+}
+
+/** 横轴最多显示几个刻度：再多就只标整数周/整数天，避免密到读不出。 */
+internal const val MAX_AXIS_LABELS = 8
+
+/**
+ * 每隔几根柱子标一个日期：先保证文字不重叠，再限制总量不超过 [MAX_AXIS_LABELS]。
+ * 7 天时步长是 1（每天都标），30 天在手机宽度上会抽到 8 个左右。
+ */
+internal fun axisLabelStep(count: Int, widthPx: Int, widestLabelPx: Int, gapPx: Int): Int {
+    if (count <= 0 || widthPx <= 0) return 1
+    val slot = widthPx.toFloat() / count
+    val byWidth = ceil((widestLabelPx + gapPx) / slot).toInt().coerceAtLeast(1)
+    val byCount = ceil(count.toFloat() / MAX_AXIS_LABELS).toInt().coerceAtLeast(1)
+    return maxOf(byWidth, byCount)
+}
+
+/** 要画标签的下标：从最后一天往前数，保证最新日期一定有一个。 */
+internal fun axisTickIndices(count: Int, step: Int): List<Int> {
+    if (count <= 0) return emptyList()
+    val last = count - 1
+    return (0 until count).filter { it == last || (last - it) % step == 0 }
+}
+
+/**
+ * 轴标签层：标签独立于柱子排版，不再被单根柱子的窄宽度裁掉。
+ *
+ * 按「可用宽度 / 标签实际宽度」决定每隔几根标一次，并从最后一天往前数，
+ * 保证最新日期一定有标签；放不下时宁可少标，也不让文字互相压住。
+ */
+@Composable
+private fun AxisLabelRow(
+    bars: List<ElectricBar>,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier) {
+        val widthPx = constraints.maxWidth
+        val measurer = rememberTextMeasurer()
+        val style = caption2Style()
+        val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
+        // 先量出最宽的日期，再决定抽稀步长；只组合真正要显示的刻度，
+        // 读屏也不会把 30 个日期全念一遍。
+        val widest = remember(bars) {
+            bars.maxOfOrNull { measurer.measure(it.label, style).size.width } ?: 0
+        }
+        val step = axisLabelStep(bars.size, widthPx, widest, gap)
+        val ticks = remember(bars, step) { axisTickIndices(bars.size, step) }
+        val slot = widthPx.toFloat() / bars.size.coerceAtLeast(1)
+
+        Layout(
+            content = {
+                ticks.forEach { index ->
+                    Text(
+                        bars[index].label,
+                        style = style,
+                        color = color,
+                        maxLines = 1,
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) { measurables, constraints ->
+            val placeables = measurables.map { it.measure(Constraints()) }
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                var lastRight = Int.MIN_VALUE
+                placeables.forEachIndexed { i, placeable ->
+                    val center = ((ticks[i] + 0.5f) * slot).roundToInt()
+                    val x = (center - placeable.width / 2)
+                        .coerceIn(0, (constraints.maxWidth - placeable.width).coerceAtLeast(0))
+                    if (x < lastRight + gap || x + placeable.width > constraints.maxWidth) {
+                        return@forEachIndexed
+                    }
+                    placeable.place(x, 0)
+                    lastRight = x + placeable.width
+                }
+            }
+        }
+    }
 }

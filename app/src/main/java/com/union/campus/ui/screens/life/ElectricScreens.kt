@@ -72,6 +72,8 @@ import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
+import com.union.campus.ui.prism.PrismRecordEntry
+import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.CardHeader
@@ -183,15 +185,16 @@ fun WalletScreen(
                         if (orders.isEmpty()) {
                             NullStatus(Icons.Rounded.ReceiptLong, "暂无消费记录", "洗浴结束后显示账单")
                         } else {
-                            PrismGroupedList {
-                                orders.forEach { o ->
-                                    PrismRow(
+                            PrismRecordTable(
+                                entries = orders.map { o ->
+                                    PrismRecordEntry(
                                         title = o.time,
-                                        subtitle = "${o.deviceName} · ${o.durationText.ifBlank { "时长 —" }} · ¥ ${o.amount}",
-                                        leading = { IconBadge(Icons.Rounded.ReceiptLong) },
+                                        detail = "${o.deviceName} · ${o.durationText.ifBlank { "时长 —" }}",
+                                        amount = "¥ ${o.amount}",
                                     )
-                                }
-                            }
+                                },
+                                leading = Icons.Rounded.ReceiptLong,
+                            )
                         }
                     }
                 }
@@ -265,15 +268,16 @@ fun ShowerOrdersScreen(
                         style = footnoteStyle(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    PrismGroupedList {
-                        orders.forEach { o ->
-                            PrismRow(
+                    PrismRecordTable(
+                        entries = orders.map { o ->
+                            PrismRecordEntry(
                                 title = o.time,
-                                subtitle = "${o.deviceName} · ${o.durationText.ifBlank { "时长 —" }} · ¥ ${o.amount}",
-                                leading = { IconBadge(Icons.Rounded.ReceiptLong) },
+                                detail = "${o.deviceName} · ${o.durationText.ifBlank { "时长 —" }}",
+                                amount = "¥ ${o.amount}",
                             )
-                        }
-                    }
+                        },
+                        leading = Icons.Rounded.ReceiptLong,
+                    )
                     if (!isLast) {
                         PrismButton(
                             onClick = { loadNext() },
@@ -876,21 +880,20 @@ fun UsageDetailScreen(
                     ) {
                         val sorted = u.days.sortedByDescending { it.date }
                         val visible = if (showAll) sorted else sorted.take(7)
-                        PrismGroupedList {
-                            visible.forEach { d ->
+                        PrismRecordTable(
+                            entries = visible.map { d ->
                                 val dayCost = ElectricStats.cost(ElectricStats.useValue(d.use), price)
-                                val subtitle = buildString {
-                                    append("${d.use} 度")
-                                    if (dayCost != null) append(" · ¥${ElectricStats.formatMoney(dayCost)}")
-                                    if (d.balance.isNotBlank()) append(" · 余额 ${d.balance} 度")
-                                }
-                                PrismRow(
+                                PrismRecordEntry(
                                     title = TimeText.normalize(d.date),
-                                    subtitle = subtitle,
-                                    leading = { IconBadge(Icons.Rounded.BarChart) },
+                                    detail = buildString {
+                                        append("${d.use} 度")
+                                        if (d.balance.isNotBlank()) append(" · 余额 ${d.balance} 度")
+                                    },
+                                    amount = dayCost?.let { "¥${ElectricStats.formatMoney(it)}" },
                                 )
-                            }
-                        }
+                            },
+                            leading = Icons.Rounded.BarChart,
+                        )
                     }
                     if (price == null) {
                         Text(
