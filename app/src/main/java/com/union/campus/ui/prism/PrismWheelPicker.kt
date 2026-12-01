@@ -5,13 +5,12 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -25,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,7 +34,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -76,7 +73,7 @@ fun PrismNumberWheelSheet(
     ) {
         Column(
             Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
             Text(title, style = pageTitleStyle())
@@ -87,18 +84,26 @@ fun PrismNumberWheelSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            // 定高滚轮在剩余空间里垂直居中、取消/保存按钮固定吸附底部：
+            // 标题贴顶、按钮贴底，中间用 weight 吃掉剩余高度并居中滚轮——半屏档与
+            // 全屏档下滚轮都稳定落在视觉中心，按钮也不会被滚轮高度顶得悬空。
             // key 让滚轮跟着面板一起重置，避免「滚动 → 回写 draft → 又把轮盘滚回去」的自我打架。
-            key(visible) {
-                NumberWheel(
-                    range = range,
-                    selected = draft,
-                    unit = unit,
-                    onSelected = { draft = it },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                key(visible) {
+                    NumberWheel(
+                        range = range,
+                        selected = draft,
+                        unit = unit,
+                        onSelected = { draft = it },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
-            Spacer(Modifier.height(8.dp))
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -138,7 +143,6 @@ private fun NumberWheel(
     rows: Int = 5,
 ) {
     val haptics = rememberPrismHaptics()
-    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val itemPx = with(density) { itemHeight.toPx() }
     val lastIndex = range.last - range.first
@@ -167,25 +171,23 @@ private fun NumberWheel(
             .semantics {
                 contentDescription = "数值选择，当前 ${range.first + currentIndex} $unit"
             }
-            .draggable(
-                orientation = Orientation.Vertical,
-                state = rememberDraggableState { delta ->
-                    scope.launch {
-                        offset.snapTo((offset.value - delta).coerceIn(0f, maxOffset))
-                    }
-                },
-                onDragStopped = { velocity ->
+            .then(
+                // 跟手拖动 + 松手吸附：复用 PrismDragSnap 里的公共手势驱动。
+                rememberFollowDrag(
+                    offset = offset,
+                    axis = Orientation.Vertical,
+                    bounds = 0f..maxOffset,
+                    dragSign = -1f,
+                ) { velocity ->
                     // 甩动时按速度多走一点，落点仍然吸附到整格。
                     val target = wheelSnapIndex(offset.value, velocity, itemPx, lastIndex)
-                    scope.launch {
-                        offset.animateTo(
-                            target * itemPx,
-                            spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMediumLow,
-                            ),
-                        )
-                    }
+                    offset.animateTo(
+                        target * itemPx,
+                        spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                    )
                 },
             ),
     ) {
@@ -248,6 +250,4 @@ internal fun wheelSnapIndex(
     velocityPxPerSecond: Float,
     itemPx: Float,
     lastIndex: Int,
-): Int = wheelIndexAt(offsetPx - velocityPxPerSecond * FLICK_PROJECTION, itemPx, lastIndex)
-
-private const val FLICK_PROJECTION = 0.12f
+): Int = wheelIndexAt(offsetPx - velocityPxPerSecond * DragFlickProjection, itemPx, lastIndex)

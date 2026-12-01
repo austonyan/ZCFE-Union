@@ -1,6 +1,9 @@
 package com.union.campus.ui.screens.study
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -8,6 +11,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -49,8 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -85,6 +88,7 @@ import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.DragFlickProjection
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.buttonLabelStyle
 import com.union.campus.ui.prism.caption2Style
@@ -92,11 +96,13 @@ import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.prismCoursePalette
 import com.union.campus.ui.prism.prismTextFaint
 import com.union.campus.ui.prism.prismTextMuted
+import com.union.campus.ui.prism.rememberFollowDrag
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.withAlpha
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
+import kotlin.math.abs
 
 /** 课表：页头、周次切换、网格课表；作息在右上角设置，空教室入口留在生活与教务页。 */
 @Suppress("UnusedContentLambdaTargetStateParameter")
@@ -265,61 +271,81 @@ fun TimetableScreen(
             onThisWeek = { goThisWeek() },
         )
 
-        // 左右滑动切周：竖向滚动仍归课表自己，只有横向位移超过阈值才翻周。
-        val swipeThreshold = with(LocalDensity.current) { 56.dp.toPx() }
-        Box(
+        // 左右拖动切周：复用 NumberWheel 的「跟手拖动 + 松手吸附」逻辑（见 PrismDragSnap）。
+        // 拖动时整块课表跟手横向平移；松手按位移/甩速预判翻到相邻周，否则弹簧回位到 0。
+        // 竖向滚动仍归课表自己：横向 draggable 只认横向手势，越过 slop 才接管。
+        val density = LocalDensity.current
+        val flingDistance = with(density) { 56.dp.toPx() }
+        BoxWithConstraints(
             Modifier
                 .weight(1f)
-                .fillMaxWidth()
-                .pointerInput(week, dayCount, maxWeek) {
-                    var dragX = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { dragX = 0f },
-                        onHorizontalDrag = { _, amount -> dragX += amount },
-                        onDragEnd = {
-                            when {
-                                dragX <= -swipeThreshold -> changeWeek(1)
-                                dragX >= swipeThreshold -> changeWeek(-1)
-                            }
-                            dragX = 0f
-                        },
-                        onDragCancel = { dragX = 0f },
-                    )
-                },
+                .fillMaxWidth(),
         ) {
-            if (!jw.isBound() && timetable == null) {
-                NullStatus(
-                    icon = Icons.Rounded.MenuBook,
-                    title = "登录后查看课表",
-                    subtitle = "请在「我的 → 凭证中心」登录教务以同步课表",
+            val widthPx = with(density) { maxWidth.toPx() }
+            // 拖动位移收在 ±半屏内：既能跟手看清方向，又不会把大块空白拖进视野。
+            val weekOffset = remember { Animatable(0f) }
+            val weekDrag = rememberFollowDrag(
+                offset = weekOffset,
+                axis = Orientation.Horizontal,
+                bounds = -widthPx * 0.5f..widthPx * 0.5f,
+                dragSign = 1f,
+            ) { velocity ->
+                // 按甩动速度预判落点：向左甩 → 下一周，向右甩 → 上一周，否则回位。
+                val projected = weekOffset.value + velocity * DragFlickProjection
+                val advance = if (abs(projected) > flingDistance) {
+                    if (projected < 0f) 1 else -1
+                } else {
+                    0
+                }
+                if (advance != 0 && (week + advance) in 1..maxWeek) changeWeek(advance)
+                weekOffset.animateTo(
+                    0f,
+                    spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
                 )
-            } else {
-                AnimatedContent(
-                    targetState = week,
-                    modifier = Modifier.fillMaxSize(),
-                    transitionSpec = {
-                        if (weekDirection == 0) {
-                            fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
-                                fadeOut(motion.tween(PrismMotion.Fast))
-                        } else {
-                            val direction = if (weekDirection > 0) 1 else -1
-                            (slideInHorizontally(motion.tween(PrismMotion.Emphasized)) { it / 6 * direction } +
-                                fadeIn(motion.tween(PrismMotion.Quick))) togetherWith
-                                (slideOutHorizontally(motion.tween(PrismMotion.Emphasized)) { -it / 6 * direction } +
-                                    fadeOut(motion.tween(PrismMotion.Fast)))
-                        }
-                    },
-                    label = "timetable-week",
-                ) { _ ->
-                    TimetableGrid(
-                        timetable = timetable,
-                        dayCount = dayCount,
-                        config = scheduleConfig,
-                        nowTick = nowTick,
-                        isCurrentWeek = week == currentWeek,
-                        onOpenCourse = onOpenCourse,
-                        modifier = Modifier.fillMaxSize(),
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { translationX = weekOffset.value }
+                    .then(weekDrag),
+            ) {
+                if (!jw.isBound() && timetable == null) {
+                    NullStatus(
+                        icon = Icons.Rounded.MenuBook,
+                        title = "登录后查看课表",
+                        subtitle = "请在「我的 → 凭证中心」登录教务以同步课表",
                     )
+                } else {
+                    AnimatedContent(
+                        targetState = week,
+                        modifier = Modifier.fillMaxSize(),
+                        transitionSpec = {
+                            if (weekDirection == 0) {
+                                fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
+                                    fadeOut(motion.tween(PrismMotion.Fast))
+                            } else {
+                                val direction = if (weekDirection > 0) 1 else -1
+                                (slideInHorizontally(motion.tween(PrismMotion.Emphasized)) { it / 6 * direction } +
+                                    fadeIn(motion.tween(PrismMotion.Quick))) togetherWith
+                                    (slideOutHorizontally(motion.tween(PrismMotion.Emphasized)) { -it / 6 * direction } +
+                                        fadeOut(motion.tween(PrismMotion.Fast)))
+                            }
+                        },
+                        label = "timetable-week",
+                    ) { _ ->
+                        TimetableGrid(
+                            timetable = timetable,
+                            dayCount = dayCount,
+                            config = scheduleConfig,
+                            nowTick = nowTick,
+                            isCurrentWeek = week == currentWeek,
+                            onOpenCourse = onOpenCourse,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         }
