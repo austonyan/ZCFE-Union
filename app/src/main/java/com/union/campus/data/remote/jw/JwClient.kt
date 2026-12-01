@@ -228,7 +228,7 @@ class JwClient(
             // 用 ConfigMissing 让这句话作为 userMessage 上屏；Upstream 会把原因藏进 debugDetail。
             if (JwCrypto.H5_ENCRYPT_KEY.isEmpty()) {
                 throw AppError.ConfigMissing(
-                    "当前构建没有配置教务 H5 加密常量（local.properties 的 jw.h5EncryptKey），课表与成绩无法加载",
+                    "应用缺少教务配置，课表与成绩无法加载。请向应用维护者反馈",
                 )
             }
             val param = JwCrypto.ofEncrypt(qs)

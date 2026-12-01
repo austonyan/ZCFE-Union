@@ -211,7 +211,7 @@ class XxtClient(
             if (!status) {
                 val msg = obj["msg2"]?.jsonPrimitive?.content
                     ?: obj["msg"]?.jsonPrimitive?.content
-                    ?: "账号或密码错误，也可能需要先在网页端完成验证码"
+                    ?: "学习通登录未完成，请稍后重试"
                 throw AppError.BadCredentials(AppError.Module.XXT, msg)
             }
             signatureCache.clear()

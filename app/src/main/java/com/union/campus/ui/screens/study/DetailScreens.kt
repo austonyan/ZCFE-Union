@@ -168,7 +168,7 @@ fun CourseDetailScreen(
                     )
                 }
                 Text(
-                    "来自教务课表，课程颜色与课表一致",
+                    "来自教务课表",
                     style = footnoteStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -185,7 +185,7 @@ fun CourseDetailScreen(
             PrismButton(onClick = onOpenTimetable, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.Group, null)
                 Spacer(Modifier.width(8.dp))
-                Text("查看同班课表")
+                Text("查看课表")
             }
             PrismButton(
                 filled = false,
@@ -352,12 +352,12 @@ fun ExamsScreen(
                 // 只有真的没有数据时才整页报错；刷新失败保留上次结果并说明。
                 error != null && exams.isEmpty() -> PrismErrorState(
                     message = error,
-                    hint = if (isAuth) "请在「我的 → 凭证中心」重新登录" else null,
+                    hint = if (isAuth) "到「我的 → 凭证中心」重新登录教务" else null,
                     onRetry = onRetry,
                 )
                 exams.isEmpty() -> com.union.campus.ui.prism.NullStatus(
                     icon = Icons.Rounded.Event,
-                    title = "考试安排未发布",
+                    title = "暂无考试安排",
                     subtitle = "考试安排通常在考前 2–4 周发布",
                 )
                 else -> {
@@ -460,9 +460,13 @@ fun ExamDetailScreen(
                 }
             }
             PrismCard {
-                CardHeader("考试提醒")
+                CardHeader("考试待办")
                 Spacer(Modifier.height(6.dp))
-                Text("已设考前 7 天、1 天、2 小时提醒，可在提醒中心关闭", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "最近的考试会显示在今天页待办；提醒中心可关闭考试提醒。",
+                    style = subheadlineStyle(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             PrismButton(
                 onClick = { addToCalendar(exam.courseName, "${exam.time} ${exam.location} ${exam.seatNo}") },

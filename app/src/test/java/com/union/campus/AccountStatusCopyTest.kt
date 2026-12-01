@@ -63,7 +63,7 @@ class AccountStatusCopyTest {
             AccountPlatform.Electric to AccountCheck(AccountCheckState.UNBOUND),
         )
         val summary = accountCheckSummary(results)
-        assertEquals(true, summary.contains("学习通：登录失效，请重新登录"))
+        assertEquals(true, summary.contains("学习通：登录已失效，重新登录"))
         assertEquals(true, summary.contains("洗浴：网络连接失败"))
         assertEquals(true, summary.contains("电费：未绑定"))
         assertEquals(false, summary.contains("教务："))
@@ -72,6 +72,6 @@ class AccountStatusCopyTest {
     @Test
     fun allHealthySummaryIsOneSentence() {
         val results = AccountPlatform.All.map { it to AccountCheck(AccountCheckState.OK) }
-        assertEquals("四个平台凭证正常", accountCheckSummary(results))
+        assertEquals("四个平台账号均正常", accountCheckSummary(results))
     }
 }

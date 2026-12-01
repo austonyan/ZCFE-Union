@@ -133,7 +133,7 @@ fun ShowerScreen(
                         orgId = savedOrg
                         error = null
                     } else {
-                        error = "未找到所属学校，请在「我的 → 凭证中心」重新登录大白U帮"
+                        error = "未找到所属学校。到「我的 → 凭证中心」重新登录大白U帮"
                         loading = false
                     }
                     return@launchUi
@@ -301,7 +301,7 @@ fun ShowerScreen(
                 ?: list.firstOrNull { it.name == savedName }
                 ?: list.firstOrNull()
             if (target == null) {
-                error = "该校区暂无洗浴区域"
+                error = "暂无可选洗浴区域"
                 loading = false
             } else {
                 areaId = target.id
@@ -328,7 +328,7 @@ fun ShowerScreen(
                 if (ex is kotlinx.coroutines.CancellationException) throw ex
                 if (ex is AppError.AuthExpired || ex is AppError.Network) throw ex
                 // 设备接口异常（常见 code=139）不要让整页变成“数据源异常”
-                deviceError = "设备加载失败，请切换区域或稍后重试"
+                deviceError = "切换区域或稍后重试"
                 emptyList()
             }
             queueInfo = runCatching { shower.myQueue() }.getOrNull()
@@ -396,7 +396,7 @@ fun ShowerScreen(
             if (queueNotifiedFor != key) {
                 queueNotifiedFor = key
                 haptics.success()
-                messenger.success("已到号，请在洗浴页预约空闲设备")
+                messenger.success("已到号，可预约空闲设备")
             }
         }
     }
@@ -547,7 +547,7 @@ fun ShowerScreen(
                     haptics.success()
                     messenger.success("预约成功，请在倒计时内启动设备")
                 } else {
-                    messenger.info("预约已提交，请稍后刷新确认")
+                    messenger.info("预约已提交，结果待确认。稍后查看预约状态，勿重复预约。")
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -581,7 +581,7 @@ fun ShowerScreen(
                 if (device != null) {
                     startConfirm = device
                 } else {
-                    result = "已预约 ${latest.areaName.ifBlank { "其他区域" }}，请切换至该区域启动"
+                    result = "已预约 ${latest.areaName.ifBlank { "其他区域" }}，当前未找到该设备。稍后查看设备状态再启动。"
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -629,7 +629,7 @@ fun ShowerScreen(
             reservation = runCatching { shower.refreshReservation() }.getOrNull()
             devices = runCatching { shower.devices(areaId, forceRefresh = true) }
                 .getOrDefault(devices)
-            messenger.warning("预约已超时，已尝试取消，请刷新确认")
+            messenger.warning("预约已超时，已尝试取消；取消结果以预约卡片显示为准")
         }
     }
 
@@ -638,8 +638,8 @@ fun ShowerScreen(
         val areaText = selectedArea?.name ?: "当前区域"
         val buildingText = selectedBuilding?.let { buildingLabel(it.name) } ?: "当前楼栋"
         PrismAlertDialog(
-            title = "预约洗浴位置",
-            body = "设备 ${device.name} · $buildingText $areaText\n确认预约？请在预约倒计时内启动，超时自动取消。",
+            title = "预约洗浴设备",
+            body = "设备 ${device.name} · $buildingText $areaText\n预约后请在倒计时内启动，超时会自动取消。",
             confirmText = "预约",
             onConfirm = {
                 reserveTarget = null
@@ -654,7 +654,7 @@ fun ShowerScreen(
         val buildingText = selectedBuilding?.let { buildingLabel(it.name) } ?: "当前楼栋"
         PrismAlertDialog(
             title = "启动设备",
-            body = "设备 ${device.name} · $buildingText $areaText\n确认启动并开始计费？",
+            body = "设备 ${device.name} · $buildingText $areaText\n启动设备将开始计费。",
             confirmText = "启动设备",
             onConfirm = {
                 startConfirm = null
@@ -676,7 +676,7 @@ fun ShowerScreen(
                         result = e.userMessage
                         reservation = runCatching { shower.refreshReservation() }.getOrNull()
                     } catch (e: Exception) {
-                        result = "启动失败：${e.userFacingMessage()}，请刷新设备状态"
+                        result = "启动失败：${e.userFacingMessage()}。请确认设备与预约状态后再操作"
                     }
                 }
             },
@@ -686,7 +686,7 @@ fun ShowerScreen(
     if (queueConfirm) {
         PrismAlertDialog(
             title = "加入排队",
-            body = "当前无空闲设备，确认排队？请保持本页打开，到号后在本页预约，并在倒计时内启动。",
+            body = "当前无空闲设备。排队需保持本页打开；到号后在本页预约，并在倒计时内启动。",
             confirmText = "加入排队",
             onConfirm = { queueConfirm = false; joinQueue() },
             onDismiss = { queueConfirm = false },
@@ -695,7 +695,7 @@ fun ShowerScreen(
     if (cancelQueueConfirm) {
         PrismAlertDialog(
             title = "取消排队",
-            body = "确认取消排队？再次加入需重新排队。",
+            body = "再次加入需重新排队。",
             confirmText = "取消排队",
             destructive = true,
             onConfirm = { cancelQueueConfirm = false; cancelQueue() },
@@ -703,7 +703,7 @@ fun ShowerScreen(
         )
     }
     if (result != null) {
-        PrismAlertDialog(title = "提示", body = result ?: "", confirmText = "确定", dismissText = null,
+        PrismAlertDialog(title = "操作结果", body = result ?: "", confirmText = "确定", dismissText = null,
             onConfirm = { result = null }, onDismiss = { result = null })
     }
 
@@ -741,7 +741,7 @@ fun ShowerScreen(
                             tint = MaterialTheme.colorScheme.onTertiaryContainer,
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("洗浴进行中 · 返回计时页", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurface)
+                        Text("洗浴进行中 · 查看本次洗浴", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -784,7 +784,7 @@ fun ShowerScreen(
 
             if (buildings.isEmpty() && areas.isNotEmpty()) {
                 Text(
-                    "楼栋列表不可用，已显示本校区全部洗浴区域",
+                    "当前显示本校区全部洗浴区域",
                     style = footnoteStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -831,7 +831,7 @@ fun ShowerScreen(
                         Text(
                             when {
                                 queueTurn -> "已有空闲设备，请预约并在倒计时内启动"
-                                wait > 0 -> "预计等待 $wait 分钟，到号后通知"
+                                wait > 0 -> "预计等待 $wait 分钟。开启提醒且本页打开时，到号会提醒。"
                                 else -> "到号后通知"
                             },
                             style = subheadlineStyle(),
@@ -866,7 +866,7 @@ fun ShowerScreen(
                         Text("当前区域无空闲设备", style = headlineStyle(), color = MaterialTheme.colorScheme.onSurface)
                         Text(
                             if (queueNumAtArea > 0) "前方 $queueNumAtArea 人"
-                            else "当前无人排队，加入后到号通知",
+                            else "当前无人排队。加入后，开启提醒且本页打开时才会收到到号提醒。",
                             style = subheadlineStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -913,7 +913,7 @@ fun ShowerScreen(
                 devices.isEmpty() -> NullStatus(
                     Icons.Rounded.Shower,
                     if (deviceError != null) "设备加载失败" else "暂无设备数据",
-                    deviceError ?: "暂无设备信息；无空位时可在上方排队",
+                    deviceError ?: "切换区域查看设备",
                 )
                 else -> {
                     val using = devices.count { it.state == 1 }
@@ -945,7 +945,7 @@ fun ShowerScreen(
                             Icon(Icons.Rounded.Schedule, null)
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                if (firstIdle != null) "预约空闲位置" else "空闲设备加载中",
+                                if (firstIdle != null) "预约空闲设备" else "空闲设备加载中",
                                 maxLines = 1,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )

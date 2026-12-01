@@ -39,8 +39,8 @@ class TodoRepository constructor(
                     id = "evaluations",
                     source = "jw",
                     type = "evaluation",
-                    title = "待评 $pendingCount 门",
-                    subtitle = "截止以教务为准 · 请逐门确认提交",
+                    title = "$pendingCount 门课程待评",
+                    subtitle = "逐门确认并提交，截止时间以教务为准",
                     dueText = "",
                     deepLink = "evaluation",
                 )
@@ -81,7 +81,7 @@ class TodoRepository constructor(
                         id = "low_electric",
                         source = "electric",
                         type = "lowElectric",
-                        title = "电费低于 $threshold 度",
+                        title = "剩余电量低于 $threshold 度",
                         subtitle = "${room.fullName} · 剩余 ${balance?.kwh ?: "?"} 度 · ${fmt.format(Date())}",
                         deepLink = "electric",
                     )

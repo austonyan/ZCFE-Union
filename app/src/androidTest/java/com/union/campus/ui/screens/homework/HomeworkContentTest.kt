@@ -74,8 +74,8 @@ class HomeworkContentTest {
         compose.onNodeWithText("第一次作业").assertExists()
         compose.onNodeWithText("24 小时内 · 1").assertExists()
         compose.onNodeWithText("3 天内 · 1").assertExists()
-        // 倒计时徽标：5 小时
-        compose.onNodeWithText("5h").assertExists()
+        // 倒计时徽标：5 小时（单位用中文，不再用 h）
+        compose.onNodeWithText("5小时").assertExists()
         // 默认只看未交，已交作业不占位置
         compose.onNodeWithText("已完成作业").assertDoesNotExist()
         capture("xxt-homework-ready.png")
@@ -118,7 +118,7 @@ class HomeworkContentTest {
             ),
         )
         compose.onNodeWithText("截止未知 · 1").assertExists()
-        compose.onNodeWithText("待公布").assertExists()
+        compose.onNodeWithText("截止未知").assertExists()
     }
 
     @Test

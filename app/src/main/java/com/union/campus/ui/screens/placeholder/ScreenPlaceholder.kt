@@ -54,7 +54,7 @@ fun ScreenPlaceholder(
                 )
                 PrismCard {
                     Text(
-                        text = "功能开发中。",
+                        text = "此功能暂不可用",
                         style = bodyStyle(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -63,8 +63,8 @@ fun WelcomeScreen(
         Spacer(Modifier.height(8.dp))
 
         OnboardingIntro(
-            title = "校园服务统一入口",
-            description = "绑定本人账号，或先逛逛。",
+            title = "四个平台账号",
+            description = "可全部跳过，之后在凭证中心补绑。",
             icon = Icons.Rounded.School,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

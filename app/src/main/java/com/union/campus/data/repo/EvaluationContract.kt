@@ -144,7 +144,7 @@ internal fun validateEvaluationAnswers(form: EvaluationForm, answers: Map<String
                 val value = answer.toBigDecimalOrNull() ?: return "请填写有效分值"
                 val minimum = question.minimum.toBigDecimalOrNull()
                 val maximum = question.maximum.toBigDecimalOrNull()
-                if ((minimum != null && value < minimum) || (maximum != null && value > maximum)) return "分值超出题目范围"
+                if ((minimum != null && value < minimum) || (maximum != null && value > maximum)) return "分值超出题目范围，请按题目要求修改"
             }
             "3" -> {
                 val selected = decodeEvaluationMultiAnswer(answer)
@@ -153,7 +153,7 @@ internal fun validateEvaluationAnswers(form: EvaluationForm, answers: Map<String
                 }
             }
             "4" -> if (answer.isBlank()) return "请完成所有问答题"
-            else -> return "问卷包含暂不支持的题型，已阻止提交"
+            else -> return "问卷含暂不支持的题型，无法提交"
         }
     }
     return null
@@ -167,7 +167,7 @@ internal fun buildEvaluationSubmissionJson(
     studentNo: String,
 ): String {
     if (!item.isPending || studentNo.isBlank() || !hasCoreEvaluationIds(item)) {
-        throw AppError.Validation("课程评教信息不完整或该课程已提交")
+        throw AppError.Validation("暂时无法提交，请刷新评教列表核对课程状态")
     }
     validateEvaluationAnswers(form, answers)?.let { throw AppError.Validation(it) }
     val pjnrSet = buildJsonArray {

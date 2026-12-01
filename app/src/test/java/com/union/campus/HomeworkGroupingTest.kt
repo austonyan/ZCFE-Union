@@ -1,6 +1,8 @@
 package com.union.campus.ui.screens.homework
 
 import com.union.campus.domain.XxtHomework
+import com.union.campus.ui.screens.homework.deadlineBadgeLabel
+import com.union.campus.ui.screens.homework.deadlineBadgeSpoken
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.util.concurrent.TimeUnit
@@ -47,5 +49,29 @@ class HomeworkGroupingTest {
     fun keepsOrderWhenOnlyPendingIsVisible() {
         val groups = homeworkGroups(listOf(hw("a", 5.0), hw("b", 5.0, done = true)), now)
         assertEquals(listOf("24 小时内 · 1", "已交 · 1"), groups.map { it.title })
+    }
+
+    /** 徽标单位：remainHours 是小时，30/59 分钟不能被压成“不足 1 分钟”。 */
+    @Test
+    fun badgeKeepsRealMinutesUnderOneHour() {
+        fun label(seconds: Long?, done: Boolean = false) =
+            deadlineBadgeLabel(
+                deadlineAt = seconds?.let { now + it * 1000L } ?: 0L,
+                remainHours = seconds?.div(3600.0),
+                done = done,
+            )
+
+        assertEquals("不足1分", label(30))
+        assertEquals("30分钟", label(30 * 60))
+        assertEquals("59分钟", label(59 * 60))
+        assertEquals("2小时", label(2 * 3600))
+        assertEquals("已截止", label(-2 * 3600))
+        assertEquals("未知", label(null))
+        assertEquals("已交", label(3600, done = true))
+        // 读屏沿用同一单位，并补“剩余”语境
+        assertEquals(
+            "剩余 30 分钟",
+            deadlineBadgeSpoken(now + 30 * 60_000L, 0.5, done = false),
+        )
     }
 }

@@ -216,7 +216,7 @@ fun GradesScreen(
                         messenger.info("登录教务后才能同步成绩")
                     // 已登录但会话过期时回退到缓存：说清楚看到的是旧数据。
                     source == GradesLoadSource.Cache ->
-                        messenger.warning("登录已失效，显示的是上次缓存")
+                        messenger.warning("登录已失效，显示上次成绩。重新登录后更新。")
                     else -> when (val current = state) {
                         is UiState.Failed -> messenger.error(current.message)
                         is UiState.Ready -> messenger.success("成绩已刷新")
@@ -326,7 +326,7 @@ fun GradesScreen(
 
                 is UiState.Failed -> PrismErrorState(
                     message = current.message,
-                    hint = if (current.isAuth) "请在「我的 → 凭证中心」重新登录" else null,
+                    hint = if (current.isAuth) "到「我的 → 凭证中心」重新登录教务" else null,
                     onRetry = { load() },
                 )
 
@@ -498,7 +498,7 @@ private fun GradesContent(
         text = buildString {
             append("成绩为客户端估算，以教务系统为准")
             if (summary.excludedCount > 0) {
-                append("\n${summary.excludedCount} 门未计入绩点")
+                append("\n${summary.excludedCount} 门成绩无法折算，未计入汇总绩点")
             }
         },
         style = footnoteStyle(),
@@ -753,7 +753,7 @@ private suspend fun shareGrades(summary: GpaSummary?, data: GradesData?) {
     if (data == null) return
     val text = buildString {
         appendLine("学期成绩（学号已隐藏）")
-        appendLine("GPA ${summary?.gpa ?: "—"} · 加权平均 ${summary?.weightedAverage ?: "—"}")
+        appendLine("汇总绩点 ${summary?.gpa ?: "—"} · 加权平均 ${summary?.weightedAverage ?: "—"}")
         data.grades.forEach { appendLine("${it.courseName}: ${it.score} 分 / ${it.credits} 学分") }
         appendLine("— 来自 郑财校园")
     }

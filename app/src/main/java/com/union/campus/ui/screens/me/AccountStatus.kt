@@ -71,7 +71,7 @@ internal fun accountCheckSummary(
     onlyFailures: Boolean = true,
 ): String {
     val failed = results.filterNot { it.second.isOk }
-    if (failed.isEmpty()) return "四个平台凭证正常"
+    if (failed.isEmpty()) return "四个平台账号均正常"
     val lines = (if (onlyFailures) failed else results).map { (platform, check) ->
         "${platform.label}：${check.displayText}"
     }

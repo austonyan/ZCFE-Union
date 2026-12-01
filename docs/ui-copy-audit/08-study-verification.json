@@ -1,0 +1,39 @@
+{
+  "head": "ec7e5524f37417b45252ae4677941680d7f2a89f",
+  "verifiedModules": [
+    {
+      "module": "study",
+      "report": {
+        "md": "docs/ui-copy-audit/03-study.md",
+        "json": "docs/ui-copy-audit/03-study.json"
+      },
+      "files": [
+        "app/src/main/java/com/union/campus/ui/screens/study/AcademicsScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/study/TimetableScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/study/TimetableSettingsScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/study/GradesScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/study/DetailScreens.kt",
+        "app/src/main/java/com/union/campus/ui/screens/study/RouteWrappers.kt",
+        "app/src/main/java/com/union/campus/ui/screens/study/CourseSelectScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/study/AffairsScreens.kt",
+        "app/src/main/java/com/union/campus/ui/screens/study/EvaluationScreen.kt"
+      ],
+      "changeCount": 76,
+      "productConfirmationCount": 24,
+      "status": "accepted",
+      "checks": [
+        "基线源码范围为 9 个目标文件、3973 行；报告文件清单及行范围相符。",
+        "JSON 有效；ST-001–ST-076 共 76 个唯一条目，与 Markdown 表格逐项对应；原文和列示源码位置均经核对。",
+        "24 个需产品确认条目与 Q01–Q17 的 relatedChanges 映射一致；Q18 无改写项映射，且报告明确说明其范围外属性。",
+        "评教必答题型、未知题型提交阻断、单次提交与结果不明后的核对门禁均与实现相符。",
+        "教材确认发起教务写请求，但调用处没有校验业务成功回执；选课仅作课程预览，没有提交选课操作。",
+        "成绩折算、排除项、缺学分加权范围及简单课程类别归类与 GradeScale.kt 一致；正式换算口径和类别映射保留为待确认事项。",
+        "考试空列表不证明未发布；报告所列 2–4 周发布时间缺少代码依据；冲突检查是时间字符串相等比较，提醒聚合到待办不证明逐场通知已调度。",
+        "日历插入只设置标题和描述，未设置 DTSTART/DTEND，也未验证用户保存。读屏、教材结果不明和复制动作相关建议按基线位置复核。",
+        "未运行构建、自动化测试或设备测试。"
+      ],
+      "issues": []
+    }
+  ],
+  "pendingModules": []
+}

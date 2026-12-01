@@ -43,7 +43,7 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 UnionNotifications.notify(
                     context = applicationContext,
                     id = 2001,
-                    title = "电费低于 $threshold 度",
+                    title = "剩余电量低于 $threshold 度",
                     text = "${room.fullName} 剩余 ${balance.kwh} 度，建议充值",
                     deepLink = "electric",
                 )

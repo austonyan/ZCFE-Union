@@ -332,10 +332,12 @@ fun TodayScreen(
                         val days = electricBalance?.let { estimateDays(it) } ?: "—"
                         val low = ElectricLowState.isLow(electricBalance, lowElectricThreshold)
                         PrismMetricCard(
-                            label = if (low) "电费 · 偏低" else "电费",
-                            value = electricBalance?.let { "${it.kwh} 度" } ?: "暂无数据",
-                            subtitle = electricBalance?.let { "约 $days 天 · 今日 ${it.todayUse.ifBlank { "—" }} 度" }
-                                ?: "查看余额与用量",
+                            label = if (low) "电费 · 余量偏低" else "电费",
+                            value = electricBalance?.let { "${it.kwh} 度" } ?: "—",
+                            subtitle = electricBalance?.let {
+                                val dayText = if (days == "—") "可用天数未知" else "预计可用 $days 天"
+                                "$dayText · 今日 ${it.todayUse.ifBlank { "—" }} 度"
+                            } ?: "查看余额与用量",
                             icon = Icons.Rounded.Bolt,
                             accent = if (low) PrismStatus.onWarningContainer() else MaterialTheme.colorScheme.onSurfaceVariant,
                             containerColor = if (low) PrismStatus.warningContainer() else surfaceColorOf(SurfaceLevel.Card),
@@ -347,7 +349,7 @@ fun TodayScreen(
                         PrismMetricCard(
                             label = "洗浴",
                             value = showerArea?.let { "${it.idleNum} / ${it.totalNum}" } ?: "暂无数据",
-                            subtitle = showerArea?.let { "空闲 · 排队 ${it.queueNum} 人" } ?: "查看洗浴区域",
+                            subtitle = showerArea?.let { "空闲 · 排队 ${it.queueNum} 人" } ?: "查看空闲设备与排队",
                             icon = Icons.Rounded.WaterDrop,
                             accent = MaterialTheme.colorScheme.onSurfaceVariant,
                             containerColor = surfaceColorOf(SurfaceLevel.Card),
@@ -398,7 +400,7 @@ fun TodayScreen(
                     contentPadding = PaddingValues(16.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("全部生活服务", style = bodyStyle(), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                        Text("查看全部生活服务", style = bodyStyle(), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowForward,
                             contentDescription = null,
@@ -428,7 +430,7 @@ private fun NextClassHero(
     val onContainer = cell?.let { prismCourseOnContainer(it.name) } ?: MaterialTheme.colorScheme.onSurface
     val status = when {
         current != null -> "正在上课"
-        next != null -> "下一节 · 未开始"
+        next != null -> "下一节"
         hasClassesToday -> "今日课程已结束"
         else -> "今日无课"
     }

@@ -101,7 +101,7 @@ fun RemindersCenterScreen(
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { context.startActivity(intent) }
-            .onFailure { messenger.warning("无法打开系统设置，请手动允许通知") }
+            .onFailure { messenger.warning("无法打开通知设置。在手机设置中找到本应用并允许通知。") }
     }
 
     val remindEnabled by settings.remindEnabled.collectAsState(initial = true)
@@ -143,7 +143,7 @@ fun RemindersCenterScreen(
                         Column(Modifier.weight(1f)) {
                             Text("系统通知未开启", style = headlineStyle())
                             Text(
-                                "允许后，上课与作业提醒会出现在通知栏",
+                                "通知栏提醒需同时允许系统通知并开启对应提醒。",
                                 style = footnoteStyle(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -239,7 +239,7 @@ fun RemindersCenterScreen(
                 PrismGroupedList {
                     PrismToggleRow(
                         title = "低电费提醒",
-                        subtitle = if (!remindEnabled) "随总开关暂停" else if (remindLowElectric) "低于 $lowThreshold 度，每天 20:00" else "已关闭",
+                        subtitle = if (!remindEnabled) "随总开关暂停" else if (remindLowElectric) "低于 $lowThreshold 度时，每天约 20:00 检查" else "已关闭",
                         leading = { IconBadge(Icons.Outlined.Bolt) },
                         checked = remindLowElectric,
                         enabled = remindEnabled,
@@ -276,7 +276,7 @@ fun RemindersCenterScreen(
                 PrismGroupedList {
                     PrismToggleRow(
                         title = "学习通作业",
-                        subtitle = if (!remindEnabled) "随总开关暂停" else if (remindXxt) "截止前 24 / 6 / 1 小时各提醒一次" else "已关闭",
+                        subtitle = if (!remindEnabled) "随总开关暂停" else if (remindXxt) "发现新作业时提醒；截止前 24、6、1 小时内各最多一次，可能延迟" else "已关闭",
                         leading = { IconBadge(Icons.AutoMirrored.Outlined.Assignment) },
                         checked = remindXxt,
                         enabled = remindEnabled,
@@ -310,7 +310,7 @@ fun RemindersCenterScreen(
                     )
                     PrismToggleRow(
                         title = "免打扰开关",
-                        subtitle = "时段内不发送系统通知",
+                        subtitle = "时段内暂停普通系统通知；学习通作业 1 小时内截止的加急提醒除外。",
                         leading = { IconBadge(Icons.Outlined.Notifications) },
                         checked = quietOn,
                         onCheckedChange = { on ->
@@ -345,7 +345,7 @@ fun RemindersCenterScreen(
             }
 
             Text(
-                "后台提醒可能延迟，重要事项请打开应用确认。",
+                "后台提醒可能延迟，重要事项需打开应用确认。",
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -392,7 +392,7 @@ private fun QuietHoursSheet(
         ) {
             Text("免打扰时段", style = pageTitleStyle())
             Text(
-                "时段内停发系统通知，待办仍显示。",
+                "时段内暂停普通系统通知，待办仍显示。学习通作业 1 小时内截止的加急提醒除外。",
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

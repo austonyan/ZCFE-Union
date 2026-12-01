@@ -77,7 +77,7 @@ fun AboutScreen(
     var latestRelease by remember { mutableStateOf<AppRelease?>(null) }
 
     fun openUrl(url: String) {
-        if (!openExternalLink(url)) messenger.error("未能打开链接，请检查浏览器设置")
+        if (!openExternalLink(url)) messenger.error("链接未打开，检查浏览器是否可用后重试")
     }
 
     fun checkUpdate() {
@@ -97,7 +97,7 @@ fun AboutScreen(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                messenger.error("检查更新失败，请检查网络后重试")
+                messenger.error("检查更新失败，可重试或查看「发布与更新日志」")
             } finally {
                 checking = false
             }
@@ -210,7 +210,7 @@ fun AboutScreen(
                 PrismGroupedList {
                     PrismRow(
                         title = "版本",
-                        subtitle = "${BuildConfig.VERSION_NAME} · versionCode ${BuildConfig.VERSION_CODE}",
+                        subtitle = "${normalizeVersion(BuildConfig.VERSION_NAME)}（构建 ${BuildConfig.VERSION_CODE}）",
                         leading = { IconBadge(Icons.Outlined.Info) },
                     )
                     PrismRow(
@@ -241,7 +241,7 @@ fun AboutScreen(
                 CardHeader("数据来源")
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "课表、成绩与考试来自教务；洗浴来自大白U帮；电费来自完美校园。",
+                    "课表、成绩与考试来自教务；作业与通知来自学习通；洗浴来自大白U帮；电费来自完美校园。",
                     style = subheadlineStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

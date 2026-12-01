@@ -120,7 +120,7 @@ class MainActivity : FragmentActivity() {
             )
             val info = BiometricPrompt.PromptInfo.Builder()
                 .setTitle("解锁 郑财校园")
-                .setSubtitle("使用指纹或面容验证身份")
+                .setSubtitle("使用生物识别或设备锁屏方式验证身份")
                 .setAllowedAuthenticators(
                     BiometricManager.Authenticators.BIOMETRIC_WEAK or
                         BiometricManager.Authenticators.DEVICE_CREDENTIAL,

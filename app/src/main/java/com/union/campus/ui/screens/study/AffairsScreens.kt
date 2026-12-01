@@ -92,8 +92,8 @@ fun TextbooksScreen(
     if (target != null) {
         PrismAlertDialog(
             title = "确认领取",
-            body = "确认领取《${target.bookName}》？结果以教务为准。",
-            confirmText = "确认",
+            body = "确认领取《${target.bookName}》？结果以教务记录为准。",
+            confirmText = "确认领取",
             onConfirm = {
                 if (submitting) return@PrismAlertDialog
                 submitting = true
@@ -101,7 +101,7 @@ fun TextbooksScreen(
                 launchUi {
                     try {
                         jw.confirmTextbook("", target.id)
-                        result = "确认请求已发送，请核对教务记录"
+                        result = "确认请求已提交，请在教务记录中核对结果"
                         load()
                     } catch (e: AppError) {
                         result = e.userMessage
@@ -183,11 +183,11 @@ fun AcademicAffairsScreen(
     ) { padding ->
         val entries = listOf(
             "学籍档案" to ("姓名、院系、专业与学籍状态" to Icons.Rounded.Badge),
-            "学籍异动" to ("申请、取消与进度（以教务为准）" to Icons.Rounded.SwapHoriz),
-            "免修申请" to ("流程与材料" to Icons.Rounded.Assignment),
+            "学籍异动" to ("查看相关教务通知" to Icons.Rounded.SwapHoriz),
+            "免修申请" to ("查看相关教务通知" to Icons.Rounded.Assignment),
             "选课" to ("可选课程预览" to Icons.Rounded.Event),
             "教材确认" to ("待确认教材与教材对账" to Icons.Rounded.MenuBook),
-            "教室预约" to ("可预约教室与我的预约" to Icons.Rounded.MeetingRoom),
+            "教室预约" to ("查询空闲教室" to Icons.Rounded.MeetingRoom),
             "问卷与评价" to ("待填问卷、班主任评价" to Icons.Rounded.RateReview),
             "教务通知" to ("新闻、公告、调课/停课" to Icons.Rounded.Campaign),
         )
@@ -279,7 +279,7 @@ fun StudentRecordScreen(
                     }
                     PrismButton(
                         filled = false,
-                        onClick = { launchUi { familyInfo = "家庭信息来自教务系统，仅供查看。" } },
+                        onClick = { launchUi { familyInfo = "家庭信息来自教务系统，App 内只读。" } },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Icon(Icons.Rounded.FamilyRestroom, null)
@@ -378,7 +378,7 @@ fun NoticeDetailScreen(
             Text("${notice.date} · ${notice.source}", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(4.dp))
             Text(
-                notice.body.ifBlank { "完整正文见教务网页" },
+                notice.body.ifBlank { "暂未获取到通知正文" },
                 style = subheadlineStyle(),
                 color = MaterialTheme.colorScheme.onSurface,
             )

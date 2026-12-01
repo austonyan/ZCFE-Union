@@ -89,15 +89,15 @@ fun HomeworkLoginScreen(
     fun submit() {
         if (loading) return
         val name = account.trim()
-        if (name.isBlank()) { error = "请填写学习通手机号或学号"; return }
-        if (password.isBlank()) { error = "请填写学习通密码"; return }
+        if (name.isBlank()) { error = "输入学习通手机号或学号"; return }
+        if (password.isBlank()) { error = "输入学习通密码"; return }
         loading = true
         error = null
         scope.launch {
             try {
                 repo.login(name, password, rememberPassword)
                 haptics.success()
-                messenger.success("学习通已连接")
+                messenger.success("已登录学习通")
                 onLoggedIn()
             } catch (e: CancellationException) {
                 throw e
@@ -141,14 +141,20 @@ fun HomeworkLoginScreen(
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
             ) {
                 Text(
-                    "把作业截止时间搬到手机里",
+                    "作业截止提醒",
                     style = headlineStyle(),
                     color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "登录后自动整理未交作业，按截止时间排序并分档提醒。",
+                    "登录后按截止时间列出未交作业，并在截止前提醒。",
                     style = subheadlineStyle(),
+                    color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "提醒需在「我的 → 提醒中心」开启总开关和作业提醒，并允许系统通知。",
+                    style = footnoteStyle(),
                     color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
                 )
                 Spacer(Modifier.height(12.dp))
@@ -161,7 +167,7 @@ fun HomeworkLoginScreen(
                     )
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        "只读 · 账号密码仅在本机加密保存",
+                        "只读 · 账号密码仅加密保存在本机",
                         style = footnoteStyle(),
                         color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
                     )
@@ -198,7 +204,7 @@ fun HomeworkLoginScreen(
 
             PrismToggleRow(
                 title = "记住密码",
-                subtitle = if (rememberPassword) "会话过期后可自动续期" else "只保留账号，过期后需手动登录",
+                subtitle = if (rememberPassword) "登录状态过期后自动重新登录" else "只保存账号，过期后手动登录",
                 checked = rememberPassword,
                 enabled = !loading,
                 onCheckedChange = { rememberPassword = it },
@@ -232,7 +238,7 @@ fun HomeworkLoginScreen(
             }
 
             Text(
-                "需要图形验证码时，请先在浏览器登录一次学习通再重试。",
+                "遇到图形验证码时，应用内暂无输入入口，可稍后再试，或到学习通查看。",
                 style = footnoteStyle(),
                 color = PrismTextRole.Secondary.color(),
             )

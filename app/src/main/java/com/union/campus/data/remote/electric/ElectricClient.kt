@@ -114,7 +114,7 @@ class ElectricClient {
             result == "-87" -> throw AppError.Validation("未查询到该学号的绑定信息")
             result == "-20005" -> throw AppError.Validation("房间不存在")
             result == "-90002" -> throw AppError.Validation("房间列表为空")
-            result == "-62001" -> throw AppError.Validation("缺少必要参数")
+            result == "-62001" -> throw AppError.Validation("电费请求信息不完整，请向应用维护者反馈")
             else -> throw AppError.Upstream("$cmd: ${message ?: "业务失败"}")
         }
     }

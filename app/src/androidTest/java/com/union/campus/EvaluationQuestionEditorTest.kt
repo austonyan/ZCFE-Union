@@ -92,7 +92,7 @@ class EvaluationQuestionEditorTest {
             }
         }
         composeRule.onNodeWithText("分值 60–100 · 必答").performTextInput("88")
-        composeRule.onNodeWithText("请输入评价内容").performTextInput("建议增加案例")
+        composeRule.onNodeWithText("评价内容").performTextInput("建议增加案例")
         composeRule.runOnIdle {
             assertEquals("88", score)
             assertEquals("建议增加案例", comment)

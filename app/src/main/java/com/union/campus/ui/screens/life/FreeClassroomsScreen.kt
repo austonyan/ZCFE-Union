@@ -362,7 +362,7 @@ fun FreeClassroomsScreen(
                         !jw.isBound() -> NullStatus(
                             icon = Icons.Rounded.MeetingRoom,
                             title = "登录教务后查询空闲教室",
-                            subtitle = "在「我的 → 凭证中心」绑定教务账号",
+                            subtitle = "在「我的 → 凭证中心」登录教务账号",
                         )
 
                         buildingsError != null -> PrismErrorState(

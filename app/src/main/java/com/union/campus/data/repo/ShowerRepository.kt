@@ -329,7 +329,7 @@ class ShowerRepository constructor(
         }
         if (!canStartReservedShower(reservation, device.uuid)) {
             _reservation.value = null
-            throw AppError.Validation("预约超时已取消，请重新预约")
+            throw AppError.Validation("预约已超时，请重新预约后再启动")
         }
         val result = try {
             client.turnOn(device.uuid)
@@ -342,8 +342,8 @@ class ShowerRepository constructor(
             throw e
         } catch (e: AppError.Upstream) {
             // 上游仅给错误码/技术文案时，给出可执行提示，避免“数据源返回异常”
-            throw AppError.Validation("启动失败，请检查设备状态后重试")
-        } ?: throw AppError.Validation("未收到启动结果，请刷新设备状态后重试")
+            throw AppError.Validation("启动结果未确认，请查看洗浴页的设备状态，确认未启动后再试")
+        } ?: throw AppError.Validation("未收到启动结果，请查看洗浴页的设备状态，确认未启动后再试")
         val orderSn = parse.str(result, "order_sn", "orderSn")
         val session = ShowerSessionState(
             deviceUuid = device.uuid,
@@ -469,7 +469,7 @@ class ShowerRepository constructor(
             existing.deviceUuid != device.uuid &&
             existing.expiresAt > System.currentTimeMillis()
         ) {
-            throw AppError.Validation("已有其他预约，请先启动或取消")
+            throw AppError.Validation("已有其他设备的预约，请先启动该设备或取消预约")
         }
         val result = client.reserve(device.uuid)
         val serverReservation = try {

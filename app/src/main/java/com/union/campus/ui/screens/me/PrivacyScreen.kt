@@ -72,7 +72,8 @@ fun PrivacyScreen(
     if (confirmWipe) {
         PrismAlertDialog(
             title = "清除全部数据",
-            body = "将删除全部凭证、缓存、设置及登录状态，二次确认后执行，不可撤销。",
+            body = "删除四个平台的凭证、本机业务缓存和设置，并回到欢迎页，不可撤销。" +
+                "当天已发过的上课提醒记录仍会保留；不会停止正在进行的洗浴，也不会取消已预约或排队中的设备。",
             confirmText = "清除全部", destructive = true,
             onConfirm = {
                 confirmWipe = false
@@ -119,12 +120,12 @@ fun PrivacyScreen(
                                 if (!on || requestBiometric()) {
                                     settings.setBiometricUnlock(on)
                                 } else {
-                                    messenger.warning("验证未通过，未开启解锁")
+                                    messenger.warning("验证未通过，未开启生物识别解锁")
                                 }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                messenger.error("解锁设置未保存，请重试")
+                                messenger.error("生物识别设置未保存，重试")
                             } finally {
                                 biometricBusy = false
                             }
@@ -185,17 +186,17 @@ fun PrivacyScreen(
 
             PrismGroupedList {
                 PrismRow(
-                    title = "清除缓存", subtitle = "清理课表、成绩、洗浴与电费缓存，保留凭证与设置",
+                    title = "清除缓存", subtitle = "删除课表、成绩、洗浴会话等本机缓存；凭证、设置和当天上课提醒记录保留",
                     leading = { IconBadge(Icons.Outlined.CleaningServices) },
                     onClick = {
                         launchUi {
                             entities.removeAll()
-                            messenger.success("已清除全部缓存")
+                            messenger.success("已清除本地业务缓存")
                         }
                     },
                 )
                 PrismRow(
-                    title = "清除全部数据", subtitle = "含凭证，不可撤销",
+                    title = "清除全部数据", subtitle = "删除凭证、缓存与设置；当天上课提醒记录保留，洗浴设备状态不受影响",
                     leading = { IconBadge(Icons.Outlined.DeleteForever) },
                     onClick = { confirmWipe = true },
                 )
@@ -208,7 +209,7 @@ fun PrivacyScreen(
     PrismOptionSheet(
         visible = autoLockSheet,
         title = "自动锁定延迟",
-        subtitle = "再次进入需验证",
+        subtitle = "离开应用超过所选时长后，再次进入需验证",
         options = listOf(1, 5, 15, 30).map {
             PrismOption(key = it.toString(), label = "离开 $it 分钟")
         },

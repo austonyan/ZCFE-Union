@@ -72,7 +72,7 @@ class ClassReminderWorker(context: Context, params: WorkerParameters) :
         val key = listOf(semesterDm, week, LocalDate.now(), cell.id, start).joinToString("|")
         if (!ReminderDedup.markOnce(applicationContext, key)) return Result.success()
 
-        val title = if (minutes <= 0) "正在上课" else "距上课 $minutes 分钟"
+        val title = if (minutes <= 0) "上课提醒" else "距上课 $minutes 分钟"
         val text = listOfNotNull(
             cell.name.takeIf { it.isNotBlank() },
             cell.location.takeIf { it.isNotBlank() },
