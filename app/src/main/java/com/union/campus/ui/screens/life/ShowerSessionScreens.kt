@@ -112,7 +112,7 @@ fun ShowerSessionScreen(
                         throw e
                     } catch (e: AppError) {
                         ending = false
-                        result = "结束失败：${e.userMessage}。洗浴可能已结束，请刷新订单确认，勿重复操作。"
+                        result = "结束失败：${e.userMessage}。洗浴可能已结束，请查看账单确认，勿重复操作。"
                     } catch (e: Exception) {
                         ending = false
                         result = "结束失败：${e.userFacingMessage()}。洗浴可能已结束，请查看账单确认，勿重复操作。"
@@ -189,7 +189,7 @@ fun ShowerSessionScreen(
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text("屏幕常亮", style = bodyStyle())
-                        Text("洗浴期间不自动锁屏", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("停留本页时不自动锁屏", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     PrismSwitch(
                         checked = keepScreenOn,

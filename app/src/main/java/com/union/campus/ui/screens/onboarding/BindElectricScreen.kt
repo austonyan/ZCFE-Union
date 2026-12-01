@@ -208,7 +208,7 @@ fun BindElectricScreen(
             bound.fullName.contains(r.name) || (r.id.isNotBlank() && bound.roomVerify.contains(r.id))
         }
         if (duplicate) {
-            error = "房间已绑定，请选择「使用」"
+            error = "房间已绑定，请在上方选择「使用」"
             return
         }
         loading = true
@@ -240,8 +240,8 @@ fun BindElectricScreen(
 
     if (helpVisible) {
         PrismAlertDialog(
-            title = "提示",
-            body = "仅支持本人宿舍，将绑定至当前账号。",
+            title = "绑定说明",
+            body = "只能绑定本人宿舍，绑定结果写入当前完美校园账号。",
             confirmText = "确定",
             dismissText = null,
             onConfirm = { helpVisible = false },
@@ -252,7 +252,7 @@ fun BindElectricScreen(
     if (confirmBind) {
         PrismAlertDialog(
             title = "绑定本人房间？",
-            body = "确认将 ${zone?.name.orEmpty()} / ${build?.name.orEmpty()} / ${floor?.name.orEmpty()} / ${room?.name.orEmpty()} 绑定至当前完美校园账号？仅限本人宿舍。",
+            body = "将 ${zone?.name.orEmpty()} / ${build?.name.orEmpty()} / ${floor?.name.orEmpty()} / ${room?.name.orEmpty()} 绑定到当前完美校园账号，仅限本人宿舍。",
             confirmText = "确认绑定",
             onConfirm = { confirmBind = false; doBind() },
             onDismiss = { confirmBind = false },
@@ -260,7 +260,7 @@ fun BindElectricScreen(
     }
 
     UnionScreenScaffold(
-        title = "绑定完美校园",
+        title = "完美校园电费",
         onBack = onBack,
         actions = {
             PrismIconButton(
@@ -287,8 +287,8 @@ fun BindElectricScreen(
                 )
             }
             OnboardingIntro(
-                title = "宿舍用电",
-                description = "确认账号后选择本人宿舍；已绑定房间无需重复绑定。",
+                title = "绑定宿舍电费",
+                description = "用本人学号选择宿舍房间；已绑定的房间直接选「使用」。",
                 icon = Icons.Rounded.MeetingRoom,
             )
             Text("完美校园账号", style = MaterialTheme.typography.titleMedium)
@@ -304,7 +304,7 @@ fun BindElectricScreen(
                 label = "学号",
                 enabled = !loading,
                 leadingIcon = Icons.Rounded.Person,
-                supportingText = if (jw.isBound() && account.trim() == jw.studentNo()) "已从教务导入 ${jw.maskedStudentNo()}" else null,
+                supportingText = if (jw.isBound() && account.trim() == jw.studentNo()) "已填入教务学号 ${jw.maskedStudentNo()}，请核对" else null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
             )
             if (boundLoading) {
@@ -428,8 +428,8 @@ fun BindElectricScreen(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("仅绑定本人宿舍", style = headlineStyle())
-                Text("绑定会写入完美校园账号，请核对学号与房间。", style = subheadlineStyle())
+                Text("只可绑定本人宿舍", style = headlineStyle())
+                Text("绑定会写入当前完美校园账号。请核对学号和房间。", style = subheadlineStyle())
             }
             Spacer(Modifier.height(16.dp))
         }

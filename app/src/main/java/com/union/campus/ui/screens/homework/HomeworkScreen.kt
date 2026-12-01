@@ -35,6 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -107,7 +109,7 @@ fun HomeworkScreen(
         if (syncing) return
         if (!repo.isBound()) {
             bound = false
-            state = UiState.Empty("还没有绑定学习通")
+            state = UiState.Empty("未绑定学习通")
             return
         }
         bound = true
@@ -131,7 +133,7 @@ fun HomeworkScreen(
                         messenger.success("作业已同步")
                     } else {
                         messenger.info(
-                            "同步完成，${failed} 门课程未拉到" +
+                            "同步完成 · ${failed} 条同步错误" +
                                 (reason?.let { "（$it）" } ?: ""),
                         )
                     }
@@ -206,7 +208,7 @@ fun HomeworkScreen(
                 ) {
                     PrismErrorState(
                         message = failed.message,
-                        hint = if (failed.isAuth) "登录状态可能已失效，重新登录后即可继续同步。" else "网络或学习通服务异常时会这样。",
+                        hint = if (failed.isAuth) "登录已失效，重新登录后可继续同步。" else "学习通或网络异常时也会这样。",
                         onRetry = { load(refresh = true) },
                     )
                     if (failed.isAuth) {
@@ -243,13 +245,14 @@ private fun BindHomeworkCard(onLogin: () -> Unit, modifier: Modifier = Modifier)
             contentPadding = PaddingValues(20.dp),
         ) {
             Text(
-                "未交作业，一眼看完",
+                "绑定后查看未交作业",
                 style = MaterialTheme.typography.titleLarge,
                 color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "登录后按截止时间排列未交作业，截止前 24 / 6 / 1 小时提醒。只读，不改动学习通数据。",
+                "登录后按截止时间列出未交作业，截止前提醒；只读，不改学习通数据。" +
+                    "提醒需在「我的 → 提醒中心」开启总开关和作业提醒，并允许系统通知。",
                 style = subheadlineStyle(),
                 color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
             )
@@ -288,7 +291,7 @@ private fun HomeworkHero(snapshot: XxtHomeworkSnapshot, syncing: Boolean, progre
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (pending.isEmpty()) "作业都交了" else "未交 ${pending.size} 项",
+                    if (pending.isEmpty()) "暂无未交作业" else "未交 ${pending.size} 项",
                     style = MaterialTheme.typography.titleLarge,
                     color = content,
                 )
@@ -302,13 +305,19 @@ private fun HomeworkHero(snapshot: XxtHomeworkSnapshot, syncing: Boolean, progre
                     )
                 } else if (pending.isNotEmpty()) {
                     Text(
-                        "截止时间还没公布",
+                        "截止时间未知",
+                        style = subheadlineStyle(),
+                        color = content,
+                    )
+                } else if (snapshot.errors.isNotEmpty()) {
+                    Text(
+                        "部分内容未同步，结果可能不完整",
                         style = subheadlineStyle(),
                         color = content,
                     )
                 } else {
                     Text(
-                        "没有待办作业 · ${formatUpdatedAt(snapshot.syncedAt)}",
+                        "当前没有未交作业 · ${formatUpdatedAt(snapshot.syncedAt)}",
                         style = subheadlineStyle(),
                         color = content,
                     )
@@ -342,8 +351,8 @@ private fun HomeworkEmpty(snapshot: XxtHomeworkSnapshot, showAll: Boolean) {
     PrismCard {
         Text(
             when {
-                snapshot.items.isEmpty() -> "课程里还没有作业"
-                !showAll -> "全部作业都交了"
+                snapshot.items.isEmpty() -> "暂未同步到作业"
+                !showAll -> "暂无未交作业"
                 else -> "这里还没有作业"
             },
             style = headlineStyle(),
@@ -352,8 +361,8 @@ private fun HomeworkEmpty(snapshot: XxtHomeworkSnapshot, showAll: Boolean) {
         Spacer(Modifier.height(4.dp))
         Text(
             when {
-                snapshot.items.isEmpty() -> "同步一次看看，或者确认学习通里是否已加入课程。"
-                !showAll -> "切到“全部”可以回看已交作业。"
+                snapshot.items.isEmpty() -> "同步作业查看结果；同步出错时，结果可能不完整。"
+                !showAll -> "切到「全部」可以回看全部作业。"
                 else -> "换个筛选条件试试。"
             },
             style = footnoteStyle(),
@@ -403,7 +412,7 @@ private fun HomeworkRow(item: XxtHomework) {
         title = item.title,
         subtitle = when {
             item.done && item.status.isNotBlank() -> "${item.courseName} · ${item.status}"
-            item.courseName.isBlank() -> "截止时间未公布"
+            item.courseName.isBlank() -> "课程名称未知"
             else -> item.courseName
         },
         leading = { DeadlineBadge(item) },
@@ -411,7 +420,7 @@ private fun HomeworkRow(item: XxtHomework) {
             Text(
                 text = when {
                     item.done -> "已交"
-                    item.deadlineAt <= 0L -> "待公布"
+                    item.deadlineAt <= 0L -> "截止未知"
                     else -> XxtHomeworkRules.formatDeadline(item.deadlineAt)
                 },
                 style = footnoteStyle(),
@@ -425,6 +434,39 @@ private fun HomeworkRow(item: XxtHomework) {
         },
         subtitleMaxLines = 1,
     )
+}
+
+/**
+ * 倒计时徽标的分支文案。`remain` 的单位是小时，所以小于 1 小时必须换算成真实分钟，
+ * 否则 30 分钟会被说成“不足 1 分钟”。抽出纯函数便于用真实时间边界核对。
+ */
+internal fun deadlineBadgeLabel(deadlineAt: Long, remainHours: Double?, done: Boolean): String {
+    val minutesLeft = remainHours?.let { (it * 60).toInt() }
+    return when {
+        done -> "已交"
+        deadlineAt <= 0L -> "未知"
+        remainHours == null -> "未知"
+        remainHours <= 0 -> "已截止"
+        minutesLeft != null && minutesLeft < 1 -> "不足1分"
+        remainHours < 1 -> "${minutesLeft}分钟"
+        remainHours < 24 -> "${remainHours.toInt()}小时"
+        else -> "${(remainHours / 24).toInt()}天"
+    }
+}
+
+/** 徽标的读屏文案：数值单位必须和可见文字一致，并补“剩余”说明语境。 */
+internal fun deadlineBadgeSpoken(deadlineAt: Long, remainHours: Double?, done: Boolean): String {
+    val label = deadlineBadgeLabel(deadlineAt, remainHours, done)
+    return when {
+        label == "未知" -> "截止时间未知"
+        label == "已交" -> "已提交"
+        label == "已截止" -> "已过截止时间"
+        label == "不足1分" -> "剩余不足 1 分钟"
+        label.endsWith("分钟") -> "剩余 ${(remainHours ?: 0.0).times(60).toInt()} 分钟"
+        label.endsWith("小时") -> "剩余 ${(remainHours ?: 0.0).toInt()} 小时"
+        label.endsWith("天") -> "剩余 ${((remainHours ?: 0.0) / 24).toInt()} 天"
+        else -> label
+    }
 }
 
 /** 倒计时徽标：形状固定 44dp，颜色只表达"还有多久"，与文字倒计时同一套语义。 */
@@ -445,20 +487,14 @@ private fun DeadlineBadge(item: XxtHomework) {
         remain != null && remain <= 24 -> PrismStatus.onWarningContainer()
         else -> prismTextMuted(MaterialTheme.colorScheme.onSecondaryContainer)
     }
-    val label = when {
-        item.done -> "已交"
-        item.deadlineAt <= 0L -> "?"
-        remain == null -> "?"
-        remain <= 0 -> "过期"
-        remain < 1 -> "${(remain * 60).toInt()}分"
-        remain < 24 -> "${remain.toInt()}h"
-        else -> "${(remain / 24).toInt()}天"
-    }
+    val label = deadlineBadgeLabel(item.deadlineAt, remain, item.done)
     Surface(
         shape = prismShape(12f),
         color = container,
         contentColor = content,
-        modifier = Modifier.size(44.dp),
+        modifier = Modifier
+            .size(44.dp)
+            .semantics { stateDescription = deadlineBadgeSpoken(item.deadlineAt, remain, item.done) },
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(label, style = caption2Style().copy(fontWeight = FontWeight.Bold), maxLines = 1)
@@ -506,8 +542,9 @@ internal fun HomeworkReadyContent(
         if (snapshot.errors.isNotEmpty()) {
             item {
                 PrismNoticeBanner(
-                    title = "有 ${snapshot.errors.size} 门课程没同步成功",
-                    message = snapshot.errors.take(2).joinToString("；"),
+                    title = "有 ${snapshot.errors.size} 条同步错误",
+                    message = snapshot.errors.take(2).joinToString("；") +
+                        if (snapshot.errors.size > 2) "；等" else "",
                     tone = PrismNoticeTone.Warning,
                 )
             }
@@ -540,7 +577,10 @@ internal fun HomeworkReadyContent(
         }
         item {
             Text(
-                "上次同步 ${formatUpdatedAt(snapshot.syncedAt)} · 课程 ${snapshot.courseCount} 门",
+                listOfNotNull(
+                    formatUpdatedAt(snapshot.syncedAt).takeIf { it.isNotBlank() },
+                    "${snapshot.courseCount} 门课程",
+                ).joinToString(" · "),
                 style = footnoteStyle(),
                 color = PrismTextRole.Secondary.color(),
             )

@@ -42,6 +42,6 @@ internal val AccountCheck.displayText: String
     get() = when (state) {
         AccountCheckState.OK -> "正常"
         AccountCheckState.UNBOUND -> "未绑定"
-        AccountCheckState.EXPIRED -> "登录失效，请重新登录"
-        AccountCheckState.UNAVAILABLE -> detail?.takeIf { it.isNotBlank() } ?: "网络或服务异常，请稍后重试"
+        AccountCheckState.EXPIRED -> "登录已失效，重新登录"
+        AccountCheckState.UNAVAILABLE -> detail?.takeIf { it.isNotBlank() } ?: "网络或服务暂不可用，稍后重试"
     }

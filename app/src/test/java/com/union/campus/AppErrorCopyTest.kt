@@ -46,7 +46,7 @@ class AppErrorCopyTest {
 
     @Test
     fun buildConfigMissingMessageIsVisibleNotHiddenInDebugDetail() {
-        val reason = "当前构建没有配置教务 H5 加密常量（local.properties 的 jw.h5EncryptKey），课表与成绩无法加载"
+        val reason = "应用缺少教务配置，课表与成绩无法加载。请向应用维护者反馈"
         val error = AppError.ConfigMissing(reason)
         // 这句话必须作为 userMessage 上屏；Upstream 会把原因藏进 debugDetail。
         assertEquals(reason, error.userFacingMessage())

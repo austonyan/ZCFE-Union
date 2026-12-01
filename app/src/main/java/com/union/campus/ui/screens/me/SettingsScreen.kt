@@ -144,7 +144,7 @@ fun SettingsScreen(
                             )
                         } else {
                             Text(
-                                if (dynamicColor) "系统不支持动态取色，已使用预设主题色" else "预设主题色",
+                                if (dynamicColor) "当前系统不支持壁纸配色，已使用预设主题色" else "预设主题色",
                                 style = subheadlineStyle(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -157,8 +157,8 @@ fun SettingsScreen(
                     }
                     GroupDivider()
                     PrismToggleRow(
-                        title = "动态取色（莫奈）",
-                        subtitle = "Android 12 及以上可用",
+                        title = "动态取色",
+                        subtitle = "跟随壁纸配色 · Android 12 及以上",
                         leading = { IconBadge(Icons.Outlined.Palette) },
                         checked = dynamicColor,
                         onCheckedChange = { on -> launchUi { settings.setDynamicColor(on) } },

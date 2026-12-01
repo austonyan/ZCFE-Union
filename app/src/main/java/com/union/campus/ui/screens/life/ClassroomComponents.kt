@@ -434,7 +434,7 @@ internal fun FilteredEmptyState(onClear: () -> Unit) {
         NullStatus(
             icon = Icons.Rounded.MeetingRoom,
             title = "暂无符合条件的教室",
-            subtitle = "请选择第 5–6 节或更换教学楼",
+            subtitle = "调整节次或更换教学楼",
         )
         PrismButton(filled = false, onClick = onClear) { Text("清空筛选") }
     }
@@ -452,7 +452,7 @@ internal fun NoClassroomsState(
     ) {
         NullStatus(
             icon = Icons.Rounded.CalendarMonth,
-            title = if (allBuildings) "今日所选教学楼暂无教室安排" else "今日该教学楼暂无教室安排",
+            title = if (allBuildings) "所选教学楼暂无教室数据" else "该教学楼暂无教室数据",
             subtitle = "请更换日期或教学楼",
         )
         if (failureCount > 0) FailureRow(count = failureCount, onRetry = onRetry)
@@ -474,7 +474,7 @@ internal fun AllFreeCard(
         CardHeader("全天空闲")
         Spacer(Modifier.height(6.dp))
         Text(
-            "${if (allBuildings) "已查询" else "本楼"} $roomCount 间教室今日全天空闲",
+            "${if (allBuildings) "已查询" else "本楼"} $roomCount 间教室在所选日期全天空闲",
             style = subheadlineStyle(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

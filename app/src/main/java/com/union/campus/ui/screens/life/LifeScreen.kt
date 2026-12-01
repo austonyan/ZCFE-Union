@@ -142,7 +142,7 @@ fun LifeScreen(
                     "查看绑定状态"
                 },
                 icon = Icons.Rounded.Bolt,
-                status = if (low) "余额偏低 · 请及时充值" else null,
+                status = if (low) "剩余电量偏低 · 及时充值" else null,
                 statusIcon = Icons.Rounded.WarningAmber,
                 onClick = onOpenElectric,
                 container = electricContainer,
@@ -161,7 +161,7 @@ fun LifeScreen(
                     "查看账号与区域"
                 },
                 icon = Icons.Rounded.WaterDrop,
-                status = if (queueing) "有人排队 · 查看实时状态" else null,
+                status = if (queueing) "有人排队 · 查看排队状态" else null,
                 statusIcon = Icons.Rounded.Schedule,
                 onClick = onOpenShower,
                 container = surfaceColorOf(SurfaceLevel.Card),

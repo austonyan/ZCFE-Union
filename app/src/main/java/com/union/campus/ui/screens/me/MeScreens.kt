@@ -104,11 +104,11 @@ fun ProfileScreen(
             val actionable = failures.filter { it.second.state != AccountCheckState.UNBOUND }
             when {
                 results.all { it.second.state == AccountCheckState.UNBOUND } ->
-                    messenger.info("还没有绑定平台账号，去凭证中心登录")
+                    messenger.info("未绑定平台账号，去凭证中心登录")
                 actionable.isNotEmpty() ->
                     messenger.warning(accountCheckSummary(actionable))
                 failures.isEmpty() ->
-                    messenger.success("四个平台凭证正常")
+                    messenger.success("四个平台账号均正常")
                 else ->
                     messenger.success("已保存的账号正常")
             }
@@ -148,7 +148,7 @@ fun ProfileScreen(
                 }
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("欢迎", style = MaterialTheme.typography.headlineSmall)
+                    Text("我的账号", style = MaterialTheme.typography.headlineSmall)
                     Text(
                         listOfNotNull(
                             "郑州财经学院",
@@ -161,7 +161,7 @@ fun ProfileScreen(
             }
             Spacer(Modifier.height(16.dp))
             Text(
-                "已保存 ${bound.count { it.value }} / ${AccountPlatform.All.size} 个平台账号 · 独立管理",
+                "已保存 ${bound.count { it.value }} / ${AccountPlatform.All.size} 个平台账号",
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -240,9 +240,9 @@ fun ProfileScreen(
                 PrismRow(
                     title = if (health.checking) "正在检查四个平台" else "检查全部账号",
                     subtitle = if (health.checking) {
-                        "正在验证凭证，结果会写回上面四行"
+                        "正在验证凭证"
                     } else {
-                        "验证凭证是否仍然可用"
+                        "验证凭证是否仍可用"
                     },
                     leading = { IconBadge(Icons.Outlined.Sync) },
                     onClick = if (health.checking) null else ({ runCheck() }),
@@ -254,13 +254,13 @@ fun ProfileScreen(
             PrismGroupedList {
                 PrismRow(
                     title = "提醒中心",
-                    subtitle = "上课、考试、作业与低电费",
+                    subtitle = "上课、考试、作业与低电费提醒",
                     leading = { IconBadge(Icons.Outlined.Notifications) },
                     onClick = onOpenReminders,
                 )
                 PrismRow(
                     title = "设置",
-                    subtitle = "外观、课表、通知、隐私与帮助",
+                    subtitle = "外观、课表、通知与隐私",
                     leading = { IconBadge(Icons.Outlined.Settings) },
                     onClick = onOpenSettings,
                 )

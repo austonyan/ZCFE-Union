@@ -301,12 +301,15 @@ private fun homeworkSubtitle(): String {
     if (!xxt.isBound()) return HOMEWORK_UNBOUND_SUMMARY
     val snapshot = xxt.cached() ?: return HOMEWORK_UNBOUND_SUMMARY
     val pending = snapshot.pending
-    if (pending.isEmpty()) return "作业已全部提交 · 只读同步"
+    if (snapshot.items.isEmpty()) return "还没有同步到作业"
+    if (pending.isEmpty()) {
+        return if (snapshot.errors.isNotEmpty()) "同步不完整 · 只读同步" else "暂无未交作业 · 只读同步"
+    }
     val nearest = pending.filter { it.deadlineAt > 0 }.minByOrNull { it.deadlineAt }
     return if (nearest == null) {
         "未交 ${pending.size} 条作业"
     } else {
-        "未交 ${pending.size} 条作业 · 最近截止 ${deadlineText(nearest.deadlineAt)}"
+        "未交 ${pending.size} 条作业 · 最早截止 ${deadlineText(nearest.deadlineAt)}"
     }
 }
 

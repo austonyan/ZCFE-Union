@@ -175,7 +175,7 @@ class XxtRepository constructor(
         onProgress("正在获取课程列表…")
         val courses = client.fetchCourses()
         if (courses.isEmpty()) {
-            errors += "没有拉取到课程，请确认账号是否已加入课程"
+            errors += "未获取到课程，请到学习通确认课程列表"
         }
 
         val items = mutableListOf<XxtHomework>()
@@ -189,7 +189,7 @@ class XxtRepository constructor(
             } catch (e: Exception) {
                 // 这里以前静默吞成「同步失败」，异常类型看不到；留一行告警便于定位解析/线程问题。
                 Log.w("XxtSync", "course ${course.name} failed", e)
-                errors += "${course.name}：同步失败"
+                errors += "${course.name}：作业同步未完成，请稍后重试"
                 return@forEachIndexed
             }
             page.items.forEach { work ->
@@ -292,7 +292,7 @@ class XxtRepository constructor(
             errors += "通知：${e.userMessage}"
             previous?.notices.orEmpty()
         } catch (e: Exception) {
-            errors += "通知：同步失败"
+            errors += "学习通通知未更新，请稍后重试"
             previous?.notices.orEmpty()
         }
     }

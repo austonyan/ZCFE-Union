@@ -170,7 +170,7 @@ fun EvaluationScreen(
                             submissionUncertain = false
                             submitResult = try {
                                 courses = loadCourses()
-                                "评价已提交，教务已返回成功结果。"
+                                "评价已提交。"
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
@@ -241,7 +241,7 @@ fun EvaluationScreen(
                         PrismErrorState(message = listError ?: "评教列表加载失败")
                         PrismButton(onClick = ::refreshCourses, modifier = Modifier.fillMaxWidth()) { Text("重新加载") }
                     }
-                    courses.isEmpty() -> NullStatus(Icons.Rounded.Star, "暂无评教课程", "当前没有可评或可查看的课程")
+                    courses.isEmpty() -> NullStatus(Icons.Rounded.Star, "暂无评教课程", "当前没有待评或可查看的课程")
                     else -> {
                         Text(
                             "待评 ${courses.count { it.isPending }} 门 · 共 ${courses.size} 门",
@@ -324,7 +324,7 @@ fun EvaluationScreen(
                         ) { Text("重新加载问卷") }
                     }
                     form == null || form?.formats.isNullOrEmpty() ->
-                        NullStatus(Icons.Rounded.Star, "教务未返回评价题目", "请稍后刷新评教列表")
+                        NullStatus(Icons.Rounded.Star, "暂未获取到评价题目", "返回评教列表后重新打开问卷")
                     else -> {
                         val currentForm = form!!
                         val answers = answerDraftsFor(item, currentForm, answerDrafts)
@@ -372,7 +372,7 @@ fun EvaluationScreen(
                                     Text("提交评价")
                                 }
                             }
-                            Text("提交后通常无法修改，请核对全部选项。", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("提交后通常无法修改，提交前核对全部答案。", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -482,7 +482,7 @@ internal fun EvaluationQuestionEditor(
                 PrismTextField(
                     value = answer,
                     onValueChange = onAnswer,
-                    label = "请输入评价内容",
+                    label = "评价内容",
                     singleLine = false,
                     minLines = 3,
                     maxLines = 8,
@@ -490,7 +490,7 @@ internal fun EvaluationQuestionEditor(
                 )
             }
             else -> Text(
-                "暂不支持的题型（${question.typeCode.ifBlank { "未知" }}），为避免丢题，已禁用提交。",
+                "暂不支持的题型，无法提交评价。",
                 color = MaterialTheme.colorScheme.error,
             )
         }

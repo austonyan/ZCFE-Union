@@ -91,7 +91,7 @@ fun PrismGpaRuler(
     val description = if (gpa == null) {
         "暂无绩点数据"
     } else {
-        "绩点 ${formatGpa(gpa)} / 4.0，等级：${GpaRulerBands.labelOf(gpa)}"
+        "绩点 ${formatGpa(gpa)}，满分 4.0，等级：${GpaRulerBands.labelOf(gpa)}"
     }
 
     PrismCard(

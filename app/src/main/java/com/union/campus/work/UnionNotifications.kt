@@ -38,7 +38,7 @@ object UnionNotifications {
                 "校园提醒",
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
-                description = "上课、作业截止、低电费与待办提醒"
+                description = "上课、学习通作业与通知、低电量提醒"
             },
         )
     }

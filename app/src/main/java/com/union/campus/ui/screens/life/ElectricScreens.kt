@@ -123,7 +123,7 @@ fun WalletScreen(
         PrismAlertDialog(
             title = "充值",
             body = ExternalLinks.TopUpTip,
-            confirmText = "确定", dismissText = null,
+            confirmText = "去充值", dismissText = null,
             onConfirm = {
                 topUpVisible = false
                 openExternalLink(ExternalLinks.ShowerTopUp, onFailure = { messenger.error("无法打开充值页面") })
@@ -145,7 +145,7 @@ fun WalletScreen(
                 loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4)
                 error != null -> PrismErrorState(
                     message = error ?: "",
-                    hint = "洗浴账号未绑定或登录失效，请在凭证中心登录",
+                    hint = "账号未绑定或登录失效时，到「我的 → 凭证中心」登录大白U帮",
                 )
                 else -> {
                     val w = wallet
@@ -229,7 +229,7 @@ fun ShowerOrdersScreen(
             } catch (e: AppError) {
                 error = e.userMessage
             } catch (e: Exception) {
-                error = "订单加载失败：${e.userFacingMessage()}"
+                error = "消费记录加载失败：${e.userFacingMessage()}"
             } finally {
                 loading = false
             }
@@ -251,13 +251,13 @@ fun ShowerOrdersScreen(
                 orders.isEmpty() && loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 6)
                 orders.isEmpty() && error != null -> PrismErrorState(
                     message = error ?: "",
-                    hint = "洗浴账号未绑定或登录失效，请在凭证中心登录",
+                    hint = "账号未绑定或登录失效时，到「我的 → 凭证中心」登录大白U帮",
                     onRetry = { loadNext() },
                 )
                 orders.isEmpty() -> NullStatus(Icons.Rounded.ReceiptLong, "暂无消费记录", "洗浴结束后显示账单")
                 else -> {
                     Text(
-                        "${orders.size} 条消费记录",
+                        "已加载 ${orders.size} 条消费记录",
                         style = footnoteStyle(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -280,7 +280,7 @@ fun ShowerOrdersScreen(
                         }
                     } else {
                         Text(
-                            "已显示全部订单",
+                            "已显示全部消费记录",
                             style = footnoteStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -398,14 +398,14 @@ fun ElectricScreen(
         )
     }
     if (result != null) {
-        PrismAlertDialog(title = "提示", body = result ?: "", confirmText = "确定", dismissText = null,
+        PrismAlertDialog(title = "解绑结果", body = result ?: "", confirmText = "确定", dismissText = null,
             onConfirm = { result = null }, onDismiss = { result = null })
     }
     if (topUpVisible) {
         PrismAlertDialog(
             title = "充值",
             body = ExternalLinks.TopUpTip,
-            confirmText = "确定", dismissText = null,
+            confirmText = "去充值", dismissText = null,
             onConfirm = {
                 topUpVisible = false
                 openExternalLink(ExternalLinks.ElectricTopUp, onFailure = { messenger.error("无法打开充值页面") })
@@ -493,14 +493,14 @@ fun ElectricScreen(
                     onRetry = { load(true) },
                 )
                 !electric.isBound() -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    NullStatus(Icons.Rounded.Bolt, "电费未绑定", "绑定宿舍后查看余额与用量")
+                    NullStatus(Icons.Rounded.Bolt, "电费未绑定", "绑定本人宿舍后查看余额与用量")
                     PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.Link, null)
                         Spacer(Modifier.width(8.dp))
                         Text("绑定房间")
                     }
                 }
-                balance == null -> NullStatus(Icons.Rounded.Bolt, "暂无电量数据", "暂无用电信息，请检查绑定状态")
+                balance == null -> NullStatus(Icons.Rounded.Bolt, "暂无电量数据", "检查房间绑定状态")
                 else -> {
                     val b = balance!!
                     val price = ElectricStats.unitPrice(b)
@@ -525,13 +525,13 @@ fun ElectricScreen(
                             if (price != null && remainingValue != null) {
                                 append("\n单价 ¥${ElectricStats.formatMoney(price)}/度 · 剩余估值 ¥${ElectricStats.formatMoney(remainingValue)}")
                             } else {
-                                append("\n电价未返回，暂不计算费用")
+                                append("\n暂无电价，暂不估算费用")
                             }
                         },
                         icon = Icons.Rounded.Bolt,
                         container = if (isLow) PrismStatus.warningContainer() else surfaceColorOf(SurfaceLevel.Card),
                         onContainer = if (isLow) PrismStatus.onWarningContainer() else MaterialTheme.colorScheme.onSurface,
-                        status = if (isLow) "余额低于 $lowThreshold 度" else null,
+                        status = if (isLow) "剩余电量低于 $lowThreshold 度" else null,
                         statusIcon = Icons.Rounded.WarningAmber,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -806,11 +806,11 @@ fun UsageDetailScreen(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             buildString {
-                                append("日均 ${ElectricStats.formatKwh(avg)} 度 · 共 ${u.days.size} 天")
+                                append("日均 ${ElectricStats.formatKwh(avg)} 度 · ${u.days.size} 天有记录")
                                 if (totalCost != null && avgCost != null) {
                                     append("\n估算 ¥${ElectricStats.formatMoney(totalCost)} · 日均 ¥${ElectricStats.formatMoney(avgCost)}")
                                 } else {
-                                    append("\n电价未返回，暂不计算费用")
+                                    append("\n暂无电价，暂不估算费用")
                                 }
                             },
                             style = subheadlineStyle(),
@@ -819,7 +819,7 @@ fun UsageDetailScreen(
                         if (maxDay != null) {
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "最高 ${maxDay.date} · ${ElectricStats.formatKwh(ElectricStats.useValue(maxDay.use))} 度",
+                                "用量最高 ${maxDay.date} · ${ElectricStats.formatKwh(ElectricStats.useValue(maxDay.use))} 度",
                                 style = footnoteStyle(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

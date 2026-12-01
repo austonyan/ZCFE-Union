@@ -183,11 +183,11 @@ fun LoginShowerScreen(
                 )
             }
             OnboardingIntro(
-                title = "洗浴服务",
-                description = "登录大白U帮，查看空闲设备、排队及账单。",
+                title = "登录洗浴",
+                description = "登录大白U帮，查看空闲设备、排队与账单。",
                 icon = Icons.Rounded.Phone,
             )
-            Text(if (useSms) "短信验证" else "账号密码", style = MaterialTheme.typography.titleMedium)
+            Text(if (useSms) "短信验证码登录" else "密码登录", style = MaterialTheme.typography.titleMedium)
             PrismTextField(
                 value = mobile,
                 onValueChange = { mobile = it; smsCode = ""; error = null },
@@ -240,7 +240,7 @@ fun LoginShowerScreen(
                         keyboardType = KeyboardType.Number,
                         imeAction = ImeAction.Done,
                     ),
-                    supportingText = if (smsSentToCurrent) "验证码已发送" else "请先获取当前手机号的验证码",
+                    supportingText = if (smsSentToCurrent) "验证码已发送至当前手机号" else "先向当前手机号发送验证码",
                 )
             }
             error?.let { OnboardingError(it) }
@@ -296,7 +296,7 @@ fun LoginShowerScreen(
             }
 
             Text(
-                "登录状态仅存本机；仅限本人账号查询及设备启停。",
+                "登录状态仅存本机；查询与启停只作用于本人账号。",
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

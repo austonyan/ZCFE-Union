@@ -142,7 +142,7 @@ object XxtHomeworkRules {
         return if (dt.year != now.year) "${dt.year}-$text" else text
     }
 
-    /** "还有 3 天 5 小时" / "已过期 2 小时"。 */
+    /** "还有 3 天 5 小时" / "已截止 2 小时"。 */
     fun countdownText(deadlineAt: Long, now: Long = System.currentTimeMillis()): String {
         if (deadlineAt <= 0L) return "截止未知"
         val seconds = (deadlineAt - now) / 1000
@@ -157,7 +157,7 @@ object XxtHomeworkRules {
             minutes > 0 -> "$minutes 分钟"
             else -> "不到 1 分钟"
         }
-        return if (overdue) "已过期 $text" else "还有 $text"
+        return if (overdue) "已截止 $text" else "还有 $text"
     }
 
     /** 进入哪一档：返回不小于剩余时间的最小阈值（小时），未进入任何档位返回 null。 */
@@ -243,7 +243,7 @@ object XxtHomeworkRules {
                 body = buildString {
                     if (item.courseName.isNotBlank()) append(item.courseName).append("\n")
                     if (item.deadlineAt > 0) append(countdownText(item.deadlineAt, now)).append("截止")
-                    else append("尚未公布截止时间")
+                    else append("未获取到截止时间")
                 },
                 urgent = false,
             )

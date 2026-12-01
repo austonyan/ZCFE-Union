@@ -385,7 +385,7 @@ internal fun ReservationCard(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     if (remaining > 0) {
-                        "请在倒计时内启动设备，超时自动取消 · ${reservation.areaName.ifBlank { "当前区域" }}"
+                        "请在倒计时内启动设备，超时后应用会尝试取消 · ${reservation.areaName.ifBlank { "当前区域" }}"
                     } else {
                         "预约已过期，正在取消，请重新预约"
                     },

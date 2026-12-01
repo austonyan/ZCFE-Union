@@ -1,0 +1,747 @@
+{
+  "module": "onboarding",
+  "head": "ec7e5524f37417b45252ae4677941680d7f2a89f",
+  "files": [
+    {
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/WelcomeScreen.kt",
+      "reviewed": true,
+      "note": "全量阅读 1–115 行。改写介绍标题、账号独立与可跳过说明、直接进入应用的按钮。保留应用名（52）、五步标签（60）、四项服务标签（72–75）、开始绑定（99）；文字按钮旁的图标均为装饰，保留 null 描述（88、101、110）。"
+    },
+    {
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt",
+      "reviewed": true,
+      "note": "全量阅读 1–328 行。涵盖空值校验、错误正文与调试详情、帮助弹窗及无障碍名称、介绍、字段、图形验证码加载/失败/刷新、登录/跳过/找回密码、本机保存说明。保留学号校验（120）、登录错误原因（110、151）、页面及主按钮的教务品牌（174、299）、进度标签（197）、学号（216）、密码可见性（242）、验证码图片描述（261）、刷新验证码（272）、skipLabel（73、306）、忘记密码入口（316）及本机保存（321）。不移动找回密码入口。"
+    },
+    {
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginShowerScreen.kt",
+      "reviewed": true,
+      "note": "全量阅读 1–306 行。涵盖手机号/密码/短信校验、发送和登录错误、两种登录方式、发送状态、发给当前手机号的限制、60 秒冷却、模式切换、跳过、本机保存及本人账号限制。保留校验（104、135–137）、安全错误正文（123、125、155、158）、大白U帮标题及主按钮（166、256）、步骤标签（182）、洗浴服务（186）、两种表单标题建议（190）、字段（194、208、234）、可见性描述（221）、真实秒数（284）与 skipLabel（68、295）。"
+    },
+    {
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindElectricScreen.kt",
+      "reviewed": true,
+      "note": "全量阅读 1–461 行，包括末尾 DropdownField。涵盖查询/逐级加载错误、空值校验、重复绑定提示、选择已绑定房间、新绑定的确认与结果、帮助和无障碍名称、当前学号、房间详细信息、下拉提示、跳过、本人宿舍与写入风险。保留明确的错误和校验（126、129、140、142、154、164、174、180、192、201–205、232）、确认标题及取消行为（254、258）、步骤标签（286）、宿舍用电/完美校园账号/学号（290、294、304）、真实查询状态和房间数（312、323）、完整房间名（334）、本人房间与四级选择标签（354、356、371、384、396）、绑定房间（419）、skipLabel（71、424）、本人宿舍标题（431）。通用下拉组件（441–460）无固定业务文案；不在本稿改动。"
+    },
+    {
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindDoneScreen.kt",
+      "reviewed": true,
+      "note": "全量阅读 1–222 行，包括 StatusRow。涵盖四平台本机信息存在性与实际计数、每个平台已保存/未绑定文案、添加路径、提醒及系统权限、进入应用。保留五步标签（123）、设置完成（137）、账号状态（144）、学习通（152）、提醒/开启提醒（169、172）、进入应用（197）和已保存徽标（219）；动态账号及脱敏表达式完整保留，不把本机有信息说成验证成功或房间已绑定。动画 label（78、83）不属于 UI 文案。"
+    },
+    {
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/OnboardingIntro.kt",
+      "reviewed": true,
+      "note": "全量阅读 1–55 行。无固定业务字符串；title、description、message 透传（39、40、53），具体文案归调用处。图标是已有文字旁的装饰（36），保留空描述；错误容器的 Polite liveRegion（48）保留。不虚构本组件有独立帮助、错误按钮或字段。"
+    }
+  ],
+  "changes": [
+    {
+      "id": "OB-001",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/WelcomeScreen.kt",
+      "line": 66,
+      "original": "校园服务统一入口",
+      "rewrite": "校园账号",
+      "reason": "用本页要处理的对象命名，删去入口宣传；服务范围已由下方四项标签说明。",
+      "layer": "主标题",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["保留郑财校园应用名和教务、学习通、洗浴、电费四项标签。", "这里只引导账号绑定，不把四个平台合并成一个账号。"]
+    },
+    {
+      "id": "OB-002",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/WelcomeScreen.kt",
+      "line": 67,
+      "original": "绑定本人账号，或先逛逛。",
+      "rewrite": "各平台账号可单独绑定，也可跳过。仅限本人账号。",
+      "reason": "用明确选择替代先逛逛，说明账号独立、绑定可选，同时保留本人账号限制。",
+      "layer": "必要辅助说明",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["UnionApp.kt:130–212 支持各步跳过及从凭证中心单独进入。", "CredentialScreens.kt:63、154–155 说明四个平台凭证独立。", "跳过欢迎页只导航到今天页，不承诺永久跳过后续启动引导。"]
+    },
+    {
+      "id": "OB-003",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/WelcomeScreen.kt",
+      "line": 112,
+      "original": "暂不绑定",
+      "rewrite": "先进入应用",
+      "reason": "说明这枚按钮的直接去向；介绍文案已经说明可跳过绑定。",
+      "layer": "次操作",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["UnionApp.kt:134–137 直接导航到今天页。", "该回调不写 boundDone；不能改成永久跳过、不再提示或全部功能可用。"]
+    },
+    {
+      "id": "OB-004",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt",
+      "line": 112,
+      "original": "验证码加载失败：${e.userFacingMessage()}",
+      "rewrite": "图形验证码加载失败：${e.userFacingMessage()}",
+      "reason": "明确失败对象，与洗浴短信验证码区分；保留动态原因。",
+      "layer": "错误状态",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["此处调用 jw.captchaImage(account)，不是发送短信。", "保留 ${e.userFacingMessage()}，不编造错误原因。"]
+    },
+    {
+      "id": "OB-005",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt",
+      "line": 121,
+      "original": "请输入密码",
+      "rewrite": "请输入教务密码",
+      "reason": "指出需要哪一个平台的密码，避免与其他独立账号混淆；与字段名称联动。",
+      "layer": "输入校验",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["jw.login 使用学号与教务密码；不会使用学习通或洗浴密码。", "仅改校验文本，不新增密码格式规则。"]
+    },
+    {
+      "id": "OB-006",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt",
+      "line": 122,
+      "original": "请输入验证码",
+      "rewrite": "请输入图形验证码",
+      "reason": "与图形验证码字段名称、图片描述保持一致，避免误认为短信验证码。",
+      "layer": "输入校验",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["该校验仅在 needCaptcha 为 true 时触发。", "不把图形验证码写成每次登录必填。"]
+    },
+    {
+      "id": "OB-007",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt",
+      "line": 143,
+      "original": "${e.userMessage}（$detail）",
+      "rewrite": "${e.userMessage}",
+      "reason": "删除拼在用户错误后的调试详情；保留已经面向用户整理的原因和恢复指令。",
+      "layer": "错误状态",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["$detail 来自 e.debugDetail，当前截取到 140 字，不是新的用户操作。", "这是明确删除调试片段的建议；${e.userMessage} 保留。", "AppError.ConfigMissing 的必要配置原因本来就在 userMessage 中，不能一并删除；本稿不新增日志或详情控件。"]
+    },
+    {
+      "id": "OB-008",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt",
+      "line": 164,
+      "original": "提示",
+      "rewrite": "教务登录帮助",
+      "reason": "用帮助对象命名，便于识别当前弹窗的用途。",
+      "layer": "帮助标题",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["弹窗只提供教务登录说明，不承担找回密码入口。"]
+    },
+    {
+      "id": "OB-009",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt",
+      "line": 165,
+      "original": "使用学号与教务密码登录；如需验证码，请按图输入。",
+      "rewrite": "使用学号和教务密码。出现图形验证码时按图输入；看不清可刷新验证码。",
+      "reason": "保留登录所需账号类型与条件，补充现有的刷新恢复动作。",
+      "layer": "帮助正文",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["验证码按需出现；原有刷新验证码按钮位于 271–272 行。", "本建议只使用已有刷新能力，不添加新控件，不移动忘记密码入口。"]
+    },
+    {
+      "id": "OB-010",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt",
+      "line": 166,
+      "original": "确定",
+      "rewrite": "关闭帮助",
+      "reason": "准确命名点击后的动作，不用泛化确认词。",
+      "layer": "弹窗操作",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["onConfirm 只将 helpVisible 设为 false，不执行登录或授权。"]
+    },
+    {
+      "id": "OB-011",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt",
+      "line": 179,
+      "original": "帮助",
+      "rewrite": "教务登录帮助",
+      "reason": "给图标独立可理解的无障碍名称，与弹窗标题一致。",
+      "layer": "无障碍名称",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["按钮仍只打开已有帮助弹窗；不是找回密码链接。"]
+    },
+    {
+      "id": "OB-012",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt",
+      "line": 202,
+      "original": "同步课表",
+      "rewrite": "教务服务",
+      "reason": "用服务对象命名，避免把登录操作读成课表已经同步完成。",
+      "layer": "介绍标题",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["JwRepository.kt:105–123 登录后保存凭证并尝试校正当前学期，不在这里完成课表、成绩和考试的全量同步。", "保留教务登录身份，不扩大能力范围。"]
+    },
+    {
+      "id": "OB-013",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt",
+      "line": 203,
+      "original": "使用学号与教务密码登录，查看课表、成绩及考试。",
+      "rewrite": "登录后可查看课表、成绩和考试安排。",
+      "reason": "说明登录后的用途，账号类型由字段和帮助说明承担，减少重复。",
+      "layer": "必要辅助说明",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["仍只陈述原有课表、成绩、考试能力。", "学号与教务密码要求在字段及帮助中保留，不承诺登录后自动同步全部数据。"]
+    },
+    {
+      "id": "OB-014",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt",
+      "line": 206,
+      "original": "教务账号",
+      "rewrite": "",
+      "reason": "建议删除这条重复小标题：页面标题、介绍标题及学号/教务密码字段已交代对象；不是删除表单。",
+      "layer": "重复辅助标题（删除建议）",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["rewrite 为空串表示删除该文案；本报告不删除现有 Text 控件，不改变布局。", "学号、密码、验证码标签与登录主按钮均保留。"]
+    },
+    {
+      "id": "OB-015",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt",
+      "line": 229,
+      "original": "密码",
+      "rewrite": "教务密码",
+      "reason": "字段长期可见的名称直接说明密码所属平台，与校验及帮助一致。",
+      "layer": "字段标签",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["不更名学号字段，不新增密码规则；保留隐藏密码/显示密码的可访问名称。"]
+    },
+    {
+      "id": "OB-016",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt",
+      "line": 266,
+      "original": "验证码加载中…",
+      "rewrite": "图形验证码加载中…",
+      "reason": "加载状态与字段、图片描述统一，明确当前正在加载的对象。",
+      "layer": "加载状态",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["只在 captchaLoading 为 true 且没有可显示图片时使用，不增加进度数值或时间承诺。"]
+    },
+    {
+      "id": "OB-017",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt",
+      "line": 266,
+      "original": "验证码加载失败",
+      "rewrite": "图形验证码加载失败，可刷新",
+      "reason": "在失败状态给出旁边已经存在的恢复动作。",
+      "layer": "错误状态",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["271–272 行已有刷新验证码按钮；本建议不添加重试按钮。", "刷新不等同于登录，不承诺验证码或登录必然成功。"]
+    },
+    {
+      "id": "OB-018",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt",
+      "line": 278,
+      "original": "验证码",
+      "rewrite": "图形验证码",
+      "reason": "明确输入对象，与图片描述及校验保持一致。",
+      "layer": "字段标签",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["保留 needCaptcha 条件；不把按需输入改成始终必填。"]
+    },
+    {
+      "id": "OB-019",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt",
+      "line": 311,
+      "original": "无法打开找回密码页面",
+      "rewrite": "找回密码页面未打开，可重试",
+      "reason": "描述实际未打开的结果，并提供再次点击现有入口的恢复方式。",
+      "layer": "错误状态",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["此消息只在 openExternalLink 的 onFailure 中出现，不代表密码已修改。", "忘记密码？仍使用原位置和原链接，不迁入帮助。"]
+    },
+    {
+      "id": "OB-020",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginShowerScreen.kt",
+      "line": 187,
+      "original": "登录大白U帮，查看空闲设备、排队及账单。",
+      "rewrite": "登录大白U帮后，可查看空闲设备、排队状态和账单。",
+      "reason": "明确排队状态这一查看对象，保留登录所需品牌与原有能力范围。",
+      "layer": "辅助说明",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["大白U帮品牌及三项用途保留，不扩写成登录即预约、排队或启动设备。"]
+    },
+    {
+      "id": "OB-021",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginShowerScreen.kt",
+      "line": 190,
+      "original": "短信验证",
+      "rewrite": "短信登录",
+      "reason": "表单分组标题说明当前登录方式，与密码登录采用平行名称。",
+      "layer": "表单分组标题",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["这里只命名当前表单，不代表已经验证或登录；仍需主按钮提交手机号和验证码。"]
+    },
+    {
+      "id": "OB-022",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginShowerScreen.kt",
+      "line": 190,
+      "original": "账号密码",
+      "rewrite": "密码登录",
+      "reason": "与短信登录使用同类名称，避免把输入内容与登录方式并列。",
+      "layer": "表单分组标题",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["手机号和密码两个既有字段及校验保持，不新增账号类型。"]
+    },
+    {
+      "id": "OB-023",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginShowerScreen.kt",
+      "line": 243,
+      "original": "验证码已发送",
+      "rewrite": "验证码已发送至当前手机号",
+      "reason": "明确发送归属，避免把旧手机号的验证码用于当前号码。",
+      "layer": "字段辅助状态",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["只在 smsSentToCurrent 为 true 时显示，不额外暴露手机号明文。", "已发送不等于账号已验证；60 秒是重发冷却，不是已证明的验证码有效期。"]
+    },
+    {
+      "id": "OB-024",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginShowerScreen.kt",
+      "line": 243,
+      "original": "请先获取当前手机号的验证码",
+      "rewrite": "先向当前手机号发送验证码",
+      "reason": "明确下一步是向当前号码发送，与现有发送按钮对应。",
+      "layer": "字段辅助指引",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["只用于 smsSentToCurrent 为 false 的分支，不说验证码已发送。", "更换手机号会清空已输入验证码；不新增发送控件或复用旧号码验证码。"]
+    },
+    {
+      "id": "OB-025",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginShowerScreen.kt",
+      "line": 274,
+      "original": "if (sendingSms) \"正在发送验证码…\" else if (useSms) \"密码登录\" else \"短信登录（发送验证码）\"",
+      "rewrite": "if (sendingSms) \"正在发送验证码…\" else if (useSms) \"改用密码登录\" else if (smsSentToCurrent && resendSeconds > 0) \"改用短信登录\" else \"短信登录（发送验证码）\"",
+      "reason": "区分切换表单与提交登录。同号冷却内只切换时不再次宣称发送；正常入口仍保留发送验证码并切换短信表单的合并动作。",
+      "layer": "分状态次操作方案",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["这是现有按钮的文案分支方案，源码当前未单列冷却状态的按钮文字；本稿不新增按钮、不拆分发送与切换、不修改 sendSms。", "发送中提示保留；同号 60 秒内 sendSms 只切换模式（105–108），新发送成功后才切换（115–119）。", "候选使用既有 smsSentToCurrent、resendSeconds；实现文案判断时须与原同号和实际 60 秒冷却条件一致，不能改变计时或发送判断。", "主按钮仍提交登录；原重发按钮的 ${resendSeconds} 秒后重新发送完整保留。"]
+    },
+    {
+      "id": "OB-026",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginShowerScreen.kt",
+      "line": 299,
+      "original": "登录状态仅存本机；仅限本人账号查询及设备启停。",
+      "rewrite": "登录状态仅保存在本机。仅限使用本人账号查询和启停设备。",
+      "reason": "用完整短句和用户动词表达保存范围与限制，避免名词堆叠。",
+      "layer": "必要限制说明",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["保留本机保存、本人账号、查询及设备启停四项事实。", "不声称登录请求不发送对应平台，也不增加设备必须为本人所有的条件。"]
+    },
+    {
+      "id": "OB-027",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindElectricScreen.kt",
+      "line": 211,
+      "original": "房间已绑定，请选择「使用」",
+      "rewrite": "房间已绑定，请在上方选择「使用房间」。",
+      "reason": "指向实际已绑定列表，与 OB-036 的按钮同名，避免重复绑定。",
+      "layer": "校验与恢复指引",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["已绑定列表在四级选择区上方；重复房间分支在写入前返回，不调用 bindRoom。"]
+    },
+    {
+      "id": "OB-028",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindElectricScreen.kt",
+      "line": 243,
+      "original": "提示",
+      "rewrite": "电费绑定说明",
+      "reason": "明确帮助内容，区别说明与真正执行绑定的确认。",
+      "layer": "帮助标题",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["仍为现有只读说明弹窗，不增加独立说明页。"]
+    },
+    {
+      "id": "OB-029",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindElectricScreen.kt",
+      "line": 244,
+      "original": "仅支持本人宿舍，将绑定至当前账号。",
+      "rewrite": "仅可绑定本人宿舍。绑定会写入当前完美校园账号，请核对学号和房间。",
+      "reason": "明确平台、当前账号、写入后果与用户应核对的对象。",
+      "layer": "帮助正文与必要风险",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["当前账号是本页输入学号对应的电费账号，不必然等于教务账号。", "保留本人宿舍限制，不将自动带入或可查询写成身份已经核验，不将上游绑定写成仅保存在本机。"]
+    },
+    {
+      "id": "OB-030",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindElectricScreen.kt",
+      "line": 245,
+      "original": "确定",
+      "rewrite": "关闭说明",
+      "reason": "说明按钮只关闭帮助，不与真正确认绑定混淆。",
+      "layer": "帮助操作",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["onConfirm 只关闭 helpVisible，不写入房间绑定。"]
+    },
+    {
+      "id": "OB-031",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindElectricScreen.kt",
+      "line": 268,
+      "original": "帮助",
+      "rewrite": "电费绑定说明",
+      "reason": "无障碍名称带上作用对象，与帮助弹窗标题一致。",
+      "layer": "无障碍名称",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["只命名现有帮助按钮，不为旁边已有文字的装饰图标增加重复描述。"]
+    },
+    {
+      "id": "OB-032",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindElectricScreen.kt",
+      "line": 255,
+      "original": "确认将 ${zone?.name.orEmpty()} / ${build?.name.orEmpty()} / ${floor?.name.orEmpty()} / ${room?.name.orEmpty()} 绑定至当前完美校园账号？仅限本人宿舍。",
+      "rewrite": "当前完美校园学号：${account.trim()}\n房间：${zone?.name.orEmpty()} / ${build?.name.orEmpty()} / ${floor?.name.orEmpty()} / ${room?.name.orEmpty()}\n绑定会写入此账号。请核对学号和房间，仅限本人宿舍。",
+      "reason": "保留完整房间信息与写入风险，候选补充当前已输入学号，便于确认绑定到哪个账号。",
+      "layer": "写入确认正文（动态展示方案）",
+      "needsProductConfirmation": true,
+      "confirmationQuestion": "Q01：是否在现有确认正文显示当前输入学号，并采用完整还是脱敏显示？${account.trim()} 是候选新增展示，不是当前正文已有账号值。",
+      "facts": ["四个原有房间变量及顺序全部保留，不缩成房间名。", "account 是现有可编辑学号；候选只在正文展示，不新增输入控件，不表示已验证本人身份。", "保留仅限本人宿舍、写入当前完美校园账号的后果、标题绑定本人房间？、确认绑定及取消行为；分行只是文案层级方案，本次不改布局。"]
+    },
+    {
+      "id": "OB-033",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindElectricScreen.kt",
+      "line": 263,
+      "original": "绑定完美校园",
+      "rewrite": "完美校园电费",
+      "reason": "用品牌和业务对象命名标题，实际动作由绑定房间按钮说明。",
+      "layer": "页面标题",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["完美校园品牌完整保留；本页绑定或使用电费房间，不表示绑定整个平台或执行教务登录。"]
+    },
+    {
+      "id": "OB-034",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindElectricScreen.kt",
+      "line": 291,
+      "original": "确认账号后选择本人宿舍；已绑定房间无需重复绑定。",
+      "rewrite": "核对学号后选择本人宿舍。已绑定房间可直接使用。",
+      "reason": "明确用户需要核对学号，以及已有房间可做的下一步。",
+      "layer": "辅助说明",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["核对由用户完成，不代表系统已验证身份。", "复用已有房间不重复写入，本人宿舍限制保留。"]
+    },
+    {
+      "id": "OB-035",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindElectricScreen.kt",
+      "line": 307,
+      "original": "已从教务导入 ${jw.maskedStudentNo()}",
+      "rewrite": "已填入教务学号 ${jw.maskedStudentNo()}，请核对",
+      "reason": "准确描述填入学号，避免导入被理解为同步或身份验证已经完成。",
+      "layer": "字段辅助说明",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["保留 ${jw.maskedStudentNo()} 和原显示条件，不新增或扩大动态信息。", "没有教务账号仍可独立填写电费学号，不把教务登录写成前置条件。"]
+    },
+    {
+      "id": "OB-036",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindElectricScreen.kt",
+      "line": 348,
+      "original": "使用",
+      "rewrite": "使用房间",
+      "reason": "补足列表操作对象，与重复绑定提示 OB-027 同名。",
+      "layer": "列表操作",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["只保存当前电费账号及本机选中的既有房间，不重复调用上游 bindRoom。", "完整房间名、房间数及既有选择上下文保留。"]
+    },
+    {
+      "id": "OB-037",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindElectricScreen.kt",
+      "line": 432,
+      "original": "绑定会写入完美校园账号，请核对学号与房间。",
+      "rewrite": "绑定会写入当前完美校园账号。请核对学号和房间。",
+      "reason": "拆开后果与核对动作，强调当前账号，保留关键风险。",
+      "layer": "必要风险说明",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["431 行仅绑定本人宿舍保留。", "不能把上游写入缩成仅用于查询或只保存在本机，不能删去学号或房间核对。"]
+    },
+    {
+      "id": "OB-038",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindElectricScreen.kt",
+      "line": 339,
+      "original": "bound.roomVerify",
+      "rewrite": "仅在确认该值只用于接口校验后，删除这一无标签辅助行；若用于用户核对，保留原值并补充经确认的业务名称。",
+      "reason": "当前直接展示无标签原始标识，仅凭属性名无法确定用户价值，不能擅自把它称为房号或删除。",
+      "layer": "辅助动态信息（条件删除方案）",
+      "needsProductConfirmation": true,
+      "confirmationQuestion": "Q02：roomVerify 是用户需要核对的房间编号，还是仅供接口校验的标识？确认业务用途和名称前保留原值。",
+      "facts": ["原文是 Text 的实际动态参数，不是字符串字面量。", "不论选择何种方案，bound.fullName 完整房间名及四级房间核对信息均保留。", "删除是待确认提案，本次不删除控件，不假称已有编号标签、展开区或详情控件。"]
+    },
+    {
+      "id": "OB-039",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindElectricScreen.kt",
+      "line": 234,
+      "original": "绑定失败：${e.userFacingMessage()}",
+      "rewrite": "未能确认绑定结果：${e.userFacingMessage()}。请先核对完美校园的已绑定房间，勿重复绑定。",
+      "reason": "普通异常可能发生在写入后，不能暗示一定未绑定；先核对结果，避免重复写入。",
+      "layer": "写入结果不确定反馈",
+      "needsProductConfirmation": true,
+      "confirmationQuestion": "Q03：能否区分未发出、明确拒绝与结果未知，并确定核对已绑定房间的实际路径？候选仅适用于无法确认结果的情形，不覆盖明确拒绝。",
+      "facts": ["保留 ${e.userFacingMessage()}，不编造原因或承诺写入已撤销。", "219 行先保存账号，220 行写入房间，222–224 行还可能补查房间，之后仍有本机选择保存；异常可能发生在上游已写入之后。", "当前列表不保证异常后自动刷新，本稿不虚构刷新按钮或自动重试。", "232 行 AppError 的用户原因分支也需按结果是否明确联动评估，不能笼统追加直接重试。"]
+    },
+    {
+      "id": "OB-040",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindDoneScreen.kt",
+      "line": 109,
+      "original": "绑定完成",
+      "rewrite": "账号设置",
+      "reason": "用页面对象命名，避免在用户跳过部分或全部账号时宣称绑定已完成。",
+      "layer": "页面标题",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["各步可跳过，boundCount 可能为 0；此页仍允许直接进入应用。", "137 行设置完成保留为引导状态，不把全部账号绑定成功作为进入条件。"]
+    },
+    {
+      "id": "OB-041",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindDoneScreen.kt",
+      "line": 139,
+      "original": "四个账号已就绪。",
+      "rewrite": "四个平台的账号信息已保存。",
+      "reason": "本页只检查本机信息是否存在，不足以证明账号已验证或全部功能可用。",
+      "layer": "保存结果概述",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["只替换 boundCount==4 的文案，不修改计数条件。", "非全量分支中的 $boundCount 与可稍后补上保持原样；不把保存说成实时验证。"]
+    },
+    {
+      "id": "OB-042",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindDoneScreen.kt",
+      "line": 147,
+      "original": "教务系统",
+      "rewrite": "教务",
+      "reason": "状态列表与五步标签、我的和凭证中心的平台名称一致。",
+      "layer": "平台行标题",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["AccountStatus.kt:36–40 的统一平台标签为教务、学习通、洗浴、电费。", "登录页仍保留登录教务系统，不改其凭证要求。"]
+    },
+    {
+      "id": "OB-043",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindDoneScreen.kt",
+      "line": 157,
+      "original": "大白U帮",
+      "rewrite": "洗浴（大白U帮）",
+      "reason": "同时提供统一服务名称与必要品牌，便于与生活页入口对应。",
+      "layer": "平台行标题",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["品牌不删除、不改写；不是将洗浴账号并入教务或应用账号。"]
+    },
+    {
+      "id": "OB-044",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindDoneScreen.kt",
+      "line": 162,
+      "original": "完美校园",
+      "rewrite": "电费（完美校园）",
+      "reason": "使电费服务与所属平台的关系明确，与全局服务名称对应。",
+      "layer": "平台行标题",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["保留完美校园品牌，不宣称整个完美校园平台都已登录或可用。"]
+    },
+    {
+      "id": "OB-045",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindDoneScreen.kt",
+      "line": 148,
+      "original": "凭证已保存 · 学号 ${ServiceLocator.jwRepository.maskedStudentNo()}",
+      "rewrite": "学号 ${ServiceLocator.jwRepository.maskedStudentNo()}",
+      "reason": "行尾已有已保存徽标，辅助行只显示账号以免重复状态。",
+      "layer": "账号辅助信息",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["保留完整动态表达式及脱敏方式，保存事实由原有 StatusRow 徽标承接。", "不改成已验证、登录有效或同步完成。"]
+    },
+    {
+      "id": "OB-046",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindDoneScreen.kt",
+      "line": 148,
+      "original": "未绑定，可在凭证中心添加",
+      "rewrite": "在「我的 → 平台账号」打开凭证中心添加",
+      "reason": "将未绑定状态交给行尾徽标，辅助行提供可找到的后续路径。",
+      "layer": "未绑定时的下一步",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["与 OB-052 的未绑定徽标配套。", "MeScreens.kt:170–187 的平台账号区域各行进入凭证中心；保留凭证中心既有名称，不虚构新按钮。"]
+    },
+    {
+      "id": "OB-047",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindDoneScreen.kt",
+      "line": 158,
+      "original": "凭证已保存 · 手机 ${ServiceLocator.showerRepository.maskedMobile()}",
+      "rewrite": "手机号 ${ServiceLocator.showerRepository.maskedMobile()}",
+      "reason": "保存状态由行尾承接；账号类型统一为登录字段使用的手机号。",
+      "layer": "账号辅助信息",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["保留 ${ServiceLocator.showerRepository.maskedMobile()} 与既有脱敏，不增加号码明文。", "行尾已保存仍保留，不表示洗浴会话已经重新验证。"]
+    },
+    {
+      "id": "OB-048",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindDoneScreen.kt",
+      "line": 158,
+      "original": "未绑定，可稍后添加",
+      "rewrite": "在「我的 → 平台账号」打开凭证中心添加",
+      "reason": "用真实添加去向取代笼统的稍后，未绑定由行尾状态说明。",
+      "layer": "未绑定时的下一步",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["凭证中心支持单独登录洗浴账号；与 OB-052 配套，不要求把其他账号一起绑定。"]
+    },
+    {
+      "id": "OB-049",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindDoneScreen.kt",
+      "line": 163,
+      "original": "已绑定 · 学号 ${cred.electricAccount.take(4)}****",
+      "rewrite": "学号 ${cred.electricAccount.take(4)}****",
+      "reason": "本页只检查已保存的电费学号，无法据此证明房间绑定成功；状态由已保存徽标承担。",
+      "layer": "账号辅助信息",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["保留 ${cred.electricAccount.take(4)}**** 原脱敏表达式。", "bindAccount 在 bindRoom 前保存学号，房间写入失败后 electricAccount 仍可能非空；不把本机保存提升为绑定验证成功。"]
+    },
+    {
+      "id": "OB-050",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindDoneScreen.kt",
+      "line": 163,
+      "original": "未绑定，可稍后添加",
+      "rewrite": "在「我的 → 平台账号」打开凭证中心添加",
+      "reason": "给出真实添加入口，状态交给行尾，减少重复和含糊指引。",
+      "layer": "未绑定时的下一步",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["凭证中心提供电费绑定入口；与 OB-052 配套，仍可暂不绑定先进入应用。", "与 OB-048 同建议但不同来源，分别记录而未隐去电费分支。"]
+    },
+    {
+      "id": "OB-051",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindDoneScreen.kt",
+      "line": 173,
+      "original": "上课、考试、低电费",
+      "rewrite": "上课、考试和宿舍电量不足提醒。系统可能请求通知权限，不允许也可进入应用。",
+      "reason": "明确低电费实际监测的是宿舍剩余电量，并在授权发生前说明拒绝不会阻止进入。",
+      "layer": "提醒辅助条件",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["ReminderWorker.kt:35–47 比较剩余 kWh 与阈值，不是账户金额或手机电池。", "BindDoneScreen.kt:175–193 可能请求通知权限，拒绝不拦进入；不说开启开关等于已授权。", "不扩写为所有提醒都已开启、必定准时送达或全部通知都可用；本稿只使用既有开关的辅助文字，不新增权限控件。"]
+    },
+    {
+      "id": "OB-052",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindDoneScreen.kt",
+      "line": 219,
+      "original": "待添加",
+      "rewrite": "未绑定",
+      "reason": "行尾统一报告状态，与我的及凭证中心一致；是否以及何时添加由用户决定。",
+      "layer": "状态徽标",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["只改 ok=false 分支，ok=true 的已保存保持；与 OB-046、OB-048、OB-050、OB-053 配套。", "学习通仍可从作业页添加，删除辅助句的重复状态不改变这一入口事实。"]
+    },
+    {
+      "id": "OB-053",
+      "path": "app/src/main/java/com/union/campus/ui/screens/onboarding/BindDoneScreen.kt",
+      "line": 153,
+      "original": "未绑定，可在学习通作业页添加",
+      "rewrite": "可在学习通作业页添加",
+      "reason": "与其他未绑定行保持分工：徽标表达未绑定，辅助句保留明确的添加入口，不重复状态。",
+      "layer": "未绑定时的下一步",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": "",
+      "facts": ["只删重复的未绑定前缀，保留原有学习通作业页入口；与 OB-052 配套。", "学习通账号仍独立；不改 HomeworkLoginScreen 文案或行为，也不更改已保存时的动态账号。"]
+    }
+  ],
+  "retainedFacts": [
+    "F01｜范围内 6 个文件已全量阅读，共 1487 行；HomeworkLoginScreen 不在此目录，其路由仅作只读事实核对，不纳入本报告改写。",
+    "F02｜Routes.kt:36–62、74、85 的五个 Tab 为今天、课表、教务、生活、我的。账号管理页仍为凭证中心（Routes.kt:75、CredentialScreens.kt:142），本稿不提出全局更名。",
+    "F03｜UnionApp.kt:130–212 支持逐步跳过与独立进入；凭证中心模式的教务/洗浴/电费取消或成功后返回调用页。电费添加房间入口返回电费页。",
+    "F04｜UnionApp.kt:134–137 的欢迎页跳过只进入今天页，不设置 boundDone；冷启动依据 boundDone 决定欢迎页（88–90）。BindDoneScreen.kt:88–93 在进入应用时才标记完成，不把跳过写成永久跳过。",
+    "F05｜JwRepository.kt:105–123 保存登录凭证、清理旧教务缓存并尝试校正当前学期；不据此承诺所有课表/成绩/考试已经同步完成。教务图形验证码按需出现（LoginAcademicScreen.kt:144–147、251）。",
+    "F06｜LoginAcademicScreen.kt:302–317 的忘记密码入口保留原位置，不移入帮助；后续落地须遵守用户指定的主按钮下方、取消/稍后绑定右侧约束。本报告只改文案方案，不宣称已验证具体屏幕坐标或改动布局。",
+    "F07｜LoginShowerScreen.kt:101–129、259–275：密码模式的短信入口调用 sendSms；新发送成功才切到短信模式。当前手机号已发送且还在 60 秒冷却内时，只切回短信模式，不重复发送。短信模式点击对应入口只切回密码模式，不会提交登录。",
+    "F08｜LoginShowerScreen.kt:88、90–98、243、278–284：验证码发送归属当前手机号；冷却取真实 resendSeconds，且只对 smsSentToCurrent 成立。更改手机号会清空已输入验证码（193），不能继续沿用旧手机号的已发送提示或倒计时。",
+    "F09｜登录请求仍分别调用密码登录或短信验证码登录（LoginShowerScreen.kt:144–147）；发送验证码、切换表单、提交登录是不同后果，不拆分或合并成新交互。",
+    "F10｜本机保存事实保留。CredentialStore.kt:15–17、73–84 将凭证加密写入本机；教务和洗浴提示只指登录信息的本地保存，不表示凭证从不用于向对应平台请求登录或服务。",
+    "F11｜BindElectricScreen.kt:100–120 自动带入教务学号或已存电费账号，再按当前输入账号查询已绑定房间；自动带入不是身份核验，也不要求必须先登录教务。长度至少 6 才触发本页查询只是现有请求门槛，不是已证明的合法学号格式。",
+    "F12｜ElectricRepository.kt:114–124 的 boundRooms(account) 查询不改变客户端账号或保存凭证；BindElectricScreen.kt:178–188 的使用房间会保存当前账号及所选房间，不重复调用 bindRoom。",
+    "F13｜新绑定通过 BindElectricScreen.kt:219–227 保存当前账号、调用 bindRoom 并记录房间。ElectricRepository.kt:264–275 的 bindRoom 是上游写操作且不自动重试。仅限本人学号/宿舍的限制、写入当前完美校园账号的后果及园区/楼栋/楼层/房间详细核对均保留；不宣称系统已经核验本人身份。",
+    "F14｜BindElectricScreen.kt:219–234 可能在账号已保存、绑定请求已发出或后续补查房间时出错；不能凭通用错误确认没有写入，也不能把本地有 electricAccount 当作房间已绑定。",
+    "F15｜BindDoneScreen.kt:101–106 的四项状态只检查本机字段非空，不执行账号体检或房间绑定验证。保留真实 boundCount、动态账号及脱敏表达式；已保存不等于已验证、会话仍有效或所有功能可用。",
+    "F16｜BindDoneScreen.kt:97–99、175–180、187–194 可能请求通知权限，拒绝仍会进入应用；开启提醒不等于系统授权或必定准时送达。ReminderWorker.kt:35–47 按剩余 kWh 与阈值判断，低电费实际指宿舍剩余电量不足。",
+    "F17｜OnboardingIntro.kt:36 的图标为已有文字旁的装饰，保留空描述；48 行错误容器保留 Polite liveRegion。其他已有显示/隐藏密码、图形验证码图片描述及带文字按钮旁装饰图标的空描述不机械替换。"
+  ],
+  "productQuestions": [
+    {
+      "id": "Q01",
+      "changeIds": ["OB-032"],
+      "question": "确认正文是否展示当前输入学号，并采用完整显示还是脱敏显示？当前只有当前完美校园账号称谓，没有账号值。候选新增展示既有 account.trim()，不是已有新控件。"
+    },
+    {
+      "id": "Q02",
+      "changeIds": ["OB-038"],
+      "question": "bound.roomVerify 的用户业务用途是什么？确认它是否仅供接口校验，再决定删除该辅助文本或保留并补充业务名称；确认前不删除，不删完整房间名称。"
+    },
+    {
+      "id": "Q03",
+      "changeIds": ["OB-039"],
+      "question": "能否区分绑定未发出、明确拒绝与结果未知，并确认用户核对完美校园已绑定房间的实际路径？当前异常可能发生在写入后，不能承诺失败即未绑定，也不能假称现有列表会自动刷新。"
+    }
+  ],
+  "commonProblems": [
+    {
+      "problem": "同一对象在标题、介绍、小标题和状态行重复解释，读者需扫过多层才能看到下一步。",
+      "exampleChangeIds": ["OB-001", "OB-013", "OB-014", "OB-045", "OB-047"],
+      "rule": "标题说对象，说明只补用途或影响决策的条件；已有状态徽标承担保存状态。"
+    },
+    {
+      "problem": "部分状态把本机保存写成就绪或绑定，把介绍能力写成正在完成的数据同步。",
+      "exampleChangeIds": ["OB-012", "OB-040", "OB-041", "OB-049"],
+      "rule": "区分已保存、已验证、绑定写入、数据同步和通知权限；只描述已经由当前逻辑证明的状态。"
+    },
+    {
+      "problem": "泛化标题与按钮、调试详情和未说明对象的动态值降低可理解性。",
+      "exampleChangeIds": ["OB-007", "OB-008", "OB-010", "OB-011", "OB-036", "OB-038"],
+      "rule": "按钮命名动作和对象，图标名称可独立理解；主错误保留面向用户的原因，业务含义不明的标识先确认。"
+    }
+  ],
+  "expressionRules": [
+    {
+      "candidate": "提示 / 确定 / 使用",
+      "usage": "慎用：单独出现时缺少对象或后果。明确对象后可保留必要的确认表达。",
+      "replacement": "教务登录帮助 / 关闭帮助 / 电费绑定说明 / 绑定房间 / 使用房间",
+      "rationale": "让用户知道弹窗内容及点击后发生的操作，不用泛化按钮承担多个含义。"
+    },
+    {
+      "candidate": "已就绪 / 已验证 / 全部功能可用",
+      "usage": "在本页仅检查本机账号字段时禁用；已绑定也不能替代房间绑定的真实校验。",
+      "replacement": "账号信息已保存 / 已保存 / 未绑定",
+      "rationale": "本机有凭证不能证明会话有效、房间绑定成功或所有数据可查询。"
+    },
+    {
+      "candidate": "直接登录 / 重新绑定即可 / 开启即可准时收到提醒",
+      "usage": "缺少条件或结果依据时禁用。不得用这些短语压掉短信发送、冷却、写入风险和通知权限。",
+      "replacement": "按真实状态说明发送验证码并切换、真实秒数后重发、先核对绑定结果、允许通知及拒绝仍可进入",
+      "rationale": "简短不能改变动作副作用、不可重复写入的约束或系统权限条件。"
+    }
+  ]
+}

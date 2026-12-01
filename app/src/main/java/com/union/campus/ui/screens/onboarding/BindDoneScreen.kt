@@ -136,7 +136,7 @@ fun BindDoneScreen(
             }
             Text("设置完成", style = pageTitleStyle())
             Text(
-                if (boundCount == 4) "四个账号已就绪。" else "已保存 $boundCount 个账号，其余的可以稍后补上。",
+                if (boundCount == 4) "四个平台账号已保存。" else "已保存 $boundCount 个平台账号，其余可在凭证中心补绑。",
                 style = subheadlineStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -145,22 +145,22 @@ fun BindDoneScreen(
                 PrismGroupedList {
                     StatusRow(
                         title = "教务系统",
-                        subtitle = if (jwBound) "凭证已保存 · 学号 ${ServiceLocator.jwRepository.maskedStudentNo()}" else "未绑定，可在凭证中心添加",
+                        subtitle = if (jwBound) "已保存 · 学号 ${ServiceLocator.jwRepository.maskedStudentNo()}" else "未绑定 · 在凭证中心登录",
                         ok = jwBound, icon = Icons.Rounded.School,
                     )
                     StatusRow(
                         title = "学习通",
-                        subtitle = if (xxtBound) "账号 ${ServiceLocator.xxtRepository.maskedAccount()}" else "未绑定，可在学习通作业页添加",
+                        subtitle = if (xxtBound) "已保存 · ${ServiceLocator.xxtRepository.maskedAccount()}" else "未绑定 · 在学习通作业页登录",
                         ok = xxtBound, icon = Icons.AutoMirrored.Rounded.Assignment,
                     )
                     StatusRow(
                         title = "大白U帮",
-                        subtitle = if (showerBound) "凭证已保存 · 手机 ${ServiceLocator.showerRepository.maskedMobile()}" else "未绑定，可稍后添加",
+                        subtitle = if (showerBound) "已保存 · 手机 ${ServiceLocator.showerRepository.maskedMobile()}" else "未绑定 · 可在凭证中心补绑",
                         ok = showerBound, icon = Icons.Rounded.Shower,
                     )
                     StatusRow(
                         title = "完美校园",
-                        subtitle = if (electricBound) "已绑定 · 学号 ${cred.electricAccount.take(4)}****" else "未绑定，可稍后添加",
+                        subtitle = if (electricBound) "学号 ${cred.electricAccount.take(4)}****" else "未绑定 · 可在凭证中心补绑",
                         ok = electricBound, icon = Icons.Rounded.Bolt,
                     )
                 }
@@ -170,7 +170,7 @@ fun BindDoneScreen(
                 PrismGroupedList {
                     PrismToggleRow(
                         title = "开启提醒",
-                        subtitle = "上课、考试、低电费",
+                        subtitle = "上课、考试、作业与低电费",
                         checked = remindOn,
                         onCheckedChange = { on ->
                             remindOn = on
@@ -216,7 +216,7 @@ private fun StatusRow(
         subtitle = subtitle,
         leading = { IconBadge(icon) },
         trailing = {
-            Text(if (ok) "已保存" else "待添加", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(if (ok) "已保存" else "未绑定", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         },
     )
 }

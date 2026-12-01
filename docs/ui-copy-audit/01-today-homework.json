@@ -1,0 +1,785 @@
+{
+  "module": "today-homework",
+  "head": "ec7e5524f37417b45252ae4677941680d7f2a89f",
+  "counts": {
+    "registeredChanges": 45,
+    "applicableChanges": 44,
+    "productConfirmationChanges": 10,
+    "productQuestions": 6
+  },
+  "files": [
+    {
+      "path": "app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt",
+      "reviewed": true,
+      "note": "全文审查。覆盖页头、上课提醒、课程概览、今日课程时间轨、生活卡片、待办、动态倒计时和读屏描述。明确的日期、状态、单位、课程字段、查看课表和查看课程动作保留；动态待办来自范围外仓库，不当作可直接编辑的静态文案。逐项保留位置见同名 Markdown。空余额、空洗浴区域、空课表只能确认结果缺失，具体原因需产品确认。"
+    },
+    {
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "reviewed": true,
+      "note": "全文审查。覆盖未绑定、加载、同步反馈、完整性、错误、空结果、概览、未交/全部筛选、分组、截止徽标、通知预览及页尾元数据。明确的操作、筛选、六类截止分组、已交和未读状态、动态课程/作业/通知内容保留。Empty.hint 未直接渲染、空卡最终兜底分支不可达，且 HomeworkScreen.kt:451 的 remain == null 保护分支当前不可达，均在 Markdown 列明。changes 保留45条登记记录，HW-020 不适用，适用建议44条。不虚构额外筛选。范围内无分享模板，系统通知模板在范围外。"
+    },
+    {
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt",
+      "reviewed": true,
+      "note": "全文审查。覆盖普通登录和初始化第三步、必填校验、登录成功/失败、用途、只读和密码保存边界、表单、密码可见性、记住密码、登录中和稍后绑定、验证码指引。明确的标签与动作保留，初始化五步骤不作为底部五 Tab；不新增验证码输入、浏览器回跳、诊断展开或账号导航功能。逐项保留位置见同名 Markdown。"
+    }
+  ],
+  "changes": [
+    {
+      "id": "TH-001",
+      "path": "app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt",
+      "line": 310,
+      "original": "${todayCells.size} 节课",
+      "rewrite": "确认计数口径后改为“${todayCells.size} 次课”。",
+      "reason": "当前统计课程安排条数；一次安排可能含多个教学节次，需避免把条数误读成节次数。",
+      "layer": "课程数量标签",
+      "needsProductConfirmation": true,
+      "confirmationQuestion": "Q1：今天的数量要表达课程安排次数还是教学节次数？若继续按 todayCells.size 计数，是否采用“次课”？",
+      "facts": [
+        "不改变现有数量、课程安排或节次内容。",
+        "不能未经确认直接改成表示去重课程数量的“门”。"
+      ]
+    },
+    {
+      "id": "TH-002",
+      "path": "app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt",
+      "line": 335,
+      "original": "电费 · 偏低",
+      "rewrite": "电费 · 余量偏低",
+      "reason": "明确低的是以度显示的余量，保留现有功能名称。",
+      "layer": "低余量状态标签",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "只改低余量分支，普通分支“电费”保留。",
+        "低余量阈值、判断条件及“度”的数值单位不变。"
+      ]
+    },
+    {
+      "id": "TH-003",
+      "path": "app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt",
+      "line": 336,
+      "original": "暂无数据",
+      "rewrite": "需确认状态后分别写：未绑定时“电费账号未绑定”；尚未查询时“尚未查询余额”；查询成功但无结果时“暂无余额数据”；查询失败时“余额加载失败”。当前分支无法判因，确认前保留原文。",
+      "reason": "余额为空不能证明未绑定、未查询、正常无结果或加载失败，不能用另一个通用原因直接替换。",
+      "layer": "电费卡片主状态",
+      "needsProductConfirmation": true,
+      "confirmationQuestion": "Q2：是否能取得并区分电费账号未绑定、尚未查询、查询成功为空及加载失败的真实状态？",
+      "facts": [
+        "当前仅检查 electricBalance 是否为空，查询异常被捕获。",
+        "保留“查看余额与用量”和现有电费页入口，不新增绑定或重试按钮。",
+        "未知余额不当作零，也不推断没有用电。"
+      ]
+    },
+    {
+      "id": "TH-004",
+      "path": "app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt",
+      "line": 337,
+      "original": "约 $days 天 · 今日 ${it.todayUse.ifBlank { \"—\" }} 度",
+      "rewrite": "预计可用 $days 天 · 今日 ${it.todayUse.ifBlank { \"—\" }} 度；days 为“—”时，改为“可用天数未知 · 今日 … 度”，保留实际今日用量或未知占位。",
+      "reason": "补明天数对应预计可用时长，并避免生成“约 — 天”。",
+      "layer": "电费卡片辅助信息",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "可用天数来自用量估算，不保证实际可用时长。",
+        "今日用量和未知占位仍保留，未知不是 0 天或 0 度。",
+        "估算依据为 app/src/main/java/com/union/campus/ui/screens/life/LifeScreen.kt:178。"
+      ]
+    },
+    {
+      "id": "TH-005",
+      "path": "app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt",
+      "line": 349,
+      "original": "暂无数据",
+      "rewrite": "需确认状态后分别写：未选择区域时“尚未选择洗浴区域”；查询成功但无结果时“暂无洗浴数据”；查询失败时“洗浴数据加载失败”。若实际原因是账号未绑定，单独写明。当前分支无法判因，确认前保留原文。",
+      "reason": "区域结果为空并不说明未设置区域、无数据、账号未绑定或查询失败中的哪一种原因。",
+      "layer": "洗浴卡片主状态",
+      "needsProductConfirmation": true,
+      "confirmationQuestion": "Q2：是否能取得未选择区域、正常无结果、查询失败及账号问题的真实状态，并分别呈现？",
+      "facts": [
+        "当前仅检查 showerArea 是否为空，不能据此断言账号未绑定。",
+        "保留“查看洗浴区域”和现有目的页。",
+        "没有结果不等于空闲为 0、排队为 0，也不新增区域选择或重试入口。"
+      ]
+    },
+    {
+      "id": "TH-006",
+      "path": "app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt",
+      "line": 350,
+      "original": "空闲 · 排队 ${it.queueNum} 人",
+      "rewrite": "空闲 / 总数 · 排队 ${it.queueNum} 人",
+      "reason": "说明上方两个数的对应关系，保留排队人数这一独立信息。",
+      "layer": "洗浴卡片辅助标签",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "上方数值仍为 ${it.idleNum} / ${it.totalNum}，数量不变。",
+        "排队人数不改成等待分钟数，不猜具体设备单位。",
+        "无结果分支“查看洗浴区域”保留。"
+      ]
+    },
+    {
+      "id": "TH-007",
+      "path": "app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt",
+      "line": 401,
+      "original": "全部生活服务",
+      "rewrite": "查看全部生活服务",
+      "reason": "整卡入口用动词说明现有去向。",
+      "layer": "导航操作",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "仍打开现有生活页，不增加服务、导航层级或功能。",
+        "按钮文案保持单行。"
+      ]
+    },
+    {
+      "id": "TH-008",
+      "path": "app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt",
+      "line": 431,
+      "original": "下一节 · 未开始",
+      "rewrite": "下一节",
+      "reason": "下一节状态和下方倒计时已经说明未开始，删除重复信息。",
+      "layer": "课程状态标签",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "不改变当前课程、下一节课程的判定、开课时间、倒计时或上课提醒。",
+        "“正在上课”状态保留。"
+      ]
+    },
+    {
+      "id": "TH-009",
+      "path": "app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt",
+      "line": 446,
+      "original": "课表未同步",
+      "rewrite": "需确认原因后分别写：未绑定时“教务账号未绑定”；首次尚未同步时“课表未同步”；加载失败时“课表加载失败”。当前分支无法判因，确认前保留原文。",
+      "reason": "没有课表对象不等于从未同步，不能据缺失数据推断原因。",
+      "layer": "课表概览主状态",
+      "needsProductConfirmation": true,
+      "confirmationQuestion": "Q2：是否能区分教务未绑定、首次未同步与加载失败？作息无法解析时，是否可能误判为今日课程已结束？",
+      "facts": [
+        "不能把没有课表改成“今日无课”，也不能与“今日课程已结束”合并。",
+        "保留“查看本周课表”的现有动作，不杜撰绑定入口。",
+        "账号路径如需提及，仍使用现有“凭证中心”。"
+      ]
+    },
+    {
+      "id": "HW-001",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 125,
+      "original": "作业同步失败，请稍后重试",
+      "rewrite": "作业同步失败",
+      "reason": "主文案说明失败对象，下一步由现有“重试”按钮承担，删除礼貌和重复提示。",
+      "layer": "错误主文案",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "只改没有可读原因时的兜底，不覆盖已知、可操作的原因。",
+        "保留失败态和重试动作，不承诺重试成功或并不存在的冷却时长。",
+        "全失败判定的准确性另见 Q4，不能通过改文案掩盖。"
+      ]
+    },
+    {
+      "id": "HW-002",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 134,
+      "original": "同步完成，${failed} 门课程未拉到",
+      "rewrite": "需确认真实结果分类后：作业同步全部失败时写“作业同步失败”；只有部分课程作业、截止时间或通知失败时写“部分内容未同步，结果可能不完整”。辅助层保留适用的用户可读原因，不把 failed 直接写成失败课程数。",
+      "reason": "“未拉到”是实现用语，“完成”淡化结果缺口；混合错误条数并不等于失败课程数。",
+      "layer": "同步反馈主文案及必要原因",
+      "needsProductConfirmation": true,
+      "confirmationQuestion": "Q4：errors 中课程列表为空提示、逐门课程作业列表错误和通知错误能否区分？截止详情验证码目前被忽略，并不进入 errors。哪些真实结果足以认定全部作业获取失败，失败课程数应如何计算？",
+      "facts": [
+        "不能把全失败与部分失败合并为一个成功或空状态。",
+        "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt:135 的可选括号原因仍需保留有效恢复信息。",
+        "errors 来源包括 app/src/main/java/com/union/campus/data/repo/XxtRepository.kt:177 的空课程提示、:187 的逐门课程作业列表错误及 :292 的通知错误。截止详情验证码不加入 errors：仓库 :254 检查 e.userMessage，而 app/src/main/java/com/union/campus/data/remote/xxt/XxtClient.kt:169、:173 将验证码说明放在 debugDetail，通用 userMessage 不含该词，因此条件不成立，详情错误被忽略。",
+        "当前 errors.size >= courseCount 不能可靠证明所有课程失败，不承诺现有结果完整。"
+      ]
+    },
+    {
+      "id": "HW-003",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 147,
+      "original": "同步失败，请稍后重试",
+      "rewrite": "作业同步失败",
+      "reason": "补出失败对象，去掉与已有重试按钮重复的提示。",
+      "layer": "错误主文案",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "未知异常仍进入失败态，不能改成没有作业。",
+        "保留现有重试动作，不编造网络故障原因或恢复保证。"
+      ]
+    },
+    {
+      "id": "HW-004",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 167,
+      "original": "未交 ${pending.size} 项",
+      "rewrite": "删除（概览卡与“未交”筛选已显示数量）",
+      "reason": "页头第三次重复同一数量，占用单行副标题。",
+      "layer": "页头辅助信息",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "保留概览和筛选中的真实数量，未交定义和筛选规则不变。",
+        "不删除作业记录或改变同步结果。"
+      ]
+    },
+    {
+      "id": "HW-005",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 168,
+      "original": " · 最近 ${XxtHomeworkRules.countdownText(it.deadlineAt)}",
+      "rewrite": "删除（概览卡已有对应作业、倒计时和截止时间）",
+      "reason": "删除重复信息和“最近还有……”的生硬拼接。",
+      "layer": "页头辅助信息",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "最近一项的课程、作业、倒计时和绝对截止时间仍在概览卡保留。",
+        "原选择逻辑可能选中已过期未交作业，不能把已过期写成即将截止。"
+      ]
+    },
+    {
+      "id": "HW-006",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 169,
+      "original": "暂无未交作业",
+      "rewrite": "删除（由概览卡和空状态准确说明，避免页头重复结论）",
+      "reason": "同一状态无需在页头、概览和空卡反复说明。",
+      "layer": "页头辅助信息",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "仅删除重复展示，不合并尚未同步、确实无作业和没有未交等不同状态。",
+        "概览与空状态须按 HW-011、HW-014、HW-015 和 Q3 确认真实结论。"
+      ]
+    },
+    {
+      "id": "HW-007",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 209,
+      "original": "登录状态可能已失效，重新登录后即可继续同步。",
+      "rewrite": "重新登录后再同步。",
+      "reason": "主错误已说明身份失效，删除重复猜测和“即可”保证。",
+      "layer": "身份失效辅助指引",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "保留现有“重新登录学习通”按钮。",
+        "重新登录后仍可能遇到网络或服务错误，不承诺后续同步必定成功。"
+      ]
+    },
+    {
+      "id": "HW-008",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 209,
+      "original": "网络或学习通服务异常时会这样。",
+      "rewrite": "删除（未确认具体原因，主文案与“重试”按钮已说明失败和下一步）",
+      "reason": "删除未对应真实原因、没有信息增量的解释。",
+      "layer": "非身份错误辅助说明",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "不删除 failed.message 中真正可操作的错误原因。",
+        "不把所有 AppError 都归因于网络异常或学习通服务异常。"
+      ]
+    },
+    {
+      "id": "HW-009",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 246,
+      "original": "未交作业，一眼看完",
+      "rewrite": "查看未交作业",
+      "reason": "删除营销式“一眼看完”，直接说明用途。",
+      "layer": "未绑定卡片主文案",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "列表完整性取决于同步结果，不承诺所有作业均被覆盖或一屏显示。",
+        "未绑定状态、登录动作和学习通品牌均保留。"
+      ]
+    },
+    {
+      "id": "HW-010",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 252,
+      "original": "登录后按截止时间排列未交作业，截止前 24 / 6 / 1 小时提醒。只读，不改动学习通数据。",
+      "rewrite": "主文案：未交作业按截止时间排列。\n辅助文案：仅同步，不代提交，不改动学习通数据。开启总提醒和作业提醒并允许通知后，按截止前 24 / 6 / 1 小时分档提醒，可能延迟；免打扰期间仅发送 1 小时档的加急提醒。",
+      "reason": "将用途、只读边界和提醒条件分层，避免把后台任务说成准点闹钟。",
+      "layer": "用途主文案及必要辅助说明",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "保留 24 / 6 / 1 小时档位，不保证每档都准时送达。",
+        "总提醒和作业提醒都必须开启，且通知须可用；后台调度可能延迟，免打扰期间只发送 1 小时档加急提醒。",
+        "仅同步、不代提交、不改动学习通数据的边界不能删除。",
+        "分层沿用现有文案区域，不新增设置入口、展开控件或通知能力。"
+      ]
+    },
+    {
+      "id": "HW-011",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 291,
+      "original": "作业都交了",
+      "rewrite": "需确认并保留真实状态后：完整同步且存在作业、未交数为零时“暂无未交作业”；完整同步但没有作业记录时“暂无作业”；尚未成功同步时“尚未同步作业”；部分失败时不得宣称都交完，须显示结果可能不完整。",
+      "reason": "未交列表为空不等于所有课程作业均已提交，尤其当前页面可能传入默认空快照。",
+      "layer": "概览主状态",
+      "needsProductConfirmation": true,
+      "confirmationQuestion": "Q3：空作业结果如何保留真实快照和完整性信息，以分别表达尚未同步、完整无记录、有记录但无未交及部分失败？",
+      "facts": [
+        "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt:124 仅在作业非空时保留 Ready 快照，其他非全失败空结果进入 Empty。",
+        "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt:218 会用默认空快照代替丢失的原快照。",
+        "仅替换一句话不能恢复丢失的课程数、通知、同步时间和错误信息。",
+        "非空分支“未交 ${pending.size} 项”保留。"
+      ]
+    },
+    {
+      "id": "HW-012",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 305,
+      "original": "截止时间还没公布",
+      "rewrite": "截止未知",
+      "reason": "未取得时间可能因详情尚未读取、解析失败或受限，不能断言教师尚未公布。",
+      "layer": "概览辅助状态",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "保留没有有效截止时间的未交作业。",
+        "未知不等于已过期，也不承诺以后一定公布。",
+        "与现有“截止未知”分组用词统一。"
+      ]
+    },
+    {
+      "id": "HW-013",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 311,
+      "original": "没有待办作业 · ${formatUpdatedAt(snapshot.syncedAt)}",
+      "rewrite": "删除（未交状态由主文案说明；同步时间统一保留在页尾，避免重复）",
+      "reason": "避免重复结论和时间，并避免在同一作业状态中混用待办与未交。",
+      "layer": "概览辅助信息",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "页尾保留有效的真实同步时间。",
+        "此删除不表示可省略部分失败警告，也不把默认时间 0 当成成功同步。"
+      ]
+    },
+    {
+      "id": "HW-014",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 345,
+      "original": "课程里还没有作业",
+      "rewrite": "确认并保留真实状态后：完整同步且确实没有记录时“暂无作业”；尚未成功同步时“尚未同步作业”；部分失败且无可显示记录时“暂无可显示的作业”，并保留“部分内容未同步，结果可能不完整”。",
+      "reason": "不能由当前空列表推断所有课程都没有作业，尤其真实空快照被丢失时。",
+      "layer": "空状态主文案",
+      "needsProductConfirmation": true,
+      "confirmationQuestion": "Q3：如何保留空结果的真实同步快照，区分尚未同步、完整无记录、部分失败无可显示结果和独立失败态？",
+      "facts": [
+        "未绑定、全失败、没有记录和部分结果必须分开。",
+        "不编造教师尚未布置或用户尚未加入课程等原因。",
+        "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt:126 的同文案仅作为未直接渲染的 Empty.hint，不重复计算为另一个可见提示。"
+      ]
+    },
+    {
+      "id": "HW-015",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 346,
+      "original": "全部作业都交了",
+      "rewrite": "完整同步且已有作业记录时“暂无未交作业”；若部分内容失败，则写“暂未发现未交作业”，同时显示结果可能不完整。",
+      "reason": "当前结果未交数为零不能扩大为对全部学习通课程的提交保证。",
+      "layer": "未交筛选空状态主文案",
+      "needsProductConfirmation": true,
+      "confirmationQuestion": "Q3：已有作业但未交筛选为空时，是否具有足够的完整性依据，如何在部分失败时保留结果缺口？",
+      "facts": [
+        "此分支已有作业记录，不能与完全没有记录的空状态混同。",
+        "保留“全部”筛选及查看已交作业的现有下一步。",
+        "未交定义来自 !done，不能顺带把已交改成已批阅。"
+      ]
+    },
+    {
+      "id": "HW-016",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 355,
+      "original": "同步一次看看，或者确认学习通里是否已加入课程。",
+      "rewrite": "同步作业，或到学习通确认是否已加入课程。",
+      "reason": "删除“看看”，保留两个具体、可执行的检查方向。",
+      "layer": "空状态辅助指引",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "不把未加入课程当作已确认原因。",
+        "不添加新的学习通跳转或加入课程按钮。"
+      ]
+    },
+    {
+      "id": "HW-017",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 406,
+      "original": "截止时间未公布",
+      "rewrite": "课程名称未知",
+      "reason": "当前触发条件是课程名为空，与截止时间无关。",
+      "layer": "作业行辅助状态",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "不因为课程名为空而隐藏已知截止时间。",
+        "作业标题、真实课程名和原有已交优先分支保留。"
+      ]
+    },
+    {
+      "id": "HW-018",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 414,
+      "original": "待公布",
+      "rewrite": "截止未知",
+      "reason": "与概览及分组统一，不将未知时间解释为尚未公布。",
+      "layer": "作业行尾截止状态",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "仍用于未交且 deadlineAt <= 0L 的原条件。",
+        "已交优先条件、已过期和已知截止时间的显示不变。"
+      ]
+    },
+    {
+      "id": "HW-019",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 450,
+      "original": "?",
+      "rewrite": "徽标：未知；读屏含义：截止时间未知。",
+      "reason": "问号不能独立说明哪个信息缺失，读屏也不应只播报符号。",
+      "layer": "紧凑状态及无障碍文案",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "对应截止时间无效，不解释成同步失败或已过期。",
+        "完整名称只表达已有信息，不添加点击、查询或详情功能。"
+      ]
+    },
+    {
+      "id": "HW-020",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 451,
+      "original": "?",
+      "rewrite": "不适用（当前 remain == null 保护分支不可达；仅保留核验登记，不计入 44 条适用建议）",
+      "reason": "此条件不能在当前规则下到达，不属于适用界面建议。",
+      "layer": "不可达保护分支（非适用建议）",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "applicable": false,
+      "facts": [
+        "前一条件已对 deadlineAt <= 0L 返回；其余正截止时间的 remainHours 返回数值。",
+        "保留登记用于验收追溯，不提出当前界面的改写。"
+      ]
+    },
+    {
+      "id": "HW-021",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 452,
+      "original": "过期",
+      "rewrite": "已过期",
+      "reason": "与现有分组和倒计时用词一致。",
+      "layer": "截止徽标状态",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "只说明已超过截止时间。",
+        "不新增不能补交、不能查看或必须重新提交等后果。"
+      ]
+    },
+    {
+      "id": "HW-022",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 453,
+      "original": "${(remain * 60).toInt()}分",
+      "rewrite": "剩余不足 1 分钟时显示“不足1分”；其余保留“${(remain * 60).toInt()}分”。读屏可使用“剩余不足 1 分钟”。",
+      "reason": "避免正的剩余时间因取整显示为 0 分。",
+      "layer": "倒计时徽标",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "只细分显示文案，不改变截止时间、提醒档位或过期判断。",
+        "其他分钟值保留原有取整精度，不新增实时刷新承诺。"
+      ]
+    },
+    {
+      "id": "HW-023",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 454,
+      "original": "${remain.toInt()}h",
+      "rewrite": "${remain.toInt()}小时",
+      "reason": "中文界面直接说明小时，不让用户自行识别 h。",
+      "layer": "倒计时徽标",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "保留原小时整数和时间方向，不提高精度或改成四舍五入。",
+        "沿用短的单行徽标，不增加功能；实际窄屏呈现仍需落地时核验。"
+      ]
+    },
+    {
+      "id": "HW-024",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 509,
+      "original": "有 ${snapshot.errors.size} 门课程没同步成功",
+      "rewrite": "部分内容未同步，结果可能不完整",
+      "reason": "混合错误列表不等于失败课程清单，删去不实课程计数并说明结果缺口。",
+      "layer": "部分失败警告主文案",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "保留已有作业结果及当前最多两条用户可读原因。",
+        "不能把部分失败改成完整成功，也不把有结果的部分失败一概改成全页失败。",
+        "全失败仍需独立处理，结果分类问题见 Q4。"
+      ]
+    },
+    {
+      "id": "HW-025",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 532,
+      "original": "学习通通知 · ${snapshot.unreadNotices.size} 条未读",
+      "rewrite": "学习通通知预览 · ${snapshot.unreadNotices.size} 条未读",
+      "reason": "明确只是有限条数及截断正文的预览，不误导为完整通知列表或全文。",
+      "layer": "通知分区标题",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "最多显示前 5 条，正文先取 48 个字符，再最多显示两行。",
+        "未读数仍来自整个快照，不改成可见条目的数量，也不声称是最近 5 条。",
+        "通知行没有查看全文或标记已读动作，不新增这些功能，不修改服务端正文。"
+      ]
+    },
+    {
+      "id": "HW-026",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+      "line": 543,
+      "original": "上次同步 ${formatUpdatedAt(snapshot.syncedAt)} · 课程 ${snapshot.courseCount} 门",
+      "rewrite": "${formatUpdatedAt(snapshot.syncedAt)} · ${snapshot.courseCount} 门课程；时间为空时省略时间和前导分隔符。",
+      "reason": "格式化函数已带“更新”，避免叠写“上次同步 HH:mm 更新”。",
+      "layer": "页尾辅助信息",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "课程数是取得的课程列表数量，不是同步成功课程数。",
+        "formatUpdatedAt 在时间无效时返回空串，不造时间、不把默认 0 当真实课程结论。",
+        "空结果导致真实快照丢失的问题另按 Q3 确认，不能靠文本补齐。"
+      ]
+    },
+    {
+      "id": "LG-001",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt",
+      "line": 92,
+      "original": "请填写学习通手机号或学号",
+      "rewrite": "输入学习通手机号或学号",
+      "reason": "删除礼貌套话，直接说明需要补充的字段。",
+      "layer": "表单必填校验",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "手机号和学号两种输入都保留。",
+        "不新增账号格式或特定学校、平台账号的限制。"
+      ]
+    },
+    {
+      "id": "LG-002",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt",
+      "line": 93,
+      "original": "请填写学习通密码",
+      "rewrite": "输入学习通密码",
+      "reason": "去掉礼貌词，直接说明缺少密码。",
+      "layer": "表单必填校验",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "当前仅校验密码为空，不改成密码错误。",
+        "不杜撰密码长度、复杂度或格式要求。"
+      ]
+    },
+    {
+      "id": "LG-003",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt",
+      "line": 100,
+      "original": "学习通已连接",
+      "rewrite": "已登录学习通",
+      "reason": "准确确认完成的是登录，不是作业同步或持续连接。",
+      "layer": "登录成功反馈",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "不改变登录后的回调或保存选项。",
+        "不暗示作业已同步、提醒已开启、永久登录或体检完成。"
+      ]
+    },
+    {
+      "id": "LG-004",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt",
+      "line": 107,
+      "original": "${e.userMessage}（$it）",
+      "rewrite": "主文案：对应的 e.userMessage。辅助文案：只保留已确认的账号或验证码等操作指引。删除（未经筛选的诊断详情、原始响应、JSON、HTTP 等技术错误拼接）。需先确认可保留的错误说明。",
+      "reason": "debugDetail 同时可能含技术响应和可执行原因，不能全部直出，也不能盲删恢复所需信息。",
+      "layer": "登录错误主文案及必要辅助信息",
+      "needsProductConfirmation": true,
+      "confirmationQuestion": "Q5：哪些服务端提示确实包含验证码、账号限制等用户必须知道的操作要求，哪些只属于原始响应或技术诊断？",
+      "facts": [
+        "保留 e.userMessage 和确认过的有效恢复条件。",
+        "不把原始响应、JSON、HTTP 或异常信息当主文案。",
+        "沿用现有错误区域，不新增诊断展开、错误详情或浏览器功能。"
+      ]
+    },
+    {
+      "id": "LG-005",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt",
+      "line": 144,
+      "original": "把作业截止时间搬到手机里",
+      "rewrite": "查看未交作业与截止时间",
+      "reason": "删除比喻，直接说明对象与用途。",
+      "layer": "登录用途主文案",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "不表示当前已有同步结果。",
+        "不暗示导入日历、新建待办、完成或提交作业。"
+      ]
+    },
+    {
+      "id": "LG-006",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt",
+      "line": 150,
+      "original": "登录后自动整理未交作业，按截止时间排序并分档提醒。",
+      "rewrite": "主文案：未交作业按截止时间排列。\n辅助文案：开启总提醒和作业提醒并允许通知后，按截止前 24 / 6 / 1 小时分档提醒，可能延迟；免打扰期间仅发送 1 小时档的加急提醒。",
+      "reason": "删除自动整理这一泛称，说明实际排序和提醒条件，并与绑定引导统一。",
+      "layer": "用途主文案及必要辅助说明",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "总提醒和作业提醒都必须开启，且通知须可用；保留默认 24 / 6 / 1 小时档位、后台可能延迟和免打扰条件。",
+        "不保证后台准时运行或每档必达，不把登录成功等同于持续同步。",
+        "只读和保存条件由 LG-007 保留，不增加设置入口或展开控件。"
+      ]
+    },
+    {
+      "id": "LG-007",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt",
+      "line": 164,
+      "original": "只读 · 账号密码仅在本机加密保存",
+      "rewrite": "主文案：仅同步，不代提交，不改动学习通数据。\n辅助文案：账号仅在本机加密保存；开启“记住密码”后，密码也仅在本机加密保存。",
+      "reason": "将只读翻译成用户能理解的操作边界，并说明密码保存取决于开关。",
+      "layer": "操作边界及隐私辅助说明",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "关闭记住密码时不保存密码，但账号和登录会话仍可保存。",
+        "本机加密是影响输入密码决定的必要事实，不能作为无用技术细节删掉。",
+        "登录仍需向学习通验证，不能改写成账号密码绝不传输或不发登录请求。"
+      ]
+    },
+    {
+      "id": "LG-008",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt",
+      "line": 201,
+      "original": "会话过期后可自动续期",
+      "rewrite": "需要同步时，登录失效会尝试自动登录。",
+      "reason": "用登录替代会话和续期术语，并保留尝试失败的可能。",
+      "layer": "记住密码开启后的辅助说明",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "只有保存密码时才可尝试自动登录。",
+        "实际按需取数时检查，不是在过期时刻立即自动续期。",
+        "验证码、账号或网络问题仍可能导致失败，不承诺自动恢复成功。"
+      ]
+    },
+    {
+      "id": "LG-009",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt",
+      "line": 201,
+      "original": "只保留账号，过期后需手动登录",
+      "rewrite": "不保存密码，登录失效后需手动登录。",
+      "reason": "只保留账号遗漏仍保存登录会话的事实，用户需要知道的是不保存密码及失效后的后果。",
+      "layer": "记住密码关闭后的辅助说明",
+      "needsProductConfirmation": false,
+      "confirmationQuestion": null,
+      "facts": [
+        "不暗示关闭开关后立即退出或清除当前登录状态。",
+        "账号和登录会话仍可在本机保存，失效后需手动登录。"
+      ]
+    },
+    {
+      "id": "LG-010",
+      "path": "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt",
+      "line": 235,
+      "original": "需要图形验证码时，请先在浏览器登录一次学习通再重试。",
+      "rewrite": "需产品确认：若浏览器验证确实能解除该限制，改为“遇到图形验证码时，先在浏览器完成学习通验证，再重试登录。”；未核实前保留原文待确认，不承诺验证后一定成功。",
+      "reason": "删除请和一次，将指引落到验证操作，但现有代码不足以证明浏览器验证对当前客户端必定有效。",
+      "layer": "异常情况辅助指引",
+      "needsProductConfirmation": true,
+      "confirmationQuestion": "Q6：浏览器完成验证码后是否能解除此客户端的账号或设备限制？真实可行步骤是什么，是否与应用独立会话有关？",
+      "facts": [
+        "当前没有浏览器会话导入或共享流程。",
+        "不新增验证码输入框、浏览器按钮、回跳或自动接续登录功能。",
+        "不删去真实需要的验证条件，也不承诺验证后一定能登录。"
+      ]
+    }
+  ],
+  "retainedFacts": [
+    "学习通仅同步课程作业与通知，不答题、不代提交、不改动学习通数据。登录成功不等于作业已同步。依据：app/src/main/java/com/union/campus/domain/XxtHomework.kt:14；app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt:98。",
+    "默认截止提醒档位为 24 / 6 / 1 小时；仅对未交、有有效截止时间、未过期且进入档位的作业生成截止提醒，同条同档去重，不改成每小时提醒或每档准点必达。依据：app/src/main/java/com/union/campus/domain/XxtHomework.kt:93；app/src/main/java/com/union/campus/domain/XxtHomework.kt:183。",
+    "提醒受总提醒和作业提醒开关、绑定、通知许可、同步成败、系统后台调度和免打扰影响。后台可能延迟；免打扰期间只保留 1 小时档加急提醒。不把后台每 2 小时调度的实现细节放入主文案。依据：app/src/main/java/com/union/campus/work/XxtHomeworkWorker.kt:25；app/src/main/java/com/union/campus/work/XxtHomeworkWorker.kt:50；app/src/main/java/com/union/campus/work/XxtHomeworkWorker.kt:75；app/src/main/java/com/union/campus/work/UnionNotifications.kt:102。",
+    "未绑定、尚未同步、完整同步但无记录、有记录但无未交、筛选为空、部分失败、全部失败是不同状态。不能用都交了或暂无数据统一替代，缺少真实状态时只列需确认条件稿。依据：app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt:106；app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt:340；app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt:142。",
+    "errors 可能包含课程列表为空提示、逐门课程作业列表错误和通知错误；数组长度不能作失败课程数，也不能单靠它与 courseCount 的比较认定全部课程失败。截止详情验证码不进入 errors：XxtRepository 检查 e.userMessage，XxtClient 将验证码说明放在 debugDetail，因此 userMessage 的匹配条件不成立，详情错误被忽略。依据：app/src/main/java/com/union/campus/data/repo/XxtRepository.kt:177；app/src/main/java/com/union/campus/data/repo/XxtRepository.kt:187；app/src/main/java/com/union/campus/data/repo/XxtRepository.kt:251；app/src/main/java/com/union/campus/data/repo/XxtRepository.kt:254；app/src/main/java/com/union/campus/data/repo/XxtRepository.kt:259；app/src/main/java/com/union/campus/data/repo/XxtRepository.kt:292；app/src/main/java/com/union/campus/data/remote/xxt/XxtClient.kt:169；app/src/main/java/com/union/campus/data/remote/xxt/XxtClient.kt:173。",
+    "截止时间无效或未取得不等于老师尚未公布；课程名为空与截止时间无关。未知、已过期、已交要区分；已过期不等于不能补交。依据：app/src/main/java/com/union/campus/data/repo/XxtRepository.kt:239；app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt:368；app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt:406。",
+    "未交来自 !done；已交判定覆盖已提交、待批阅等多个上游状态，不能把已交全部改成已批阅。已交优先归组，其他作业按截止未知、已过期、24 小时内、至 72 小时和更晚分组。依据：app/src/main/java/com/union/campus/domain/XxtHomework.kt:68；app/src/main/java/com/union/campus/domain/XxtHomework.kt:89；app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt:379。",
+    "未记住密码时仍保存账号和登录会话，不保存密码；开启记住密码才保存密码，凭证在本机加密。登录失效时按需尝试自动登录，不保证成功。保存位置不能被改写成登录时绝不传输账号密码。依据：app/src/main/java/com/union/campus/data/repo/XxtRepository.kt:98；app/src/main/java/com/union/campus/data/repo/XxtRepository.kt:131；app/src/main/java/com/union/campus/data/store/CredentialStore.kt:73；app/src/main/java/com/union/campus/data/remote/xxt/XxtClient.kt:190。",
+    "通知只预览前 5 条，正文先取 48 字符且最多两行，未读来自整个快照和服务端状态；没有全文行点击、已读写回或分享。不把服务端标题、正文、发送人当静态文案改写。依据：app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt:530；app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt:553；app/src/main/java/com/union/campus/data/repo/XxtRepository.kt:278。",
+    "课程数是获取的课程列表数量，不是成功同步数。formatUpdatedAt 已带更新，时间为 0 返回空串。空结果被转成 Empty 后又用默认快照渲染，可能丢失真实课程数、时间、通知和错误，不能用假值补齐。依据：app/src/main/java/com/union/campus/data/repo/XxtRepository.kt:223；app/src/main/java/com/union/campus/ui/common/UiState.kt:60；app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt:120；app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt:158；app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt:218。",
+    "电费卡以度显示余量，低余量使用原用户阈值，可用天数按用量估算，未知占位不是零。洗浴显示空闲/总数及排队人数，不改成等待分钟。依据：app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt:332；app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt:349；app/src/main/java/com/union/campus/ui/screens/life/LifeScreen.kt:178。",
+    "今天的上课横幅受总开关、上课提醒及提前分钟条件限制；课程名、教师、地点、节次、起止时间和查看课程读屏动作保留。今日无课、今日课程已结束和未取得课表不能混同。依据：app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt:220；app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt:445；app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt:613。",
+    "五 Tab 仍为今天/课表/教务/生活/我的。学习通、电费、洗浴和凭证中心沿用现名，不新增导航或功能。图形验证码等有效恢复条件不能随诊断详情一并删掉；浏览器验证的实际效果需确认。依据：用户约束；app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt:106；app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt:135；app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt:235。"
+  ],
+  "productQuestions": [
+    {
+      "id": "Q1",
+      "changeIds": ["TH-001"],
+      "question": "今天的数量是课程安排次数还是教学小节总数？若继续按 todayCells.size 计数，是否统一使用“次课”？确认前不改计数算法。"
+    },
+    {
+      "id": "Q2",
+      "changeIds": ["TH-003", "TH-005", "TH-009"],
+      "question": "今天页是否能取得真实的绑定、首次未查询/未同步、正常无结果和加载失败状态？余额、区域及课表的空值目前无法区分原因。另需确认课程作息无法解析时会否误显示今日课程已结束。未取得状态前保留原文，不靠文案臆造原因或入口。"
+    },
+    {
+      "id": "Q3",
+      "changeIds": ["HW-011", "HW-014", "HW-015"],
+      "question": "空作业结果为何不保留真实课程数、通知、错误和同步时间快照？如何区分尚未同步、完整无作业、已有记录但未交筛选为空、部分失败及独立失败态？不能只替换都交了而继续丢失完整性信息。"
+    },
+    {
+      "id": "Q4",
+      "changeIds": ["HW-002"],
+      "question": "errors 中的课程列表为空提示、逐门课程作业列表错误和通知问题能否分类？截止详情验证码目前被忽略，不进入 errors。真实失败课程数如何计算，哪些结果足以认定全部作业获取失败？当前混合错误条数与 courseCount 的比较不能可靠判断。HW-024 可以先删除不实课程计数，但不能解决状态分类问题。"
+    },
+    {
+      "id": "Q5",
+      "changeIds": ["LG-004"],
+      "question": "哪些服务端说明确实包含验证码、账号限制等必要操作要求？确认面向用户的错误文案后再去掉原始响应、JSON、HTTP 等诊断拼接，避免连同有效原因一起删除。不新增诊断详情功能。"
+    },
+    {
+      "id": "Q6",
+      "changeIds": ["LG-010"],
+      "question": "浏览器完成学习通验证码能否解除当前客户端的账号或设备限制？客户端不共享浏览器会话，代码不能证明办法必定有效；需在真实验证码场景核实步骤和失败后的处理说明，不新增验证码或回跳功能。"
+    }
+  ],
+  "commonProblems": [
+    "用空结果推断事实：未交为空被写成全部已交，截止未知被写成尚未公布，缺少课表被写成从未同步；真实原因可能是未取得、部分失败或状态丢失。",
+    "重复展示占用有效信息：页头、概览和筛选重复未交数，概览与页尾重复时间，错误再提示重试而已有按钮。保留操作与关键状态，删除重复解释。",
+    "用泛称、营销和实现词代替用户含义：一眼看完、搬到手机里、未拉到、会话续期、问号和 h 需要用户翻译，完成措辞及错误课程计数还可能淡化结果不完整。"
+  ],
+  "expressionRules": [
+    "慎用全部、都、已完成同步。只有范围和完整性已被验证时才能作全称判断；部分失败使用部分内容未同步、结果可能不完整，全失败明确失败。",
+    "慎用还没公布、未同步、自动续期、即可、准时。不从未知结果猜原因，不保证自动恢复或准点通知；使用截止未知、尝试自动登录，保留 24 / 6 / 1 小时及后台、权限、免打扰条件。",
+    "禁用营销套话和未经筛选的实现表达：一眼看完、搬到手机里、未拉到、原始诊断括号、无意义问号。常规提示省略请、看看，优先输入、同步、查看及具体对象；本机加密保存等影响隐私与决策的事实不得删掉。"
+  ]
+}

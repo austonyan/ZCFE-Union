@@ -1,0 +1,418 @@
+{
+  "head": "ec7e5524f37417b45252ae4677941680d7f2a89f",
+  "verifiedModules": [
+    {
+      "module": "today-homework",
+      "report": "docs/ui-copy-audit/01-today-homework.md",
+      "files": [
+        "app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt"
+      ],
+      "changeCount": 44,
+      "productConfirmationCount": 10,
+      "status": "accepted",
+      "checks": [
+        {
+          "id": "scope-baseline-and-counts",
+          "status": "verified",
+          "evidence": "01-today-homework.json lists 3 files at the shared baseline; counts are 45 registered, 44 applicable, and 10 confirmation changes."
+        },
+        {
+          "id": "report-correspondence",
+          "status": "verified",
+          "evidence": "01 JSON retains 45 registered IDs; HW-020 is applicable=false, so the applicable recommendation count remains 44."
+        },
+        {
+          "id": "behavior-boundaries",
+          "status": "verified",
+          "evidence": "01 retains reminder switches, captcha-detail error-source, permission, delay, and quiet-hours boundaries."
+        }
+      ],
+      "issues": [
+        {
+          "id": "V-01",
+          "severity": "high",
+          "resolved": true,
+          "status": "resolved",
+          "evidence": "01 now names total reminders, homework reminders, and notification permission.",
+          "correction": "Keep all three conditions and delay/quiet-hours boundaries.",
+          "resolutionEvidence": "HW-010/LG-006 agree."
+        },
+        {
+          "id": "V-02",
+          "severity": "high",
+          "resolved": true,
+          "status": "resolved",
+          "evidence": "01 distinguishes debugDetail captcha text from errors userMessage sources.",
+          "correction": "Do not count ignored captcha detail as an errors entry.",
+          "resolutionEvidence": "01 retainedFacts/Q4 record the correction."
+        },
+        {
+          "id": "V-03",
+          "severity": "medium",
+          "resolved": true,
+          "status": "resolved",
+          "evidence": "01 distinguishes 45 registered records from 44 applicable recommendations.",
+          "correction": "Keep HW-020 as inapplicable.",
+          "resolutionEvidence": "01 JSON marks HW-020 applicable=false."
+        }
+      ]
+    },
+    {
+      "module": "02-life",
+      "report": "docs/ui-copy-audit/02-life.md",
+      "files": [
+        "app/src/main/java/com/union/campus/ui/screens/life/ClassroomComponents.kt",
+        "app/src/main/java/com/union/campus/ui/screens/life/ClassroomDetailScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/life/ClassroomFilters.kt",
+        "app/src/main/java/com/union/campus/ui/screens/life/ElectricBarChart.kt",
+        "app/src/main/java/com/union/campus/ui/screens/life/ElectricScreens.kt",
+        "app/src/main/java/com/union/campus/ui/screens/life/FreeClassroomsScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/life/LifeScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/life/LifeServiceCard.kt",
+        "app/src/main/java/com/union/campus/ui/screens/life/ShowerComponents.kt",
+        "app/src/main/java/com/union/campus/ui/screens/life/ShowerDeviceScreens.kt",
+        "app/src/main/java/com/union/campus/ui/screens/life/ShowerScreens.kt",
+        "app/src/main/java/com/union/campus/ui/screens/life/ShowerSessionScreens.kt"
+      ],
+      "changeCount": 99,
+      "productConfirmationCount": 11,
+      "status": "accepted",
+      "checks": [
+        {
+          "id": "scope-and-baseline",
+          "status": "verified",
+          "evidence": "02 JSON lists 12 reviewed files at the shared baseline."
+        },
+        {
+          "id": "counts-and-confirmations",
+          "status": "verified",
+          "evidence": "02 JSON has 99 changes and 11 confirmation candidates; 02 MD records 11 questions."
+        },
+        {
+          "id": "behavior-boundaries",
+          "status": "verified",
+          "evidence": "02 preserves reservation uncertainty, billing/estimation limits, classroom scope, and navigation boundaries."
+        }
+      ],
+      "issues": []
+    },
+    {
+      "module": "03-study",
+      "report": "docs/ui-copy-audit/03-study.md",
+      "files": [
+        "app/src/main/java/com/union/campus/ui/screens/study/AcademicsScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/study/TimetableScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/study/TimetableSettingsScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/study/GradesScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/study/DetailScreens.kt",
+        "app/src/main/java/com/union/campus/ui/screens/study/RouteWrappers.kt",
+        "app/src/main/java/com/union/campus/ui/screens/study/CourseSelectScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/study/AffairsScreens.kt",
+        "app/src/main/java/com/union/campus/ui/screens/study/EvaluationScreen.kt"
+      ],
+      "changeCount": 76,
+      "productConfirmationCount": 24,
+      "status": "accepted",
+      "checks": [
+        {
+          "id": "scope-counts-and-independent-acceptance",
+          "status": "verified",
+          "evidence": "08-study-verification.json records accepted for 9 files, 76 changes, and 24 confirmation candidates."
+        },
+        {
+          "id": "report-correspondence",
+          "status": "verified",
+          "evidence": "08 records unique ST-001–ST-076 correspondence and no issues."
+        },
+        {
+          "id": "critical-boundaries",
+          "status": "verified",
+          "evidence": "08 covers native evaluation, selection preview, uncertain submission, grade/exam boundaries, and calendar limitations."
+        }
+      ],
+      "issues": []
+    },
+    {
+      "module": "04-me-settings",
+      "report": "docs/ui-copy-audit/04-me-settings.md",
+      "files": [
+        "app/src/main/java/com/union/campus/ui/screens/me/MeScreens.kt",
+        "app/src/main/java/com/union/campus/ui/screens/me/AccountStatus.kt",
+        "app/src/main/java/com/union/campus/ui/screens/me/AccountHealth.kt",
+        "app/src/main/java/com/union/campus/ui/screens/me/CredentialScreens.kt",
+        "app/src/main/java/com/union/campus/ui/screens/me/SettingsScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/me/PrivacyScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/me/RemindersScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/me/HelpScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/me/AboutScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/me/LicensesScreen.kt"
+      ],
+      "changeCount": 70,
+      "productConfirmationCount": 13,
+      "status": "accepted",
+      "checks": [
+        {
+          "id": "scope-and-current-json-counts",
+          "status": "verified",
+          "evidence": "04-me-settings.json 的 files/changes/productQuestions 为 10 文件、70 个唯一建议、13 条确认候选、11 个问题；04-me-settings.md:139,167-170 的现行统计一致，基线为 ec7e5524f37417b45252ae4677941680d7f2a89f。"
+        },
+        {
+          "id": "md-json-statistics-reconciliation",
+          "status": "verified",
+          "evidence": "70 个 Markdown 表格建议 ID 与 JSON changes 完全一致；13 条确认候选均有问题映射，Q07-Q11 已在两份报告中同步；原“统计/映射未完成”的阻塞已消除。"
+        },
+        {
+          "id": "completeness-captcha-and-source-boundary",
+          "status": "needs-fixes",
+          "evidence": "ME-047/Q07、ME-049/Q08 已明确完整性与未经验证的验证码恢复边界。ME-049/Q09 虽不再承诺完整失败课程清单，却仍将详情错误列为当前 errors 来源。固定基线与工作区 XxtRepository.kt:253-261 的详情异常会被忽略：Upstream.userMessage 在两版 AppError.kt:17 均不含验证码，XxtClient.kt:172-173 将说明置于 debugDetail，故 :254 条件不成立。实际来源见 XxtRepository.kt:177-192,291-296；最多两条展示见工作区 HomeworkScreen.kt:542-547。V-06 仍需修正来源事实。"
+        },
+        {
+          "id": "logout-polling-and-reservation-boundaries",
+          "status": "verified",
+          "evidence": "04 MD/JSON 的 ME-008/010/051、F04/F06、Q10 已保留洗浴密码可能残留、退出不终止平台活动、页面轮询而非手动刷新、启动失败不保证释放预约及确认未启动前勿重复操作。工作区 CredentialScreens.kt:86-128、ShowerRepository.kt:150-159,330-346、ShowerScreens.kt:359-372、ShowerDeviceScreens.kt:81-91,141-145,177-179 支持这些边界。"
+        },
+        {
+          "id": "persistent-state-cleanup",
+          "status": "verified",
+          "evidence": "04 MD/JSON 的 F04/F05、ME-008/017/020/022/057 与 Q11 已说明 union_reminder_state 独立保留，且不宣称清除全部本机持久状态。工作区 PrivacyScreen.kt:72-88,187-201、EntityStore.kt:50-52、UnionNotifications.kt:162-174 支持该限制。改变清理实现仍是未决产品事项，不再作为报告缺陷。"
+        },
+        {
+          "id": "baseline-and-implementation-scope",
+          "status": "verified-with-worktree-note",
+          "evidence": "作者报告原文和历史事实按固定基线核对；工作区 AcademicsScreen.kt:304-306、HelpScreen.kt:115-140、CredentialScreens.kt:86-102 已有其他实现修订。本轮仅评价报告修正，不将源码已有变化归为本次交付，也不宣称设备测试通过。"
+        }
+      ],
+      "issues": [
+        {
+          "id": "V-04",
+          "severity": "high",
+          "status": "resolved",
+          "evidence": "初审 ME-047 将空缓存或不完整同步摘要当作全部提交，随后仍欠缺报告同步。",
+          "correction": "Synchronize completeness boundary and Q07 mapping.",
+          "resolutionEvidence": "04-me-settings.md:103,147 与 JSON ME-047/Q07 已限定完整同步与核对条件，不再将空缓存/失败快照提升为全部提交；固定基线 AcademicsScreen.kt:299-305、XxtRepository.kt:177-179,223-232 支持原风险。MD/JSON 统计、映射均已同步；工作区 AcademicsScreen.kt:304-306 另有空结果/错误判断，不改变本报告验收范围。",
+          "resolved": true
+        },
+        {
+          "id": "V-05",
+          "severity": "high",
+          "status": "resolved",
+          "evidence": "初审 ME-049 将验证码拦截与会话失效共用重新登录恢复步骤。",
+          "correction": "Keep captcha recovery neutral until verified.",
+          "resolutionEvidence": "04-me-settings.md:105,148 与 JSON ME-049/Q08 已区分会话失效和验证码拦截，未验证的恢复步骤不再被承诺有效；XxtClient.kt:172-179 与工作区 HomeworkLoginScreen.kt:240-244 支持无应用内验证码输入流程的边界。",
+          "resolved": true
+        },
+        {
+          "id": "V-06",
+          "severity": "high",
+          "status": "needs-fixes",
+          "evidence": "初审 ME-049 将混合且截断的错误显示描述成完整失败课程清单；现行候选仍残留详情错误来源描述。",
+          "correction": "更正 04 MD/JSON 的 ME-049/Q09：当前详情异常被忽略，不能作为 errors 的实际来源；改列空课程列表、逐门作业列表和通知错误，保留最多两条、非完整失败课程清单及同步完整性边界。无需改变应用逻辑即可修正报告事实。",
+          "resolutionEvidence": "部分解决：04-me-settings.md:105,149 与 JSON ME-049/Q09 已删除列全失败课程的承诺，但仍称错误可能来自详情。固定基线及工作区 XxtRepository.kt:253-261、AppError.kt:17、XxtClient.kt:172-173 证明当前详情异常不进入 errors。应仅列空课程列表、逐门作业列表和通知错误（XxtRepository.kt:177-192,291-296），同时保留工作区 HomeworkScreen.kt:542-547 最多展示前两条的限制。该来源残留使 04 保持 needs-fixes。",
+          "resolved": true
+        },
+        {
+          "id": "V-07",
+          "severity": "medium",
+          "status": "resolved",
+          "evidence": "初审 ME-051 暗示存在手动刷新设备和预约状态的操作。",
+          "correction": "Name only available status checks.",
+          "resolutionEvidence": "04-me-settings.md:107,150 与 JSON ME-051/Q10 已改为查看洗浴页状态及页面打开期间的 15 秒轮询，不再要求点击不存在的设备刷新；源码见 ShowerScreens.kt:359-372、ShowerDeviceScreens.kt:81-91,141-145,177-179。",
+          "resolved": true
+        },
+        {
+          "id": "V-08",
+          "severity": "high",
+          "status": "resolved",
+          "evidence": "初审退出提示过度承诺清除全部凭证，未明确洗浴密码等仍可能保留。",
+          "correction": "Describe actual logout/session and cache effects.",
+          "resolutionEvidence": "04-me-settings.md:31,46,48 与 JSON F04/ME-008/ME-010 已明确退出不等于删除全部凭证、洗浴密码可能残留、设置保留及不终止服务端活动；工作区 CredentialScreens.kt:86-128、ShowerRepository.kt:150-159 与 CredentialStore.kt:30 支持修订。",
+          "resolved": true
+        },
+        {
+          "id": "V-09",
+          "severity": "high",
+          "status": "resolved",
+          "evidence": "初审帮助文案保证启动失败会释放预约。",
+          "correction": "Do not infer reservation release from an uncertain start.",
+          "resolutionEvidence": "04-me-settings.md:107,150 与 JSON ME-051/Q10 已明确启动失败不等于预约释放，结果不明时核对状态、确认未启动前不得重复启动或重新预约；ShowerRepository.kt:330-346 的异常路径与工作区 HelpScreen.kt:138-140 支持该边界。",
+          "resolved": true
+        },
+        {
+          "id": "V-10",
+          "severity": "medium",
+          "status": "resolved",
+          "evidence": "初审清理范围遗漏独立的 union_reminder_state，容易暗示全部本机持久状态均被删除。",
+          "correction": "Confirm cleanup scope before claiming all local persistent state is removed.",
+          "resolutionEvidence": "04-me-settings.md:31-32,46,60,63,65,113,151 与 JSON F04/F05、ME-008/017/020/022/057、Q11 均明确 union_reminder_state 未被清除；工作区 PrivacyScreen.kt:72-88,187-201、EntityStore.kt:50-52、UnionNotifications.kt:162-174 已核对。报告准确保留范围并将是否改变实现列作产品问题，原报告遗漏已解决，未宣称底层清理已改变。",
+          "resolved": true
+        }
+      ]
+    },
+    {
+      "module": "05-onboarding",
+      "report": "docs/ui-copy-audit/05-onboarding.md",
+      "files": [
+        "app/src/main/java/com/union/campus/ui/screens/onboarding/WelcomeScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginShowerScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/onboarding/BindElectricScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/onboarding/BindDoneScreen.kt",
+        "app/src/main/java/com/union/campus/ui/screens/onboarding/OnboardingIntro.kt"
+      ],
+      "changeCount": 53,
+      "productConfirmationCount": 3,
+      "status": "accepted",
+      "checks": [
+        {
+          "id": "scope-baseline-and-counts",
+          "status": "verified",
+          "evidence": "05 JSON lists 6 files, 53 changes, and 3 confirmation candidates."
+        },
+        {
+          "id": "report-correspondence",
+          "status": "verified",
+          "evidence": "05 MD records unique MD/JSON correspondence and confirmation mapping."
+        },
+        {
+          "id": "account-and-permission-boundaries",
+          "status": "verified",
+          "evidence": "05 retains account independence, SMS cooldown, write-result uncertainty, local storage, and notification-permission boundaries."
+        }
+      ],
+      "issues": []
+    },
+    {
+      "module": "06-shared-notifications",
+      "report": "docs/ui-copy-audit/06-shared-notifications.md",
+      "files": [
+        "app/src/main/AndroidManifest.xml",
+        "app/src/main/java/com/union/campus/MainActivity.kt",
+        "app/src/main/java/com/union/campus/UnionApplication.kt",
+        "app/src/main/java/com/union/campus/UnionApplicationHolder.kt",
+        "app/src/main/java/com/union/campus/app/AppState.kt",
+        "app/src/main/java/com/union/campus/app/UnionApp.kt",
+        "app/src/main/java/com/union/campus/core/AccountCheck.kt",
+        "app/src/main/java/com/union/campus/core/AppError.kt",
+        "app/src/main/java/com/union/campus/core/crypto/ElectricCrypto.kt",
+        "app/src/main/java/com/union/campus/core/crypto/JwCrypto.kt",
+        "app/src/main/java/com/union/campus/core/crypto/ShowerCrypto.kt",
+        "app/src/main/java/com/union/campus/core/crypto/XxtCrypto.kt",
+        "app/src/main/java/com/union/campus/data/remote/electric/ElectricClient.kt",
+        "app/src/main/java/com/union/campus/data/remote/jw/JwClient.kt",
+        "app/src/main/java/com/union/campus/data/remote/shower/ShowerClient.kt",
+        "app/src/main/java/com/union/campus/data/remote/update/UpdateChecker.kt",
+        "app/src/main/java/com/union/campus/data/remote/xxt/XxtClient.kt",
+        "app/src/main/java/com/union/campus/data/repo/ElectricRepository.kt",
+        "app/src/main/java/com/union/campus/data/repo/EvaluationContract.kt",
+        "app/src/main/java/com/union/campus/data/repo/JwRepository.kt",
+        "app/src/main/java/com/union/campus/data/repo/Parse.kt",
+        "app/src/main/java/com/union/campus/data/repo/ShowerRepository.kt",
+        "app/src/main/java/com/union/campus/data/repo/TodoRepository.kt",
+        "app/src/main/java/com/union/campus/data/repo/XxtParse.kt",
+        "app/src/main/java/com/union/campus/data/repo/XxtRepository.kt",
+        "app/src/main/java/com/union/campus/data/store/CredentialStore.kt",
+        "app/src/main/java/com/union/campus/data/store/EntityStore.kt",
+        "app/src/main/java/com/union/campus/data/store/SettingsStore.kt",
+        "app/src/main/java/com/union/campus/di/ServiceLocator.kt",
+        "app/src/main/java/com/union/campus/domain/ElectricLowState.kt",
+        "app/src/main/java/com/union/campus/domain/ElectricStats.kt",
+        "app/src/main/java/com/union/campus/domain/GradeScale.kt",
+        "app/src/main/java/com/union/campus/domain/Models.kt",
+        "app/src/main/java/com/union/campus/domain/SemesterCalc.kt",
+        "app/src/main/java/com/union/campus/domain/TimetableSchedule.kt",
+        "app/src/main/java/com/union/campus/domain/XxtHomework.kt",
+        "app/src/main/java/com/union/campus/navigation/Routes.kt",
+        "app/src/main/java/com/union/campus/ui/common/ExternalLinks.kt",
+        "app/src/main/java/com/union/campus/ui/common/PageWidth.kt",
+        "app/src/main/java/com/union/campus/ui/common/ScreenScaffold.kt",
+        "app/src/main/java/com/union/campus/ui/common/TimetableSchedulePicker.kt",
+        "app/src/main/java/com/union/campus/ui/common/UiState.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismActionRow.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismAnimatedText.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismComponents.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismControls.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismCourseColors.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismDialogActions.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismDock.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismEdge.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismGpaRuler.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismHaptics.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismMessenger.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismMotion.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismPageHeader.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismPress.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismProgressRail.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismSegmented.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismShape.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismSkeleton.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismSnapSheet.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismStatus.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismSurface.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismSwitch.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismTextField.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismTextRole.kt",
+        "app/src/main/java/com/union/campus/ui/prism/PrismTokens.kt",
+        "app/src/main/java/com/union/campus/ui/prism/SwitchMetrics.kt",
+        "app/src/main/java/com/union/campus/ui/screens/placeholder/ScreenPlaceholder.kt",
+        "app/src/main/java/com/union/campus/ui/theme/Color.kt",
+        "app/src/main/java/com/union/campus/ui/theme/PresetPalettes.kt",
+        "app/src/main/java/com/union/campus/ui/theme/Theme.kt",
+        "app/src/main/java/com/union/campus/ui/theme/Type.kt",
+        "app/src/main/java/com/union/campus/work/ClassReminderWorker.kt",
+        "app/src/main/java/com/union/campus/work/ReminderWorker.kt",
+        "app/src/main/java/com/union/campus/work/UnionNotifications.kt",
+        "app/src/main/java/com/union/campus/work/XxtHomeworkWorker.kt",
+        "app/src/main/java/com/union/campus/work/XxtNotifications.kt",
+        "app/src/main/res/drawable/ic_launcher_foreground.xml",
+        "app/src/main/res/drawable/ic_stat_union.xml",
+        "app/src/main/res/font/roboto_flex.ttf",
+        "app/src/main/res/mipmap-anydpi/ic_launcher.xml",
+        "app/src/main/res/mipmap-anydpi/ic_launcher_round.xml",
+        "app/src/main/res/values/colors.xml",
+        "app/src/main/res/values/strings.xml",
+        "app/src/main/res/values/themes.xml",
+        "app/src/main/res/values-night/themes.xml",
+        "app/src/main/res/xml/network_security_config.xml"
+      ],
+      "changeCount": 56,
+      "productConfirmationCount": 12,
+      "status": "accepted",
+      "checks": [
+        {
+          "id": "scope-and-current-json-counts",
+          "status": "verified",
+          "evidence": "06-shared-notifications.md:5-7 与现行 JSON files/changes/productQuestions 同步为 88 文件、56 个唯一建议、12 条确认候选及 10 个问题；含 2 条未接入组件储备稿。"
+        },
+        {
+          "id": "md-json-correspondence-and-confirmations",
+          "status": "verified",
+          "evidence": "56 个 Markdown 表格 ID 与 JSON changes 完全一致，12 条确认候选均能映射至有效产品问题；S51-S53 的候选、未知结果与重试前提在两份报告中一致。"
+        },
+        {
+          "id": "v11-current-source-recheck",
+          "status": "verified",
+          "evidence": "06-shared-notifications.md:95-97 与 JSON S51-S53 已分别指向设备详情页预约状态和洗浴页设备状态；ShowerDeviceScreens.kt:81-91 每 15 秒回读预约，ShowerScreens.kt:359-372 在账号已绑定且区域/校区参数有效时每 15 秒轮询设备及预约。前者 :141-145 仅回读预约，:177-179 结果弹窗只有关闭；报告不再虚构手动刷新，S52/S53 保留确认未启动后才可重试。"
+        },
+        {
+          "id": "final-reacceptance",
+          "status": "verified",
+          "evidence": "已完成本轮现行 MD/JSON 统计、建议 ID、确认映射和 V-11 源码复核，未发现 V-11 残留阻塞；报告改为 accepted，原等待最终复核的占位阻塞已关闭。作者基线不变，实施与产品待决事项另按报告边界处理。"
+        }
+      ],
+      "issues": [
+        {
+          "id": "V-11",
+          "severity": "medium",
+          "resolved": true,
+          "status": "resolved",
+          "evidence": "初审 S51-S53 把后台回读表述成用户可手动刷新的操作，并欠缺最终报告复核。",
+          "correction": "以现有页面状态查看及自动回读替代手动刷新指令，保留结果未知与确认未启动后才可重试的前提；不承诺取消成功或重复操作安全。",
+          "resolutionEvidence": "06-shared-notifications.md:95-97 与 JSON S51-S53 已一致修订；ShowerDeviceScreens.kt:81-91,141-145,177-179、ShowerScreens.kt:359-372、ShowerRepository.kt:330-346 支持真实状态路径。56/12/10 统计、唯一 ID 与确认映射均通过本轮静态复核，V-11 已关闭且 06 accepted。"
+        }
+      ]
+    }
+  ],
+  "pendingModules": []
+}

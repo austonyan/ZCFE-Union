@@ -109,7 +109,7 @@ fun LoginAcademicScreen(
             } catch (e: AppError) {
                 error = e.userMessage
             } catch (e: Exception) {
-                error = "验证码加载失败：${e.userFacingMessage()}"
+                error = "图形验证码加载失败：${e.userFacingMessage()}"
             } finally {
                 captchaLoading = false
             }
@@ -118,8 +118,8 @@ fun LoginAcademicScreen(
 
     fun validate(): Boolean {
         if (studentNo.isBlank()) { error = "请输入学号"; studentFocus.requestFocus(); return false }
-        if (password.isBlank()) { error = "请输入密码"; passwordFocus.requestFocus(); return false }
-        if (needCaptcha && captcha.isBlank()) { error = "请输入验证码"; captchaFocus.requestFocus(); return false }
+        if (password.isBlank()) { error = "请输入教务密码"; passwordFocus.requestFocus(); return false }
+        if (needCaptcha && captcha.isBlank()) { error = "请输入图形验证码"; captchaFocus.requestFocus(); return false }
         return true
     }
 
@@ -161,9 +161,9 @@ fun LoginAcademicScreen(
 
     if (helpVisible) {
         PrismAlertDialog(
-            title = "提示",
-            body = "使用学号与教务密码登录；如需验证码，请按图输入。",
-            confirmText = "确定",
+            title = "教务登录帮助",
+            body = "使用学号和教务密码。出现图形验证码时按图输入；看不清可刷新验证码。",
+            confirmText = "关闭帮助",
             dismissText = null,
             onConfirm = { helpVisible = false },
             onDismiss = { helpVisible = false },
@@ -176,7 +176,7 @@ fun LoginAcademicScreen(
         actions = {
             PrismIconButton(
                 icon = Icons.AutoMirrored.Outlined.HelpOutline,
-                contentDescription = "帮助",
+                contentDescription = "教务登录帮助",
                 onClick = { helpVisible = true },
             )
         },
@@ -199,8 +199,8 @@ fun LoginAcademicScreen(
             }
 
             OnboardingIntro(
-                title = "同步课表",
-                description = "使用学号与教务密码登录，查看课表、成绩及考试。",
+                title = "登录教务",
+                description = "用学号和教务密码登录，查看课表、成绩与考试。",
                 icon = Icons.Rounded.Person,
             )
             Text("教务账号", style = MaterialTheme.typography.titleMedium)
@@ -263,7 +263,7 @@ fun LoginAcademicScreen(
                         )
                     } else {
                         Text(
-                            if (captchaLoading) "验证码加载中…" else "验证码加载失败",
+                            if (captchaLoading) "图形验证码加载中…" else "图形验证码加载失败，可刷新",
                             style = footnoteStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -308,7 +308,7 @@ fun LoginAcademicScreen(
                 PrismTextButton(
                     onClick = {
                         openExternalLink(ExternalLinks.RetrievePassword, onFailure = {
-                            messenger.error("无法打开找回密码页面")
+                            messenger.error("找回密码页面未打开，可重试")
                         })
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -318,7 +318,7 @@ fun LoginAcademicScreen(
             }
 
             Text(
-                "登录状态仅保存在本机",
+                "「忘记密码？」打开学校统一认证的找回页面；密码只加密保存在本机。",
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

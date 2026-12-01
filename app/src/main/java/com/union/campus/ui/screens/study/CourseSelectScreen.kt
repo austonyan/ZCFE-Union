@@ -121,7 +121,7 @@ fun CourseSelectScreen(
                 is UiState.Loading -> PrismLoadingBlock(label = "可选课程加载中")
                 is UiState.Failed -> PrismErrorState(
                     message = s.message,
-                    hint = "请在「我的 → 凭证中心」重新登录".takeIf { s.isAuth },
+                    hint = "到「我的 → 凭证中心」重新登录教务".takeIf { s.isAuth },
                 )
                 is UiState.Empty -> NullStatus(Icons.Rounded.HowToVote, s.hint)
                 is UiState.Ready -> {

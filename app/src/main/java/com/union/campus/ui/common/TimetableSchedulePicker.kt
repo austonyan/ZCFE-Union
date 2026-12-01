@@ -53,7 +53,7 @@ fun TimetableSchedulePicker(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            "设置楼号和时间作息怎么对应",
+            "选择教学楼对应的作息时间",
             style = footnoteStyle(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

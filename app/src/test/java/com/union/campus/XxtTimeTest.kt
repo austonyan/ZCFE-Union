@@ -51,7 +51,7 @@ class XxtTimeTest {
         val now = 1_800_000_000_000L
         assertEquals("还有 3 天 5 小时", XxtHomeworkRules.countdownText(now + 3 * 86400_000L + 5 * 3600_000L, now))
         assertEquals("还有 45 分钟", XxtHomeworkRules.countdownText(now + 45 * 60_000L, now))
-        assertTrue(XxtHomeworkRules.countdownText(now - 2 * 3600_000L, now).startsWith("已过期"))
+        assertTrue(XxtHomeworkRules.countdownText(now - 2 * 3600_000L, now).startsWith("已截止"))
         assertEquals("截止未知", XxtHomeworkRules.countdownText(0L, now))
     }
 
