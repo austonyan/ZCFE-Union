@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.union.campus.core.TimeText
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.BuildingGroup
 import com.union.campus.domain.CourseCell
@@ -96,8 +97,6 @@ import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.withAlpha
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /** 课表：页头、周次切换、网格课表；作息在右上角设置，空教室入口留在生活与教务页。 */
 @Suppress("UnusedContentLambdaTargetStateParameter")
@@ -218,8 +217,7 @@ fun TimetableScreen(
         ?: semesterDm
     val weekStartDate = runCatching { LocalDate.parse(timetable?.weekStart.orEmpty()) }.getOrNull()
     val weekRange = weekStartDate?.let {
-        val fmt = DateTimeFormatter.ofPattern("MM/dd", Locale.CHINA)
-        "${it.format(fmt)} - ${it.plusDays(4).format(fmt)}"
+        "${TimeText.monthDay(it)} - ${TimeText.monthDay(it.plusDays(4))}"
     }.orEmpty()
 
     fun goThisWeek() {
@@ -467,7 +465,6 @@ private fun TimetableGrid(
     // 只有显示本周时才有「今天」；翻到其他周不沿用今天的列高亮。
     val today = if (isCurrentWeek) SemesterCalc.dayOfWeek(nowTick) else 0
     val weekStart = runCatching { LocalDate.parse(timetable.weekStart) }.getOrNull()
-    val dateFmt = DateTimeFormatter.ofPattern("MM/dd", Locale.CHINA)
     val nowMinutes = minutesOfDay(nowTick)
     val maxSection = TimetableSchedule.MAX_SECTION
 
@@ -584,7 +581,7 @@ private fun TimetableGrid(
                         val date = weekStart?.plusDays((day - 1).toLong())
                         if (date != null) {
                             Text(
-                                date.format(dateFmt),
+                                TimeText.monthDay(date),
                                 style = headerStyle,
                                 color = if (isToday) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant,

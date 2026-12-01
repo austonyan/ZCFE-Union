@@ -37,7 +37,7 @@ class ShowerOrderParseTest {
         )
         assertEquals(2, page.items.size)
         assertEquals("a", page.items[0].orderSn)
-        assertEquals("2026-11-09 21:05", page.items[0].time)
+        assertEquals("2026.11.09 21:05", page.items[0].time)
         assertEquals("23分59秒", page.items[0].durationText)
         assertFalse(page.isLast!!)
     }
@@ -56,14 +56,14 @@ class ShowerOrderParseTest {
                 """.trimIndent(),
             ),
         )
-        assertEquals("2026-11-09 21:05", page.items.single().time)
+        assertEquals("2026.11.09 21:05", page.items.single().time)
         assertTrue(page.isLast!!)
     }
 
     @Test
     fun epochIsFormattedInChinaStandardTime() {
-        assertEquals("2026-10-22 23:30", formatShowerEpoch("1792683000"))
-        assertEquals("2026-10-22 23:30", formatShowerEpoch("1792683000000"))
+        assertEquals("2026.10.22 23:30", formatShowerEpoch("1792683000"))
+        assertEquals("2026.10.22 23:30", formatShowerEpoch("1792683000000"))
         assertEquals("", formatShowerEpoch("0"))
     }
 

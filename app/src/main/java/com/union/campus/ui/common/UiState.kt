@@ -1,6 +1,7 @@
 package com.union.campus.ui.common
 
 import com.union.campus.core.AppError
+import com.union.campus.core.TimeText
 import com.union.campus.core.toAppError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,8 +57,5 @@ suspend fun <T> runSingleUi(block: suspend () -> T?): UiState<T> = try {
     UiState.Failed(e.toAppError().userMessage)
 }
 
-/** 时间戳 → "HH:mm 更新"。 */
-fun formatUpdatedAt(ms: Long): String = if (ms <= 0) "" else {
-    val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.CHINA)
-    "${fmt.format(java.util.Date(ms))} 更新"
-}
+/** 时间戳 → "14:30 更新"（时间格式统一走 [TimeText]）。 */
+fun formatUpdatedAt(ms: Long): String = if (ms <= 0) "" else "${TimeText.time(ms)} 更新"

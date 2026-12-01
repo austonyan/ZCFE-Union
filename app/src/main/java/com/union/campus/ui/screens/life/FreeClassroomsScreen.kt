@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
+import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.FreeClassroom
@@ -230,7 +231,7 @@ fun FreeClassroomsScreen(
             ) {
                 DateFilterControl(
                     weekday = "周" + WeekdayLabels[selectedDate.dayOfWeek.value - 1],
-                    dateText = "%02d/%02d".format(selectedDate.monthValue, selectedDate.dayOfMonth),
+                    dateText = TimeText.monthDay(selectedDate),
                     isToday = dayOffset == 0,
                     modifier = Modifier.fillMaxWidth(),
                     canGoBack = dayOffset > 0,

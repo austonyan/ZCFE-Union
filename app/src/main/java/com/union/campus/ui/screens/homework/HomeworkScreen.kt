@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.union.campus.core.AppError
+import com.union.campus.core.TimeText
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.XxtHomework
 import com.union.campus.domain.XxtNotice
@@ -81,8 +82,6 @@ import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.ZoneId
 
 /**
  * 学习通作业提醒：未交清单按截止压力排序，倒计时分级配色沿用语义状态色。
@@ -615,6 +614,5 @@ private fun NoticeRow(notice: XxtNotice) {
 /** completeTime 是毫秒时间戳；解析不了就原样留空，不猜时间。 */
 private fun formatNoticeTime(raw: String): String {
     val millis = raw.toLongOrNull() ?: return ""
-    return java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm")
-        .format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+    return TimeText.dateTime(millis)
 }

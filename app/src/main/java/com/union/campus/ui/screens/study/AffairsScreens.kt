@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
+import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.JwNotice
@@ -330,7 +331,7 @@ fun NoticesScreen(
                         s.data.forEach { n ->
                             PrismRow(
                                 title = n.title,
-                                subtitle = "${n.date} · ${n.source}",
+                                subtitle = "${TimeText.normalize(n.date)} · ${n.source}",
                                 leading = {
                                     IconBadge(
                                         when (n.kind) {
@@ -375,7 +376,7 @@ fun NoticeDetailScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(notice.title, style = pageTitleStyle())
-            Text("${notice.date} · ${notice.source}", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${TimeText.normalize(notice.date)} · ${notice.source}", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(4.dp))
             Text(
                 notice.body.ifBlank { "暂未获取到通知正文" },

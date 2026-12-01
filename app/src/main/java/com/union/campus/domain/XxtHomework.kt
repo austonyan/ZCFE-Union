@@ -1,11 +1,10 @@
 package com.union.campus.domain
 
 import kotlinx.serialization.Serializable
-import java.time.Instant
+import com.union.campus.core.TimeText
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 /**
@@ -92,8 +91,6 @@ object XxtHomeworkRules {
 
     val DEFAULT_THRESHOLDS = listOf(24, 6, 1)
 
-    private val DEADLINE_FORMAT = DateTimeFormatter.ofPattern("MM-dd HH:mm")
-
     fun isPending(status: String): Boolean = DONE_MARKS.none { status.contains(it) }
 
     fun workIdFromUrl(url: String): String {
@@ -133,14 +130,9 @@ object XxtHomeworkRules {
             .atZone(zone).toInstant().toEpochMilli()
     }
 
-    /** "11-28 23:59"，截止在明年时补年份，避免看起来像过去。 */
-    fun formatDeadline(deadlineAt: Long, zone: ZoneId = ZoneId.systemDefault()): String {
-        if (deadlineAt <= 0L) return "截止未知"
-        val dt = Instant.ofEpochMilli(deadlineAt).atZone(zone).toLocalDateTime()
-        val now = LocalDateTime.now(zone)
-        val text = DEADLINE_FORMAT.format(dt)
-        return if (dt.year != now.year) "${dt.year}-$text" else text
-    }
+    /** 截止时间统一写成 `2026.09.30 14:30`。 */
+    fun formatDeadline(deadlineAt: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+        if (deadlineAt <= 0L) "截止未知" else TimeText.dateTime(deadlineAt, zone)
 
     /** "还有 3 天 5 小时" / "已截止 2 小时"。 */
     fun countdownText(deadlineAt: Long, now: Long = System.currentTimeMillis()): String {

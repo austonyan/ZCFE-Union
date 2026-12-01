@@ -1,5 +1,6 @@
 package com.union.campus.domain
 
+import com.union.campus.core.TimeText
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -68,10 +69,8 @@ object SemesterCalc {
     }
 
     fun dateText(now: Long = System.currentTimeMillis()): String {
-        val cal = Calendar.getInstance()
-        cal.timeInMillis = now
         val week = listOf("一", "二", "三", "四", "五", "六", "日")[dayOfWeek(now) - 1]
-        return "${cal.get(Calendar.MONTH) + 1}月${cal.get(Calendar.DAY_OF_MONTH)}日 星期$week"
+        return "${TimeText.monthDay(now)} 星期$week"
     }
 
     /** "HH:mm" → 当天毫秒时间。 */

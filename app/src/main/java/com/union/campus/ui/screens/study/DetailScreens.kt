@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.union.campus.UnionApplicationHolder
+import com.union.campus.core.TimeText
 import com.union.campus.domain.CourseCell
 import com.union.campus.domain.Exam
 import com.union.campus.domain.Grade
@@ -389,7 +390,7 @@ fun ExamsScreen(
                             exams.forEach { exam ->
                                 PrismRow(
                                     title = exam.courseName,
-                                    subtitle = "${exam.time} · ${exam.location}",
+                                    subtitle = "${TimeText.normalize(exam.time)} · ${exam.location}",
                                     leading = { IconBadge(Icons.Rounded.Event) },
                                     onClick = { onOpenExam(exam) },
                                 )
@@ -450,7 +451,7 @@ fun ExamDetailScreen(
             ) {
                 Text(exam.courseName, style = pageTitleStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Spacer(Modifier.height(4.dp))
-                Text("${exam.time}\n${exam.location}" + (if (exam.seatNo.isNotBlank()) " · 座位 ${exam.seatNo}" else ""), style = subheadlineStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text("${TimeText.normalize(exam.time)}\n${exam.location}" + (if (exam.seatNo.isNotBlank()) " · 座位 ${exam.seatNo}" else ""), style = subheadlineStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
             }
             PrismSection(title = "考试信息") {
                 PrismGroupedList {

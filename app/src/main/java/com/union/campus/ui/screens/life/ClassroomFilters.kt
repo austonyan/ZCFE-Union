@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.union.campus.core.TimeText
 import com.union.campus.domain.TeachingBuilding
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismButton
@@ -70,7 +71,7 @@ private val SectionPresets = listOf(
 
 private fun dateChipLabel(date: LocalDate, today: LocalDate): String {
     val weekday = "周" + WeekdayLabels[date.dayOfWeek.value - 1]
-    val monthDay = "%02d/%02d".format(date.monthValue, date.dayOfMonth)
+    val monthDay = TimeText.monthDay(date)
     return if (date == today) "今天 · $weekday $monthDay" else "$weekday $monthDay"
 }
 

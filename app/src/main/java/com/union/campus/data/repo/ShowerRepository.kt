@@ -3,6 +3,7 @@ package com.union.campus.data.repo
 import com.union.campus.core.AccountCheck
 import com.union.campus.core.AccountCheckState
 import com.union.campus.core.AppError
+import com.union.campus.core.TimeText
 import com.union.campus.core.combineAccountChecks
 import com.union.campus.core.maskAccount
 import com.union.campus.core.toAccountCheck
@@ -32,6 +33,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.time.ZoneId
 
 /**
  * 洗浴仓库：登录/组织/区域/设备/开关/订单/钱包 + 会话恢复。
@@ -596,14 +598,12 @@ internal fun formatShowerDuration(raw: String): String {
     }
 }
 
-/** epoch 秒/毫秒统一转 `yyyy-MM-dd HH:mm`，固定东八区，避免设备时区把日期挤到前一天。 */
+/** epoch 秒/毫秒统一转 `2026.09.30 14:30`，固定东八区，避免设备时区把日期挤到前一天。 */
 internal fun formatShowerEpoch(raw: String): String {
     val value = raw.toLongOrNull() ?: return raw.trim()
     if (value <= 0) return ""
     val ms = if (value > 10_000_000_000L) value else value * 1000
-    val format = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.CHINA)
-    format.timeZone = java.util.TimeZone.getTimeZone("Asia/Shanghai")
-    return format.format(java.util.Date(ms))
+    return TimeText.dateTime(ms, ZoneId.of("Asia/Shanghai"))
 }
 
 private fun ShowerOrder.dedupeKey(): String =

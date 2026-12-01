@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
+import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
 import com.union.campus.data.repo.decodeEvaluationMultiAnswer
 import com.union.campus.data.repo.EvaluationSubmissionRejected
@@ -255,7 +256,9 @@ fun EvaluationScreen(
                             PrismSection(title = heading) {
                                 if (round.startsAt.isNotBlank() || round.endsAt.isNotBlank()) {
                                     Text(
-                                        listOf(round.startsAt, round.endsAt).filter(String::isNotBlank).joinToString(" — "),
+                                        listOf(round.startsAt, round.endsAt)
+                                            .filter(String::isNotBlank)
+                                            .joinToString(" — ") { TimeText.normalize(it) },
                                         style = subheadlineStyle(),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -307,7 +310,9 @@ fun EvaluationScreen(
                     )
                     if (item.startsAt.isNotBlank() || item.endsAt.isNotBlank()) {
                         Text(
-                            listOf(item.startsAt, item.endsAt).filter(String::isNotBlank).joinToString(" — "),
+                            listOf(item.startsAt, item.endsAt)
+                                .filter(String::isNotBlank)
+                                .joinToString(" — ") { TimeText.normalize(it) },
                             style = footnoteStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

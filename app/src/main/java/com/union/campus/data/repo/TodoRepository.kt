@@ -1,6 +1,7 @@
 package com.union.campus.data.repo
 
 import com.union.campus.core.AppError
+import com.union.campus.core.TimeText
 import com.union.campus.data.store.SettingsStore
 import kotlinx.coroutines.flow.first
 import com.union.campus.domain.TodoItem
@@ -23,7 +24,6 @@ class TodoRepository constructor(
     suspend fun localTodos(): List<TodoItem> {
         if (!settings.remindEnabled.first()) return emptyList()
         val todos = mutableListOf<TodoItem>()
-        val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
         val today = LocalDate.now()
 
         // 评教：待评数（来自评教页最近拉取）
@@ -62,7 +62,7 @@ class TodoRepository constructor(
                         source = "jw",
                         type = "exam",
                         title = "考试倒计时",
-                        subtitle = "${upcoming.courseName} · ${upcoming.time}",
+                        subtitle = "${upcoming.courseName} · ${TimeText.normalize(upcoming.time)}",
                         deepLink = "exams",
                     )
                 }
@@ -82,7 +82,7 @@ class TodoRepository constructor(
                         source = "electric",
                         type = "lowElectric",
                         title = "剩余电量低于 $threshold 度",
-                        subtitle = "${room.fullName} · 剩余 ${balance?.kwh ?: "?"} 度 · ${fmt.format(Date())}",
+                        subtitle = "${room.fullName} · 剩余 ${balance?.kwh ?: "?"} 度 · ${TimeText.dateTime(System.currentTimeMillis())}",
                         deepLink = "electric",
                     )
                 }

@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
+import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ElectricBalance
@@ -199,6 +200,9 @@ fun WalletScreen(
         }
     }
 }
+
+/** 图表横轴与明细里的日期：`2026-09-30` → `09.30`；格式不明时原样显示。 */
+private fun monthDayLabel(raw: String): String = TimeText.monthDayFromServerDate(raw) ?: raw
 
 /** 全部洗浴订单：分页加载，展示所有消费记录。 */
 @Composable
@@ -602,7 +606,7 @@ fun ElectricScreen(
                                     bars = weekDays.map { day ->
                                         val use = ElectricStats.useValue(day.use)
                                         ElectricBar(
-                                            label = day.date.takeLast(5),
+                                            label = monthDayLabel(day.date),
                                             value = if (effectiveMetric == "cost") ElectricStats.cost(use, price) ?: 0.0 else use,
                                         )
                                     },
@@ -636,7 +640,7 @@ fun ElectricScreen(
                                     bars = months.map { month ->
                                         val use = ElectricStats.useValue(month.use)
                                         ElectricBar(
-                                            label = month.yearMonth.substringAfter('-').ifBlank { month.yearMonth } + "月",
+                                            label = TimeText.yearMonth(month.yearMonth),
                                             value = if (effectiveMetric == "cost") ElectricStats.cost(use, price) ?: 0.0 else use,
                                         )
                                     },
@@ -819,7 +823,7 @@ fun UsageDetailScreen(
                         if (maxDay != null) {
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "用量最高 ${maxDay.date} · ${ElectricStats.formatKwh(ElectricStats.useValue(maxDay.use))} 度",
+                                "用量最高 ${monthDayLabel(maxDay.date)} · ${ElectricStats.formatKwh(ElectricStats.useValue(maxDay.use))} 度",
                                 style = footnoteStyle(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -844,7 +848,7 @@ fun UsageDetailScreen(
                             bars = u.days.map { day ->
                                 val use = ElectricStats.useValue(day.use)
                                 ElectricBar(
-                                    label = day.date.takeLast(5),
+                                    label = monthDayLabel(day.date),
                                     value = if (effectiveMetric == "cost") ElectricStats.cost(use, price) ?: 0.0 else use,
                                 )
                             },
@@ -881,7 +885,7 @@ fun UsageDetailScreen(
                                     if (d.balance.isNotBlank()) append(" · 余额 ${d.balance} 度")
                                 }
                                 PrismRow(
-                                    title = d.date,
+                                    title = TimeText.normalize(d.date),
                                     subtitle = subtitle,
                                     leading = { IconBadge(Icons.Rounded.BarChart) },
                                 )

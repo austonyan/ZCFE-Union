@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.union.campus.core.TimeText
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.JwNotice
 import com.union.campus.domain.SemesterCalc
@@ -68,9 +69,6 @@ import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.subheadlineStyle
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.flow.first
 
 /** 教务首页：常用功能、学习通与教务事务，最后是最近通知。 */
@@ -269,7 +267,7 @@ fun AcademicsScreen(
                     notices.forEach { notice ->
                         PrismRow(
                             title = notice.title,
-                            subtitle = "${notice.date} · ${notice.source}",
+                            subtitle = "${TimeText.normalize(notice.date)} · ${notice.source}",
                             leading = {
                                 IconBadge(
                                     when (notice.kind) {
@@ -313,12 +311,8 @@ private fun homeworkSubtitle(): String {
     }
 }
 
-/**
- * 设计稿要求「M月d日 HH:mm」，与作业页的 [com.union.campus.domain.XxtHomeworkRules.formatDeadline]
- * （「11-28 23:59」）不是同一套写法，所以这里单列一个短格式。
- */
-private fun deadlineText(deadlineAt: Long): String =
-    SimpleDateFormat("M月d日 HH:mm", Locale.getDefault()).format(Date(deadlineAt))
+/** 截止时间统一走 [TimeText.dateTime]：`2026.09.30 14:30`。 */
+private fun deadlineText(deadlineAt: Long): String = TimeText.dateTime(deadlineAt)
 
 /** 四个入口共用图标底与次级色调；小内角将它们连接成一组，而非四张独立卡片。 */
 @Composable
