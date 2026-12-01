@@ -3,6 +3,7 @@ package com.union.campus.data.repo
 import com.union.campus.core.AccountCheck
 import com.union.campus.core.AccountCheckState
 import com.union.campus.core.AppError
+import com.union.campus.core.maskAccount
 import com.union.campus.core.toAccountCheck
 import com.union.campus.data.remote.jw.JwClient
 import com.union.campus.data.store.CacheTtl
@@ -72,7 +73,7 @@ class JwRepository constructor(
 
     fun maskedStudentNo(): String {
         val no = credentials.load().jwStudentNo
-        return if (no.length > 4) no.take(4) + "****" else no.ifBlank { "未绑定" }
+        return maskAccount(no).ifBlank { "未绑定" }
     }
 
     /** 原始学号：仅用于绑定电费时带入，不展示。 */

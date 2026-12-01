@@ -612,6 +612,11 @@ fun PrismToggleRow(
     subtitle: String? = null,
     leading: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
+    /**
+     * 行内动作（如数值胶囊）：排在开关左侧，开关始终贴住行尾，
+     * 同一分组里所有开关的右边缘保持对齐；由调用方用 AnimatedVisibility 控制展开。
+     */
+    inlineAction: (@Composable () -> Unit)? = null,
 ) {
     val haptics = rememberPrismHaptics()
     // 整行是唯一的开关目标；把按下的交互流共享给右侧指示器，按下时滑块也会跟着放大。
@@ -630,7 +635,11 @@ fun PrismToggleRow(
                 },
             )
             .defaultMinSize(minHeight = 56.dp)
-            .padding(horizontal = PrismSpace.RowHorizontal, vertical = 8.dp),
+            // 行内动作按 48dp 触控区算，纵向内边距收窄到 4dp，行高仍是 56dp。
+            .padding(
+                horizontal = PrismSpace.RowHorizontal,
+                vertical = if (inlineAction != null) 4.dp else 8.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -662,6 +671,7 @@ fun PrismToggleRow(
                 )
             }
         }
+        if (inlineAction != null) inlineAction()
         PrismSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,

@@ -80,7 +80,7 @@ data class HomeworkReminder(
 )
 
 /**
- * 作业提醒的纯规则：时间补年份、倒计时文案、分档、免打扰。
+ * 作业提醒的纯规则：时间补年份、倒计时文案、分档。
  * 全部无副作用，单元测试直接覆盖（XxtReminderTest / XxtTimeTest）。
  */
 object XxtHomeworkRules {
@@ -168,13 +168,6 @@ object XxtHomeworkRules {
     /** 剩余小时数；截止未知返回 null。 */
     fun remainHours(deadlineAt: Long, now: Long = System.currentTimeMillis()): Double? =
         if (deadlineAt <= 0L) null else (deadlineAt - now) / 3_600_000.0
-
-    /** 免打扰：支持跨零点，如 23 → 7。 */
-    fun inQuietHours(hour: Int, startHour: Int, endHour: Int): Boolean = when {
-        startHour == endHour -> false
-        startHour < endHour -> hour in startHour until endHour
-        else -> hour >= startHour || hour < endHour
-    }
 
     /**
      * 计算这一轮该发的提醒。alreadySent 是 "key|tag" 的已发送集合。

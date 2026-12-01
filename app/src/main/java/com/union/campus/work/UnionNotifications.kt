@@ -17,10 +17,9 @@ import androidx.core.content.ContextCompat
 import com.union.campus.MainActivity
 import com.union.campus.R
 import java.time.LocalDate
-import java.util.Calendar
 
 /**
- * 系统通知统一出口：渠道、权限、点击深链、免打扰与“一天只提醒一次”的去重都收在这里。
+ * 系统通知统一出口：渠道、权限、点击深链与“一天只提醒一次”的去重都收在这里。
  * 应用内横幅（PrismNoticeBanner / PrismMessenger）是另一条链路，这里只负责通知栏。
  */
 object UnionNotifications {
@@ -137,21 +136,6 @@ object UnionNotifications {
             NotificationManagerCompat.from(context).notify(id, notification)
             true
         }.getOrDefault(false)
-    }
-
-    /** 支持跨零点，例如 23 → 7。 */
-    fun inQuietHours(
-        startHour: Int,
-        endHour: Int,
-        now: Calendar = Calendar.getInstance(),
-    ): Boolean {
-        if (startHour == endHour) return false
-        val hour = now.get(Calendar.HOUR_OF_DAY)
-        return if (startHour < endHour) {
-            hour in startHour until endHour
-        } else {
-            hour >= startHour || hour < endHour
-        }
     }
 }
 

@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AccountCheckState
+import com.union.campus.core.maskedAccountOrNull
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.UnionScreenScaffold
@@ -169,11 +170,7 @@ fun CredentialsCenterScreen(
                 platform = AccountPlatform.Jw,
                 icon = Icons.Outlined.School,
                 bound = bound.getValue(AccountPlatform.Jw),
-                accountLine = if (bound.getValue(AccountPlatform.Jw)) {
-                    "学号 ${cred.jwStudentNo.take(4)}****"
-                } else {
-                    "未保存教务账号"
-                },
+                accountLine = maskedAccountOrNull(cred.jwStudentNo),
                 purpose = "用于课表、成绩、考试与评教",
                 state = health.stateOf(AccountPlatform.Jw),
                 actionLabel = if (bound.getValue(AccountPlatform.Jw)) "重新登录" else "登录",
@@ -185,12 +182,8 @@ fun CredentialsCenterScreen(
                 platform = AccountPlatform.Xxt,
                 icon = Icons.AutoMirrored.Outlined.MenuBook,
                 bound = bound.getValue(AccountPlatform.Xxt),
-                accountLine = if (bound.getValue(AccountPlatform.Xxt)) {
-                    "账号 ${ServiceLocator.xxtRepository.maskedAccount()}"
-                } else {
-                    "未保存学习通账号"
-                },
-                purpose = "只读同步课程作业与通知，不代提交",
+                accountLine = maskedAccountOrNull(cred.xxtAccount),
+                purpose = "用于同步课程作业与通知，只读不代提交",
                 state = health.stateOf(AccountPlatform.Xxt),
                 actionLabel = if (bound.getValue(AccountPlatform.Xxt)) "重新登录" else "登录",
                 onAction = onLoginXxt,
@@ -201,12 +194,8 @@ fun CredentialsCenterScreen(
                 platform = AccountPlatform.Shower,
                 icon = Icons.Outlined.Shower,
                 bound = bound.getValue(AccountPlatform.Shower),
-                accountLine = if (bound.getValue(AccountPlatform.Shower)) {
-                    "手机 ${ServiceLocator.showerRepository.maskedMobile()}"
-                } else {
-                    "未保存大白U帮账号"
-                },
-                purpose = "用于洗浴区域、排队与账单",
+                accountLine = maskedAccountOrNull(cred.showerMobile),
+                purpose = "用于洗浴、排队与账单",
                 state = health.stateOf(AccountPlatform.Shower),
                 actionLabel = if (bound.getValue(AccountPlatform.Shower)) "重新登录" else "登录",
                 onAction = onLoginShower,
@@ -217,12 +206,8 @@ fun CredentialsCenterScreen(
                 platform = AccountPlatform.Electric,
                 icon = Icons.Outlined.Bolt,
                 bound = bound.getValue(AccountPlatform.Electric),
-                accountLine = if (bound.getValue(AccountPlatform.Electric)) {
-                    "学号 ${cred.electricAccount.take(4)}**** · 学校编码 ${cred.electricCustomerCode}"
-                } else {
-                    "未绑定完美校园账号"
-                },
-                purpose = "仅查询本人宿舍余额与用量",
+                accountLine = maskedAccountOrNull(cred.electricAccount),
+                purpose = "用于查询本人宿舍余额与用量",
                 state = health.stateOf(AccountPlatform.Electric),
                 actionLabel = if (bound.getValue(AccountPlatform.Electric)) "重新登录" else "绑定",
                 onAction = onLoginElectric,
@@ -291,13 +276,17 @@ fun CredentialsCenterScreen(
 /**
  * 一个平台的凭证卡：图标 + 名称/脱敏账号 + 状态徽标 + 用途 + 操作。
  * 四个平台统一卡面，用徽标表达状态，不再用四种容器色暗示优先级。
+ *
+ * [accountLine] 是 [maskedAccountOrNull] 的结果：四个平台共用同一套掩码，
+ * 未绑定时为 null，账号行整行省略，绑定与否只由徽标表达。
+ * [purpose] 统一写成「用于……」的一句话。
  */
 @Composable
 private fun PlatformCard(
     platform: AccountPlatform,
     icon: ImageVector,
     bound: Boolean,
-    accountLine: String,
+    accountLine: String?,
     purpose: String,
     state: AccountCheckUi,
     actionLabel: String,
@@ -314,11 +303,13 @@ private fun PlatformCard(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(platform.label, style = headlineStyle())
-                Text(
-                    accountLine,
-                    style = subheadlineStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (!accountLine.isNullOrBlank()) {
+                    Text(
+                        accountLine,
+                        style = subheadlineStyle(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Spacer(Modifier.width(8.dp))
             AccountStatusPill(bound = bound, state = state)

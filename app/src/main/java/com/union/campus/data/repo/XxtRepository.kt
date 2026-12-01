@@ -4,6 +4,7 @@ import android.util.Log
 import com.union.campus.core.AccountCheck
 import com.union.campus.core.AccountCheckState
 import com.union.campus.core.AppError
+import com.union.campus.core.maskAccount
 import com.union.campus.core.toAccountCheck
 import com.union.campus.data.remote.xxt.XxtClient
 import com.union.campus.data.store.CacheTtl
@@ -74,11 +75,7 @@ class XxtRepository constructor(
 
     fun maskedAccount(): String {
         val account = credentials.load().xxtAccount
-        return when {
-            account.isBlank() -> "未绑定"
-            account.length >= 7 -> account.take(3) + "****" + account.takeLast(4)
-            else -> account
-        }
+        return if (account.isBlank()) "未绑定" else maskAccount(account)
     }
 
     /** 冷启动恢复 cookie；cookie 失效时不主动登录，等用户操作或后台同步再处理。 */

@@ -4,6 +4,7 @@ import com.union.campus.core.AccountCheck
 import com.union.campus.core.AccountCheckState
 import com.union.campus.core.AppError
 import com.union.campus.core.combineAccountChecks
+import com.union.campus.core.maskAccount
 import com.union.campus.core.toAccountCheck
 import com.union.campus.data.remote.shower.ShowerClient
 import com.union.campus.data.remote.shower.formatShowerCountdown
@@ -88,7 +89,7 @@ class ShowerRepository constructor(
 
     fun maskedMobile(): String {
         val m = credentials.load().showerMobile
-        return if (m.length == 11) "${m.take(3)}****${m.takeLast(4)}" else "未绑定"
+        return if (m.length == 11) maskAccount(m) else "未绑定"
     }
 
     suspend fun login(mobile: String, password: String) {

@@ -9,6 +9,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -150,6 +152,72 @@ fun PrismChip(
                     color = content,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 行内数值胶囊：开关开启时贴在开关旁边，只显示当前值（如「10 分钟」）。
+ *
+ * 和筛选用的 [PrismChip] 区分开：这里是动作入口而不是单选项，右侧带展开箭头，
+ * 语义是按钮，点击打开底部的数值滚轮；高度压在 32dp，不改变同一分组里开关行的行高。
+ */
+@Composable
+fun PrismValueChip(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val haptics = rememberPrismHaptics()
+    val content = if (enabled) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Disabled)
+    }
+    // 触控区按 48dp 算，视觉仍是 32dp 的小胶囊：多出来的 8dp 在上下，不撑高开关行。
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(prismShape(24f))
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClickLabel = "修改",
+                onClick = {
+                    haptics.tap()
+                    onClick()
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = prismShape(24f),
+            color = if (enabled) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Track)
+            },
+        ) {
+            Row(
+                Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = text,
+                    style = caption1Style(),
+                    color = content,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Icon(
+                    Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = content,
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
@@ -314,7 +382,7 @@ fun PrismReveal(
     }
 }
 
-/** 单值选项，用于锁定延迟、免打扰等设置。 */
+/** 单值选项，用于锁定延迟等单选设置。 */
 data class PrismOption(
     val key: String,
     val label: String,

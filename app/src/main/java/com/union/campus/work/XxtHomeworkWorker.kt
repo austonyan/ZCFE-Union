@@ -10,13 +10,12 @@ import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.HomeworkReminder
 import com.union.campus.domain.XxtHomeworkRules
 import kotlinx.coroutines.flow.first
-import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 /**
  * 学习通作业后台同步：每 2 小时串行拉一次，按 24h / 6h / 1h 分档提醒。
  *
- * 与低电费 Worker 一样遵守系统后台限制与免打扰时段：免打扰期间只发 1 小时档的加急提醒。
+ * 与低电费 Worker 一样遵守系统后台限制：不保证准时，系统省电时会顺延。
  * 读接口缓存优先：无绑定或提醒关闭时直接返回，不产生任何网络请求。
  */
 class XxtHomeworkWorker(context: Context, params: WorkerParameters) :
@@ -47,24 +46,13 @@ class XxtHomeworkWorker(context: Context, params: WorkerParameters) :
         }
         if (reminders.isEmpty()) return Result.success()
 
-        val quiet = settings.quietEnabled.first() && inQuietHours(
-            settings.quietStart.first(), settings.quietEnd.first(),
-        )
         val delivered = mutableListOf<Pair<String, String>>()
         reminders.forEach { reminder ->
-            if (quiet && !reminder.urgent) return@forEach
             if (notify(reminder)) delivered += reminder.key to reminder.tag
         }
         repo.markReminded(delivered)
         return Result.success()
     }
-
-    /** 支持跨零点，例如 23 → 7。 */
-    private fun inQuietHours(
-        startHour: Int,
-        endHour: Int,
-        now: Calendar = Calendar.getInstance(),
-    ): Boolean = XxtHomeworkRules.inQuietHours(now.get(Calendar.HOUR_OF_DAY), startHour, endHour)
 
     private fun notify(reminder: HomeworkReminder): Boolean =
         XxtNotifications.notify(applicationContext, reminder)

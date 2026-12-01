@@ -32,9 +32,6 @@ class SettingsStore(private val context: Context) {
         val remindGradeUpdate = booleanPreferencesKey("remind_grade_update")
         val remindXxtHomework = booleanPreferencesKey("remind_xxt_homework")
         val remindXxtNotice = booleanPreferencesKey("remind_xxt_notice")
-        val quietEnabled = booleanPreferencesKey("quiet_enabled")
-        val quietStart = intPreferencesKey("quiet_start")
-        val quietEnd = intPreferencesKey("quiet_end")
         val biometricUnlock = booleanPreferencesKey("biometric_unlock")
         val autoLock = booleanPreferencesKey("auto_lock")
         val autoLockMinutes = intPreferencesKey("auto_lock_minutes")
@@ -77,9 +74,6 @@ class SettingsStore(private val context: Context) {
     val remindGradeUpdate: Flow<Boolean> = context.dataStore.data.map { it[K.remindGradeUpdate] ?: true }
     val remindXxtHomework: Flow<Boolean> = context.dataStore.data.map { it[K.remindXxtHomework] ?: true }
     val remindXxtNotice: Flow<Boolean> = context.dataStore.data.map { it[K.remindXxtNotice] ?: true }
-    val quietEnabled: Flow<Boolean> = context.dataStore.data.map { it[K.quietEnabled] ?: true }
-    val quietStart: Flow<Int> = context.dataStore.data.map { it[K.quietStart] ?: 23 }
-    val quietEnd: Flow<Int> = context.dataStore.data.map { it[K.quietEnd] ?: 7 }
     val biometricUnlock: Flow<Boolean> = context.dataStore.data.map { it[K.biometricUnlock] ?: false }
     val autoLock: Flow<Boolean> = context.dataStore.data.map { it[K.autoLock] ?: true }
     val autoLockMinutes: Flow<Int> = context.dataStore.data.map { it[K.autoLockMinutes] ?: 5 }
@@ -121,10 +115,6 @@ class SettingsStore(private val context: Context) {
     suspend fun setRemindGradeUpdate(v: Boolean) = context.dataStore.edit { it[K.remindGradeUpdate] = v }
     suspend fun setRemindXxtHomework(v: Boolean) = context.dataStore.edit { it[K.remindXxtHomework] = v }
     suspend fun setRemindXxtNotice(v: Boolean) = context.dataStore.edit { it[K.remindXxtNotice] = v }
-    suspend fun setQuietEnabled(v: Boolean) = context.dataStore.edit { it[K.quietEnabled] = v }
-    suspend fun setQuietRange(start: Int, end: Int) = context.dataStore.edit {
-        it[K.quietStart] = start; it[K.quietEnd] = end
-    }
     suspend fun setBiometricUnlock(v: Boolean) = context.dataStore.edit { it[K.biometricUnlock] = v }
     suspend fun setAutoLock(v: Boolean) = context.dataStore.edit { it[K.autoLock] = v }
     suspend fun setAutoLockMinutes(v: Int) = context.dataStore.edit { it[K.autoLockMinutes] = v }

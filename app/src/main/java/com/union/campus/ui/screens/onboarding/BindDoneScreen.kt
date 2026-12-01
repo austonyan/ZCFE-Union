@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.union.campus.core.maskAccount
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
@@ -160,7 +161,7 @@ fun BindDoneScreen(
                     )
                     StatusRow(
                         title = "完美校园",
-                        subtitle = if (electricBound) "学号 ${cred.electricAccount.take(4)}****" else "未绑定 · 可在凭证中心补绑",
+                        subtitle = if (electricBound) "学号 ${maskAccount(cred.electricAccount)}" else "未绑定 · 可在凭证中心补绑",
                         ok = electricBound, icon = Icons.Rounded.Bolt,
                     )
                 }

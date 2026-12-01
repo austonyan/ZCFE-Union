@@ -88,14 +88,10 @@ class AppVisualAuditTest {
                 capture("$theme-settings")
                 composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
                 composeRule.onNodeWithText("提醒中心").performScrollTo().performClick()
-                composeRule.onNodeWithText("免打扰时段").performScrollTo().performClick()
-                val dialog = SemanticsMatcher.keyIsDefined(SemanticsProperties.IsDialog)
-                composeRule.onNode(dialog).assertExists()
-                capture("$theme-quiet-hours", dialog = true)
-                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-                composeRule.waitUntil(5_000) {
-                    composeRule.onAllNodes(dialog).fetchSemanticsNodes().isEmpty()
+                composeRule.waitUntil(15_000) {
+                    composeRule.onAllNodes(hasText("总开关")).fetchSemanticsNodes().isNotEmpty()
                 }
+                capture("$theme-reminders")
                 composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             }
         } finally {

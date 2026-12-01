@@ -56,14 +56,6 @@ class XxtTimeTest {
     }
 
     @Test
-    fun quietHoursAcrossMidnight() {
-        assertTrue(XxtHomeworkRules.inQuietHours(23, 23, 7))
-        assertTrue(XxtHomeworkRules.inQuietHours(6, 23, 7))
-        assertTrue(!XxtHomeworkRules.inQuietHours(12, 23, 7))
-        assertTrue(!XxtHomeworkRules.inQuietHours(23, 7, 7))
-    }
-
-    @Test
     fun statusMarksCountAsDone() {
         assertTrue(XxtHomeworkRules.isPending("未提交"))
         assertTrue(XxtHomeworkRules.isPending(""))

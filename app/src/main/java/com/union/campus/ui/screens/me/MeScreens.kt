@@ -40,6 +40,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.union.campus.core.AccountCheckState
+import com.union.campus.core.maskAccount
+import com.union.campus.core.maskedAccountOrNull
 import com.union.campus.data.store.CredentialStore
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.pageWidth
@@ -76,6 +78,7 @@ internal fun rememberCredentialSnapshot(
 
 /**
  * 我的 = 账号。四个平台一行一个，行尾徽标承担「是否绑定」与「体检结论」；
+ * 账号行只展示 [maskAccount] 统一的掩码（前 3 位 + 4 个星号 + 后 4 位），不再写用途说明。
  * 体检是这一组的行内动作，结果直接写回徽标，不再另起一张「账号检查」卡。
  * 提醒中心与设置是唯一的应用入口；帮助、关于、隐私统一放在设置里。
  */
@@ -152,7 +155,7 @@ fun ProfileScreen(
                     Text(
                         listOfNotNull(
                             "郑州财经学院",
-                            cred.jwStudentNo.takeIf { it.isNotBlank() }?.let { "学号 ${it.take(4)}****" },
+                            cred.jwStudentNo.takeIf { it.isNotBlank() }?.let { "学号 ${maskAccount(it)}" },
                         ).joinToString(" · "),
                         style = subheadlineStyle(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -171,11 +174,7 @@ fun ProfileScreen(
             PrismGroupedList {
                 PrismRow(
                     title = AccountPlatform.Jw.label,
-                    subtitle = if (bound.getValue(AccountPlatform.Jw)) {
-                        "学号 ${cred.jwStudentNo.take(4)}**** · 课表、成绩与考试"
-                    } else {
-                        "登录后查看课表、成绩与考试"
-                    },
+                    subtitle = maskedAccountOrNull(cred.jwStudentNo),
                     leading = { IconBadge(Icons.Outlined.School) },
                     trailing = {
                         AccountStatusPill(
@@ -189,9 +188,9 @@ fun ProfileScreen(
                 PrismRow(
                     title = AccountPlatform.Xxt.label,
                     subtitle = if (bound.getValue(AccountPlatform.Xxt)) {
-                        "${ServiceLocator.xxtRepository.maskedAccount()} · 只读同步作业与通知"
+                        maskedAccountOrNull(cred.xxtAccount)
                     } else {
-                        "登录后同步课程作业与通知"
+                        null
                     },
                     leading = { IconBadge(Icons.AutoMirrored.Outlined.MenuBook) },
                     trailing = {
@@ -206,9 +205,9 @@ fun ProfileScreen(
                 PrismRow(
                     title = AccountPlatform.Shower.label,
                     subtitle = if (bound.getValue(AccountPlatform.Shower)) {
-                        "手机 ${ServiceLocator.showerRepository.maskedMobile()} · 洗浴与账单"
+                        maskedAccountOrNull(cred.showerMobile)
                     } else {
-                        "登录大白U帮，查看洗浴与账单"
+                        null
                     },
                     leading = { IconBadge(Icons.Outlined.Shower) },
                     trailing = {
@@ -222,11 +221,7 @@ fun ProfileScreen(
                 )
                 PrismRow(
                     title = AccountPlatform.Electric.label,
-                    subtitle = if (bound.getValue(AccountPlatform.Electric)) {
-                        "学号 ${cred.electricAccount.take(4)}**** · 余额与用量"
-                    } else {
-                        "绑定本人宿舍，查看余额与用量"
-                    },
+                    subtitle = maskedAccountOrNull(cred.electricAccount),
                     leading = { IconBadge(Icons.Outlined.Bolt) },
                     trailing = {
                         AccountStatusPill(

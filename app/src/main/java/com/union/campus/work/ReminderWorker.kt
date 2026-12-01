@@ -23,13 +23,6 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val lowElectricOn = settings.remindLowElectric.first()
         if (!remindEnabled || !lowElectricOn) return Result.success()
 
-        // 免打扰：静音时段内不发系统通知（应用内待办不受影响）
-        if (settings.quietEnabled.first() &&
-            UnionNotifications.inQuietHours(settings.quietStart.first(), settings.quietEnd.first())
-        ) {
-            return Result.success()
-        }
-
         val electric = ServiceLocator.electricRepository
         if (!electric.isBound()) return Result.success()
         val threshold = settings.lowElectricThreshold.first()

@@ -29,14 +29,6 @@ class ClassReminderWorker(context: Context, params: WorkerParameters) :
     override suspend fun doWork(): Result {
         val settings = ServiceLocator.settings
         if (!settings.remindEnabled.first() || !settings.remindClass.first()) return Result.success()
-        if (settings.quietEnabled.first() &&
-            UnionNotifications.inQuietHours(
-                settings.quietStart.first(),
-                settings.quietEnd.first(),
-            )
-        ) {
-            return Result.success()
-        }
 
         val lead = settings.remindClassLead.first().coerceIn(1, 60)
         val semesterDm = settings.timetableSemesterDm.first()

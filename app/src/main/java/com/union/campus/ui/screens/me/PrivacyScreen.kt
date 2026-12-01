@@ -1,5 +1,10 @@
 package com.union.campus.ui.screens.me
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -18,8 +23,6 @@ import androidx.compose.material.icons.outlined.LockClock
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.ScreenshotMonitor
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -36,12 +39,11 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismOption
-import com.union.campus.ui.prism.PrismOptionSheet
+import com.union.campus.ui.prism.PrismNumberWheelSheet
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismToggleRow
-import com.union.campus.ui.prism.footnoteStyle
+import com.union.campus.ui.prism.PrismValueChip
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -104,7 +106,6 @@ fun PrivacyScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val showLockDelay = biometric && autoLock
             PrismGroupedList {
                 PrismToggleRow(
                     title = "生物识别解锁",
@@ -134,32 +135,27 @@ fun PrivacyScreen(
                 )
                 PrismToggleRow(
                     title = "自动锁定",
-                    subtitle = when {
-                        !biometric -> "需先开启生物识别解锁"
-                        autoLock -> "离开 $autoLockMinutes 分钟后重新验证"
-                        else -> "已关闭"
-                    },
+                    subtitle = if (!biometric) "需先开启生物识别解锁" else null,
                     leading = { IconBadge(Icons.Outlined.LockClock) },
                     checked = autoLock,
                     enabled = biometric,
+                    inlineAction = {
+                        AnimatedVisibility(
+                            visible = biometric && autoLock,
+                            enter = fadeIn() + expandHorizontally(),
+                            exit = fadeOut() + shrinkHorizontally(),
+                        ) {
+                            PrismValueChip(
+                                text = "$autoLockMinutes 分钟",
+                                enabled = biometric,
+                                onClick = { autoLockSheet = true },
+                            )
+                        }
+                    },
                     onCheckedChange = { on ->
                         launchUi { settings.setAutoLock(on) }
                     },
                 )
-                if (showLockDelay) {
-                    PrismRow(
-                        title = "锁定延迟",
-                        leading = { IconBadge(Icons.Outlined.LockClock) },
-                        trailing = {
-                            Text(
-                                "$autoLockMinutes 分钟",
-                                style = footnoteStyle(),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        },
-                        onClick = { autoLockSheet = true },
-                    )
-                }
                 PrismToggleRow(
                     title = "防截屏",
                     subtitle = "全应用禁止截屏与录屏",
@@ -206,17 +202,17 @@ fun PrivacyScreen(
         }
     }
 
-    PrismOptionSheet(
+    PrismNumberWheelSheet(
         visible = autoLockSheet,
         title = "自动锁定延迟",
-        subtitle = "离开应用超过所选时长后，再次进入需验证",
-        options = listOf(1, 5, 15, 30).map {
-            PrismOption(key = it.toString(), label = "离开 $it 分钟")
-        },
-        selectedKey = autoLockMinutes.toString(),
-        onSelect = { key ->
-            val minutes = key.toIntOrNull() ?: return@PrismOptionSheet
+        subtitle = "离开应用超过所选时长后，再次进入需验证（1–60 分钟）",
+        unit = "分钟",
+        range = 1..60,
+        value = autoLockMinutes,
+        onConfirm = { minutes ->
+            autoLockSheet = false
             launchUi { settings.setAutoLockMinutes(minutes) }
+            messenger.success("自动锁定已设为离开 $minutes 分钟")
         },
         onDismiss = { autoLockSheet = false },
     )

@@ -38,11 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import com.union.campus.BuildConfig
 import com.union.campus.di.ServiceLocator
-import com.union.campus.domain.BuildingGroup
-import com.union.campus.domain.MorningSlot
-import com.union.campus.domain.TimetableScheduleConfig
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.GroupDivider
@@ -76,23 +72,6 @@ fun SettingsScreen(
     val themeMode by settings.themeMode.collectAsState(initial = "system")
     val dynamicColor by settings.dynamicColor.collectAsState(initial = false)
     val themeColorPreset by settings.themeColorPreset.collectAsState(initial = "teal")
-    val jLate by settings.timetableJLate.collectAsState(initial = true)
-    val fallbackValue by settings.timetableFallbackGroup.collectAsState(initial = 1)
-    val config = TimetableScheduleConfig(
-        j1ToJ6Slot = if (jLate) MorningSlot.Late else MorningSlot.Early,
-        fallbackGroup = if (fallbackValue == 2) BuildingGroup.S1ToS6AndJ7 else BuildingGroup.J1ToJ6,
-    )
-    val jSlot = config.slotFor(BuildingGroup.J1ToJ6)
-    val sSlot = config.slotFor(BuildingGroup.S1ToS6AndJ7)
-    val remindEnabled by settings.remindEnabled.collectAsState(initial = true)
-    val quietOn by settings.quietEnabled.collectAsState(initial = true)
-    val quietStart by settings.quietStart.collectAsState(initial = 23)
-    val quietEnd by settings.quietEnd.collectAsState(initial = 7)
-    val reminderSummary = when {
-        !remindEnabled -> "已暂停全部提醒"
-        quietOn -> "提醒已开启 · 免打扰 %02d:00–%02d:00".format(quietStart, quietEnd)
-        else -> "提醒已开启 · 免打扰关闭"
-    }
 
     UnionScreenScaffold(
         title = "设置",
@@ -158,7 +137,7 @@ fun SettingsScreen(
                     GroupDivider()
                     PrismToggleRow(
                         title = "动态取色",
-                        subtitle = "跟随壁纸配色 · Android 12 及以上",
+                        subtitle = "仅支持 Android 12 以上设备",
                         leading = { IconBadge(Icons.Outlined.Palette) },
                         checked = dynamicColor,
                         onCheckedChange = { on -> launchUi { settings.setDynamicColor(on) } },
@@ -170,7 +149,6 @@ fun SettingsScreen(
                 PrismGroupedList {
                     PrismRow(
                         title = "课表设置",
-                        subtitle = "教学楼作息 · J1–J6 ${jSlot.startLabel} · S1–S6、J7 ${sSlot.startLabel}",
                         leading = { IconBadge(Icons.Outlined.Schedule) },
                         onClick = onOpenTimetableSettings,
                     )
@@ -181,7 +159,6 @@ fun SettingsScreen(
                 PrismGroupedList {
                     PrismRow(
                         title = "提醒中心",
-                        subtitle = reminderSummary,
                         leading = { IconBadge(Icons.Outlined.Notifications) },
                         onClick = onOpenReminders,
                     )
@@ -192,7 +169,6 @@ fun SettingsScreen(
                 PrismGroupedList {
                     PrismRow(
                         title = "隐私与安全",
-                        subtitle = "解锁、防截屏与清除数据",
                         leading = { IconBadge(Icons.Outlined.Lock) },
                         onClick = onOpenPrivacy,
                     )
@@ -203,13 +179,11 @@ fun SettingsScreen(
                 PrismGroupedList {
                     PrismRow(
                         title = "帮助与常见问题",
-                        subtitle = "账号、课表、洗浴、电费与提醒",
                         leading = { IconBadge(Icons.AutoMirrored.Outlined.HelpOutline) },
                         onClick = onOpenHelp,
                     )
                     PrismRow(
                         title = "关于",
-                        subtitle = "版本 ${BuildConfig.VERSION_NAME} · 作者与版权",
                         leading = { IconBadge(Icons.Outlined.Info) },
                         onClick = onOpenAbout,
                     )
