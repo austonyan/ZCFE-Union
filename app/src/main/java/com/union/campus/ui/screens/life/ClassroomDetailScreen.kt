@@ -1,5 +1,6 @@
 package com.union.campus.ui.screens.life
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,8 +21,10 @@ import androidx.compose.ui.unit.dp
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismCard
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.pageTitleStyle
+import com.union.campus.ui.prism.rememberPrismMotion
 
 /** 教室详情：容量、设备与今日空闲时段。 */
 @Composable
@@ -30,6 +33,7 @@ fun ClassroomDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val motion = rememberPrismMotion()
     UnionScreenScaffold(
         title = "教室详情",
         onBack = onBack,
@@ -40,6 +44,7 @@ fun ClassroomDetailScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
+                .animateContentSize(motion.tween(PrismMotion.Quick))
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

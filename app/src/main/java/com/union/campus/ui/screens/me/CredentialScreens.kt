@@ -2,10 +2,9 @@ package com.union.campus.ui.screens.me
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.expandVertically
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -186,6 +185,7 @@ fun CredentialsCenterScreen(
                 actionLabel = if (bound.getValue(AccountPlatform.Jw)) "重新登录" else "登录",
                 onAction = onLoginAcademic,
                 onLogout = { logoutTarget = AccountPlatform.Jw },
+                modifier = Modifier.animateContentSize(motion.tween(PrismMotion.Quick)),
             )
 
             PlatformCard(
@@ -198,6 +198,7 @@ fun CredentialsCenterScreen(
                 actionLabel = if (bound.getValue(AccountPlatform.Xxt)) "重新登录" else "登录",
                 onAction = onLoginXxt,
                 onLogout = { logoutTarget = AccountPlatform.Xxt },
+                modifier = Modifier.animateContentSize(motion.tween(PrismMotion.Quick)),
             )
 
             PlatformCard(
@@ -210,6 +211,7 @@ fun CredentialsCenterScreen(
                 actionLabel = if (bound.getValue(AccountPlatform.Shower)) "重新登录" else "登录",
                 onAction = onLoginShower,
                 onLogout = { logoutTarget = AccountPlatform.Shower },
+                modifier = Modifier.animateContentSize(motion.tween(PrismMotion.Quick)),
             )
 
             PlatformCard(
@@ -222,10 +224,15 @@ fun CredentialsCenterScreen(
                 actionLabel = if (bound.getValue(AccountPlatform.Electric)) "重新登录" else "绑定",
                 onAction = onLoginElectric,
                 onLogout = { logoutTarget = AccountPlatform.Electric },
+                modifier = Modifier.animateContentSize(motion.tween(PrismMotion.Quick)),
             )
 
             PrismSection("账号体检") {
-                PrismCard(modifier = Modifier.fillMaxWidth()) {
+                PrismCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(motion.tween(PrismMotion.Quick)),
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("检查全部账号", style = headlineStyle())
@@ -271,10 +278,8 @@ fun CredentialsCenterScreen(
                     // 结论区随体检展开/收起，四条结论不再突然插进卡片底部。
                     AnimatedVisibility(
                         visible = health.states.isNotEmpty(),
-                        enter = fadeIn(motion.tween(PrismMotion.Quick)) +
-                            expandVertically(motion.spec(PrismMotion.springSmooth())),
-                        exit = fadeOut(motion.tween(PrismMotion.Fast)) +
-                            shrinkVertically(motion.spec(PrismMotion.springSmooth())),
+                        enter = fadeIn(motion.tween(PrismMotion.Quick)),
+                        exit = fadeOut(motion.tween(PrismMotion.Fast)),
                     ) {
                         Column {
                             Spacer(Modifier.height(4.dp))
@@ -318,9 +323,11 @@ private fun PlatformCard(
     actionLabel: String,
     onAction: () -> Unit,
     onLogout: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     PrismCard(
-        modifier = Modifier.fillMaxWidth(),
+        // 绑定/解绑后账号行会增减，卡片高度变化由调用方统一走 animateContentSize，避免整卡跳一下。
+        modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(20.dp),
         corner = 24f,
     ) {

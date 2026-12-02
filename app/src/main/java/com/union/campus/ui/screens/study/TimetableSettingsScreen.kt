@@ -88,7 +88,7 @@ fun TimetableSettingsScreen(
     val (dinnerStart, dinnerEnd) = TimetableSchedule.dinnerRange()
 
     UnionScreenScaffold(
-        title = "课程表设置",
+        title = "课表设置",
         onBack = onBack,
         modifier = modifier,
     ) { padding ->

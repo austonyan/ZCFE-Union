@@ -1,6 +1,7 @@
 package com.union.campus.ui.screens.homework
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -281,7 +282,12 @@ private fun BindHomeworkCard(onLogin: () -> Unit, modifier: Modifier = Modifier)
 
 /** 顶部概览：未交数量 + 最紧急的一条，压力最大时换成 error 语义色。 */
 @Composable
-private fun HomeworkHero(snapshot: XxtHomeworkSnapshot, syncing: Boolean, progress: String) {
+private fun HomeworkHero(
+    snapshot: XxtHomeworkSnapshot,
+    syncing: Boolean,
+    progress: String,
+    modifier: Modifier = Modifier,
+) {
     val pending = snapshot.pending
     val nearest = pending.filter { it.deadlineAt > 0 }.minByOrNull { it.deadlineAt }
     val remain = nearest?.let { XxtHomeworkRules.remainHours(it.deadlineAt) }
@@ -291,7 +297,7 @@ private fun HomeworkHero(snapshot: XxtHomeworkSnapshot, syncing: Boolean, progre
         else MaterialTheme.colorScheme.onPrimaryContainer,
     )
     PrismCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         corner = PrismCorner.Xxl,
         containerColor = if (urgent) MaterialTheme.colorScheme.errorContainer
         else MaterialTheme.colorScheme.primaryContainer,
@@ -356,8 +362,12 @@ private fun HomeworkHero(snapshot: XxtHomeworkSnapshot, syncing: Boolean, progre
 }
 
 @Composable
-private fun HomeworkEmpty(snapshot: XxtHomeworkSnapshot, showAll: Boolean) {
-    PrismCard {
+private fun HomeworkEmpty(
+    snapshot: XxtHomeworkSnapshot,
+    showAll: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    PrismCard(modifier = modifier) {
         Text(
             when {
                 snapshot.items.isEmpty() -> "暂未同步到作业"
@@ -525,15 +535,34 @@ internal fun HomeworkReadyContent(
     modifier: Modifier = Modifier,
 ) {
     val visible = if (showAll) snapshot.items else snapshot.pending
+    val motion = rememberPrismMotion()
     LazyColumn(
         modifier = modifier.fillMaxSize().pageWidth(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { HomeworkHero(snapshot, syncing, progress) }
-        item {
+        item(key = "hero") {
+            HomeworkHero(
+                snapshot = snapshot,
+                syncing = syncing,
+                progress = progress,
+                modifier = Modifier.animateItem(
+                    fadeInSpec = motion.tween(PrismMotion.Quick),
+                    placementSpec = motion.springSmooth(),
+                    fadeOutSpec = motion.tween(PrismMotion.Fast),
+                ),
+            )
+        }
+        item(key = "filters") {
             Row(
-                Modifier.fillMaxWidth().selectableGroup(),
+                Modifier
+                    .fillMaxWidth()
+                    .animateItem(
+                        fadeInSpec = motion.tween(PrismMotion.Quick),
+                        placementSpec = motion.springSmooth(),
+                        fadeOutSpec = motion.tween(PrismMotion.Fast),
+                    )
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 PrismChip(
@@ -549,23 +578,47 @@ internal fun HomeworkReadyContent(
             }
         }
         if (snapshot.errors.isNotEmpty()) {
-            item {
+            item(key = "errors") {
                 PrismNoticeBanner(
                     title = "有 ${snapshot.errors.size} 条同步错误",
                     message = snapshot.errors.take(2).joinToString("；") +
                         if (snapshot.errors.size > 2) "；等" else "",
                     tone = PrismNoticeTone.Warning,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = motion.tween(PrismMotion.Quick),
+                        placementSpec = motion.springSmooth(),
+                        fadeOutSpec = motion.tween(PrismMotion.Fast),
+                    ),
                 )
             }
         }
         if (visible.isEmpty()) {
-            item { HomeworkEmpty(snapshot, showAll) }
+            item(key = "empty") {
+                HomeworkEmpty(
+                    snapshot = snapshot,
+                    showAll = showAll,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = motion.tween(PrismMotion.Quick),
+                        placementSpec = motion.springSmooth(),
+                        fadeOutSpec = motion.tween(PrismMotion.Fast),
+                    ),
+                )
+            }
         } else {
             homeworkGroups(visible).forEach { group ->
-                item(key = group.title) {
-                    PrismSection(title = group.title) {
+                item(key = "group-${group.title}") {
+                    PrismSection(
+                        title = group.title,
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = motion.tween(PrismMotion.Quick),
+                            placementSpec = motion.springSmooth(),
+                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                        ),
+                    ) {
                         PrismGroupedList(
-                            modifier = Modifier.prismEdge(prismShape(PrismShapeRole.GroupOuter)),
+                            modifier = Modifier
+                                .prismEdge(prismShape(PrismShapeRole.GroupOuter))
+                                .animateContentSize(motion.tween(PrismMotion.Quick)),
                         ) {
                             group.items.forEach { item -> HomeworkRow(item) }
                         }
@@ -574,17 +627,26 @@ internal fun HomeworkReadyContent(
             }
         }
         if (snapshot.notices.isNotEmpty()) {
-            item {
-                PrismSection(title = "学习通通知 · ${snapshot.unreadNotices.size} 条未读") {
+            item(key = "notices") {
+                PrismSection(
+                    title = "学习通通知 · ${snapshot.unreadNotices.size} 条未读",
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = motion.tween(PrismMotion.Quick),
+                        placementSpec = motion.springSmooth(),
+                        fadeOutSpec = motion.tween(PrismMotion.Fast),
+                    ),
+                ) {
                     PrismGroupedList(
-                        modifier = Modifier.prismEdge(prismShape(PrismShapeRole.GroupOuter)),
+                        modifier = Modifier
+                            .prismEdge(prismShape(PrismShapeRole.GroupOuter))
+                            .animateContentSize(motion.tween(PrismMotion.Quick)),
                     ) {
                         snapshot.notices.take(5).forEach { notice -> NoticeRow(notice) }
                     }
                 }
             }
         }
-        item {
+        item(key = "updated") {
             Text(
                 listOfNotNull(
                     formatUpdatedAt(snapshot.syncedAt).takeIf { it.isNotBlank() },
@@ -592,6 +654,11 @@ internal fun HomeworkReadyContent(
                 ).joinToString(" · "),
                 style = footnoteStyle(),
                 color = PrismTextRole.Secondary.color(),
+                modifier = Modifier.animateItem(
+                    fadeInSpec = motion.tween(PrismMotion.Quick),
+                    placementSpec = motion.springSmooth(),
+                    fadeOutSpec = motion.tween(PrismMotion.Fast),
+                ),
             )
         }
     }

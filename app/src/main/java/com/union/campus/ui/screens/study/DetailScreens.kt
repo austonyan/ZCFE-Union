@@ -1,6 +1,8 @@
 package com.union.campus.ui.screens.study
 
 import android.content.Intent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +59,7 @@ import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismLoadingIndicator
 import com.union.campus.ui.prism.PrismLoadingBlock
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRow
@@ -101,6 +103,7 @@ fun CourseDetailScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
+                .animateContentSize(motion.tween(PrismMotion.Quick))
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -237,6 +240,7 @@ fun GradeDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val motion = rememberPrismMotion()
     UnionScreenScaffold(
         title = "成绩详情",
         onBack = onBack,
@@ -244,7 +248,7 @@ fun GradeDetailScreen(
         actions = {
             PrismIconButton(
                 icon = Icons.Outlined.Share,
-                contentDescription = "分享",
+                contentDescription = "复制成绩",
                 onClick = {
                     val text = "${grade.courseName}: ${grade.score} 分 / ${grade.credits} 学分（学号已隐藏）— 来自 郑财校园"
                     UnionApplicationHolder.clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("union", text))
@@ -257,6 +261,7 @@ fun GradeDetailScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
+                .animateContentSize(motion.tween(PrismMotion.Quick))
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -431,6 +436,7 @@ fun ExamDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val motion = rememberPrismMotion()
     UnionScreenScaffold(
         title = "考试详情",
         onBack = onBack,
@@ -441,6 +447,7 @@ fun ExamDetailScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
+                .animateContentSize(motion.tween(PrismMotion.Quick))
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

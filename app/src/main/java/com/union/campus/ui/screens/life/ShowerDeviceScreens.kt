@@ -1,6 +1,7 @@
 package com.union.campus.ui.screens.life
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ShowerDevice
+import com.union.campus.domain.ShowerLastBooking
 import com.union.campus.domain.ShowerReservation
 import kotlinx.coroutines.flow.first
 import com.union.campus.ui.common.UnionScreenScaffold
@@ -168,6 +170,29 @@ fun DeviceDetailScreen(
                         reservation = r
                         expiredGuard = null
                         if (r != null) {
+                            // 记录本次预约，供洗浴首页「再来一次」一键复用。
+                            val areaId = settings.lastShowerAreaId.first()
+                            if (areaId.isNotBlank()) {
+                                runCatching {
+                                    settings.setLastShowerBooking(
+                                        ShowerLastBooking(
+                                            deviceUuid = device.uuid,
+                                            deviceName = device.name,
+                                            orgId = settings.lastShowerOrgId.first(),
+                                            orgAreaId = settings.lastShowerOrgArea.first(),
+                                            buildingId = settings.lastShowerBuildingId.first(),
+                                            buildingName = buildingName.ifBlank {
+                                                settings.lastShowerBuilding.first()
+                                            },
+                                            areaId = areaId,
+                                            areaName = areaName.ifBlank {
+                                                settings.lastShowerArea.first()
+                                            },
+                                            savedAt = System.currentTimeMillis(),
+                                        ),
+                                    )
+                                }
+                            }
                             haptics.success()
                             messenger.success("预约成功，请在倒计时内启动设备")
                         } else {
@@ -197,6 +222,8 @@ fun DeviceDetailScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
+                // 预约卡/提示条出现或消失时整页高度平滑让位，避免下方内容被硬顶一下。
+                .animateContentSize(motion.tween(PrismMotion.Quick))
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -245,6 +272,7 @@ fun DeviceDetailScreen(
                 enter = fadeIn(motion.tween(PrismMotion.Quick)),
                 exit = fadeOut(motion.tween(PrismMotion.Fast)),
             ) {
+                // 高度由外层 animateContentSize 统一过渡；这里只负责淡入淡出。
                 reservation?.let { r ->
                     ReservationCard(
                         reservation = r,

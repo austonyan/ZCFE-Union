@@ -47,6 +47,7 @@ import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.UnionScreenScaffold
+import com.union.campus.ui.common.rememberDiscardInputGuard
 import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismIconButton
@@ -87,6 +88,12 @@ fun LoginShowerScreen(
     var passwordVisible by remember { mutableStateOf(false) }
     val busy = loading || sendingSms
     val smsSentToCurrent = smsSentMobile.isNotBlank() && smsSentMobile == mobile.trim()
+
+    // 返回时若有未提交的输入，先确认放弃；什么都没填则直接返回。
+    val guardedBack = rememberDiscardInputGuard(
+        hasInput = mobile.isNotBlank() || password.isNotBlank() || smsCode.isNotBlank(),
+        onBack = onBack,
+    )
 
     LaunchedEffect(smsSentAt) {
         while (smsSentAt > 0L) {
@@ -165,7 +172,7 @@ fun LoginShowerScreen(
 
     UnionScreenScaffold(
         title = "登录大白U帮",
-        onBack = onBack,
+        onBack = guardedBack,
     ) { padding ->
         Column(
             modifier = modifier

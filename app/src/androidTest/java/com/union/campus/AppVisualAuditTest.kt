@@ -73,10 +73,18 @@ class AppVisualAuditTest {
                 composeRule.waitForIdle()
                 listOf("今天", "课表", "教务", "生活", "我的").forEachIndexed { index, label ->
                     composeRule.onNode(tabRole and hasText(label)).performClick().assertIsSelected()
-                    val heading = if (label == "课表") "课程表" else label
-                    composeRule.waitUntil(15_000) {
-                        composeRule.onAllNodes(hasText(heading)).fetchSemanticsNodes().size >=
-                            if (heading == label) 2 else 1
+                    if (label == "今天") {
+                        // 今天页没有「今天」页标题，顶部是「今天是周X」日期头；只检查页面内容已切换。
+                        composeRule.waitUntil(15_000) {
+                            composeRule.onAllNodes(hasText("今天是周", substring = true))
+                                .fetchSemanticsNodes().isNotEmpty()
+                        }
+                    } else {
+                        val heading = if (label == "课表") "课程表" else label
+                        composeRule.waitUntil(15_000) {
+                            composeRule.onAllNodes(hasText(heading)).fetchSemanticsNodes().size >=
+                                if (heading == label) 2 else 1
+                        }
                     }
                     if (label == "我的") {
                         composeRule.onNodeWithContentDescription("设置").performScrollTo()

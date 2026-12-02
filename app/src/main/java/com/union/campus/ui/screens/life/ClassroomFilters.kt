@@ -1,5 +1,6 @@
 package com.union.campus.ui.screens.life
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -43,6 +44,7 @@ import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCheckMark
 import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismSnapSheet
@@ -54,6 +56,7 @@ import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.rememberPrismHaptics
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.prismPressScale
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.withAlpha
@@ -242,7 +245,7 @@ internal fun FilterPill(
                             interactionSource = clearInteraction,
                             indication = LocalIndication.current,
                             role = Role.Button,
-                            onClickLabel = "清除筛选",
+                            onClickLabel = "清除$label",
                         ) {
                             haptics.tap()
                             onClear()
@@ -252,7 +255,7 @@ internal fun FilterPill(
                 ) {
                     Icon(
                         Icons.Rounded.Close,
-                        contentDescription = "清除筛选",
+                        contentDescription = "清除$label",
                         tint = content,
                         modifier = Modifier.size(14.dp),
                     )
@@ -272,11 +275,13 @@ internal fun SectionFilterSheet(
     onDismiss: () -> Unit,
 ) {
     PrismSnapSheet(visible = visible, onDismiss = onDismiss, paneTitle = "选择节次") {
+        val motion = rememberPrismMotion()
         var draft by remember { mutableStateOf(selected.toSet()) }
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .animateContentSize(motion.tween(PrismMotion.Quick))
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -345,12 +350,14 @@ internal fun BuildingFilterSheet(
     onDismiss: () -> Unit,
 ) {
     PrismSnapSheet(visible = visible, onDismiss = onDismiss, paneTitle = "选择教学楼") {
+        val motion = rememberPrismMotion()
         val current = buildings.firstOrNull { it.dm == selectedId }
         val rest = buildings.filter { it.dm != selectedId }
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .animateContentSize(motion.tween(PrismMotion.Quick))
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

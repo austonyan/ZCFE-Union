@@ -222,6 +222,7 @@ fun ShowerOrdersScreen(
     modifier: Modifier = Modifier,
 ) {
     val shower = ServiceLocator.showerRepository
+    val motion = rememberPrismMotion()
     var orders by remember { mutableStateOf<List<ShowerOrder>>(emptyList()) }
     // 分页序号用 rememberSaveable：从详情返回后继续从已加载到的页码往后翻。
     var page by rememberSaveable { mutableIntStateOf(0) }
@@ -285,6 +286,7 @@ fun ShowerOrdersScreen(
                             )
                         },
                         leading = Icons.Rounded.ReceiptLong,
+                        modifier = Modifier.animateContentSize(motion.tween(PrismMotion.Quick)),
                     )
                     if (!isLast) {
                         PrismButton(
@@ -768,6 +770,7 @@ fun UsageDetailScreen(
 ) {
     val electric = ServiceLocator.electricRepository
     val settings = ServiceLocator.settings
+    val motion = rememberPrismMotion()
     var range by rememberSaveable { mutableIntStateOf(7) } // 7 / 30 / 自定义
     var metric by rememberSaveable { mutableStateOf("use") }
     var showAll by rememberSaveable { mutableStateOf(false) }
@@ -921,7 +924,11 @@ fun UsageDetailScreen(
                     ) {
                         val sorted = u.days.sortedByDescending { it.date }
                         val visible = if (showAll) sorted else sorted.take(7)
-                        Column(Modifier.fillMaxWidth().animateContentSize()) {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .animateContentSize(motion.tween(PrismMotion.Quick)),
+                        ) {
                         PrismRecordTable(
                             entries = visible.map { d ->
                                 val dayCost = ElectricStats.cost(ElectricStats.useValue(d.use), price)

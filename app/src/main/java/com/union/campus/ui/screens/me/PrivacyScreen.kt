@@ -177,7 +177,7 @@ fun PrivacyScreen(
                     trailing = {
                         Icon(
                             Icons.Outlined.CheckCircle,
-                            contentDescription = "始终开启",
+                            contentDescription = null,
                             tint = PrismStatus.success(),
                             modifier = Modifier.size(20.dp),
                         )

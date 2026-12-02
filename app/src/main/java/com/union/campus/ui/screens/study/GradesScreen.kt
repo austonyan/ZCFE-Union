@@ -300,7 +300,7 @@ fun GradesScreen(
             }
             PrismIconButton(
                 icon = Icons.Outlined.Share,
-                contentDescription = "分享",
+                contentDescription = "复制成绩",
                 enabled = !data?.grades.isNullOrEmpty(),
                 onClick = { /* 分享：生成脱敏成绩卡片文本 */ launchUi { shareGrades(summary, data) } },
             )

@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MeetingRoom
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
@@ -47,6 +50,9 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismErrorState
+import com.union.campus.ui.prism.PrismIconButton
+import com.union.campus.ui.prism.PrismLoadingIndicator
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.caption2Style
@@ -97,6 +103,7 @@ fun FreeClassroomsScreen(
     val results = remember { mutableStateMapOf<Pair<String, String>, List<FreeClassroom>>() }
     val failures = remember { mutableStateMapOf<Pair<String, String>, String>() }
     var loading by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
     var roomReloadTick by remember { mutableIntStateOf(0) }
 
     var mySections by remember { mutableStateOf<Set<Int>>(emptySet()) }
@@ -176,7 +183,11 @@ fun FreeClassroomsScreen(
 
     // 全部楼栋时按 6 并发分批查询，单栋失败不阻塞整体。
     LaunchedEffect(dateIso, buildingId, buildings, roomReloadTick) {
-        if (buildings.isEmpty()) return@LaunchedEffect
+        if (buildings.isEmpty()) {
+            // 楼栋列表在查询途中被清空（如刷新失败）时，别让 loading 卡在 true。
+            loading = false
+            return@LaunchedEffect
+        }
         val targets = if (buildingId.isBlank()) buildings else buildings.filter { it.dm == buildingId }
         val pending = targets.filter { (it.dm to dateIso) !in results && (it.dm to dateIso) !in failures }
         if (pending.isEmpty()) {
@@ -204,9 +215,25 @@ fun FreeClassroomsScreen(
         loading = false
     }
 
+    // 手动刷新的转圈在楼栋列表与教室结果都结束后收起。
+    LaunchedEffect(buildingsLoading, loading) {
+        if (refreshing && !buildingsLoading && !loading) refreshing = false
+    }
+
     val retryFailed: () -> Unit = {
         failures.keys.toList().filter { it.second == dateIso }.forEach { failures.remove(it) }
         roomReloadTick++
+    }
+
+    /** 手动刷新：清掉当前日期的结果与失败记录，连楼栋列表一起重新查询。 */
+    val refreshAll: () -> Unit = {
+        if (!refreshing && !buildingsLoading && !loading) {
+            refreshing = true
+            results.keys.toList().filter { it.second == dateIso }.forEach { results.remove(it) }
+            failures.keys.toList().filter { it.second == dateIso }.forEach { failures.remove(it) }
+            buildingReloadTick++
+            roomReloadTick++
+        }
     }
 
     val selectableDates = remember(today) {
@@ -225,6 +252,22 @@ fun FreeClassroomsScreen(
         title = "空闲教室",
         onBack = onBack,
         modifier = modifier,
+        actions = {
+            Box {
+                PrismIconButton(
+                    icon = Icons.Rounded.Refresh,
+                    contentDescription = if (refreshing) "正在刷新空闲教室" else "刷新空闲教室",
+                    enabled = !refreshing && !buildingsLoading && !loading,
+                    onClick = refreshAll,
+                )
+                if (refreshing) {
+                    PrismLoadingIndicator(
+                        modifier = Modifier.align(Alignment.Center),
+                        size = 18.dp,
+                    )
+                }
+            }
+        },
     ) { padding ->
         Column(
             Modifier
@@ -345,7 +388,11 @@ fun FreeClassroomsScreen(
                         room.sections.isNotEmpty() && room.sections.all { it == true }
                     }
 
-                Column(Modifier.fillMaxSize().animateContentSize()) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .animateContentSize(motion.tween(PrismMotion.Quick)),
+                ) {
                     if (buildingId.isBlank() && buildings.isNotEmpty() && awaiting && loading) {
                         Text(
                             "已查 $finishedCount/${targetBuildings.size} 栋",

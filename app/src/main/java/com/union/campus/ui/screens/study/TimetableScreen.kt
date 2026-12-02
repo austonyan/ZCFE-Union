@@ -387,7 +387,7 @@ fun TimetableScreen(
             actions = {
                 PrismIconButton(
                     icon = Icons.Outlined.Settings,
-                    contentDescription = "课程表设置",
+                    contentDescription = "课表设置",
                     onClick = onOpenTimetableSettings,
                 )
             },

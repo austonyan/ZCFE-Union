@@ -40,6 +40,7 @@ import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.UnionScreenScaffold
+import com.union.campus.ui.common.rememberDiscardInputGuard
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlpha
@@ -86,6 +87,12 @@ fun HomeworkLoginScreen(
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var passwordVisible by remember { mutableStateOf(false) }
 
+    // 返回时若有未提交的输入，先确认放弃；什么都没填则直接返回。
+    val guardedBack = rememberDiscardInputGuard(
+        hasInput = account.isNotBlank() || password.isNotBlank(),
+        onBack = onBack,
+    )
+
     fun submit() {
         if (loading) return
         val name = account.trim()
@@ -116,7 +123,7 @@ fun HomeworkLoginScreen(
 
     UnionScreenScaffold(
         title = "登录学习通",
-        onBack = onBack,
+        onBack = guardedBack,
         modifier = modifier,
     ) { padding ->
         Column(

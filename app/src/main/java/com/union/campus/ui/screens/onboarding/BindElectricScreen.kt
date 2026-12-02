@@ -45,6 +45,7 @@ import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.BindWizardNode
 import com.union.campus.domain.ElectricRoom
 import com.union.campus.ui.common.UnionScreenScaffold
+import com.union.campus.ui.common.rememberDiscardInputGuard
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismButton
@@ -97,11 +98,15 @@ fun BindElectricScreen(
     var zoneRequest by remember { mutableIntStateOf(0) }
     var buildRequest by remember { mutableIntStateOf(0) }
     var floorRequest by remember { mutableIntStateOf(0) }
+    // 自动带入的学号不算用户输入，返回时不该为它弹「放弃填写？」。
+    var prefilledAccount by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         if (account.isBlank()) {
             // 优先用教务学号；纯电费用户则用已保存的电费账号
-            account = jw.studentNo().ifBlank { ServiceLocator.credentials.load().electricAccount }
+            val filled = jw.studentNo().ifBlank { ServiceLocator.credentials.load().electricAccount }
+            account = filled
+            prefilledAccount = filled
         }
     }
 
@@ -239,6 +244,13 @@ fun BindElectricScreen(
         }
     }
 
+    // 返回时若有未提交的输入（改过学号或选过房间），先确认放弃；否则直接返回。
+    val guardedBack = rememberDiscardInputGuard(
+        hasInput = (account.isNotBlank() && account.trim() != prefilledAccount.trim()) ||
+            zone != null || build != null || floor != null || room != null,
+        onBack = onBack,
+    )
+
     if (helpVisible) {
         PrismAlertDialog(
             title = "绑定说明",
@@ -262,11 +274,11 @@ fun BindElectricScreen(
 
     UnionScreenScaffold(
         title = "完美校园电费",
-        onBack = onBack,
+        onBack = guardedBack,
         actions = {
             PrismIconButton(
                 icon = Icons.AutoMirrored.Outlined.HelpOutline,
-                contentDescription = "帮助",
+                contentDescription = "电费绑定说明",
                 onClick = { helpVisible = true },
             )
         },

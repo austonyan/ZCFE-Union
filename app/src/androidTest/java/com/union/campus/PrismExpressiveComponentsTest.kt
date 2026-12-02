@@ -89,8 +89,10 @@ class PrismExpressiveComponentsTest {
             }
         }
         composeRule.onNodeWithText("本周").assertIsSelected().assertHeightIsAtLeast(48.dp)
+        // PrismSegmented is a single-select settings control, not page navigation:
+        // it deliberately exposes RadioButton semantics inside a selectable group.
         composeRule.onNodeWithText("下周")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
             .performClick()
             .assertIsSelected()
             .assertHeightIsAtLeast(48.dp)

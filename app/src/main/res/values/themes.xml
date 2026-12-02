@@ -1,5 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Compose 接管全部 UI；此主题仅用于启动瞬间，避免闪白 -->
-    <style name="Theme.UnionCampus" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Compose 接管全部 UI；外层主题只用于启动瞬间。
+         窗口底色与 Compose 首帧 Page 背景一致，任何闪露都保持主题色而非白色。 -->
+    <style name="Theme.UnionCampus" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+
+    <!-- 品牌启动页：Android 12+ 与低版本由 core-splashscreen 统一呈现。
+         系统启动画面会保留到 UnionApp 首帧具备真实内容（AppState.contentReady），
+         因此系统画面和 Compose 首帧之间不会出现空白帧。 -->
+    <style name="Theme.UnionCampus.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.UnionCampus</item>
+        <!-- 品牌底色是深青，系统栏图标用浅色 -->
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
 </resources>

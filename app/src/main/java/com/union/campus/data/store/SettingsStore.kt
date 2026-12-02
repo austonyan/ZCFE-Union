@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.union.campus.domain.ShowerLastBooking
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -53,6 +54,15 @@ class SettingsStore(private val context: Context) {
         val lastShowerOrgId = stringPreferencesKey("last_shower_org_id")
         val lastShowerBuildingId = stringPreferencesKey("last_shower_building_id")
         val lastShowerAreaId = stringPreferencesKey("last_shower_area_id")
+        val lastShowerDeviceUuid = stringPreferencesKey("last_shower_device_uuid")
+        val lastShowerDeviceName = stringPreferencesKey("last_shower_device_name")
+        val lastShowerDeviceOrgId = stringPreferencesKey("last_shower_device_org_id")
+        val lastShowerDeviceOrgAreaId = stringPreferencesKey("last_shower_device_org_area_id")
+        val lastShowerDeviceBuildingId = stringPreferencesKey("last_shower_device_building_id")
+        val lastShowerDeviceBuildingName = stringPreferencesKey("last_shower_device_building_name")
+        val lastShowerDeviceAreaId = stringPreferencesKey("last_shower_device_area_id")
+        val lastShowerDeviceAreaName = stringPreferencesKey("last_shower_device_area_name")
+        val lastShowerDeviceSavedAt = longPreferencesKey("last_shower_device_saved_at")
         val lastElectricRoom = stringPreferencesKey("last_electric_room")
         val keepScreenOn = booleanPreferencesKey("keep_screen_on")
         val themeMode = stringPreferencesKey("theme_mode") // system/light/dark
@@ -95,6 +105,26 @@ class SettingsStore(private val context: Context) {
     val lastShowerOrgId: Flow<String> = context.dataStore.data.map { it[K.lastShowerOrgId] ?: "" }
     val lastShowerBuildingId: Flow<String> = context.dataStore.data.map { it[K.lastShowerBuildingId] ?: "" }
     val lastShowerAreaId: Flow<String> = context.dataStore.data.map { it[K.lastShowerAreaId] ?: "" }
+
+    /** 上次成功预约的设备与位置；未预约过时为 null。 */
+    val lastShowerBooking: Flow<ShowerLastBooking?> = context.dataStore.data.map { p ->
+        val uuid = p[K.lastShowerDeviceUuid].orEmpty()
+        if (uuid.isBlank()) {
+            null
+        } else {
+            ShowerLastBooking(
+                deviceUuid = uuid,
+                deviceName = p[K.lastShowerDeviceName].orEmpty(),
+                orgId = p[K.lastShowerDeviceOrgId].orEmpty(),
+                orgAreaId = p[K.lastShowerDeviceOrgAreaId].orEmpty(),
+                buildingId = p[K.lastShowerDeviceBuildingId].orEmpty(),
+                buildingName = p[K.lastShowerDeviceBuildingName].orEmpty(),
+                areaId = p[K.lastShowerDeviceAreaId].orEmpty(),
+                areaName = p[K.lastShowerDeviceAreaName].orEmpty(),
+                savedAt = p[K.lastShowerDeviceSavedAt] ?: 0L,
+            )
+        }
+    }
     val lastElectricRoom: Flow<String> = context.dataStore.data.map { it[K.lastElectricRoom] ?: "" }
     val keepScreenOn: Flow<Boolean> = context.dataStore.data.map { it[K.keepScreenOn] ?: true }
     val themeMode: Flow<String> = context.dataStore.data.map { it[K.themeMode] ?: "system" }
@@ -149,6 +179,19 @@ class SettingsStore(private val context: Context) {
         it[K.lastShowerBuilding] = buildingName
         it[K.lastShowerAreaId] = areaId
         it[K.lastShowerArea] = areaName
+    }
+
+    /** 记录上次成功预约的设备与位置，供「再来一次」快捷入口复用。 */
+    suspend fun setLastShowerBooking(booking: ShowerLastBooking) = context.dataStore.edit {
+        it[K.lastShowerDeviceUuid] = booking.deviceUuid
+        it[K.lastShowerDeviceName] = booking.deviceName
+        it[K.lastShowerDeviceOrgId] = booking.orgId
+        it[K.lastShowerDeviceOrgAreaId] = booking.orgAreaId
+        it[K.lastShowerDeviceBuildingId] = booking.buildingId
+        it[K.lastShowerDeviceBuildingName] = booking.buildingName
+        it[K.lastShowerDeviceAreaId] = booking.areaId
+        it[K.lastShowerDeviceAreaName] = booking.areaName
+        it[K.lastShowerDeviceSavedAt] = booking.savedAt
     }
     suspend fun setLastElectricRoom(v: String) = context.dataStore.edit { it[K.lastElectricRoom] = v }
     suspend fun setKeepScreenOn(v: Boolean) = context.dataStore.edit { it[K.keepScreenOn] = v }

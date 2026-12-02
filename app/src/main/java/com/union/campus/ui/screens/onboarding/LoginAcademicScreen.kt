@@ -52,6 +52,7 @@ import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.ExternalLinks
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.openExternalLink
+import com.union.campus.ui.common.rememberDiscardInputGuard
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismButton
@@ -96,6 +97,12 @@ fun LoginAcademicScreen(
     var helpVisible by rememberSaveable { mutableStateOf(false) }
     var captchaBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var captchaLoading by remember { mutableStateOf(false) }
+
+    // 返回时若有未提交的输入，先确认放弃；什么都没填则直接返回。
+    val guardedBack = rememberDiscardInputGuard(
+        hasInput = studentNo.isNotBlank() || password.isNotBlank() || captcha.isNotBlank(),
+        onBack = onBack,
+    )
 
     fun refreshCaptcha() {
         if (studentNo.isBlank() || captchaLoading || loading) return
@@ -177,7 +184,7 @@ fun LoginAcademicScreen(
 
     UnionScreenScaffold(
         title = "登录教务系统",
-        onBack = onBack,
+        onBack = guardedBack,
         actions = {
             PrismIconButton(
                 icon = Icons.AutoMirrored.Outlined.HelpOutline,

@@ -58,6 +58,7 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismSkeleton
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.bodyStyle
@@ -161,6 +162,7 @@ internal fun ClassroomList(
     onRetryFailures: () -> Unit,
     onCellClick: (FreeClassroom, Int) -> Unit,
 ) {
+    val motion = rememberPrismMotion()
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = PrismSpace.Bottom),
@@ -168,15 +170,29 @@ internal fun ClassroomList(
         groups.forEach { (building, rooms) ->
             if (!singleBuilding) {
                 item(key = "building-${building.dm}") {
-                    SectionHeader(building.name, Modifier.padding(horizontal = 16.dp))
+                    SectionHeader(
+                        building.name,
+                        Modifier
+                            .padding(horizontal = 16.dp)
+                            .animateItem(
+                                fadeInSpec = motion.tween(PrismMotion.Quick),
+                                placementSpec = motion.springSmooth(),
+                                fadeOutSpec = motion.tween(PrismMotion.Fast),
+                            ),
+                    )
                 }
             }
             rooms.groupBy { it.type.ifBlank { "其他教室" } }.forEach { (type, list) ->
                 item(key = "type-${building.dm}-$type") {
+                    val modifier = Modifier.animateItem(
+                        fadeInSpec = motion.tween(PrismMotion.Quick),
+                        placementSpec = motion.springSmooth(),
+                        fadeOutSpec = motion.tween(PrismMotion.Fast),
+                    )
                     if (singleBuilding) {
-                        SectionHeader(type, Modifier.padding(horizontal = 16.dp))
+                        SectionHeader(type, modifier.padding(horizontal = 16.dp))
                     } else {
-                        TypeHeader(type)
+                        TypeHeader(type, modifier)
                     }
                 }
                 val sorted = list.sortedBy { it.name }
@@ -186,7 +202,11 @@ internal fun ClassroomList(
                     val bottomCorner = if (index == sorted.lastIndex) 20.dp else 0.dp
                     Column(
                         Modifier
-                            .animateItem()
+                            .animateItem(
+                                fadeInSpec = motion.tween(PrismMotion.Quick),
+                                placementSpec = motion.springSmooth(),
+                                fadeOutSpec = motion.tween(PrismMotion.Fast),
+                            )
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
                             .clip(RoundedCornerShape(topStart = topCorner, topEnd = topCorner, bottomStart = bottomCorner, bottomEnd = bottomCorner))
@@ -206,7 +226,15 @@ internal fun ClassroomList(
         }
         if (failureCount > 0) {
             item(key = "failures") {
-                FailureRow(count = failureCount, onRetry = onRetryFailures)
+                FailureRow(
+                    count = failureCount,
+                    onRetry = onRetryFailures,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = motion.tween(PrismMotion.Quick),
+                        placementSpec = motion.springSmooth(),
+                        fadeOutSpec = motion.tween(PrismMotion.Fast),
+                    ),
+                )
             }
         }
     }
@@ -225,12 +253,12 @@ private fun RoomDivider() {
 }
 
 @Composable
-private fun TypeHeader(title: String) {
+private fun TypeHeader(title: String, modifier: Modifier = Modifier) {
     Text(
         title,
         style = subheadlineStyle().copy(fontWeight = FontWeight.SemiBold),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
     )
@@ -316,6 +344,7 @@ private fun SectionCells(
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberPrismHaptics()
+    val motion = rememberPrismMotion()
     val density = LocalDensity.current
     val stepPx = with(density) { (ClassroomCellStyle.Size + ClassroomCellStyle.Gap).toPx() }
     val currentClick by rememberUpdatedState(onCellClick)
@@ -355,7 +384,7 @@ private fun SectionCells(
                 }
                 val scale by animateFloatAsState(
                     targetValue = if (pressedSection == section) 0.98f else 1f,
-                    animationSpec = PrismMotion.springSnappy(),
+                    animationSpec = motion.springSnappy(),
                     label = "classroom-cell-press",
                 )
                 ClassroomCell(state, Modifier.scale(scale))
@@ -409,9 +438,9 @@ private fun ClassroomCell(state: ClassroomCellState, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun FailureRow(count: Int, onRetry: () -> Unit) {
+private fun FailureRow(count: Int, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

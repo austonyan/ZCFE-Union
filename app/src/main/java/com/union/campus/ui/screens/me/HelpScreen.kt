@@ -1,11 +1,10 @@
 package com.union.campus.ui.screens.me
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -310,6 +309,8 @@ private fun HelpQaRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            // 展开/收起由 animateContentSize 统一过渡高度；答案文本仍保持淡入淡出。
+            .animateContentSize(motion.tween(PrismMotion.Quick))
             .prismPressScale(interaction, target = 0.985f)
             .clickable(
                 interactionSource = interaction,
@@ -339,10 +340,8 @@ private fun HelpQaRow(
         // 答案按自身高度展开/收起，不再"啪"地多一段文字。
         AnimatedVisibility(
             visible = expanded,
-            enter = fadeIn(motion.tween(PrismMotion.Quick)) +
-                expandVertically(motion.spec(PrismMotion.springSmooth())),
-            exit = fadeOut(motion.tween(PrismMotion.Fast)) +
-                shrinkVertically(motion.spec(PrismMotion.springSmooth())),
+            enter = fadeIn(motion.tween(PrismMotion.Quick)),
+            exit = fadeOut(motion.tween(PrismMotion.Fast)),
         ) {
             Column {
                 Spacer(Modifier.height(6.dp))

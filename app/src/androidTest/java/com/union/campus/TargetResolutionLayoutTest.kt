@@ -48,7 +48,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 
-/** 1200px portrait width: 480/540/600dpi equivalents, normal and largest supported text. */
+/** Exact logical widths 400/356/320dp on the test device, at normal and largest supported text. */
 @RunWith(Parameterized::class)
 class TargetResolutionLayoutTest(private val widthDp: Int, private val fontScale: Float) {
     @get:Rule
@@ -66,7 +66,11 @@ class TargetResolutionLayoutTest(private val widthDp: Int, private val fontScale
 
     private fun show(content: @Composable () -> Unit) {
         rule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(1200f / widthDp, fontScale)) {
+            // 按设备实际像素宽度换算逻辑密度，保证无论模拟器分辨率如何，
+            // 被测内容都恰好占 widthDp 的逻辑宽度（原先硬编码 1200px 只在
+            // 1200×2670 / 540dpi 的模拟器上成立）。
+            val screenWidthPx = rule.activity.resources.displayMetrics.widthPixels.toFloat()
+            CompositionLocalProvider(LocalDensity provides Density(screenWidthPx / widthDp, fontScale)) {
                 UnionTheme(dynamicColor = false) {
                     Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -85,7 +89,12 @@ class TargetResolutionLayoutTest(private val widthDp: Int, private val fontScale
         assertFalse("$label must expose its rendered text layout", layouts.isEmpty())
         layouts.forEach {
             assertEquals("$label wraps at ${widthDp}dp / ${fontScale}x", 1, it.lineCount)
-            assertFalse("$label clips vertically at ${widthDp}dp / ${fontScale}x", it.didOverflowHeight)
+            // Text intrinsic heights may be fractional while Layout sizes are integer pixels;
+            // didOverflowHeight reports true for exact-boundary rounding (e.g. 320dp at
+            // 3.75 px/dp with 1.4× font) even when the full line is rendered. Check the
+            // visible line box with the same 1px tolerance used for width instead.
+            assertTrue("$label clips vertically at ${widthDp}dp / ${fontScale}x",
+                it.getLineBottom(it.lineCount - 1) - it.getLineTop(0) <= it.size.height + 1f)
             assertFalse("$label is ellipsized at ${widthDp}dp / ${fontScale}x", it.isLineEllipsized(0))
             // Text intrinsic widths may be fractional while Layout sizes are integer pixels.
             assertTrue("$label clips horizontally at ${widthDp}dp / ${fontScale}x",
@@ -148,7 +157,8 @@ class TargetResolutionLayoutTest(private val widthDp: Int, private val fontScale
     @Test
     fun dialogActions_keepFullConfirmationLabels() {
         show {
-            PrismCard {
+            // 与真实对话框一致：内容卡占满可用宽度，而不是按按钮文字宽度收缩。
+            PrismCard(modifier = Modifier.fillMaxWidth()) {
                 PrismDialogActions(
                     confirmText = "确认取消当前设备预约", dismissText = "保留当前预约",
                     destructive = false, onConfirm = {}, onDismiss = {},

@@ -116,24 +116,48 @@ internal fun ShowerLocationSheet(
     onSelectArea: (String) -> Unit,
 ) {
     val haptics = rememberPrismHaptics()
+    val motion = rememberPrismMotion()
     PrismSnapSheet(visible = visible, onDismiss = onDismiss, paneTitle = "洗浴位置") {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item {
-                Text("洗浴位置", style = pageTitleStyle())
-                Text(
-                    "依次选择学校、校区、楼栋和区域",
-                    style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            item(key = "header") {
+                Column(
+                    Modifier.fillMaxWidth().animateItem(
+                        fadeInSpec = motion.tween(PrismMotion.Quick),
+                        placementSpec = motion.springSmooth(),
+                        fadeOutSpec = motion.tween(PrismMotion.Fast),
+                    ),
+                ) {
+                    Text("洗浴位置", style = pageTitleStyle())
+                    Text(
+                        "依次选择学校、校区、楼栋和区域",
+                        style = footnoteStyle(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             if (orgs.isNotEmpty()) {
-                item { SectionHeader("学校") }
-                item {
-                    PrismGroupedList {
+                item(key = "org-header") {
+                    SectionHeader(
+                        "学校",
+                        Modifier.animateItem(
+                            fadeInSpec = motion.tween(PrismMotion.Quick),
+                            placementSpec = motion.springSmooth(),
+                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                        ),
+                    )
+                }
+                item(key = "org-list") {
+                    PrismGroupedList(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = motion.tween(PrismMotion.Quick),
+                            placementSpec = motion.springSmooth(),
+                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                        ),
+                    ) {
                         orgs.forEach { org ->
                             LocationOption(
                                 title = org.name,
@@ -145,9 +169,24 @@ internal fun ShowerLocationSheet(
                 }
             }
             if (orgAreas.isNotEmpty()) {
-                item { SectionHeader("校区") }
-                item {
-                    PrismGroupedList {
+                item(key = "area-header") {
+                    SectionHeader(
+                        "校区",
+                        Modifier.animateItem(
+                            fadeInSpec = motion.tween(PrismMotion.Quick),
+                            placementSpec = motion.springSmooth(),
+                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                        ),
+                    )
+                }
+                item(key = "area-list") {
+                    PrismGroupedList(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = motion.tween(PrismMotion.Quick),
+                            placementSpec = motion.springSmooth(),
+                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                        ),
+                    ) {
                         orgAreas.forEach { item ->
                             LocationOption(
                                 title = item.name,
@@ -159,9 +198,24 @@ internal fun ShowerLocationSheet(
                 }
             }
             if (buildings.isNotEmpty()) {
-                item { SectionHeader("楼栋") }
-                item {
-                    PrismGroupedList {
+                item(key = "building-header") {
+                    SectionHeader(
+                        "楼栋",
+                        Modifier.animateItem(
+                            fadeInSpec = motion.tween(PrismMotion.Quick),
+                            placementSpec = motion.springSmooth(),
+                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                        ),
+                    )
+                }
+                item(key = "building-list") {
+                    PrismGroupedList(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = motion.tween(PrismMotion.Quick),
+                            placementSpec = motion.springSmooth(),
+                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                        ),
+                    ) {
                         buildings.forEach { building ->
                             LocationOption(
                                 title = buildingLabel(building.name),
@@ -173,9 +227,24 @@ internal fun ShowerLocationSheet(
                 }
             }
             if (areas.isNotEmpty()) {
-                item { SectionHeader("区域") }
-                item {
-                    PrismGroupedList {
+                item(key = "room-header") {
+                    SectionHeader(
+                        "区域",
+                        Modifier.animateItem(
+                            fadeInSpec = motion.tween(PrismMotion.Quick),
+                            placementSpec = motion.springSmooth(),
+                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                        ),
+                    )
+                }
+                item(key = "room-list") {
+                    PrismGroupedList(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = motion.tween(PrismMotion.Quick),
+                            placementSpec = motion.springSmooth(),
+                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                        ),
+                    ) {
                         areas.forEach { area ->
                             LocationOption(
                                 title = areaLabel(area),

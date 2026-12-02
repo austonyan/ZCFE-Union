@@ -2,15 +2,22 @@ package com.union.campus.app
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -18,6 +25,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.union.campus.MainActivityHolder
+import com.union.campus.R
 import kotlinx.coroutines.flow.first
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.CourseCell
@@ -87,6 +95,8 @@ fun UnionApp(modifier: Modifier = Modifier) {
     // 已完成引导/绑定的用户冷启动直接进今天页
     val startRoute = produceState(initialValue = "", producer = {
         value = if (ServiceLocator.settings.boundDone.first()) Screen.Today.route else Screen.Welcome.route
+        // 起始页已定，系统品牌启动页可以撤下；此前 Compose 侧始终画同款品牌页兜底。
+        AppState.contentReady = true
     })
 
     // 点系统通知进入时按 deepLink 落到对应页面；没完成初始化的用户先走引导，不跳。
@@ -117,7 +127,8 @@ fun UnionApp(modifier: Modifier = Modifier) {
         snackbarHost = { PrismSnackbarHost(messenger) },
     ) { padding ->
         if (startRoute.value.isEmpty()) {
-            Box(Modifier.fillMaxSize()) // 启动判定帧
+            // 与系统启动画面同一品牌底色与标志：判定帧即使被看到，也不是空白。
+            BrandLaunchScreen()
             return@PrismNavigationScaffold
         }
         NavHost(
@@ -545,6 +556,27 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 HelpScreen(onBack = { navController.popBackStack() })
             }
         }
+    }
+}
+
+/**
+ * 品牌启动页的 Compose 副本：系统启动画面（Theme.UnionCampus.Splash）撤下的那一帧，
+ * 若起始页仍在判定，这里保持完全相同的底色与 288dp 标志，避免闪出空白。
+ */
+@Composable
+private fun BrandLaunchScreen() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colorResource(R.color.splash_background)),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Android 12 无图标背景的启动图标规格：整图 288dp，内容占内圈 2/3
+        Image(
+            painter = painterResource(R.drawable.ic_splash_logo),
+            contentDescription = null,
+            modifier = Modifier.size(288.dp),
+        )
     }
 }
 

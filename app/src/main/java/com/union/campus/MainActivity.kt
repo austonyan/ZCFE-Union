@@ -13,6 +13,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -31,7 +32,11 @@ class MainActivity : FragmentActivity() {
     private var pausedAtMs: Long = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 品牌启动页：必须在 super.onCreate() 前安装，系统才会按启动主题绘制第一帧。
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        // 起始页判定（今天页/欢迎页）完成前保留启动画面，避免系统画面与 Compose 首帧之间闪出空白。
+        splashScreen.setKeepOnScreenCondition { !AppState.contentReady }
         // 边到边：系统栏透明、内容延伸至系统栏下方，insets 统一交给 Compose
         enableEdgeToEdge()
 

@@ -147,7 +147,7 @@ class EvaluationQuestionEditorTest {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText("测试课程").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("2026-11-02 00:00 — 2026-11-27 23:59").assertIsDisplayed()
+        composeRule.onNodeWithText("2026.11.02 00:00 — 2026.11.27 23:59").assertIsDisplayed()
         composeRule.onNodeWithText("测试课程").performClick()
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText("课堂目标清晰", substring = true).fetchSemanticsNodes().isNotEmpty()

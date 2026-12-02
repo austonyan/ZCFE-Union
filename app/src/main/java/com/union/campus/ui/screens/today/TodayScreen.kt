@@ -262,6 +262,11 @@ fun TodayScreen(
                 TodayPageHeader(
                     day = today,
                     nowTick = nowTick,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = motion.tween(PrismMotion.Quick),
+                        placementSpec = motion.springSmooth(),
+                        fadeOutSpec = motion.tween(PrismMotion.Fast),
+                    ),
                 )
             }
             classReminder?.let { (cell, minutes) ->
@@ -293,6 +298,11 @@ fun TodayScreen(
                     config = scheduleConfig,
                     nowTick = nowTick,
                     onClick = onOpenTimetable,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = motion.tween(PrismMotion.Quick),
+                        placementSpec = motion.springSmooth(),
+                        fadeOutSpec = motion.tween(PrismMotion.Fast),
+                    ),
                 )
             }
             if (courseGroups.isNotEmpty()) item(key = "todayCourses") {
@@ -389,9 +399,10 @@ fun TodayScreen(
 private fun TodayPageHeader(
     day: Int,
     nowTick: Long,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
@@ -428,13 +439,14 @@ private fun NextClassHero(
     config: TimetableScheduleConfig,
     nowTick: Long,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val containerColor = if (current != null) prismCourseContainer(current.name) else surfaceColorOf(SurfaceLevel.Card)
     val onContainer = if (current != null) prismCourseOnContainer(current.name) else MaterialTheme.colorScheme.onSurface
     val railShape = prismShape(PrismCorner.Sm)
 
     PrismCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         onClick = onClick,
         containerColor = containerColor,
         corner = PrismCorner.Xxl,

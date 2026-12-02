@@ -14,6 +14,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.union.campus.MainActivity
 import com.union.campus.R
 import java.time.LocalDate
@@ -28,7 +29,6 @@ object UnionNotifications {
     const val EXTRA_DEEP_LINK = "deepLink"
 
     fun ensureChannel(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         manager.createNotificationChannel(
@@ -151,10 +151,10 @@ internal object ReminderDedup {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val today = LocalDate.now().toString()
         if (prefs.getString(KEY_DAY, "") != today) {
-            prefs.edit().clear().putString(KEY_DAY, today).apply()
+            prefs.edit { clear().putString(KEY_DAY, today) }
         }
         if (prefs.getBoolean(key, false)) return false
-        prefs.edit().putBoolean(key, true).apply()
+        prefs.edit { putBoolean(key, true) }
         return true
     }
 }

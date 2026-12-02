@@ -295,6 +295,23 @@ data class ShowerSessionState(
 )
 
 /**
+ * 上次成功预约的洗浴设备（本地持久化），用于洗浴页「再来一次」快捷预约。
+ * 连同预约时的位置一起保存：设备不在当前区域时也能切回原区域定位。
+ */
+@Serializable
+data class ShowerLastBooking(
+    val deviceUuid: String,
+    val deviceName: String,
+    val orgId: String = "",
+    val orgAreaId: String = "",
+    val buildingId: String = "",
+    val buildingName: String = "",
+    val areaId: String = "",
+    val areaName: String = "",
+    val savedAt: Long = 0L,
+)
+
+/**
  * 当前预约（不落盘，服务端状态为准）。
  * `expiresAt` 来自 `getStateByDeviceType` 的 `remainTime`（实时剩余秒数），
  * 或 `deviceInfo.reserve_time + reserve_expires`，用于本地每秒递减显示。
