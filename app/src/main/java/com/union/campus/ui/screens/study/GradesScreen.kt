@@ -26,7 +26,6 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Grade
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -75,8 +74,8 @@ import com.union.campus.ui.prism.PrismCorner
 import com.union.campus.ui.prism.PrismGpaRuler
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
-import com.union.campus.ui.prism.PrismLoadingIndicator
 import com.union.campus.ui.prism.PrismMotion
+import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSegmented
 import com.union.campus.ui.prism.PrismShape
@@ -284,20 +283,12 @@ fun GradesScreen(
         onBack = onBack,
         modifier = modifier,
         actions = {
-            Box {
-                PrismIconButton(
-                    icon = Icons.Rounded.Refresh,
-                    contentDescription = "刷新成绩",
-                    enabled = !refreshing && state !is UiState.Loading,
-                    onClick = { refresh() },
-                )
-                if (refreshing) {
-                    PrismLoadingIndicator(
-                        modifier = Modifier.align(Alignment.Center),
-                        size = 18.dp,
-                    )
-                }
-            }
+            PrismRefreshButton(
+                refreshing = refreshing,
+                contentDescription = "刷新成绩",
+                enabled = state !is UiState.Loading,
+                onClick = { refresh() },
+            )
             PrismIconButton(
                 icon = Icons.Outlined.Share,
                 contentDescription = "复制成绩",

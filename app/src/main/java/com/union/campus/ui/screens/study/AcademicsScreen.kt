@@ -23,7 +23,6 @@ import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Grade
 import androidx.compose.material.icons.rounded.ListAlt
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -236,12 +235,6 @@ fun AcademicsScreen(
                     onClick = { onOpen("record") },
                 )
                 PrismRow(
-                    title = "教材确认",
-                    subtitle = "待确认教材与教材对账",
-                    leading = { IconBadge(Icons.Rounded.MenuBook) },
-                    onClick = { onOpen("textbooks") },
-                )
-                PrismRow(
                     title = "教务通知",
                     subtitle = "新闻、公告、调课与停课",
                     leading = { IconBadge(Icons.Rounded.Campaign) },
@@ -249,7 +242,7 @@ fun AcademicsScreen(
                 )
                 PrismRow(
                     title = "全部教务事务",
-                    subtitle = "异动、免修、预约与问卷",
+                    subtitle = "选课、预约与问卷",
                     leading = { IconBadge(Icons.Rounded.ListAlt) },
                     onClick = { onOpen("affairs") },
                 )

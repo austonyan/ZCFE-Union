@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MeetingRoom
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -33,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
@@ -50,9 +47,8 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismErrorState
-import com.union.campus.ui.prism.PrismIconButton
-import com.union.campus.ui.prism.PrismLoadingIndicator
 import com.union.campus.ui.prism.PrismMotion
+import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.caption2Style
@@ -253,20 +249,12 @@ fun FreeClassroomsScreen(
         onBack = onBack,
         modifier = modifier,
         actions = {
-            Box {
-                PrismIconButton(
-                    icon = Icons.Rounded.Refresh,
-                    contentDescription = if (refreshing) "正在刷新空闲教室" else "刷新空闲教室",
-                    enabled = !refreshing && !buildingsLoading && !loading,
-                    onClick = refreshAll,
-                )
-                if (refreshing) {
-                    PrismLoadingIndicator(
-                        modifier = Modifier.align(Alignment.Center),
-                        size = 18.dp,
-                    )
-                }
-            }
+            PrismRefreshButton(
+                refreshing = refreshing,
+                contentDescription = if (refreshing) "正在刷新空闲教室" else "刷新空闲教室",
+                enabled = !buildingsLoading && !loading,
+                onClick = refreshAll,
+            )
         },
     ) { padding ->
         Column(

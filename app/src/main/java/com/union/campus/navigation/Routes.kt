@@ -50,7 +50,6 @@ enum class Screen(
     CourseSelect("course-select", "选课"),
     ConfirmSelection("confirm-selection", "课程信息"),
     Evaluation("evaluation", "教学评价"),
-    Textbooks("textbooks", "教材"),
     AcademicAffairs("academic-affairs", "教务事务"),
     StudentRecord("student-record", "学籍档案"),
     Notices("notices", "教务通知"),

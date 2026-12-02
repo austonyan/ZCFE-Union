@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,8 +56,8 @@ import com.union.campus.ui.prism.PrismCorner
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
-import com.union.campus.ui.prism.PrismLoadingIndicator
 import com.union.campus.ui.prism.PrismLoadingBlock
+import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
@@ -319,20 +318,12 @@ fun ExamsScreen(
         modifier = modifier,
         actions = {
             if (exams.isNotEmpty()) {
-                Box {
-                    PrismIconButton(
-                        icon = Icons.Rounded.Refresh,
-                        contentDescription = "刷新考试安排",
-                        enabled = !refreshing && !loading,
-                        onClick = onRetry,
-                    )
-                    if (refreshing) {
-                        PrismLoadingIndicator(
-                            modifier = Modifier.align(Alignment.Center),
-                            size = 18.dp,
-                        )
-                    }
-                }
+                PrismRefreshButton(
+                    refreshing = refreshing,
+                    contentDescription = "刷新考试安排",
+                    enabled = !loading,
+                    onClick = onRetry,
+                )
             }
         },
     ) { padding ->

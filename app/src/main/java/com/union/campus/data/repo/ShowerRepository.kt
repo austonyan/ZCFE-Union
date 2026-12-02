@@ -18,6 +18,7 @@ import com.union.campus.data.store.SettingsStore
 import com.union.campus.domain.ShowerArea
 import com.union.campus.domain.ShowerBuilding
 import com.union.campus.domain.ShowerDevice
+import com.union.campus.domain.ShowerLedgerSummary
 import com.union.campus.domain.ShowerOrg
 import com.union.campus.domain.ShowerOrder
 import com.union.campus.domain.ShowerQueue
@@ -33,7 +34,9 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.time.Instant
 import java.time.ZoneId
+import java.util.Locale
 
 /**
  * 洗浴仓库：登录/组织/区域/设备/开关/订单/钱包 + 会话恢复。
@@ -446,6 +449,40 @@ class ShowerRepository constructor(
         return all.sortedByDescending { it.time }.take(limit)
     }
 
+    /**
+     * 本月洗澡账本：从 [recentOrders] 里筛出「当前自然月」的记录，
+     * 汇总次数、总时长（分钟）与总花费（两位小数）。
+     *
+     * 年月从每条 order 的 time 文本里解析（兼容 `2026.11` / `2026-11` / `2026/11` / `2026年11月` 等），
+     * 解析不到或不是本月的记录跳过；时长解析失败记 0。任何异常返回 null，不抛出。
+     */
+    suspend fun ledgerSummary(now: Long = System.currentTimeMillis()): ShowerLedgerSummary? = try {
+        val nowDate = Instant.ofEpochMilli(now).atZone(ZoneId.of("Asia/Shanghai"))
+        val nowYear = nowDate.year
+        val nowMonth = nowDate.monthValue
+        var count = 0
+        var minutes = 0
+        var amount = 0.0
+        recentOrders(limit = 100).forEach { order ->
+            val match = SHOWER_YEAR_MONTH.find(order.time) ?: return@forEach
+            val year = match.groupValues[1].toIntOrNull() ?: return@forEach
+            val month = match.groupValues[2].toIntOrNull() ?: return@forEach
+            if (year != nowYear || month != nowMonth) return@forEach
+            count++
+            minutes += parseShowerMinutes(order.durationText)
+            amount += order.amount.toDoubleOrNull() ?: 0.0
+        }
+        ShowerLedgerSummary(
+            count = count,
+            totalMinutes = minutes,
+            totalAmount = String.format(Locale.US, "%.2f", amount),
+        )
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
     suspend fun myQueueInfo(): JsonElement? = client.myQueueInfo()
 
     /** 我校区各区域排队人数：areaId -> count；无法对应区域时 key 为空串。 */
@@ -604,6 +641,22 @@ internal fun formatShowerEpoch(raw: String): String {
     if (value <= 0) return ""
     val ms = if (value > 10_000_000_000L) value else value * 1000
     return TimeText.dateTime(ms, ZoneId.of("Asia/Shanghai"))
+}
+
+/** 从 `2026.11` / `2026-11` / `2026/11` / `2026年11月` 等文本里抓取年月。 */
+private val SHOWER_YEAR_MONTH = Regex("""(\d{4})\s*[-/.年]\s*(\d{1,2})""")
+
+/** 把 `30分钟` / `1小时` / `1小时20分` / `90分` 等时长文本换算成分钟数；解析失败记 0。 */
+internal fun parseShowerMinutes(text: String): Int {
+    if (text.isBlank()) return 0
+    var total = 0
+    Regex("""(\d+)\s*小时""").find(text)?.let {
+        total += (it.groupValues[1].toIntOrNull() ?: 0) * 60
+    }
+    Regex("""(\d+)\s*分""").find(text)?.let {
+        total += it.groupValues[1].toIntOrNull() ?: 0
+    }
+    return total
 }
 
 private fun ShowerOrder.dedupeKey(): String =

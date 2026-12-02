@@ -73,7 +73,6 @@ import com.union.campus.ui.screens.study.GradesScreen
 import com.union.campus.ui.screens.study.NoticeDetailScreen
 import com.union.campus.ui.screens.study.NoticesScreen
 import com.union.campus.ui.screens.study.StudentRecordScreen
-import com.union.campus.ui.screens.study.TextbooksScreen
 import com.union.campus.ui.screens.study.TimetableRoute
 import com.union.campus.ui.screens.study.TimetableSettingsScreen
 import com.union.campus.ui.screens.today.TodayScreen
@@ -271,7 +270,6 @@ fun UnionApp(modifier: Modifier = Modifier) {
                             "exams" -> navController.navigate(Screen.Exams.route)
                             "select" -> navController.navigate(Screen.CourseSelect.route)
                             "evaluation" -> navController.navigate(Screen.Evaluation.route)
-                            "textbooks" -> navController.navigate(Screen.Textbooks.route)
                             "record" -> navController.navigate(Screen.StudentRecord.route)
                             "notices" -> navController.navigate(Screen.Notices.route)
                             "homework" -> navController.navigate(Screen.Homework.route)
@@ -372,9 +370,6 @@ fun UnionApp(modifier: Modifier = Modifier) {
             pushRoute(Screen.Evaluation.route, motion.enabled) {
                 EvaluationScreen(onBack = { navController.popBackStack() })
             }
-            pushRoute(Screen.Textbooks.route, motion.enabled) {
-                TextbooksScreen(onBack = { navController.popBackStack() })
-            }
             pushRoute(Screen.AcademicAffairs.route, motion.enabled) {
                 AcademicAffairsScreen(
                     onBack = { navController.popBackStack() },
@@ -382,9 +377,8 @@ fun UnionApp(modifier: Modifier = Modifier) {
                         when (link) {
                             "record" -> navController.navigate(Screen.StudentRecord.route)
                             "select" -> navController.navigate(Screen.CourseSelect.route)
-                            "textbooks" -> navController.navigate(Screen.Textbooks.route)
                             "evaluation" -> navController.navigate(Screen.Evaluation.route)
-                            "notices", "change", "exemption" -> navController.navigate(Screen.Notices.route)
+                            "notices" -> navController.navigate(Screen.Notices.route)
                             "freeClassrooms" -> navController.navigate(Screen.FreeClassrooms.route)
                             else -> navController.navigate(Screen.Notices.route)
                         }

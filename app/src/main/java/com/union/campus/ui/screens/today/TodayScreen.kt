@@ -89,7 +89,6 @@ import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.withAlpha
 import com.union.campus.ui.prism.SurfaceLevel
-import com.union.campus.ui.screens.life.estimateDays
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import java.text.SimpleDateFormat
@@ -716,7 +715,6 @@ private fun TodayLifeSection(
     // 卡片保持中性底，所以低电量强调色用「中性底上可读」的 warning() 前景色，
     // 而不是只适合配 warningContainer 底色的 onWarningContainer()。
     val warn = PrismStatus.warning()
-    val days = electricBalance?.let { estimateDays(it) } ?: "—"
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TodaySectionLabel("生活速览")
         PrismCard(
@@ -734,8 +732,7 @@ private fun TodayLifeSection(
                     value = electricBalance?.let { "${it.kwh} 度" } ?: "—",
                     valueColor = if (low) warn else MaterialTheme.colorScheme.onSurface,
                     subtitle = electricBalance?.let {
-                        val dayText = if (days == "—") "可用天数未知" else "预计可用 $days 天"
-                        "$dayText · 今日 ${it.todayUse.ifBlank { "—" }} 度"
+                        if (it.todayUse.isBlank()) "今日用量未知" else "今日 ${it.todayUse} 度"
                     } ?: "查看余额与用量",
                     onClick = onOpenElectric,
                 )

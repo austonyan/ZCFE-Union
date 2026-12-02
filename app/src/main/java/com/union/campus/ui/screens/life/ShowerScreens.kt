@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shower
@@ -48,6 +46,7 @@ import com.union.campus.domain.ShowerArea
 import com.union.campus.domain.ShowerBuilding
 import com.union.campus.domain.ShowerDevice
 import com.union.campus.domain.ShowerLastBooking
+import com.union.campus.domain.ShowerLedgerSummary
 import com.union.campus.domain.ShowerOrg
 import com.union.campus.domain.ShowerQueue
 import com.union.campus.domain.ShowerReservation
@@ -68,7 +67,7 @@ import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.CardHeader
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
-import com.union.campus.ui.prism.PrismLoadingIndicator
+import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SectionHeader
@@ -144,6 +143,8 @@ fun ShowerScreen(
     // 上次成功预约的设备；「再来一次」入口据此显示。
     val lastBooking by settings.lastShowerBooking.collectAsState(initial = null)
     var reuseBusy by remember { mutableStateOf(false) }
+    // 洗澡账本 · 本月：首次进入后台汇总，Loading/失败都只是 null，不影响整页。
+    var ledgerSummary by remember { mutableStateOf<ShowerLedgerSummary?>(null) }
 
     fun loadOrgs() {
         loading = true
@@ -223,6 +224,13 @@ fun ShowerScreen(
         } else {
             loadOrgs()
             reservation = runCatching { shower.refreshReservation() }.getOrNull()
+        }
+    }
+
+    // 洗澡账本 · 本月：仅首次进入时后台汇总一次，失败保持 null（不显示），不影响主流程。
+    LaunchedEffect(Unit) {
+        if (shower.isBound()) {
+            ledgerSummary = shower.ledgerSummary()
         }
     }
 
@@ -840,20 +848,12 @@ fun ShowerScreen(
         modifier = modifier,
         actions = {
             if (shower.isBound()) {
-                Box {
-                    PrismIconButton(
-                        icon = Icons.Rounded.Refresh,
-                        contentDescription = if (refreshing) "正在刷新洗浴" else "刷新洗浴",
-                        enabled = !refreshing && !loading,
-                        onClick = { refresh() },
-                    )
-                    if (refreshing) {
-                        PrismLoadingIndicator(
-                            modifier = Modifier.align(Alignment.Center),
-                            size = 18.dp,
-                        )
-                    }
-                }
+                PrismRefreshButton(
+                    refreshing = refreshing,
+                    contentDescription = if (refreshing) "正在刷新洗浴" else "刷新洗浴",
+                    enabled = !loading,
+                    onClick = { refresh() },
+                )
             }
             PrismIconButton(
                 icon = Icons.Outlined.AccountBalanceWallet,
@@ -870,6 +870,23 @@ fun ShowerScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // 洗澡账本 · 本月：紧凑汇总卡，靠近顶部；加载/失败不显示，count==0 给柔和空态。
+            ledgerSummary?.let { ledger ->
+                PrismCard(modifier = Modifier.fillMaxWidth()) {
+                    CardHeader("洗澡账本 · 本月")
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (ledger.count > 0) {
+                            "本月 ${ledger.count} 次 · 共 ${ledger.totalMinutes} 分钟 · ¥${ledger.totalAmount}"
+                        } else {
+                            "暂无本月洗澡记录"
+                        },
+                        style = subheadlineStyle(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
             if (hasActiveSession) {
                 PrismCard(
                 modifier = Modifier.fillMaxWidth(),

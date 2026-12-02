@@ -1,5 +1,10 @@
 package com.union.campus.ui.screens.me
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +41,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
 import com.union.campus.BuildConfig
 import com.union.campus.data.remote.update.AppRelease
@@ -54,10 +62,12 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
+import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.prismTextMuted
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +85,28 @@ fun AboutScreen(
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
     var latestRelease by remember { mutableStateOf<AppRelease?>(null) }
+
+    // 品牌卡外圈扫光：主题色沿 conic 渐变绕卡旋转；卡内保持纯色。
+    val motion = rememberPrismMotion()
+    val scheme = MaterialTheme.colorScheme
+    val brandBorderBrush = remember(scheme.primary, scheme.secondary, scheme.tertiary) {
+        Brush.sweepGradient(
+            listOf(scheme.primary, scheme.tertiary, scheme.secondary, scheme.primary),
+        )
+    }
+    val brandBorderAngle = if (motion.enabled) {
+        val transition = rememberInfiniteTransition(label = "about-brand-border")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4_000, easing = LinearEasing),
+            ),
+            label = "about-brand-border-angle",
+        )
+    } else {
+        null
+    }
 
     fun openUrl(url: String) {
         if (!openExternalLink(url)) messenger.error("链接未打开，检查浏览器是否可用后重试")
@@ -130,56 +162,74 @@ fun AboutScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PrismCard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentPadding = PaddingValues(20.dp),
+            // 外圈 2dp 扫光描边：铺满旋转 sweep 渐变，再由内层纯色卡盖住中心。
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(prismShape(PrismShapeRole.Card))
+                    .drawBehind {
+                        rotate(brandBorderAngle?.value ?: 0f) {
+                            drawCircle(
+                                brush = brandBorderBrush,
+                                radius = maxOf(size.width, size.height),
+                            )
+                        }
+                    }
+                    .padding(2.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier
-                            .size(56.dp)
-                            .clip(prismShape(18f))
-                            .background(
-                                MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.10f),
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                PrismCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    corner = PrismShapeRole.Card - 2f,
+                    contentPadding = PaddingValues(20.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(56.dp)
+                                .clip(prismShape(18f))
+                                .background(
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                        .copy(alpha = 0.10f),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Outlined.School,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(30.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "郑财校园",
+                                style = pageTitleStyle(),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Text(
+                                "郑州财经学院校园生活入口",
+                                style = subheadlineStyle(),
+                                color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "v${normalizeVersion(BuildConfig.VERSION_NAME)}",
+                                style = footnoteStyle(),
+                                color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    PrismButton(onClick = ::checkUpdate, loading = checking) {
                         Icon(
-                            Icons.Outlined.School,
+                            Icons.Outlined.SystemUpdate,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(30.dp),
+                            modifier = Modifier.size(18.dp),
                         )
+                        Text("检查更新")
                     }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "郑财校园",
-                            style = pageTitleStyle(),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                        Text(
-                            "郑州财经学院校园生活入口",
-                            style = subheadlineStyle(),
-                            color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "v${normalizeVersion(BuildConfig.VERSION_NAME)}",
-                            style = footnoteStyle(),
-                            color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-                PrismButton(onClick = ::checkUpdate, loading = checking) {
-                    Icon(
-                        Icons.Outlined.SystemUpdate,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text("检查更新")
                 }
             }
 

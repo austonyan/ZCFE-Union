@@ -20,8 +20,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Assignment
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.semantics
@@ -52,6 +53,7 @@ import com.union.campus.domain.XxtHomeworkSnapshot
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.formatUpdatedAt
+import com.union.campus.ui.common.openExternalLink
 import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
@@ -61,8 +63,8 @@ import com.union.campus.ui.prism.PrismChip
 import com.union.campus.ui.prism.PrismCorner
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismLoadingBlock
+import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
@@ -177,20 +179,11 @@ fun HomeworkScreen(
         },
         actions = {
             if (bound) {
-                Box {
-                    PrismIconButton(
-                        icon = Icons.Rounded.Refresh,
-                        contentDescription = "同步作业",
-                        enabled = !syncing,
-                        onClick = { load(refresh = true) },
-                    )
-                    if (syncing) {
-                        com.union.campus.ui.prism.PrismLoadingIndicator(
-                            modifier = Modifier.align(Alignment.Center),
-                            size = 18.dp,
-                        )
-                    }
-                }
+                PrismRefreshButton(
+                    refreshing = syncing,
+                    contentDescription = "同步作业",
+                    onClick = { load(refresh = true) },
+                )
             }
         },
         modifier = modifier,
@@ -423,7 +416,7 @@ internal fun homeworkGroups(items: List<XxtHomework>, now: Long = System.current
 }
 
 @Composable
-private fun HomeworkRow(item: XxtHomework) {
+private fun HomeworkRow(item: XxtHomework, expanded: Boolean, onToggle: () -> Unit) {
     // 倒计时在徽标与顶部概览里已经各有一份，行尾只保留“什么时候截止”，
     // 副标题只留课程名，避免 “高等数学 · 截止 11-2…” 被 ellipsis 截断。
     val remain = XxtHomeworkRules.remainHours(item.deadlineAt)
@@ -435,24 +428,75 @@ private fun HomeworkRow(item: XxtHomework) {
             else -> item.courseName
         },
         leading = { DeadlineBadge(item) },
+        onClick = onToggle,
         trailing = {
-            Text(
-                text = when {
-                    item.done -> "已交"
-                    item.deadlineAt <= 0L -> "截止未知"
-                    else -> XxtHomeworkRules.formatDeadline(item.deadlineAt)
-                },
-                style = footnoteStyle(),
-                color = when {
-                    item.done || item.deadlineAt <= 0L -> PrismTextRole.Secondary.color()
-                    (remain ?: 999.0) <= 6 -> PrismTextRole.Danger.color()
-                    else -> PrismTextRole.Accent.color()
-                },
-                maxLines = 1,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = when {
+                        item.done -> "已交"
+                        item.deadlineAt <= 0L -> "截止未知"
+                        else -> XxtHomeworkRules.formatDeadline(item.deadlineAt)
+                    },
+                    style = footnoteStyle(),
+                    color = when {
+                        item.done || item.deadlineAt <= 0L -> PrismTextRole.Secondary.color()
+                        (remain ?: 999.0) <= 6 -> PrismTextRole.Danger.color()
+                        else -> PrismTextRole.Accent.color()
+                    },
+                    maxLines = 1,
+                )
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = PrismTextRole.Secondary.color(),
+                    modifier = Modifier
+                        .size(16.dp)
+                        .rotate(if (expanded) 180f else 0f),
+                )
+            }
         },
         subtitleMaxLines = 1,
+        modifier = Modifier.semantics { stateDescription = if (expanded) "已展开" else "已收起" },
     )
+}
+
+/** 行内展开详情：只陈列已有字段，空值不占行；链接沿用外部浏览器打开。 */
+@Composable
+private fun HomeworkExpandedDetail(item: XxtHomework) {
+    val lines = buildList {
+        if (item.courseName.isNotBlank()) add("课程：${item.courseName}")
+        if (item.deadlineAt > 0L) {
+            add(
+                "截止时间：${XxtHomeworkRules.formatDeadline(item.deadlineAt)} · " +
+                    XxtHomeworkRules.countdownText(item.deadlineAt),
+            )
+        }
+        if (item.status.isNotBlank()) add("状态：${item.status}")
+        if (item.questionCount > 0) add("共 ${item.questionCount} 题")
+        if (item.fullScore.isNotBlank()) add("总分：${item.fullScore}")
+        if (item.startRaw.isNotBlank()) add("开始时间：${item.startRaw}")
+    }
+    if (lines.isEmpty() && item.url.isBlank()) return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        lines.forEach { line ->
+            Text(
+                text = line,
+                style = footnoteStyle(),
+                color = PrismTextRole.Secondary.color(),
+            )
+        }
+        if (item.url.isNotBlank()) {
+            PrismTextButton(onClick = { openExternalLink(item.url) }) {
+                Text("在浏览器打开作业")
+            }
+        }
+    }
 }
 
 /**
@@ -536,6 +580,8 @@ internal fun HomeworkReadyContent(
 ) {
     val visible = if (showAll) snapshot.items else snapshot.pending
     val motion = rememberPrismMotion()
+    // 行内详情一次只展开一条；换筛选、转屏后仍记得展开的是谁。
+    var expandedKey by rememberSaveable { mutableStateOf<String?>(null) }
     LazyColumn(
         modifier = modifier.fillMaxSize().pageWidth(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -620,7 +666,25 @@ internal fun HomeworkReadyContent(
                                 .prismEdge(prismShape(PrismShapeRole.GroupOuter))
                                 .animateContentSize(motion.tween(PrismMotion.Quick)),
                         ) {
-                            group.items.forEach { item -> HomeworkRow(item) }
+                            group.items.forEach { item ->
+                                val expanded = expandedKey == item.key
+                                Column(
+                                    modifier = Modifier.animateContentSize(
+                                        motion.tween(PrismMotion.Quick),
+                                    ),
+                                ) {
+                                    HomeworkRow(
+                                        item = item,
+                                        expanded = expanded,
+                                        onToggle = {
+                                            expandedKey = if (expanded) null else item.key
+                                        },
+                                    )
+                                    if (expanded) {
+                                        HomeworkExpandedDetail(item)
+                                    }
+                                }
+                            }
                         }
                     }
                 }

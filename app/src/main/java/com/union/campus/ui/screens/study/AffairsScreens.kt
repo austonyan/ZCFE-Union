@@ -21,7 +21,6 @@ import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MeetingRoom
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -45,7 +44,6 @@ import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.JwNotice
 import com.union.campus.domain.StudentRecord
-import com.union.campus.domain.TextbookItem
 import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
@@ -56,118 +54,10 @@ import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismLoadingBlock
 import com.union.campus.ui.prism.PrismRow
-import com.union.campus.ui.prism.CardHeader
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.subheadlineStyle
-
-// ---------------- 教材 ----------------
-
-/** 教材：待确认教材、教材对账与确认领取。 */
-@Composable
-fun TextbooksScreen(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val jw = ServiceLocator.jwRepository
-    var state by remember { mutableStateOf<UiState<List<TextbookItem>>>(UiState.Loading) }
-    var confirmTarget by remember { mutableStateOf<TextbookItem?>(null) }
-    var submitting by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<String?>(null) }
-
-    fun load() {
-        state = UiState.Loading
-        launchUi {
-            state = if (!jw.isBound()) UiState.Empty("登录教务后查看教材")
-            else runListUi { jw.textbooks() }
-        }
-    }
-    LaunchedEffect(Unit) { load() }
-
-    val target = confirmTarget
-    if (target != null) {
-        PrismAlertDialog(
-            title = "确认领取",
-            body = "确认领取《${target.bookName}》？结果以教务记录为准。",
-            confirmText = "确认领取",
-            onConfirm = {
-                if (submitting) return@PrismAlertDialog
-                submitting = true
-                confirmTarget = null
-                launchUi {
-                    try {
-                        jw.confirmTextbook("", target.id)
-                        result = "确认请求已提交，请在教务记录中核对结果"
-                        load()
-                    } catch (e: AppError) {
-                        result = e.userMessage
-                    } catch (e: Exception) {
-                        result = "确认失败，请重试"
-                    } finally {
-                        submitting = false
-                    }
-                }
-            },
-            onDismiss = { confirmTarget = null },
-        )
-    }
-    if (result != null) {
-        PrismAlertDialog(
-            title = "结果", body = result ?: "", confirmText = "确定", dismissText = null,
-            onConfirm = { result = null }, onDismiss = { result = null },
-        )
-    }
-
-    UnionScreenScaffold(title = "教材", onBack = onBack, modifier = modifier) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            StateContent(
-                state = state,
-                emptyIcon = Icons.Rounded.MenuBook,
-                emptyTitle = "还没有教材数据",
-                onRetry = { load() },
-            ) { items ->
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val total = items.sumOf { it.price.toDoubleOrNull() ?: 0.0 }
-                    PrismGroupedList {
-                        items.forEach { t ->
-                            PrismRow(
-                                title = t.courseName,
-                                subtitle = if (t.confirmed) "已确认 · ${t.count} 本 · ¥ ${t.price.ifBlank { "待结算" }}"
-                                else "《${t.bookName}》 · ${t.count} 本 · ¥ ${t.price.ifBlank { "待结算" }}",
-                                leading = {
-                                    IconBadge(
-                                        if (t.confirmed) Icons.Rounded.CheckCircle else Icons.Rounded.MenuBook,
-                                    )
-                                },
-                                onClick = if (t.confirmed || submitting) null else ({ confirmTarget = t }),
-                            )
-                        }
-                    }
-                    PrismCard {
-                        CardHeader("教材对账")
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            if (total > 0) "本学期合计 ¥ %.2f".format(total) else "本学期合计待结算",
-                            style = subheadlineStyle(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (submitting) PrismLoadingBlock(label = "正在确认教材")
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-    }
-}
 
 // ---------------- 教务事务 ----------------
 
@@ -175,7 +65,7 @@ fun TextbooksScreen(
 @Composable
 fun AcademicAffairsScreen(
     onBack: () -> Unit,
-    onOpen: (String) -> Unit, // "record" / "select" / "textbooks" / "evaluation" / "notices" / "freeClassrooms"
+    onOpen: (String) -> Unit, // "record" / "select" / "freeClassrooms" / "evaluation" / "notices"
     modifier: Modifier = Modifier,
 ) {
     UnionScreenScaffold(
@@ -185,15 +75,12 @@ fun AcademicAffairsScreen(
     ) { padding ->
         val entries = listOf(
             "学籍档案" to ("姓名、院系、专业与学籍状态" to Icons.Rounded.Badge),
-            "学籍异动" to ("查看相关教务通知" to Icons.Rounded.SwapHoriz),
-            "免修申请" to ("查看相关教务通知" to Icons.Rounded.Assignment),
             "选课" to ("可选课程预览" to Icons.Rounded.Event),
-            "教材确认" to ("待确认教材与教材对账" to Icons.Rounded.MenuBook),
             "教室预约" to ("查询空闲教室" to Icons.Rounded.MeetingRoom),
             "问卷与评价" to ("待填问卷、班主任评价" to Icons.Rounded.RateReview),
             "教务通知" to ("新闻、公告、调课/停课" to Icons.Rounded.Campaign),
         )
-        val links = listOf("record", "change", "exemption", "select", "textbooks", "freeClassrooms", "evaluation", "notices")
+        val links = listOf("record", "select", "freeClassrooms", "evaluation", "notices")
         Column(
             Modifier
                 .fillMaxSize()

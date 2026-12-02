@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.Schedule
@@ -33,8 +32,8 @@ import com.union.campus.domain.ElectricStats
 import com.union.campus.domain.ShowerArea
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.pageWidth
-import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismPageHeader
+import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.SurfaceLevel
@@ -106,10 +105,9 @@ fun LifeScreen(
             PrismPageHeader(
                 title = "生活",
                 actions = {
-                    PrismIconButton(
-                        icon = Icons.Rounded.Refresh,
+                    PrismRefreshButton(
+                        refreshing = refreshing,
                         contentDescription = if (refreshing) "正在刷新" else "刷新",
-                        enabled = !refreshing,
                         onClick = { refresh() },
                     )
                 },
