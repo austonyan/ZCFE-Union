@@ -1,0 +1,43 @@
+# 更新日志 / Changelog
+
+> **Release 正文来源优先级**：`RELEASE_NOTES.md`（若存在）→ 本文件里对应 `## vX.Y.Z` 段落 → GitHub 自动生成。
+> 每次发版前，在下面加一段 `## vX.Y.Z`（标题里必须带 tag 名），Release 流水线会按 tag 抓取该段作为正文。
+> 段落从 `## vX.Y.Z` 开始，到下一个 `## ` 标题为止。
+
+## v0.3.4
+
+### 新增
+- 品牌启动页：冷启动不再闪白（core-splashscreen + Compose 首帧兜底）
+- 洗浴「再来一次上次设备」快捷预约：记住上次设备与位置，一键复用
+- 空闲教室 / 洗浴页内手动刷新入口
+
+### 体验
+- 登录/绑定页返回「放弃填写？」确认，避免误丢输入
+- 可访问性：补全非装饰性图标 contentDescription
+- 动效收尾：剩余列表项 animateItem、可展开区块 animateContentSize
+
+### 工程
+- 新增 GitHub Actions CI（assemble + 单测 + lint）与 Release 发布流水线
+- 修复设备端 5 项既有测试失败；新增 ShowerReadyLayoutTest（洗浴页布局验收）
+- lint 清理（StaticFieldLeak 等），保持 0 error
+
+### 校验
+- 单元测试 171 项全过；assembleRelease 通过；versionCode 71 / versionName 0.3.4；v2 签名 CN=Zhengcai Union
+
+<!--
+模板（复制到上面，改版本号和内容）：
+
+## vX.Y.Z
+
+### 新增
+- ...
+
+### 修复
+- ...
+
+### 体验 / 工程
+- ...
+
+### 校验
+- 单元测试 N 项全过；versionCode NN / versionName X.Y.Z
+-->
