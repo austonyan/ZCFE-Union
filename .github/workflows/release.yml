@@ -34,6 +34,26 @@ jobs:
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
 
+      # 硬规则：带 tag 发版必须按模板更新 RELEASE_NOTES.md 和 CHANGELOG.md，否则拦下不发版
+      - name: Check release notes updated
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="${{ github.event.inputs.tag }}"
+          fi
+          echo "校验发版说明，tag=$TAG"
+          if [ ! -s RELEASE_NOTES.md ]; then
+            echo "::error::RELEASE_NOTES.md 缺失或为空，请按模板更新本次发版说明"; exit 1
+          fi
+          if ! grep -qF "$TAG" RELEASE_NOTES.md; then
+            echo "::error::RELEASE_NOTES.md 未标记本次版本 $TAG（请更新顶部 release 标记并重写正文）"; exit 1
+          fi
+          if ! grep -qF "$TAG" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md 缺少 $TAG 段落，请按模板新增 ## $TAG"; exit 1
+          fi
+          echo "OK：RELEASE_NOTES.md 与 CHANGELOG.md 均已包含 $TAG"
+
       - name: Set up JDK 17
         uses: actions/setup-java@v6
         with:
