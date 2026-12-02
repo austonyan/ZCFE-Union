@@ -39,11 +39,13 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNumberWheelSheet
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismToggleRow
 import com.union.campus.ui.prism.PrismValueChip
+import com.union.campus.ui.prism.rememberPrismMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -60,6 +62,7 @@ fun PrivacyScreen(
     val settings = ServiceLocator.settings
     val entities = ServiceLocator.entities
     val messenger = LocalPrismMessenger.current
+    val motion = rememberPrismMotion()
     val scope = rememberCoroutineScope()
 
     val biometric by settings.biometricUnlock.collectAsState(initial = false)
@@ -142,8 +145,10 @@ fun PrivacyScreen(
                     inlineAction = {
                         AnimatedVisibility(
                             visible = biometric && autoLock,
-                            enter = fadeIn() + expandHorizontally(),
-                            exit = fadeOut() + shrinkHorizontally(),
+                            enter = fadeIn(motion.tween(PrismMotion.Fast)) +
+                                expandHorizontally(motion.spec(PrismMotion.springSmooth())),
+                            exit = fadeOut(motion.tween(PrismMotion.Fast)) +
+                                shrinkHorizontally(motion.spec(PrismMotion.springSmooth())),
                         ) {
                             PrismValueChip(
                                 text = "$autoLockMinutes 分钟",

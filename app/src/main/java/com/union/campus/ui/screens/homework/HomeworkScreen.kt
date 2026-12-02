@@ -1,5 +1,6 @@
 package com.union.campus.ui.screens.homework
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +62,7 @@ import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismLoadingBlock
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRow
@@ -79,6 +81,7 @@ import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.prismEdge
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.prismTextMuted
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -97,6 +100,7 @@ fun HomeworkScreen(
     val repo = ServiceLocator.xxtRepository
     val messenger = LocalPrismMessenger.current
     val scope = rememberCoroutineScope()
+    val motion = rememberPrismMotion()
 
     var bound by remember { mutableStateOf(repo.isBound()) }
     var state by remember { mutableStateOf<UiState<XxtHomeworkSnapshot>>(UiState.Loading) }
@@ -190,39 +194,45 @@ fun HomeworkScreen(
         },
         modifier = modifier,
     ) { padding ->
-        when {
-            !bound -> BindHomeworkCard(
-                onLogin = onLogin,
-                modifier = Modifier.padding(padding),
-            )
-            state is UiState.Loading -> PrismSkeletonList(
-                rows = 5,
-                modifier = Modifier.padding(padding).padding(horizontal = 16.dp),
-            )
-            state is UiState.Failed -> {
-                val failed = state as UiState.Failed
-                Column(
-                    Modifier.fillMaxSize().padding(padding),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    PrismErrorState(
-                        message = failed.message,
-                        hint = if (failed.isAuth) "登录已失效，重新登录后可继续同步。" else "学习通或网络异常时也会这样。",
-                        onRetry = { load(refresh = true) },
-                    )
-                    if (failed.isAuth) {
-                        PrismButton(onClick = onLogin) { Text("重新登录学习通") }
+        Crossfade(
+            targetState = state,
+            modifier = Modifier.fillMaxSize(),
+            animationSpec = motion.tween(PrismMotion.Quick),
+            label = "homework-state",
+        ) { s ->
+            when {
+                !bound -> BindHomeworkCard(
+                    onLogin = onLogin,
+                    modifier = Modifier.padding(padding),
+                )
+                s is UiState.Loading -> PrismSkeletonList(
+                    rows = 5,
+                    modifier = Modifier.padding(padding).padding(horizontal = 16.dp),
+                )
+                s is UiState.Failed -> {
+                    Column(
+                        Modifier.fillMaxSize().padding(padding),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        PrismErrorState(
+                            message = s.message,
+                            hint = if (s.isAuth) "登录已失效，重新登录后可继续同步。" else "学习通或网络异常时也会这样。",
+                            onRetry = { load(refresh = true) },
+                        )
+                        if (s.isAuth) {
+                            PrismButton(onClick = onLogin) { Text("重新登录学习通") }
+                        }
                     }
                 }
+                else -> HomeworkReadyContent(
+                    snapshot = (s as? UiState.Ready)?.data ?: XxtHomeworkSnapshot(),
+                    showAll = showAll,
+                    syncing = syncing,
+                    progress = progress,
+                    onShowAllChange = { showAll = it },
+                    modifier = Modifier.padding(padding),
+                )
             }
-            else -> HomeworkReadyContent(
-                snapshot = snapshot ?: XxtHomeworkSnapshot(),
-                showAll = showAll,
-                syncing = syncing,
-                progress = progress,
-                onShowAllChange = { showAll = it },
-                modifier = Modifier.padding(padding),
-            )
         }
     }
 }

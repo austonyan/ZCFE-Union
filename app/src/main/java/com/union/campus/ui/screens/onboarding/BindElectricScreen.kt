@@ -46,6 +46,7 @@ import com.union.campus.domain.BindWizardNode
 import com.union.campus.domain.ElectricRoom
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.prism.PrismAlertDialog
+import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismIconButton
@@ -319,8 +320,9 @@ fun BindElectricScreen(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
                 ) {
-                    Text(
-                        "已绑定房间（${boundRooms.size}）",
+                    // 已绑定房间数随账号变化：等宽数字 + 上滑淡入，避免宽度跳一下。
+                    PrismAnimatedText(
+                        text = "已绑定房间（${boundRooms.size}）",
                         style = headlineStyle(),
                         color = MaterialTheme.colorScheme.onSurface,
                     )

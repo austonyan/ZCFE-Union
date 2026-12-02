@@ -47,6 +47,7 @@ import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.UnionScreenScaffold
+import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismProgressRail
@@ -187,7 +188,11 @@ fun LoginShowerScreen(
                 description = "登录大白U帮，查看空闲设备、排队与账单。",
                 icon = Icons.Rounded.Phone,
             )
-            Text(if (useSms) "短信验证码登录" else "密码登录", style = MaterialTheme.typography.titleMedium)
+            // 密码登录 ↔ 验证码登录：小标题随模式上滑淡入，和下面换掉输入框的是同一次变化。
+            PrismAnimatedText(
+                text = if (useSms) "短信验证码登录" else "密码登录",
+                style = MaterialTheme.typography.titleMedium,
+            )
             PrismTextField(
                 value = mobile,
                 onValueChange = { mobile = it; smsCode = ""; error = null },

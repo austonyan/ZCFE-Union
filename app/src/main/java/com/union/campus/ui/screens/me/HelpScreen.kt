@@ -1,6 +1,14 @@
 package com.union.campus.ui.screens.me
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
-import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -23,11 +30,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -40,6 +49,7 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismShapeRole
@@ -49,8 +59,10 @@ import com.union.campus.ui.prism.color
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.prismEdge
+import com.union.campus.ui.prism.prismPressScale
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.prismTextMuted
+import com.union.campus.ui.prism.rememberPrismMotion
 
 private data class HelpQa(val question: String, val answer: String)
 
@@ -286,10 +298,25 @@ private fun HelpQaRow(
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
+    val motion = rememberPrismMotion()
+    // 整行是点击区域：按压回弹与卡片/按钮同一档，避免只有 FAQ 行按下去没反馈。
+    val interaction = remember { MutableInteractionSource() }
+    // 箭头跟随展开角度，和答案一样有方向：转 180° 表示"翻开了"。
+    val arrowAngle by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = motion.spec(PrismMotion.springSmooth()),
+        label = "help-qa-arrow",
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onToggle)
+            .prismPressScale(interaction, target = 0.985f)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onToggle,
+            )
             .semantics { stateDescription = if (expanded) "已展开" else "已收起" }
             .padding(vertical = 12.dp),
     ) {
@@ -301,19 +328,30 @@ private fun HelpQaRow(
                 modifier = Modifier.weight(1f),
             )
             Icon(
-                imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                imageVector = Icons.Outlined.ExpandMore,
                 contentDescription = null,
                 tint = PrismTextRole.Secondary.color(),
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier
+                    .size(20.dp)
+                    .rotate(arrowAngle),
             )
         }
-        if (expanded) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                qa.answer,
-                style = footnoteStyle(),
-                color = PrismTextRole.Secondary.color(),
-            )
+        // 答案按自身高度展开/收起，不再"啪"地多一段文字。
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(motion.tween(PrismMotion.Quick)) +
+                expandVertically(motion.spec(PrismMotion.springSmooth())),
+            exit = fadeOut(motion.tween(PrismMotion.Fast)) +
+                shrinkVertically(motion.spec(PrismMotion.springSmooth())),
+        ) {
+            Column {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    qa.answer,
+                    style = footnoteStyle(),
+                    color = PrismTextRole.Secondary.color(),
+                )
+            }
         }
     }
 }

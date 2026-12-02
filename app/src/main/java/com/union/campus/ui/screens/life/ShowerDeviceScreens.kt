@@ -1,5 +1,8 @@
 package com.union.campus.ui.screens.life
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,6 +49,8 @@ import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRow
+import com.union.campus.ui.prism.PrismMotion
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.footnoteStyle
@@ -69,6 +74,7 @@ fun DeviceDetailScreen(
     val settings = ServiceLocator.settings
     val messenger = LocalPrismMessenger.current
     val haptics = rememberPrismHaptics()
+    val motion = rememberPrismMotion()
     var startConfirm by remember { mutableStateOf(false) }
     var reserveConfirm by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
@@ -234,14 +240,20 @@ fun DeviceDetailScreen(
                     icon = Icons.Rounded.Schedule,
                 )
             }
-            if (reservedHere && activeSession == null) {
-                ReservationCard(
-                    reservation = reservation!!,
-                    busy = reservationBusy,
-                    onStart = { startConfirm = true },
-                    onCancel = ::cancelReservation,
-                    onExpired = ::reservationExpired,
-                )
+            AnimatedVisibility(
+                visible = reservedHere && activeSession == null,
+                enter = fadeIn(motion.tween(PrismMotion.Quick)),
+                exit = fadeOut(motion.tween(PrismMotion.Fast)),
+            ) {
+                reservation?.let { r ->
+                    ReservationCard(
+                        reservation = r,
+                        busy = reservationBusy,
+                        onStart = { startConfirm = true },
+                        onCancel = ::cancelReservation,
+                        onExpired = ::reservationExpired,
+                    )
+                }
             }
             SectionHeader("设备状态")
             PrismGroupedList {

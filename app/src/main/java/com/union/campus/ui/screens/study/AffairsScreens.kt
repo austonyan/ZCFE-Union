@@ -37,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
@@ -47,17 +46,15 @@ import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.JwNotice
 import com.union.campus.domain.StudentRecord
 import com.union.campus.domain.TextbookItem
+import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
-import com.union.campus.ui.common.dataOrNull
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.runListUi
 import com.union.campus.ui.prism.IconBadge
-import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
-import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismLoadingBlock
 import com.union.campus.ui.prism.PrismRow
@@ -132,36 +129,40 @@ fun TextbooksScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val items = state.dataOrNull()
-            if (items != null) {
-                val total = items.sumOf { it.price.toDoubleOrNull() ?: 0.0 }
-                PrismGroupedList {
-                    items.forEach { t ->
-                        PrismRow(
-                            title = t.courseName,
-                            subtitle = if (t.confirmed) "已确认 · ${t.count} 本 · ¥ ${t.price.ifBlank { "待结算" }}"
-                            else "《${t.bookName}》 · ${t.count} 本 · ¥ ${t.price.ifBlank { "待结算" }}",
-                            leading = {
-                                IconBadge(
-                                    if (t.confirmed) Icons.Rounded.CheckCircle else Icons.Rounded.MenuBook,
-                                )
-                            },
-                            onClick = if (t.confirmed || submitting) null else ({ confirmTarget = t }),
+            StateContent(
+                state = state,
+                emptyIcon = Icons.Rounded.MenuBook,
+                emptyTitle = "还没有教材数据",
+                onRetry = { load() },
+            ) { items ->
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val total = items.sumOf { it.price.toDoubleOrNull() ?: 0.0 }
+                    PrismGroupedList {
+                        items.forEach { t ->
+                            PrismRow(
+                                title = t.courseName,
+                                subtitle = if (t.confirmed) "已确认 · ${t.count} 本 · ¥ ${t.price.ifBlank { "待结算" }}"
+                                else "《${t.bookName}》 · ${t.count} 本 · ¥ ${t.price.ifBlank { "待结算" }}",
+                                leading = {
+                                    IconBadge(
+                                        if (t.confirmed) Icons.Rounded.CheckCircle else Icons.Rounded.MenuBook,
+                                    )
+                                },
+                                onClick = if (t.confirmed || submitting) null else ({ confirmTarget = t }),
+                            )
+                        }
+                    }
+                    PrismCard {
+                        CardHeader("教材对账")
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            if (total > 0) "本学期合计 ¥ %.2f".format(total) else "本学期合计待结算",
+                            style = subheadlineStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    if (submitting) PrismLoadingBlock(label = "正在确认教材")
                 }
-                PrismCard {
-                    CardHeader("教材对账")
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        if (total > 0) "本学期合计 ¥ %.2f".format(total) else "本学期合计待结算",
-                        style = subheadlineStyle(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (submitting) PrismLoadingBlock(label = "正在确认教材")
-            } else {
-                StateBlock(state, Icons.Rounded.MenuBook) { load() }
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -262,9 +263,13 @@ fun StudentRecordScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            when (val s = state) {
-                is UiState.Ready -> {
-                    val r = s.data
+            StateContent(
+                state = state,
+                emptyIcon = Icons.Rounded.Badge,
+                emptyTitle = "还没有学籍信息",
+                onRetry = { load() },
+            ) { r ->
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PrismCard {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(r.name.ifBlank { "—" }, style = pageTitleStyle())
@@ -288,7 +293,6 @@ fun StudentRecordScreen(
                         Text("查看家庭信息")
                     }
                 }
-                else -> StateBlock(state, Icons.Rounded.Badge) { load() }
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -325,10 +329,15 @@ fun NoticesScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            when (val s = state) {
-                is UiState.Ready -> {
+            StateContent(
+                state = state,
+                emptyIcon = Icons.Rounded.Campaign,
+                emptyTitle = "还没有教务通知",
+                onRetry = { load() },
+            ) { notices ->
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PrismGroupedList {
-                        s.data.forEach { n ->
+                        notices.forEach { n ->
                             PrismRow(
                                 title = n.title,
                                 subtitle = "${TimeText.normalize(n.date)} · ${n.source}",
@@ -345,9 +354,8 @@ fun NoticesScreen(
                             )
                         }
                     }
-                    Text("已显示最近 ${s.data.size} 条", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("已显示最近 ${notices.size} 条", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                else -> StateBlock(state, Icons.Rounded.Campaign) { load() }
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -392,24 +400,5 @@ fun NoticeDetailScreen(
             }
             Spacer(Modifier.height(12.dp))
         }
-    }
-}
-
-// ---------------- 通用状态块 ----------------
-
-@Composable
-fun <T> StateBlock(
-    state: UiState<T>,
-    icon: ImageVector,
-    onRetry: () -> Unit,
-) {
-    when (state) {
-        is UiState.Loading -> PrismLoadingBlock(label = "正在加载")
-        is UiState.Failed -> PrismErrorState(
-            message = state.message,
-            onRetry = onRetry,
-        )
-        is UiState.Empty -> NullStatus(icon = icon, title = "暂无数据", subtitle = state.hint)
-        is UiState.Ready -> {}
     }
 }

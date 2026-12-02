@@ -1,5 +1,7 @@
 package com.union.campus.ui.screens.me
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -22,10 +24,12 @@ import androidx.compose.ui.unit.dp
 import com.union.campus.core.AccountCheck
 import com.union.campus.core.AccountCheckState
 import com.union.campus.ui.prism.PrismLoadingIndicator
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextRole
 import com.union.campus.ui.prism.color
 import com.union.campus.ui.prism.prismTextMuted
+import com.union.campus.ui.prism.rememberPrismMotion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -154,25 +158,37 @@ internal fun AccountStatusPill(
             }
         }
     }
+    val motion = rememberPrismMotion()
+    // 徽标在「已保存 / 检查中 / 正常 / 登录失效」之间切换：底色渐变 + 文案淡入，
+    // 避免体检结果一次落四条时四个徽标同时"啪"地变色。
+    val containerColor by animateColorAsState(container, motion.tween(PrismMotion.Standard), label = "account-pill-container")
+    val contentColor by animateColorAsState(content, motion.tween(PrismMotion.Standard), label = "account-pill-content")
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(50),
-        color = container,
-        contentColor = content,
+        color = containerColor,
+        contentColor = contentColor,
     ) {
-        Row(
-            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (state == AccountCheckUi.Checking) {
-                PrismLoadingIndicator(size = 12.dp, strokeWidth = 1.5.dp, color = content)
-                Spacer(Modifier.width(6.dp))
+        Crossfade(
+            // 以文案为 key：绑定状态变化（已保存 ↔ 未绑定）也走同一次淡入。
+            targetState = accountStatusLabel(bound, state),
+            animationSpec = motion.tween(PrismMotion.Fast),
+            label = "account-pill-label",
+        ) { label ->
+            Row(
+                Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (state == AccountCheckUi.Checking) {
+                    PrismLoadingIndicator(size = 12.dp, strokeWidth = 1.5.dp, color = content)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                )
             }
-            Text(
-                accountStatusLabel(bound, state),
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-            )
         }
     }
 }

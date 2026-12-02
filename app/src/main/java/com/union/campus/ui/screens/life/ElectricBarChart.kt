@@ -36,13 +36,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.union.campus.domain.ElectricStats
 import com.union.campus.ui.prism.PrismAlpha
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.prismTextFaint
 import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.rememberPrismHaptics
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.withAlpha
 import androidx.compose.ui.unit.Constraints
 import kotlin.math.ceil
@@ -81,6 +81,7 @@ fun ElectricBarChart(
     val labelColor = prismTextMuted()
     val valueColor = prismTextFaint()
     val haptics = rememberPrismHaptics()
+    val motion = rememberPrismMotion()
     val density = LocalDensity.current
     val barShape = remember(density.density) {
         PrismShape(
@@ -174,12 +175,14 @@ fun ElectricBarChart(
                             val target = (bar.value / maxValue).toFloat().coerceIn(0f, 1f)
                             val animation = remember { Animatable(0f) }
                             LaunchedEffect(target) {
+                                // 入场逐根生长的手感保留；数据变化时柱子平滑过渡。
+                                // 规格统一经 rememberPrismMotion()：系统减少动效时退化为 snap。
+                                if (motion.enabled && index > 0) {
+                                    kotlinx.coroutines.delay((index * 30L).coerceAtMost(180L))
+                                }
                                 animation.animateTo(
                                     targetValue = target,
-                                    animationSpec = PrismMotion.tween(
-                                        durationMillis = PrismMotion.Slow,
-                                        delayMillis = (index * 30).coerceAtMost(180),
-                                    ),
+                                    animationSpec = motion.springSmooth(),
                                 )
                             }
                             Box(

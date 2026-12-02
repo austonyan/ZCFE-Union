@@ -1,5 +1,10 @@
 package com.union.campus.ui.screens.life
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +65,9 @@ import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.openExternalLink
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.NullStatus
+import com.union.campus.ui.prism.PrismAnimatedText
+import com.union.campus.ui.prism.PrismMotion
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismActionRow
@@ -305,6 +313,15 @@ fun ShowerOrdersScreen(
 
 // ---------------- 电费首页 ----------------
 
+/** 电费首页的呈现阶段：仅用于状态淡入淡出，不承载业务判断。 */
+private sealed interface ElectricPhase {
+    data object Loading : ElectricPhase
+    data class Error(val message: String) : ElectricPhase
+    data object Unbound : ElectricPhase
+    data object NoData : ElectricPhase
+    data object Ready : ElectricPhase
+}
+
 /** 电费：余额、预计可用天数、近 7 天用量与充值引导。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -317,6 +334,7 @@ fun ElectricScreen(
     val electric = ServiceLocator.electricRepository
     val settings = ServiceLocator.settings
     val messenger = LocalPrismMessenger.current
+    val motion = rememberPrismMotion()
     val lowThreshold by settings.lowElectricThreshold.collectAsState(initial = ElectricLowState.DefaultThreshold)
     var rooms by remember { mutableStateOf<List<ElectricRoom>>(emptyList()) }
     var currentRoom by remember { mutableStateOf<ElectricRoom?>(null) }
@@ -494,13 +512,29 @@ fun ElectricScreen(
                 }
             }
 
+            val phase: ElectricPhase = when {
+                loading -> ElectricPhase.Loading
+                error != null && electric.isBound() -> ElectricPhase.Error(error ?: "")
+                !electric.isBound() -> ElectricPhase.Unbound
+                balance == null -> ElectricPhase.NoData
+                else -> ElectricPhase.Ready
+            }
+            AnimatedContent(
+                targetState = phase,
+                contentKey = { it::class },
+                transitionSpec = {
+                    fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
+                        fadeOut(motion.tween(PrismMotion.Fast))
+                },
+                label = "electric-state",
+            ) { phaseState ->
             when {
-                loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4)
-                error != null && electric.isBound() -> PrismErrorState(
-                    message = error ?: "",
+                phaseState is ElectricPhase.Loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4)
+                phaseState is ElectricPhase.Error -> PrismErrorState(
+                    message = phaseState.message,
                     onRetry = { load(true) },
                 )
-                !electric.isBound() -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                phaseState is ElectricPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     NullStatus(Icons.Rounded.Bolt, "电费未绑定", "绑定本人宿舍后查看余额与用量")
                     PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.Link, null)
@@ -508,9 +542,10 @@ fun ElectricScreen(
                         Text("绑定房间")
                     }
                 }
-                balance == null -> NullStatus(Icons.Rounded.Bolt, "暂无电量数据", "检查房间绑定状态")
+                phaseState is ElectricPhase.NoData -> NullStatus(Icons.Rounded.Bolt, "暂无电量数据", "检查房间绑定状态")
                 else -> {
-                    val b = balance!!
+                    val b = balance
+                    if (b != null) {
                     val price = ElectricStats.unitPrice(b)
                     val days = estimateDays(b)
                     val weekDays = b.weekUseList.takeLast(7).map { ElectricUsageDay(it.date, it.use) }
@@ -677,7 +712,9 @@ fun ElectricScreen(
                             Text(b.lineStatus, style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                    }
                 }
+            }
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -699,8 +736,8 @@ private fun CostCell(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(2.dp))
-        Text(
-            if (value != null) "¥${ElectricStats.formatMoney(value)}" else "—",
+        PrismAnimatedText(
+            text = if (value != null) "¥${ElectricStats.formatMoney(value)}" else "—",
             style = headlineStyle(),
         )
     }
@@ -806,8 +843,8 @@ fun UsageDetailScreen(
                         containerColor = surfaceColorOf(SurfaceLevel.Card),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
                     ) {
-                        Text(
-                            "区间用电 ${ElectricStats.formatKwh(totalUse)} 度",
+                        PrismAnimatedText(
+                            text = "区间用电 ${ElectricStats.formatKwh(totalUse)} 度",
                             style = headlineStyle(),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -880,6 +917,7 @@ fun UsageDetailScreen(
                     ) {
                         val sorted = u.days.sortedByDescending { it.date }
                         val visible = if (showAll) sorted else sorted.take(7)
+                        Column(Modifier.fillMaxWidth().animateContentSize()) {
                         PrismRecordTable(
                             entries = visible.map { d ->
                                 val dayCost = ElectricStats.cost(ElectricStats.useValue(d.use), price)
@@ -894,6 +932,7 @@ fun UsageDetailScreen(
                             },
                             leading = Icons.Rounded.BarChart,
                         )
+                        }
                     }
                     if (price == null) {
                         Text(

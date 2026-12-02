@@ -1,7 +1,10 @@
 package com.union.campus.ui.screens.study
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -57,6 +61,7 @@ import com.union.campus.domain.GradesData
 import com.union.campus.domain.Semester
 import com.union.campus.domain.computeGpa
 import com.union.campus.domain.gradeBandOf
+import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.dataOrNull
@@ -65,17 +70,16 @@ import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismAlpha
+import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismCorner
-import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGpaRuler
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismLoadingIndicator
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSegmented
 import com.union.campus.ui.prism.PrismShape
-import com.union.campus.ui.prism.PrismSkeleton
-import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.SectionHeader
@@ -84,7 +88,9 @@ import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.metricSmallStyle
 import com.union.campus.ui.prism.pageTitleStyle
+import com.union.campus.ui.prism.prismPressScale
 import com.union.campus.ui.prism.prismShape
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.withAlpha
 import java.text.SimpleDateFormat
@@ -318,38 +324,27 @@ fun GradesScreen(
                 },
             )
 
-            when (val current = state) {
-                UiState.Loading -> {
-                    RulerSkeleton()
-                    PrismSkeletonList(rows = 3, showHero = false)
-                }
-
-                is UiState.Failed -> PrismErrorState(
-                    message = current.message,
-                    hint = if (current.isAuth) "到「我的 → 凭证中心」重新登录教务" else null,
-                    onRetry = { load() },
-                )
-
-                is UiState.Empty -> NullStatus(
-                    icon = Icons.Rounded.Grade,
-                    title = "登录教务后查看成绩",
-                    subtitle = current.hint,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-
-                is UiState.Ready -> if (current.data.grades.isEmpty()) {
-                    NullStatus(
-                        icon = Icons.Rounded.Grade,
-                        title = "本学期暂无成绩",
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                } else {
-                    GradesContent(
-                        data = current.data,
-                        summary = computeGpa(current.data.grades),
-                        rawFailCodes = rawFailCodes,
-                        onOpenGrade = onOpenGrade,
-                    )
+            StateContent(
+                state = state,
+                emptyIcon = Icons.Rounded.Grade,
+                emptyTitle = "登录教务后查看成绩",
+                onRetry = { load() },
+            ) { current ->
+                Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
+                    if (current.grades.isEmpty()) {
+                        NullStatus(
+                            icon = Icons.Rounded.Grade,
+                            title = "本学期暂无成绩",
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    } else {
+                        GradesContent(
+                            data = current,
+                            summary = computeGpa(current.grades),
+                            rawFailCodes = rawFailCodes,
+                            onOpenGrade = onOpenGrade,
+                        )
+                    }
                 }
             }
         }
@@ -408,11 +403,15 @@ private fun SemesterRow(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        val interaction = remember { MutableInteractionSource() }
         Row(
             Modifier
                 .fillMaxWidth()
                 .clip(prismShape(PrismCorner.Sm))
+                .prismPressScale(interaction)
                 .clickable(
+                    interactionSource = interaction,
+                    indication = LocalIndication.current,
                     role = Role.Button,
                     onClickLabel = "选择学期",
                     onClick = onPickSemester,
@@ -445,17 +444,6 @@ private fun SemesterRow(
 }
 
 @Composable
-private fun RulerSkeleton() {
-    PrismSkeleton(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .height(132.dp),
-        corner = PrismCorner.Md,
-    )
-}
-
-@Composable
 private fun GradesContent(
     data: GradesData,
     summary: GpaSummary,
@@ -468,27 +456,57 @@ private fun GradesContent(
         modifier = Modifier.padding(horizontal = 16.dp),
     )
     LedgerRow(summary)
+    val motion = rememberPrismMotion()
+    // 成绩分段默认全部展开；点标题可收起，高度变化走 animateContentSize。
+    var collapsedGroups by remember { mutableStateOf<Set<String>>(emptySet()) }
     groupGrades(data.grades).forEach { (title, grades) ->
+        val expanded = title !in collapsedGroups
         Column(
             Modifier
                 .fillMaxWidth()
+                .animateContentSize(motion.tween(PrismMotion.Quick))
                 .padding(horizontal = 16.dp),
         ) {
-            SectionHeader(title) {
-                Text(
-                    "${grades.size} 门",
-                    style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            PrismGroupedList {
-                grades.forEach { grade ->
-                    GradeRow(
-                        grade = grade,
-                        makeup = grade.courseCode in rawFailCodes &&
-                            gradeBandOf(grade.score, grade.gpa) != GradeBand.Fail,
-                        onClick = { onOpenGrade(grade) },
-                    )
+            SectionHeader(
+                title,
+                action = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            "${grades.size} 门",
+                            style = footnoteStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Icon(
+                            Icons.Rounded.ArrowDropDown,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .rotate(if (expanded) 0f else -90f),
+                        )
+                    }
+                },
+                modifier = Modifier.clickable(
+                    role = Role.Button,
+                    onClickLabel = if (expanded) "收起分段" else "展开分段",
+                    onClick = {
+                        collapsedGroups = if (expanded) collapsedGroups + title else collapsedGroups - title
+                    },
+                ),
+            )
+            if (expanded) {
+                PrismGroupedList {
+                    grades.forEach { grade ->
+                        GradeRow(
+                            grade = grade,
+                            makeup = grade.courseCode in rawFailCodes &&
+                                gradeBandOf(grade.score, grade.gpa) != GradeBand.Fail,
+                            onClick = { onOpenGrade(grade) },
+                        )
+                    }
                 }
             }
         }
@@ -528,12 +546,11 @@ private fun LedgerCell(value: String, label: String, modifier: Modifier = Modifi
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
+        PrismAnimatedText(
             text = value,
             style = metricSmallStyle(),
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            textAlign = TextAlign.Center,
+            contentAlignment = Alignment.Center,
         )
         Text(
             text = label,
@@ -549,10 +566,17 @@ private fun LedgerCell(value: String, label: String, modifier: Modifier = Modifi
 @Composable
 private fun GradeRow(grade: Grade, makeup: Boolean, onClick: () -> Unit) {
     val band = gradeBandOf(grade.score, grade.gpa)
+    val interaction = remember { MutableInteractionSource() }
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
+            .prismPressScale(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .defaultMinSize(minHeight = 56.dp)
             .padding(horizontal = PrismSpace.RowHorizontal, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

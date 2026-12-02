@@ -1,5 +1,6 @@
 package com.union.campus.ui.screens.me
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
@@ -45,12 +46,14 @@ import com.union.campus.ui.prism.GroupDivider
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSegmented
 import com.union.campus.ui.prism.PrismToggleRow
 import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.LocalPrismDark
 import com.union.campus.ui.theme.DarkColors
@@ -69,9 +72,12 @@ fun SettingsScreen(
     onOpenHelp: () -> Unit = {},
 ) {
     val settings = ServiceLocator.settings
+    val motion = rememberPrismMotion()
     val themeMode by settings.themeMode.collectAsState(initial = "system")
     val dynamicColor by settings.dynamicColor.collectAsState(initial = false)
     val themeColorPreset by settings.themeColorPreset.collectAsState(initial = "teal")
+    val supportsDynamicColor =
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
 
     UnionScreenScaffold(
         title = "设置",
@@ -115,23 +121,32 @@ fun SettingsScreen(
                             },
                         )
                         Spacer(Modifier.height(14.dp))
-                        if (dynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                            Text(
-                                "跟随壁纸取色",
-                                style = footnoteStyle(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        } else {
-                            Text(
-                                if (dynamicColor) "当前系统不支持壁纸配色，已使用预设主题色" else "预设主题色",
-                                style = subheadlineStyle(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            ThemeColorPicker(
-                                selectedId = themeColorPreset,
-                                onSelect = { id -> launchUi { settings.setThemeColorPreset(id) } },
-                            )
+                        // 打开「动态取色」后预设色板要让位给壁纸配色：交叉淡入，不整块替换。
+                        Crossfade(
+                            targetState = dynamicColor && supportsDynamicColor,
+                            animationSpec = motion.tween(PrismMotion.Quick),
+                            label = "theme-source",
+                        ) { wallpaperPalette ->
+                            if (wallpaperPalette) {
+                                Text(
+                                    "跟随壁纸取色",
+                                    style = footnoteStyle(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else {
+                                Column {
+                                    Text(
+                                        if (dynamicColor) "当前系统不支持壁纸配色，已使用预设主题色" else "预设主题色",
+                                        style = subheadlineStyle(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    ThemeColorPicker(
+                                        selectedId = themeColorPreset,
+                                        onSelect = { id -> launchUi { settings.setThemeColorPreset(id) } },
+                                    )
+                                }
+                            }
                         }
                     }
                     GroupDivider()

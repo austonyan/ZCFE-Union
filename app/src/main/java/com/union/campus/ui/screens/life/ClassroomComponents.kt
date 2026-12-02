@@ -186,6 +186,7 @@ internal fun ClassroomList(
                     val bottomCorner = if (index == sorted.lastIndex) 20.dp else 0.dp
                     Column(
                         Modifier
+                            .animateItem()
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
                             .clip(RoundedCornerShape(topStart = topCorner, topEnd = topCorner, bottomStart = bottomCorner, bottomEnd = bottomCorner))

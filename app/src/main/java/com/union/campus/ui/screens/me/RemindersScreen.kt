@@ -51,6 +51,7 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismMessageTone
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNumberWheelSheet
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismTextButton
@@ -58,6 +59,7 @@ import com.union.campus.ui.prism.PrismToggleRow
 import com.union.campus.ui.prism.PrismValueChip
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.work.UnionNotifications
 
 // ---------------- 提醒中心 ----------------
@@ -75,6 +77,7 @@ fun RemindersCenterScreen(
 ) {
     val settings = ServiceLocator.settings
     val messenger = LocalPrismMessenger.current
+    val motion = rememberPrismMotion()
     val context = LocalContext.current
     var notificationsOn by remember { mutableStateOf(UnionNotifications.canPost(context)) }
     var askedNotificationPermission by rememberSaveable { mutableStateOf(false) }
@@ -185,8 +188,10 @@ fun RemindersCenterScreen(
                         inlineAction = {
                             AnimatedVisibility(
                                 visible = remindClass,
-                                enter = fadeIn() + expandHorizontally(),
-                                exit = fadeOut() + shrinkHorizontally(),
+                                enter = fadeIn(motion.tween(PrismMotion.Fast)) +
+                                    expandHorizontally(motion.spec(PrismMotion.springSmooth())),
+                                exit = fadeOut(motion.tween(PrismMotion.Fast)) +
+                                    shrinkHorizontally(motion.spec(PrismMotion.springSmooth())),
                             ) {
                                 PrismValueChip(
                                     text = "$classLead 分钟",
@@ -233,8 +238,10 @@ fun RemindersCenterScreen(
                         inlineAction = {
                             AnimatedVisibility(
                                 visible = remindLowElectric,
-                                enter = fadeIn() + expandHorizontally(),
-                                exit = fadeOut() + shrinkHorizontally(),
+                                enter = fadeIn(motion.tween(PrismMotion.Fast)) +
+                                    expandHorizontally(motion.spec(PrismMotion.springSmooth())),
+                                exit = fadeOut(motion.tween(PrismMotion.Fast)) +
+                                    shrinkHorizontally(motion.spec(PrismMotion.springSmooth())),
                             ) {
                                 PrismValueChip(
                                     text = "$lowThreshold 度",

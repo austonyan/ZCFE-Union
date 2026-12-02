@@ -1,5 +1,6 @@
 package com.union.campus.ui.screens.onboarding
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,14 +53,17 @@ import com.union.campus.ui.common.ExternalLinks
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.openExternalLink
 import com.union.campus.ui.prism.PrismAlertDialog
+import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismIconButton
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.rememberPrismHaptics
+import com.union.campus.ui.prism.rememberPrismMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -74,6 +78,7 @@ fun LoginAcademicScreen(
 ) {
     val jw = ServiceLocator.jwRepository
     val haptics = rememberPrismHaptics()
+    val motion = rememberPrismMotion()
     val messenger = LocalPrismMessenger.current
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
@@ -254,19 +259,25 @@ fun LoginAcademicScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    val bmp = captchaBitmap
-                    if (bmp != null) {
-                        Image(
-                            bitmap = bmp.asImageBitmap(),
-                            contentDescription = "图形验证码",
-                            modifier = Modifier.height(48.dp).width(120.dp),
-                        )
-                    } else {
-                        Text(
-                            if (captchaLoading) "图形验证码加载中…" else "图形验证码加载失败，可刷新",
-                            style = footnoteStyle(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    // 图片取回来后交叉淡入替换"加载中"提示，不再闪一下。
+                    Crossfade(
+                        targetState = captchaBitmap,
+                        animationSpec = motion.tween(PrismMotion.Fast),
+                        label = "captcha-image",
+                    ) { bmp ->
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = "图形验证码",
+                                modifier = Modifier.height(48.dp).width(120.dp),
+                            )
+                        } else {
+                            PrismAnimatedText(
+                                text = if (captchaLoading) "图形验证码加载中…" else "图形验证码加载失败，可刷新",
+                                style = footnoteStyle(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                     PrismTextButton(onClick = { refreshCaptcha() }, enabled = !captchaLoading && !loading) {
                         Text("刷新验证码")

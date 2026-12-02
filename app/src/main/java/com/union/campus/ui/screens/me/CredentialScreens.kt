@@ -1,5 +1,11 @@
 package com.union.campus.ui.screens.me
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -33,6 +39,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AccountCheckState
@@ -49,6 +56,7 @@ import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismLoadingIndicator
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
@@ -56,6 +64,7 @@ import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.rememberPrismHaptics
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 
 // ---------------- 凭证中心 ----------------
@@ -78,6 +87,7 @@ fun CredentialsCenterScreen(
 ) {
     val messenger = LocalPrismMessenger.current
     val haptics = rememberPrismHaptics()
+    val motion = rememberPrismMotion()
     val scope = rememberCoroutineScope()
     val health = rememberAccountHealth()
     val (cred, refreshCred) = rememberCredentialSnapshot(ServiceLocator.credentials)
@@ -226,35 +236,51 @@ fun CredentialsCenterScreen(
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        if (health.checking) {
-                            PrismLoadingIndicator(size = 20.dp)
-                        } else {
-                            PrismTextButton(onClick = {
-                                health.check(scope) { results ->
-                                    val failures = results.filterNot { it.second.isOk }
-                                    val actionable = failures.filter { it.second.state != AccountCheckState.UNBOUND }
-                                    when {
-                                        results.all { it.second.state == AccountCheckState.UNBOUND } ->
-                                            messenger.info("还没有绑定平台账号")
-                                        actionable.isNotEmpty() ->
-                                            messenger.warning(accountCheckSummary(actionable))
-                                        failures.isEmpty() ->
-                                            messenger.success("四个平台账号均正常")
-                                        else ->
-                                            messenger.success("已保存的账号正常")
+                        // 检查中 ↔ 可检查：按钮和转圈同一位置交叉淡入，避免行尾控件"闪一下"。
+                        Crossfade(
+                            targetState = health.checking,
+                            animationSpec = motion.tween(PrismMotion.Fast),
+                            label = "credential-check-action",
+                        ) { checking ->
+                            if (checking) {
+                                PrismLoadingIndicator(size = 20.dp)
+                            } else {
+                                PrismTextButton(onClick = {
+                                    health.check(scope) { results ->
+                                        val failures = results.filterNot { it.second.isOk }
+                                        val actionable = failures.filter { it.second.state != AccountCheckState.UNBOUND }
+                                        when {
+                                            results.all { it.second.state == AccountCheckState.UNBOUND } ->
+                                                messenger.info("还没有绑定平台账号")
+                                            actionable.isNotEmpty() ->
+                                                messenger.warning(accountCheckSummary(actionable))
+                                            failures.isEmpty() ->
+                                                messenger.success("四个平台账号均正常")
+                                            else ->
+                                                messenger.success("已保存的账号正常")
+                                        }
                                     }
+                                }, enabled = !health.checking) {
+                                    Icon(Icons.Outlined.Sync, null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("检查", maxLines = 1)
                                 }
-                            }, enabled = !health.checking) {
-                                Icon(Icons.Outlined.Sync, null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("检查", maxLines = 1)
                             }
                         }
                     }
-                    if (health.states.isNotEmpty()) {
-                        Spacer(Modifier.height(4.dp))
-                        AccountPlatform.All.forEach { platform ->
-                            CheckResultRow(platform, health.stateOf(platform))
+                    // 结论区随体检展开/收起，四条结论不再突然插进卡片底部。
+                    AnimatedVisibility(
+                        visible = health.states.isNotEmpty(),
+                        enter = fadeIn(motion.tween(PrismMotion.Quick)) +
+                            expandVertically(motion.spec(PrismMotion.springSmooth())),
+                        exit = fadeOut(motion.tween(PrismMotion.Fast)) +
+                            shrinkVertically(motion.spec(PrismMotion.springSmooth())),
+                    ) {
+                        Column {
+                            Spacer(Modifier.height(4.dp))
+                            AccountPlatform.All.forEach { platform ->
+                                CheckResultRow(platform, health.stateOf(platform))
+                            }
                         }
                     }
                 }
@@ -341,45 +367,57 @@ private fun PlatformCard(
 /** 体检结论行：只在本页展示逐平台结论，正常/失效/不可用各自的图标与语义色。 */
 @Composable
 private fun CheckResultRow(platform: AccountPlatform, state: AccountCheckUi) {
+    val motion = rememberPrismMotion()
     Row(
         Modifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(platform.label, style = bodyStyle(), modifier = Modifier.weight(1f))
-        when (state) {
-            AccountCheckUi.Idle -> Text("未检查", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            AccountCheckUi.Checking -> Text("检查中", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            AccountCheckUi.Ok -> {
-                Icon(
-                    Icons.Outlined.CheckCircle,
-                    contentDescription = null,
-                    tint = PrismStatus.success(),
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text("正常", style = footnoteStyle(), color = PrismStatus.success())
-            }
-            AccountCheckUi.Expired -> {
-                Icon(
-                    Icons.Outlined.ErrorOutline,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text("登录已失效，重新登录", style = footnoteStyle(), color = MaterialTheme.colorScheme.error)
-            }
-            AccountCheckUi.Unbound -> Text("未绑定", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            AccountCheckUi.Unavailable -> {
-                Icon(
-                    Icons.Outlined.ErrorOutline,
-                    contentDescription = null,
-                    tint = PrismStatus.warning(),
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text("网络或服务暂不可用，稍后重试", style = footnoteStyle(), color = PrismStatus.warning())
-            }
+        // 结论从「检查中」落到正常/失效/不可用时淡入替换，不做硬切。
+        Crossfade(
+            targetState = state,
+            animationSpec = motion.tween(PrismMotion.Fast),
+            label = "check-result-state",
+        ) { current ->
+            CheckResultTrailing(current)
         }
+    }
+}
+
+@Composable
+private fun CheckResultTrailing(state: AccountCheckUi) {
+    when (state) {
+        AccountCheckUi.Idle -> Text("未检查", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AccountCheckUi.Checking -> Text("检查中", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AccountCheckUi.Ok -> CheckResultIcon(Icons.Outlined.CheckCircle, PrismStatus.success(), "正常")
+        AccountCheckUi.Expired -> CheckResultIcon(
+            Icons.Outlined.ErrorOutline,
+            MaterialTheme.colorScheme.error,
+            "登录已失效，重新登录",
+        )
+        AccountCheckUi.Unbound -> Text("未绑定", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AccountCheckUi.Unavailable -> CheckResultIcon(
+            Icons.Outlined.ErrorOutline,
+            PrismStatus.warning(),
+            "网络或服务暂不可用，稍后重试",
+        )
+    }
+}
+
+@Composable
+private fun CheckResultIcon(
+    icon: ImageVector,
+    tint: Color,
+    text: String,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(text, style = footnoteStyle(), color = tint)
     }
 }

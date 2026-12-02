@@ -111,6 +111,8 @@ fun <T> StateContent(
     state: UiState<T>,
     modifier: Modifier = Modifier,
     emptyIcon: ImageVector? = null,
+    emptyTitle: String = "暂无数据",
+    emptyAction: (@Composable () -> Unit)? = null,
     retryText: String = "重试",
     onRetry: () -> Unit = {},
     ready: @Composable (T) -> Unit,
@@ -148,8 +150,9 @@ fun <T> StateContent(
                 ) {
                     NullStatus(
                         icon = emptyIcon ?: Icons.Rounded.Inbox,
-                        title = "暂无数据",
+                        title = emptyTitle,
                         subtitle = current.hint,
+                        action = emptyAction,
                     )
                 }
                 is UiState.Ready -> ready(current.data)

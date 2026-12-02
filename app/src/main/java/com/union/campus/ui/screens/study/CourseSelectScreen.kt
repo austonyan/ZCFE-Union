@@ -36,16 +36,14 @@ import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
+import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.IconBadge
-import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
-import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismLoadingBlock
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismTextButton
@@ -72,8 +70,10 @@ fun CourseSelectScreen(
     val jw = ServiceLocator.jwRepository
     var state by remember { mutableStateOf<UiState<List<SelectableCourse>>>(UiState.Loading) }
     var selectedCourseId by rememberSaveable { mutableStateOf<String?>(null) }
+    var reload by remember { mutableStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reload) {
+        state = UiState.Loading
         if (!jw.isBound()) {
             state = UiState.Empty("登录教务后查看可选课程")
             return@LaunchedEffect
@@ -117,18 +117,17 @@ fun CourseSelectScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            when (val s = state) {
-                is UiState.Loading -> PrismLoadingBlock(label = "可选课程加载中")
-                is UiState.Failed -> PrismErrorState(
-                    message = s.message,
-                    hint = "到「我的 → 凭证中心」重新登录教务".takeIf { s.isAuth },
-                )
-                is UiState.Empty -> NullStatus(Icons.Rounded.HowToVote, s.hint)
-                is UiState.Ready -> {
-                    val selectedCourse = s.data.firstOrNull { it.id == selectedCourseId }
+            StateContent(
+                state = state,
+                emptyIcon = Icons.Rounded.HowToVote,
+                emptyTitle = "暂无可选课程",
+                onRetry = { reload++ },
+            ) { list ->
+                val selectedCourse = list.firstOrNull { it.id == selectedCourseId }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PrismSection(title = "选择课程") {
                         PrismGroupedList(modifier = Modifier.selectableGroup()) {
-                            s.data.forEachIndexed { i, c ->
+                            list.forEachIndexed { i, c ->
                                 PrismRow(
                                     title = c.name,
                                     modifier = Modifier.selectable(

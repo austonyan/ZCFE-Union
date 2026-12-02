@@ -1,5 +1,6 @@
 package com.union.campus.ui.screens.me
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -13,6 +14,8 @@ import com.mikepenz.aboutlibraries.ui.compose.produceLibraries
 import com.union.campus.R
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.prism.PrismLoadingBlock
+import com.union.campus.ui.prism.PrismMotion
+import com.union.campus.ui.prism.rememberPrismMotion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -39,19 +42,27 @@ fun LicensesScreen(
                     .use { it.readText() }
             }
         }
-        val libs = libraries
-        if (libs == null) {
-            Box(
-                Modifier.fillMaxSize().padding(padding),
-                contentAlignment = Alignment.Center,
-            ) {
-                PrismLoadingBlock(label = "正在读取开源许可")
+        val motion = rememberPrismMotion()
+        val loaded = libraries
+        // 读取完成时列表淡入、骨架淡出，不再让整页"啪"地换掉。
+        Crossfade(
+            targetState = loaded,
+            animationSpec = motion.tween(PrismMotion.Quick),
+            label = "licenses-state",
+        ) { libs ->
+            if (libs == null) {
+                Box(
+                    Modifier.fillMaxSize().padding(padding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PrismLoadingBlock(label = "正在读取开源许可")
+                }
+            } else {
+                LibrariesContainer(
+                    libraries = libs,
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                )
             }
-        } else {
-            LibrariesContainer(
-                libraries = libs,
-                modifier = Modifier.fillMaxSize().padding(padding),
-            )
         }
     }
 }

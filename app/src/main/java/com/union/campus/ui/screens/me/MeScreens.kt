@@ -47,6 +47,7 @@ import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
+import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
@@ -163,8 +164,9 @@ fun ProfileScreen(
                 }
             }
             Spacer(Modifier.height(16.dp))
-            Text(
-                "已保存 ${bound.count { it.value }} / ${AccountPlatform.All.size} 个平台账号",
+            // 绑定/退出会让计数变化：等宽数字 + 上滑淡入，宽度不抖。
+            PrismAnimatedText(
+                text = "已保存 ${bound.count { it.value }} / ${AccountPlatform.All.size} 个平台账号",
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

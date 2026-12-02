@@ -1,5 +1,10 @@
 package com.union.campus.ui.screens.life
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -54,6 +59,8 @@ import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
+import com.union.campus.ui.prism.PrismMotion
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.CardHeader
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
@@ -70,6 +77,15 @@ import com.union.campus.ui.prism.surfaceColorOf
 
 // ---------------- 洗浴首页 ----------------
 
+/** 洗浴设备区的呈现阶段：仅用于状态淡入淡出，不承载业务判断。 */
+private sealed interface ShowerDevicesPhase {
+    data object Loading : ShowerDevicesPhase
+    data class Error(val message: String) : ShowerDevicesPhase
+    data object Unbound : ShowerDevicesPhase
+    data class Empty(val deviceError: String?) : ShowerDevicesPhase
+    data object Ready : ShowerDevicesPhase
+}
+
 /** 洗浴：位置/设备、预约等待、排队叫号与钱包入口；启动必须经过预约。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,6 +101,7 @@ fun ShowerScreen(
     val settings = ServiceLocator.settings
     val messenger = LocalPrismMessenger.current
     val haptics = rememberPrismHaptics()
+    val motion = rememberPrismMotion()
 
     var orgs by remember { mutableStateOf<List<ShowerOrg>>(emptyList()) }
     var orgAreas by remember { mutableStateOf<List<ShowerOrg>>(emptyList()) }
@@ -896,13 +913,29 @@ fun ShowerScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
+            val devicesPhase: ShowerDevicesPhase = when {
+                loading -> ShowerDevicesPhase.Loading
+                error != null && shower.isBound() -> ShowerDevicesPhase.Error(error ?: "")
+                !shower.isBound() -> ShowerDevicesPhase.Unbound
+                devices.isEmpty() -> ShowerDevicesPhase.Empty(deviceError)
+                else -> ShowerDevicesPhase.Ready
+            }
+            AnimatedContent(
+                targetState = devicesPhase,
+                contentKey = { it::class },
+                transitionSpec = {
+                    fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
+                        fadeOut(motion.tween(PrismMotion.Fast))
+                },
+                label = "shower-devices",
+            ) { dp ->
             when {
-                loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4, showHero = false)
-                error != null && shower.isBound() -> PrismErrorState(
-                    message = error ?: "",
+                dp is ShowerDevicesPhase.Loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4, showHero = false)
+                dp is ShowerDevicesPhase.Error -> PrismErrorState(
+                    message = dp.message,
                     onRetry = { reload() },
                 )
-                !shower.isBound() -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                dp is ShowerDevicesPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     NullStatus(Icons.Rounded.Shower, "洗浴未绑定", "登录大白U帮后查看空闲设备与排队状态")
                     PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.Shower, null)
@@ -910,10 +943,10 @@ fun ShowerScreen(
                         Text("登录大白U帮")
                     }
                 }
-                devices.isEmpty() -> NullStatus(
+                dp is ShowerDevicesPhase.Empty -> NullStatus(
                     Icons.Rounded.Shower,
-                    if (deviceError != null) "设备加载失败" else "暂无设备数据",
-                    deviceError ?: "切换区域查看设备",
+                    if (dp.deviceError != null) "设备加载失败" else "暂无设备数据",
+                    dp.deviceError ?: "切换区域查看设备",
                 )
                 else -> {
                     val using = devices.count { it.state == 1 }
@@ -951,6 +984,7 @@ fun ShowerScreen(
                             )
                         }
                     }
+                    Column(Modifier.fillMaxWidth().animateContentSize()) {
                     devices.chunked(2).forEach { rowDevices ->
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             rowDevices.forEach { d ->
@@ -985,7 +1019,9 @@ fun ShowerScreen(
                         }
                         Spacer(Modifier.height(12.dp))
                     }
+                    }
                 }
+            }
             }
             Spacer(Modifier.height(12.dp))
         }

@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismShapeRole
 
@@ -55,7 +56,12 @@ internal fun LifeServiceCard(
         }
         if (value != "—") {
             Spacer(Modifier.height(16.dp))
-            Text(value, style = MaterialTheme.typography.headlineLarge, color = onContainer)
+            // 动态数字走平滑：上滑淡入 + 等宽数字，避免刷新时宽度跳动。
+            PrismAnimatedText(
+                text = value,
+                style = MaterialTheme.typography.headlineLarge,
+                color = onContainer,
+            )
             Spacer(Modifier.height(4.dp))
         } else {
             // Missing data is guidance, not a giant metric; keep the next service in view.

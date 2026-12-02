@@ -1,6 +1,7 @@
 package com.union.campus.ui.screens.life
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -44,6 +45,7 @@ import com.union.campus.domain.TimetableData
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
+import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.PrismTextButton
@@ -55,6 +57,13 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.time.LocalDate
 import java.time.ZoneId
+
+/** 结果层的过渡键：日期/节次/楼栋任一变化都触发整体淡入淡出。 */
+private data class ClassroomQuery(
+    val dateIso: String,
+    val sections: List<Int>,
+    val buildingId: String,
+)
 
 /** 空闲教室：日期/节次/楼栋筛选、按节次方块与跨楼栋查询。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -270,8 +279,13 @@ fun FreeClassroomsScreen(
                 }
             }
 
+            // 清空筛选供空态按钮复用；在内容层之外捕获，避免被下方同名快照遮蔽。
+            val clearClassroomFilters: () -> Unit = {
+                sectionFilters = emptyList()
+                buildingId = ""
+            }
             AnimatedContent(
-                targetState = dateIso,
+                targetState = ClassroomQuery(dateIso, sectionFilters, buildingId),
                 transitionSpec = {
                     fadeIn(motion.tween(210, delayMillis = 90)) togetherWith
                         fadeOut(motion.tween(90))
@@ -280,7 +294,11 @@ fun FreeClassroomsScreen(
                     .weight(1f)
                     .fillMaxWidth(),
                 label = "classroom-date-content",
-            ) { shownDate ->
+            ) { query ->
+                // 用目标快照的筛选值渲染这一层：过渡时新旧两层各按各自条件显示，避免结果瞬切。
+                val shownDate = query.dateIso
+                val sectionFilters = query.sections
+                val buildingId = query.buildingId
                 val shownDateObj = remember(shownDate) {
                     runCatching { LocalDate.parse(shownDate) }.getOrDefault(today)
                 }
@@ -327,7 +345,7 @@ fun FreeClassroomsScreen(
                         room.sections.isNotEmpty() && room.sections.all { it == true }
                     }
 
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().animateContentSize()) {
                     if (buildingId.isBlank() && buildings.isNotEmpty() && awaiting && loading) {
                         Text(
                             "已查 $finishedCount/${targetBuildings.size} 栋",
@@ -337,8 +355,8 @@ fun FreeClassroomsScreen(
                         )
                     }
                     if (matchingRooms.isNotEmpty()) {
-                        Text(
-                            "${matchingRooms.size} 间教室 · ${matchingGroups.size} 栋楼" + if (awaiting) "（查询中）" else "",
+                        PrismAnimatedText(
+                            text = "${matchingRooms.size} 间教室 · ${matchingGroups.size} 栋楼" + if (awaiting) "（查询中）" else "",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -380,18 +398,13 @@ fun FreeClassroomsScreen(
                         )
 
                         shownRooms.isEmpty() && shownFailures.isNotEmpty() -> PrismErrorState(
-                            message = shownFailures.values.first(),
+                            message = shownFailures.values.firstOrNull() ?: "",
                             hint = "部分楼栋查询失败，请稍后重试",
                             onRetry = retryFailed,
                         )
 
                         matchingRooms.isEmpty() -> if (shownRooms.isNotEmpty()) {
-                            FilteredEmptyState(
-                                onClear = {
-                                    sectionFilters = emptyList()
-                                    buildingId = ""
-                                },
-                            )
+                            FilteredEmptyState(onClear = clearClassroomFilters)
                         } else {
                             NoClassroomsState(
                                 allBuildings = buildingId.isBlank(),

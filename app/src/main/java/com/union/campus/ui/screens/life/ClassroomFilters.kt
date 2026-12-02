@@ -1,6 +1,8 @@
 package com.union.campus.ui.screens.life
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +54,7 @@ import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.rememberPrismHaptics
+import com.union.campus.ui.prism.prismPressScale
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.withAlpha
 import java.time.Instant
@@ -95,6 +98,7 @@ internal fun DateFilterControl(
 ) {
     val shape = remember { PrismShape(Float.MAX_VALUE) }
     val accent = MaterialTheme.colorScheme.primary
+    val dateInteraction = remember { MutableInteractionSource() }
     Surface(
         modifier = modifier.minimumInteractiveComponentSize(),
         shape = shape,
@@ -107,7 +111,14 @@ internal fun DateFilterControl(
                 modifier = Modifier
                     .weight(1f)
                     .clip(shape)
-                    .clickable(role = Role.Button, onClickLabel = "选择日期", onClick = onClick)
+                    .clickable(
+                        interactionSource = dateInteraction,
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                        onClickLabel = "选择日期",
+                        onClick = onClick,
+                    )
+                    .prismPressScale(dateInteraction)
                     .heightIn(min = 48.dp)
                     .padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -140,14 +151,21 @@ private fun DateArrow(
     onClick: () -> Unit,
 ) {
     val haptics = rememberPrismHaptics()
+    val interaction = remember { MutableInteractionSource() }
     Box(
         Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .clickable(enabled = enabled, role = Role.Button) {
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+            ) {
                 haptics.tap()
                 onClick()
-            },
+            }
+            .prismPressScale(interaction, enabled = enabled),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -175,6 +193,8 @@ internal fun FilterPill(
 ) {
     val haptics = rememberPrismHaptics()
     val shape = remember { PrismShape(Float.MAX_VALUE) }
+    val pillInteraction = remember { MutableInteractionSource() }
+    val clearInteraction = remember { MutableInteractionSource() }
     val container = if (selected) MaterialTheme.colorScheme.secondaryContainer else surfaceColorOf(SurfaceLevel.Inset)
     val content = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
@@ -197,10 +217,15 @@ internal fun FilterPill(
                     .then(if (fillWidth) Modifier.weight(1f) else Modifier)
                     .heightIn(min = 48.dp)
                     .clip(shape)
-                    .clickable(role = Role.Button) {
+                    .clickable(
+                        interactionSource = pillInteraction,
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                    ) {
                         haptics.select()
                         onClick()
                     }
+                    .prismPressScale(pillInteraction)
                     .padding(
                         start = 14.dp,
                         end = if (onClear != null) 6.dp else 14.dp,
@@ -213,10 +238,16 @@ internal fun FilterPill(
                     Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .clickable(role = Role.Button, onClickLabel = "清除筛选") {
+                        .clickable(
+                            interactionSource = clearInteraction,
+                            indication = LocalIndication.current,
+                            role = Role.Button,
+                            onClickLabel = "清除筛选",
+                        ) {
                             haptics.tap()
                             onClear()
-                        },
+                        }
+                        .prismPressScale(clearInteraction),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

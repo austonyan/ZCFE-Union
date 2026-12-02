@@ -743,6 +743,7 @@ fun NullStatus(
     title: String,
     subtitle: String = "",
     modifier: Modifier = Modifier,
+    action: (@Composable () -> Unit)? = null,
 ) {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
@@ -780,6 +781,9 @@ fun NullStatus(
                     textAlign = TextAlign.Center,
                 )
             }
+        }
+        if (action != null) {
+            StaggerItem(shown, 3) { action() }
         }
     }
 }
