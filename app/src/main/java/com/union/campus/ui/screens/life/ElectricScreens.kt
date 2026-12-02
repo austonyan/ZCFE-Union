@@ -546,6 +546,9 @@ fun ElectricScreen(
                 else -> {
                     val b = balance
                     if (b != null) {
+                    // AnimatedContent 的内容层是层叠容器，不继承外层 Column 的排版：
+                    // ready 态的多张卡片必须自己用 Column 串起来，否则全部叠在同一位置。
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     val price = ElectricStats.unitPrice(b)
                     val days = estimateDays(b)
                     val weekDays = b.weekUseList.takeLast(7).map { ElectricUsageDay(it.date, it.use) }
@@ -711,6 +714,7 @@ fun ElectricScreen(
                             Spacer(Modifier.height(6.dp))
                             Text(b.lineStatus, style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                    }
                     }
                     }
                 }

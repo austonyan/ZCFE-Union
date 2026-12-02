@@ -949,6 +949,9 @@ fun ShowerScreen(
                     dp.deviceError ?: "切换区域查看设备",
                 )
                 else -> {
+                    // AnimatedContent 的内容层是层叠容器，不继承外层 Column 的排版：
+                    // 提示行 / 设备标题 / 预约按钮 / 设备网格必须自己用 Column 串起来。
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     val using = devices.count { it.state == 1 }
                     val reserved = devices.count { it.state == 2 }
                     PrismActionRow {
@@ -1018,6 +1021,7 @@ fun ShowerScreen(
                             if (rowDevices.size == 1) Spacer(Modifier.weight(1f))
                         }
                         Spacer(Modifier.height(12.dp))
+                    }
                     }
                     }
                 }
