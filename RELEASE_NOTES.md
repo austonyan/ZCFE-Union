@@ -1,4 +1,4 @@
-<!-- release: v0.3.4 -->
+<!-- release: v0.3.5 -->
 <!--
 本文件是「本次发版」的 Release 正文，优先级高于 CHANGELOG.md。
 每次带 tag 发版前必须：
@@ -8,19 +8,16 @@
 -->
 
 ### 新增
-- 品牌启动页：冷启动不再闪白（core-splashscreen + Compose 首帧兜底）
-- 洗浴「再来一次上次设备」快捷预约：记住上次设备与位置，一键复用
-- 空闲教室 / 洗浴页内手动刷新入口
+- 洗浴账本：洗浴页显示本月洗澡次数、总时长与花费（按消费明细聚合）
 
 ### 体验
-- 登录/绑定页返回「放弃填写？」确认，避免误丢输入
-- 可访问性：补全非装饰性图标 contentDescription
-- 动效收尾：剩余列表项 animateItem、可展开区块 animateContentSize
+- 今日页生活卡：电费副标题改为「今日 X 度」，去掉「预计可用天数」，与洗浴格更协调
+- 刷新按钮统一为「按钮内图标转圈」，去掉点击后额外冒出的加载动画
+- 学习通作业支持点击行内展开详情（课程 / 截止 / 状态 / 题量 / 总分 / 开始时间，可打开原作业），不新增页面
+- 关于页「郑财校园」品牌卡改为随主题取色的流光描边动效（卡内保持固定品牌色）
 
-### 工程
-- 新增 GitHub Actions CI 与 Release 发布流水线（verify 关卡 + 签名构建 + 自动发版）
-- 修复设备端 5 项既有测试失败；新增 ShowerReadyLayoutTest
-- lint 清理（StaticFieldLeak 等），保持 0 error
+### 精简
+- 移除「教材确认 / 免修申请 / 学籍异动」三个低频入口及教材页
 
 ### 校验
-- 单元测试 171 项全过；versionCode 71 / versionName 0.3.4；v2 签名 CN=Zhengcai Union
+- 单元测试 171 项全过；lint 0 error；versionCode 72 / versionName 0.3.5；v2 签名 CN=Zhengcai Union
