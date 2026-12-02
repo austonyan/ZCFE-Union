@@ -1,6 +1,10 @@
 package com.union.campus.ui.screens.today
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,16 +23,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.RateReview
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -47,17 +47,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.union.campus.di.ServiceLocator
-import com.union.campus.domain.CourseCell
 import com.union.campus.domain.BuildingGroup
+import com.union.campus.domain.CourseCell
 import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.ElectricLowState
 import com.union.campus.domain.MorningSlot
@@ -73,27 +70,21 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCorner
-import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismIconButton
-import com.union.campus.ui.prism.PrismMetricCard
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
-import com.union.campus.ui.prism.PrismPageHeader
-import com.union.campus.ui.prism.PrismRow
-import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.bodyStyle
-import com.union.campus.ui.prism.caption1Style
-import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
-import com.union.campus.ui.prism.metricStyle
+import com.union.campus.ui.prism.metricSmallStyle
 import com.union.campus.ui.prism.prismCourseContainer
 import com.union.campus.ui.prism.prismCourseOnContainer
+import com.union.campus.ui.prism.prismPressScale
 import com.union.campus.ui.prism.prismShape
-import com.union.campus.ui.prism.prismTextFaint
 import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.rememberPrismHaptics
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.withAlpha
@@ -101,8 +92,11 @@ import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.screens.life.estimateDays
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/** 今天页：下一节课、今日时间轨、生活速览、待办。 */
+/** 今天页：今日课程概览、按上下午/晚上分组的课程、生活速览、待办。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(
@@ -123,6 +117,7 @@ fun TodayScreen(
     val shower = ServiceLocator.showerRepository
     val settings = ServiceLocator.settings
     val haptics = rememberPrismHaptics()
+    val motion = rememberPrismMotion()
 
     var timetable by remember { mutableStateOf<TimetableData?>(null) }
     var todos by remember { mutableStateOf<List<TodoItem>>(emptyList()) }
@@ -217,6 +212,9 @@ fun TodayScreen(
     val (current, next) = remember(todayCells, scheduleConfig, nowTick) {
         computeCurrentNext(todayCells, scheduleConfig, nowTick)
     }
+    val courseGroups = remember(todayCells, scheduleConfig) {
+        groupTodayCells(todayCells, scheduleConfig)
+    }
     val classReminder = if (remindEnabled && remindClass) {
         next?.let { cell ->
             val start = TimetableSchedule.courseSchedule(cell, scheduleConfig)?.start
@@ -260,24 +258,14 @@ fun TodayScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                PrismPageHeader(
-                    title = "今天",
-                    subtitle = listOfNotNull(
-                        SemesterCalc.dateText(nowTick),
-                        timetable?.let { "第 ${it.week} 周" },
-                    ).joinToString(" · "),
-                    actions = {
-                        PrismIconButton(
-                            icon = Icons.Outlined.Notifications,
-                            contentDescription = "提醒中心",
-                            onClick = onOpenReminders,
-                        )
-                    },
+            item(key = "header") {
+                TodayPageHeader(
+                    day = today,
+                    nowTick = nowTick,
                 )
             }
             classReminder?.let { (cell, minutes) ->
-                item {
+                item(key = "classReminder") {
                     PrismNoticeBanner(
                         title = if (minutes <= 0) "即将上课" else "距上课 $minutes 分钟",
                         message = listOfNotNull(
@@ -286,12 +274,17 @@ fun TodayScreen(
                         ).joinToString(" · "),
                         tone = PrismNoticeTone.Info,
                         icon = Icons.Rounded.Notifications,
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = motion.tween(PrismMotion.Quick),
+                            placementSpec = motion.springSmooth(),
+                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                        ),
                         // 整卡可点已足够；去掉嵌套按钮，避免读屏出现两个指向同一动作的目标。
                         onClick = onOpenTimetable,
                     )
                 }
             }
-            item {
+            item(key = "hero") {
                 NextClassHero(
                     current = current,
                     next = next,
@@ -302,110 +295,86 @@ fun TodayScreen(
                     onClick = onOpenTimetable,
                 )
             }
-            if (todayCells.isNotEmpty()) item {
-                PrismSection(
-                    title = "今日课程",
-                    action = {
-                        Text(
-                            "${todayCells.size} 节课",
-                            style = footnoteStyle(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
+            if (courseGroups.isNotEmpty()) item(key = "todayCourses") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateItem(
+                            fadeInSpec = motion.tween(PrismMotion.Quick),
+                            placementSpec = motion.springSmooth(),
+                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    TodayCourseRail(
-                        cells = todayCells,
-                        config = scheduleConfig,
-                        current = current,
-                        next = next,
-                        onOpenCourse = onOpenCourse,
-                    )
-                }
-            }
-
-            item {
-                PrismSection(title = "生活") {
-                    Row(
-                        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        val days = electricBalance?.let { estimateDays(it) } ?: "—"
-                        val low = ElectricLowState.isLow(electricBalance, lowElectricThreshold)
-                        PrismMetricCard(
-                            label = if (low) "电费 · 余量偏低" else "电费",
-                            value = electricBalance?.let { "${it.kwh} 度" } ?: "—",
-                            subtitle = electricBalance?.let {
-                                val dayText = if (days == "—") "可用天数未知" else "预计可用 $days 天"
-                                "$dayText · 今日 ${it.todayUse.ifBlank { "—" }} 度"
-                            } ?: "查看余额与用量",
-                            icon = Icons.Rounded.Bolt,
-                            accent = if (low) PrismStatus.onWarningContainer() else MaterialTheme.colorScheme.onSurfaceVariant,
-                            containerColor = if (low) PrismStatus.warningContainer() else surfaceColorOf(SurfaceLevel.Card),
-                            contentColor = if (low) PrismStatus.onWarningContainer() else MaterialTheme.colorScheme.onSurface,
-                            compact = true,
-                            onClick = onOpenElectric,
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
-                        PrismMetricCard(
-                            label = "洗浴",
-                            value = showerArea?.let { "${it.idleNum} / ${it.totalNum}" } ?: "暂无数据",
-                            subtitle = showerArea?.let { "空闲 · 排队 ${it.queueNum} 人" } ?: "查看空闲设备与排队",
-                            icon = Icons.Rounded.WaterDrop,
-                            accent = MaterialTheme.colorScheme.onSurfaceVariant,
-                            containerColor = surfaceColorOf(SurfaceLevel.Card),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            compact = true,
-                            onClick = onOpenShower,
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                    courseGroups.forEach { (label, cells) ->
+                        TodayCourseGroup(
+                            label = label,
+                            cells = cells,
+                            config = scheduleConfig,
+                            current = current,
+                            nowTick = nowTick,
+                            onOpenCourse = onOpenCourse,
                         )
                     }
                 }
             }
 
-            if (todos.isNotEmpty()) {
-                item {
-                    PrismSection(title = "待办 · ${todos.size}") {
-                        PrismGroupedList {
-                            todos.forEach { todo ->
-                                val icon = when (todo.type) {
-                                    "evaluation" -> Icons.Rounded.RateReview
-                                    "exam" -> Icons.Rounded.Event
-                                    "lowElectric" -> Icons.Rounded.Bolt
-                                    "homework" -> Icons.AutoMirrored.Rounded.Assignment
-                                    else -> Icons.Rounded.Event
-                                }
-                                PrismRow(
-                                    title = todo.title,
-                                    subtitle = todo.subtitle,
-                                    leading = { IconBadge(icon) },
-                                    onClick = when (todo.deepLink) {
-                                        "evaluation" -> onOpenEvaluation
-                                        "exams" -> onOpenExams
-                                        "electric" -> onOpenElectric
-                                        "homework" -> onOpenHomework
-                                        else -> null
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
+            item(key = "life") {
+                TodayLifeSection(
+                    electricBalance = electricBalance,
+                    lowElectricThreshold = lowElectricThreshold,
+                    showerArea = showerArea,
+                    onOpenElectric = onOpenElectric,
+                    onOpenShower = onOpenShower,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = motion.tween(PrismMotion.Quick),
+                        placementSpec = motion.springSmooth(),
+                        fadeOutSpec = motion.tween(PrismMotion.Fast),
+                    ),
+                )
             }
 
-            item {
+            // 待办常驻：没有待办时也保留一块柔和空态，「今天该做什么」不随时有时无。
+            item(key = "todos") {
+                TodayTodoSection(
+                    todos = todos,
+                    onOpenEvaluation = onOpenEvaluation,
+                    onOpenExams = onOpenExams,
+                    onOpenElectric = onOpenElectric,
+                    onOpenHomework = onOpenHomework,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = motion.tween(PrismMotion.Quick),
+                        placementSpec = motion.springSmooth(),
+                        fadeOutSpec = motion.tween(PrismMotion.Fast),
+                    ),
+                )
+            }
+
+            item(key = "lifeAll") {
                 PrismCard(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().animateItem(
+                        fadeInSpec = motion.tween(PrismMotion.Quick),
+                        placementSpec = motion.springSmooth(),
+                        fadeOutSpec = motion.tween(PrismMotion.Fast),
+                    ),
                     onClick = onOpenLife,
                     containerColor = surfaceColorOf(SurfaceLevel.Card),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("查看全部生活服务", style = bodyStyle(), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                        Text(
+                            text = "查看全部生活服务",
+                            style = bodyStyle(),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowForward,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
@@ -413,6 +382,42 @@ fun TodayScreen(
         }
     }
 }
+
+// ---------------- 顶部标题（居中 + 右侧圆形 tonal 按钮） ----------------
+
+@Composable
+private fun TodayPageHeader(
+    day: Int,
+    nowTick: Long,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = todayWeekLabel(day),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = todayDateLine(nowTick),
+            style = footnoteStyle(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}
+
+// ---------------- Hero 卡：上课态 / 无课态，两套固定高度 ----------------
+
+/** 上课态固定高度（内容容器高度，不随内容增减跳变）。 */
+private val inClassHeight = 150.dp
+
+/** 无课态固定高度。 */
+private val idleHeight = 104.dp
 
 @Composable
 private fun NextClassHero(
@@ -424,248 +429,541 @@ private fun NextClassHero(
     nowTick: Long,
     onClick: () -> Unit,
 ) {
-    val cell = current ?: next
-    val info = cell?.let { TimetableSchedule.courseSchedule(it, config) }
-    val container = cell?.let { prismCourseContainer(it.name) } ?: surfaceColorOf(SurfaceLevel.Card)
-    val onContainer = cell?.let { prismCourseOnContainer(it.name) } ?: MaterialTheme.colorScheme.onSurface
-    val status = when {
-        current != null -> "正在上课"
-        next != null -> "下一节"
-        hasClassesToday -> "今日课程已结束"
-        else -> "今日无课"
-    }
+    val containerColor = if (current != null) prismCourseContainer(current.name) else surfaceColorOf(SurfaceLevel.Card)
+    val onContainer = if (current != null) prismCourseOnContainer(current.name) else MaterialTheme.colorScheme.onSurface
+    val railShape = prismShape(PrismCorner.Sm)
 
     PrismCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
-        containerColor = container,
+        containerColor = containerColor,
         corner = PrismCorner.Xxl,
-        contentPadding = PaddingValues(if (cell == null) 16.dp else 20.dp),
+        contentPadding = PaddingValues(20.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-            Text(
-                text = cell?.name ?: when {
-                    !hasTimetable -> "课表未同步"
-                    hasClassesToday -> "今日课程已结束"
-                    else -> "今日无课"
-                },
-                style = if (cell == null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = onContainer,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            // 静态状态几何，不靠循环动效表达「正在上课」。
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(if (current != null) prismShape(PrismCorner.Md) else CircleShape)
-                    .background(onContainer.withAlpha(PrismAlpha.ContainerTint)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = when {
-                        current != null -> Icons.Rounded.MenuBook
-                        next != null -> Icons.Rounded.Schedule
-                        hasClassesToday -> Icons.Rounded.Check
-                        else -> Icons.Rounded.MenuBook
-                    },
-                    contentDescription = null,
-                    tint = onContainer,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-        }
-        if (cell != null) {
-            Spacer(Modifier.height(12.dp))
-            HeroChip(status, onContainer)
-            Spacer(Modifier.height(24.dp))
-            if (cell.location.isNotBlank()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = onContainer, modifier = Modifier.size(20.dp))
-                    Text(cell.location, style = MaterialTheme.typography.titleLarge, color = onContainer, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                }
-                Spacer(Modifier.height(8.dp))
-            }
-            val detail = listOfNotNull(
-                cell.teacher.takeIf { it.isNotBlank() },
-                cell.sections.takeIf { it.isNotBlank() },
-            ).joinToString(" · ")
-            if (detail.isNotBlank()) {
-                Text(detail, style = footnoteStyle(), color = prismTextMuted(onContainer), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.height(20.dp))
-            info?.let {
-                Text(
-                    text = "${it.start}–${it.end}",
-                    style = metricStyle(),
-                    color = onContainer,
-                )
-            }
-            Text(
-                text = if (current != null) currentRemainingText(current, config, nowTick) ?: "正在上课"
-                else countdownText(cell, config, nowTick)?.let { "$it 后开始" } ?: "即将开始",
-                style = subheadlineStyle(),
-                color = prismTextMuted(onContainer),
-            )
+        // 两套固定高度：内容容器高度只由「是否正在上课」决定（inClassHeight / idleHeight），
+        // 与内容多少无关；秒级刷新时高度恒定，不随秒数/文案增减跳变。
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .height(if (current != null) inClassHeight else idleHeight),
+            verticalArrangement = if (current != null) Arrangement.Top else Arrangement.Center,
+        ) {
             if (current != null) {
-                Spacer(Modifier.height(12.dp))
-                val progress = classProgress(cell, true, config, nowTick)
-                val railShape = prismShape(PrismCorner.Sm)
+                // 顶行：左「正在上课」｜右「距下课 X 分钟」
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "正在上课",
+                        style = footnoteStyle(),
+                        fontWeight = FontWeight.Bold,
+                        color = onContainer,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = currentRemainingText(current, config, nowTick) ?: "正在上课",
+                        style = footnoteStyle().copy(fontFeatureSettings = "tnum"),
+                        color = onContainer,
+                        maxLines = 1,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = current.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = onContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val subtitle = listOfNotNull(
+                    current.location.takeIf { it.isNotBlank() },
+                    current.teacher.takeIf { it.isNotBlank() },
+                ).joinToString(" · ")
+                if (subtitle.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = subtitle,
+                        style = subheadlineStyle(),
+                        color = prismTextMuted(onContainer),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                // weight 占满剩余空间，把进度条压到固定高度底部（内容再多也不改卡高）。
+                Spacer(Modifier.weight(1f))
+                val progress = classProgress(current, true, config, nowTick).coerceIn(0f, 1f)
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(8.dp)
+                        .height(6.dp)
                         .clip(railShape)
-                        .background(onContainer.withAlpha(PrismAlpha.ContainerTint)),
+                        .background(onContainer.withAlpha(PrismAlpha.Track)),
                 ) {
-                    Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().clip(railShape).background(onContainer))
+                    Box(
+                        Modifier
+                            .fillMaxWidth(progress)
+                            .fillMaxHeight()
+                            .clip(railShape)
+                            .background(onContainer),
+                    )
                 }
+            } else {
+                val title = when {
+                    hasClassesToday -> "当前没有课程"
+                    !hasTimetable -> "课表未同步"
+                    else -> "今天没有课"
+                }
+                val nextStart = next?.let { TimetableSchedule.courseSchedule(it, config)?.start }
+                val subtitle = when {
+                    next != null && nextStart != null -> "下一节 $nextStart ${next.name}"
+                    hasClassesToday -> "今日课程已结束"
+                    else -> "今天没有课程安排"
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = onContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = subtitle,
+                    style = subheadlineStyle(),
+                    color = prismTextMuted(onContainer),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
-        Spacer(Modifier.height(16.dp))
-        Text("查看本周课表", style = footnoteStyle(), fontWeight = FontWeight.SemiBold, color = onContainer)
     }
 }
 
-@Composable
-private fun HeroChip(text: String, contentColor: Color) {
-    Box(
-        Modifier
-            .clip(CircleShape)
-            .background(contentColor.withAlpha(PrismAlpha.ContainerTint))
-            .padding(horizontal = 9.dp, vertical = 4.dp),
-    ) {
-        Text(text, style = footnoteStyle(), fontWeight = FontWeight(600), color = contentColor)
-    }
-}
+// ---------------- 今日课程：按上午 / 下午 / 晚上分组 ----------------
 
 @Composable
-private fun TodayCourseRail(
+private fun TodayCourseGroup(
+    label: String,
     cells: List<CourseCell>,
     config: TimetableScheduleConfig,
     current: CourseCell?,
-    next: CourseCell?,
+    nowTick: Long,
     onOpenCourse: (CourseCell) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        cells.forEachIndexed { index, cell ->
-            val info = TimetableSchedule.courseSchedule(cell, config)
-            val isCurrent = current?.id == cell.id
-            val isNext = next?.id == cell.id
-            // 与主卡保持同一课程色，只有当前焦点突出；不把整条时间轨变成彩虹。
-            val isFocus = isCurrent || (current == null && isNext)
-            val container = if (isFocus) prismCourseContainer(cell.name) else surfaceColorOf(SurfaceLevel.Card)
-            val onContainer = if (isFocus) prismCourseOnContainer(cell.name) else MaterialTheme.colorScheme.onSurface
-            val dotColor = if (isFocus) onContainer else MaterialTheme.colorScheme.outlineVariant
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min),
-            ) {
-                Column(
-                    Modifier
-                        .width(56.dp)
-                        .fillMaxHeight()
-                        .padding(top = 12.dp, end = 8.dp)
-                        .clearAndSetSemantics { },
-                    horizontalAlignment = Alignment.End,
-                ) {
-                    Text(
-                        info?.start ?: "—",
-                        style = caption1Style().copy(fontFeatureSettings = "tnum"),
-                        fontWeight = if (isFocus) FontWeight.Bold else FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        info?.end.orEmpty(),
-                        style = caption2Style(),
-                        color = prismTextFaint(),
-                    )
-                }
-                Box(Modifier.width(18.dp).fillMaxHeight()) {
-                    if (index < cells.lastIndex) Box(
-                        Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxHeight()
-                            .padding(top = 19.dp)
-                            .width(2.dp)
-                            .background(MaterialTheme.colorScheme.outlineVariant),
-                    )
-                    if (index > 0) Box(
-                        Modifier.align(Alignment.TopCenter).height(19.dp).width(2.dp)
-                            .background(MaterialTheme.colorScheme.outlineVariant),
-                    )
+        // 左对齐小胶囊做组标题，只占左侧、不拉满（与生活/待办共用同一组件）。
+        TodaySectionLabel(label)
+        Spacer(Modifier.height(8.dp))
+        PrismCard(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = surfaceColorOf(SurfaceLevel.Card),
+            contentPadding = PaddingValues(0.dp),
+        ) {
+            cells.forEachIndexed { index, cell ->
+                TodayCourseRow(
+                    cell = cell,
+                    config = config,
+                    isCurrent = current?.id == cell.id,
+                    nowTick = nowTick,
+                    onClick = { onOpenCourse(cell) },
+                )
+                if (index < cells.lastIndex) {
                     Box(
                         Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = if (isFocus) 13.dp else 15.dp)
-                            .size(if (isFocus) 12.dp else 8.dp)
-                            .clip(CircleShape)
-                            .background(dotColor),
-                    )
-                }
-                PrismCard(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(bottom = 8.dp)
-                        .clearAndSetSemantics {
-                            role = Role.Button
-                            contentDescription = listOfNotNull(
-                                cell.name,
-                                when {
-                                    isCurrent -> "正在上课"
-                                    isNext -> "下一节"
-                                    else -> null
-                                },
-                                info?.let { "${it.start} 至 ${it.end}" },
-                                cell.sections.takeIf { it.isNotBlank() },
-                                cell.location.takeIf { it.isNotBlank() },
-                                cell.teacher.takeIf { it.isNotBlank() },
-                            ).joinToString("，")
-                            onClick(label = "查看课程") {
-                                onOpenCourse(cell)
-                                true
-                            }
-                        },
-                    onClick = { onOpenCourse(cell) },
-                    containerColor = container,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                ) {
-                    if (isCurrent || isNext) {
-                        Text(
-                            if (isCurrent) "正在上课" else "下一节",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = onContainer,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                    }
-                    Text(
-                        cell.name,
-                        style = bodyStyle(),
-                        fontWeight = FontWeight(600),
-                        color = onContainer,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        listOfNotNull(
-                            cell.sections.takeIf { it.isNotBlank() },
-                            cell.location.takeIf { it.isNotBlank() },
-                        ).joinToString(" · "),
-                        style = footnoteStyle(),
-                        color = prismTextMuted(onContainer),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp)
+                            .height(1.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                     )
                 }
             }
         }
     }
 }
+
+@Composable
+private fun TodayCourseRow(
+    cell: CourseCell,
+    config: TimetableScheduleConfig,
+    isCurrent: Boolean,
+    nowTick: Long,
+    onClick: () -> Unit,
+) {
+    val info = TimetableSchedule.courseSchedule(cell, config)
+    val startMs = info?.start?.let { SemesterCalc.timeToMillisToday(it, nowTick) }
+    val endMs = info?.end?.let { SemesterCalc.timeToMillisToday(it, nowTick) }
+    val statusText = when {
+        isCurrent -> "正在上课"
+        endMs != null && endMs < nowTick -> "已结束"
+        startMs != null && startMs > nowTick -> "未开始"
+        else -> ""
+    }
+    val statusColor = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val detail = listOfNotNull(
+        cell.sections.takeIf { it.isNotBlank() }?.let { "第$it" },
+        cell.location.takeIf { it.isNotBlank() },
+        cell.teacher.takeIf { it.isNotBlank() },
+    ).joinToString(" | ")
+    val timeText = info?.let { "${it.start} - ${it.end}" }.orEmpty()
+    val interaction = remember { MutableInteractionSource() }
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .prismPressScale(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = cell.name,
+                style = bodyStyle(),
+                fontWeight = FontWeight(600),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (timeText.isNotEmpty()) {
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = timeText,
+                    style = footnoteStyle().copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (detail.isNotEmpty() || statusText.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = detail,
+                    style = footnoteStyle(),
+                    color = prismTextMuted(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (statusText.isNotEmpty()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = statusText,
+                        style = footnoteStyle(),
+                        fontWeight = FontWeight(600),
+                        color = statusColor,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---------------- 生活速览 / 今日待办（与课程分组共用胶囊标题与卡片语言） ----------------
+
+/**
+ * 左侧小胶囊 section 标题：左对齐、只占内容宽，不拉满整行。
+ * 课程分组 / 生活速览 / 今日待办共用，保证今天页只有一种「小标题」语言。
+ */
+@Composable
+private fun TodaySectionLabel(text: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = text,
+            style = footnoteStyle(),
+            fontWeight = FontWeight(600),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 生活速览：一张卡里左右两格（电费 / 洗浴），中间一条 1dp 竖分隔线。 */
+@Composable
+private fun TodayLifeSection(
+    electricBalance: ElectricBalance?,
+    lowElectricThreshold: Int,
+    showerArea: ShowerArea?,
+    onOpenElectric: () -> Unit,
+    onOpenShower: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val low = ElectricLowState.isLow(electricBalance, lowElectricThreshold)
+    // 卡片保持中性底，所以低电量强调色用「中性底上可读」的 warning() 前景色，
+    // 而不是只适合配 warningContainer 底色的 onWarningContainer()。
+    val warn = PrismStatus.warning()
+    val days = electricBalance?.let { estimateDays(it) } ?: "—"
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        TodaySectionLabel("生活速览")
+        PrismCard(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = surfaceColorOf(SurfaceLevel.Card),
+            contentPadding = PaddingValues(0.dp),
+        ) {
+            // IntrinsicSize.Min + fillMaxHeight：竖分隔线跟着较高的一格走，两格等高、可点区域也吃满整格。
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                TodayLifeCell(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    icon = Icons.Rounded.Bolt,
+                    label = if (low) "电费 · 余量偏低" else "电费",
+                    accent = if (low) warn else MaterialTheme.colorScheme.onSurfaceVariant,
+                    value = electricBalance?.let { "${it.kwh} 度" } ?: "—",
+                    valueColor = if (low) warn else MaterialTheme.colorScheme.onSurface,
+                    subtitle = electricBalance?.let {
+                        val dayText = if (days == "—") "可用天数未知" else "预计可用 $days 天"
+                        "$dayText · 今日 ${it.todayUse.ifBlank { "—" }} 度"
+                    } ?: "查看余额与用量",
+                    onClick = onOpenElectric,
+                )
+                Box(
+                    Modifier
+                        .width(1.dp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                )
+                TodayLifeCell(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    icon = Icons.Rounded.WaterDrop,
+                    label = "洗浴",
+                    accent = MaterialTheme.colorScheme.onSurfaceVariant,
+                    value = showerArea?.let { "${it.idleNum} / ${it.totalNum}" } ?: "—",
+                    subtitle = showerArea?.let { "空闲 · 排队 ${it.queueNum} 人" } ?: "查看空闲设备与排队",
+                    onClick = onOpenShower,
+                )
+            }
+        }
+    }
+}
+
+/** 生活速览单格：顶行图标 + 标签、大数值、脚注说明；整格可点、带按压缩放。 */
+@Composable
+private fun TodayLifeCell(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accent: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Column(
+        modifier
+            .prismPressScale(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = footnoteStyle(),
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = value,
+            style = metricSmallStyle(),
+            fontWeight = FontWeight.Bold,
+            color = valueColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = subtitle,
+            style = footnoteStyle(),
+            color = prismTextMuted(),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** 今日待办：常驻一张卡；空态柔和一行，有待办则逐条行 + 细分隔线。 */
+@Composable
+private fun TodayTodoSection(
+    todos: List<TodoItem>,
+    onOpenEvaluation: () -> Unit,
+    onOpenExams: () -> Unit,
+    onOpenElectric: () -> Unit,
+    onOpenHomework: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        TodaySectionLabel(if (todos.isEmpty()) "今日待办" else "今日待办 · ${todos.size}")
+        PrismCard(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = surfaceColorOf(SurfaceLevel.Card),
+            contentPadding = PaddingValues(0.dp),
+        ) {
+            if (todos.isEmpty()) {
+                Text(
+                    text = "今天没有待办",
+                    style = footnoteStyle(),
+                    color = prismTextMuted(),
+                    modifier = Modifier.padding(16.dp),
+                )
+            } else {
+                todos.forEachIndexed { index, todo ->
+                    TodayTodoRow(
+                        todo = todo,
+                        onClick = when (todo.deepLink) {
+                            "evaluation" -> onOpenEvaluation
+                            "exams" -> onOpenExams
+                            "electric" -> onOpenElectric
+                            "homework" -> onOpenHomework
+                            else -> null
+                        },
+                    )
+                    if (index < todos.lastIndex) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .height(1.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 待办单行：图标徽章 + 标题/副标题 + 尾部箭头；没有可跳转目标时不可点、不显示箭头。 */
+@Composable
+private fun TodayTodoRow(
+    todo: TodoItem,
+    onClick: (() -> Unit)?,
+) {
+    val icon = when (todo.type) {
+        "evaluation" -> Icons.Rounded.RateReview
+        "exam" -> Icons.Rounded.Event
+        "lowElectric" -> Icons.Rounded.Bolt
+        "homework" -> Icons.AutoMirrored.Rounded.Assignment
+        else -> Icons.Rounded.Event
+    }
+    val interaction = remember { MutableInteractionSource() }
+    val pressModifier = if (onClick != null) {
+        Modifier
+            .prismPressScale(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
+    } else {
+        Modifier
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(pressModifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconBadge(icon)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = todo.title,
+                style = bodyStyle(),
+                fontWeight = FontWeight(600),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (todo.subtitle.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = todo.subtitle,
+                    style = footnoteStyle(),
+                    color = prismTextMuted(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (onClick != null) {
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = null,
+                tint = prismTextMuted(),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+// ---------------- 文案 / 分组辅助 ----------------
+
+private fun todayWeekLabel(day: Int): String {
+    val chars = listOf("一", "二", "三", "四", "五", "六", "日")
+    return "今天是周" + chars[(day - 1).coerceIn(0, 6)]
+}
+
+private fun todayDateLine(now: Long): String =
+    com.union.campus.core.TimeText.date(now)
+
+/** 把今日课程按上课时间段分到上午（<12）/ 下午（12..<18）/ 晚上（>=18）。 */
+private fun groupTodayCells(
+    cells: List<CourseCell>,
+    config: TimetableScheduleConfig,
+): List<Pair<String, List<CourseCell>>> {
+    if (cells.isEmpty()) return emptyList()
+    val buckets = List(3) { mutableListOf<CourseCell>() }
+    cells.forEach { cell ->
+        val startHour = TimetableSchedule.courseSchedule(cell, config)?.start
+            ?.substringBefore(":")?.toIntOrNull()
+        val index = when {
+            startHour != null -> when {
+                startHour < 12 -> 0
+                startHour < 18 -> 1
+                else -> 2
+            }
+            // 取不到作息时间时用节次兜底：<=4 上午，<=8 下午，否则晚上。
+            cell.startSection <= 4 -> 0
+            cell.startSection <= 8 -> 1
+            else -> 2
+        }
+        buckets[index].add(cell)
+    }
+    return listOf("上午课程", "下午课程", "晚上课程")
+        .mapIndexed { i, label -> label to buckets[i] }
+        .filter { it.second.isNotEmpty() }
+}
+
+// ---------------- 计算逻辑（保持不变） ----------------
 
 /** 计算正在上的课与下一节课；每门课按地点楼号自动选择作息。 */
 private fun computeCurrentNext(
