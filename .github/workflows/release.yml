@@ -126,6 +126,7 @@ jobs:
           UNION_STORE_PASSWORD: ${{ secrets.UNION_STORE_PASSWORD }}
           UNION_KEY_PASSWORD: ${{ secrets.UNION_KEY_PASSWORD }}
           UNION_KEY_ALIAS: ${{ secrets.UNION_KEY_ALIAS }}
+          JW_H5_ENCRYPT_KEY: ${{ secrets.JW_H5_ENCRYPT_KEY }}
         run: ./gradlew :app:assembleRelease --stacktrace --console=plain
 
       - name: Read version and stage asset
