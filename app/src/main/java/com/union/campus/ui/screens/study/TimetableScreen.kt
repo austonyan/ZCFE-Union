@@ -77,6 +77,7 @@ import com.union.campus.domain.SemesterCalc
 import com.union.campus.domain.TimetableData
 import com.union.campus.domain.TimetableSchedule
 import com.union.campus.domain.TimetableScheduleConfig
+import com.union.campus.ui.common.formatUpdatedAt
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.NullStatus
@@ -150,16 +151,19 @@ fun TimetableScreen(
 
     /** 当前周的数据；页头副标题、周末列数等都以它为准。 */
     val pageOf: (Int) -> TimetableData? = { w -> weekPages[w] }
+    // 每周缓存 entry 的 updatedAt：只给页头“xx 更新”用，不参与加载判断。
+    val weekUpdatedAt = remember { mutableStateMapOf<Int, Long>() }
 
     /** 从本地缓存同步捞一周；命中就立刻进 map，拖动时邻页才不会是空的。 */
     fun readCachedWeek(w: Int): TimetableData? {
         if (w in weekPages) return weekPages[w]
-        val cached = entities.read("jw.timetable.$semesterDm.w$w", TimetableData.serializer())?.data
+        val cached = entities.read("jw.timetable.$semesterDm.w$w", TimetableData.serializer())
         if (cached != null) {
-            weekPages[w] = cached
-            if (w == week) maxWeek = cached.maxWeek
+            weekPages[w] = cached.data
+            weekUpdatedAt[w] = cached.updatedAt
+            if (w == week) maxWeek = cached.data.maxWeek
         }
-        return cached
+        return cached?.data
     }
 
     /**
@@ -178,6 +182,9 @@ fun TimetableScreen(
             if (data != null) {
                 weekPages[w] = data
                 maxWeek = data.maxWeek
+                // 网络结果刚落入缓存，读回来就是本次拉取时间；读不到就不显示“更新”。
+                entities.read("jw.timetable.$semesterDm.w$w", TimetableData.serializer())
+                    ?.let { weekUpdatedAt[w] = it.updatedAt }
             }
         } finally {
             weekLoading.remove(w)
@@ -202,6 +209,7 @@ fun TimetableScreen(
         semesterDm = dm
         // 换学期 = 换整套周页，旧学期的邻页不能留着。
         weekPages.clear()
+        weekUpdatedAt.clear()
         weekLoading.clear()
         val requestWeek = if (keepWeek) week else 0
         val data = if (jw.isBound()) {
@@ -213,11 +221,15 @@ fun TimetableScreen(
             weekPages[data.week] = data
             if (!keepWeek) week = data.week
             maxWeek = data.maxWeek
+            // 落盘 key 用请求的周（周传 0 时 repo 写的是 w0），读回来就是本次/上次缓存的时间。
+            entities.read("jw.timetable.$dm.w$requestWeek", TimetableData.serializer())
+                ?.let { weekUpdatedAt[data.week] = it.updatedAt }
         } else {
             if (!keepWeek) week = currentWeek
             // 缓存兜底：拿不到网络时至少把这一周的本地缓存放进来。
             entities.read("jw.timetable.$dm.w$week", TimetableData.serializer())?.let {
                 weekPages[week] = it.data
+                weekUpdatedAt[week] = it.updatedAt
                 maxWeek = it.data.maxWeek
             }
         }
@@ -355,6 +367,8 @@ fun TimetableScreen(
     val weekRange = weekStartDate?.let {
         "${TimeText.monthDay(it)} - ${TimeText.monthDay(it.plusDays(4))}"
     }.orEmpty()
+    // 当前显示那一周的缓存更新时间；没有缓存条目不显示，也不随时钟刷新。
+    val weekUpdatedText = weekUpdatedAt[liveWeek]?.takeIf { it > 0 }?.let { formatUpdatedAt(it) }.orEmpty()
 
     fun goThisWeek() {
         haptics.select()
@@ -365,6 +379,9 @@ fun TimetableScreen(
                     weekPages[data.week] = data
                     week = data.week
                     maxWeek = data.maxWeek
+                    // 这里请求的是“当前周”（week = 0），repo 写的是 w0。
+                    entities.read("jw.timetable.$semesterDm.w0", TimetableData.serializer())
+                        ?.let { weekUpdatedAt[data.week] = it.updatedAt }
                     prefetchNeighbors()
                 }
         }
@@ -379,10 +396,13 @@ fun TimetableScreen(
     ) {
         PrismPageHeader(
             title = "课程表",
-            // 第一行学期，第二行日期：学期名长，放上面读起来更稳。
+            // 第一行学期，第二行日期 + 上次更新时间：学期名长，放上面读起来更稳。
             subtitle = listOfNotNull(
                 semesterLabel.takeIf { it.isNotBlank() },
-                weekRange.takeIf { it.isNotBlank() },
+                listOf(weekRange, weekUpdatedText)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+                    .takeIf { it.isNotBlank() },
             ).joinToString("\n"),
             actions = {
                 PrismIconButton(

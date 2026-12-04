@@ -1,7 +1,10 @@
 package com.union.campus.ui.screens.study
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
@@ -17,21 +21,25 @@ import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,14 +55,20 @@ import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.dataOrNull
+import com.union.campus.ui.common.formatUpdatedAt
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
+import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
+import com.union.campus.ui.prism.PrismChip
 import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRow
+import com.union.campus.ui.prism.PrismTextField
+import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.subheadlineStyle
@@ -63,6 +77,33 @@ import kotlinx.serialization.builtins.ListSerializer
 // 与 JwRepository 的缓存 key 保持一致：刷新失败时用落盘数据兜底。
 private const val STUDENT_RECORD_CACHE_KEY = "jw.record"
 private const val NOTICES_CACHE_KEY = "jw.notices.v2"
+
+/**
+ * 教务详情页的下拉刷新容器：顶栏刷新按钮与下拉共用同一个 `refreshing`，
+ * 全局只有一种刷新进度反馈；内容仍是可滚动的 Column，刷新失败时原样保留。
+ */
+@Composable
+private fun AffairRefreshColumn(
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = onRefresh,
+        modifier = modifier.fillMaxSize(),
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+    }
+}
 
 // ---------------- 教务事务 ----------------
 
@@ -122,9 +163,23 @@ fun StudentRecordScreen(
     val jw = ServiceLocator.jwRepository
     val entities = ServiceLocator.entities
     val messenger = LocalPrismMessenger.current
-    var state by remember { mutableStateOf<UiState<StudentRecord>>(UiState.Loading) }
+    // 进入页面先同步读落盘缓存：有缓存立刻出内容，后台再按 TTL 刷新；
+    // 没有缓存才走骨架屏。未绑定时不用过期缓存，交给下面的空态引导登录。
+    // 连 entry 的 updatedAt 一起留下，页头「xx 更新」直接用，不改数据流。
+    val cachedRecord = remember {
+        if (jw.isBound()) {
+            entities.read(STUDENT_RECORD_CACHE_KEY, StudentRecord.serializer())
+        } else {
+            null
+        }
+    }
+    var state by remember {
+        mutableStateOf<UiState<StudentRecord>>(
+            cachedRecord?.let { UiState.Ready(it.data, it.updatedAt) } ?: UiState.Loading,
+        )
+    }
     // 已显示内容时，刷新只在顶栏图标转圈，不把整页换成骨架屏。
-    var refreshing by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(cachedRecord != null) }
 
     // 失败时：已有内容就保留内容只提示；否则退到上次落盘的学籍（可能已过期），比空白页有用。
     fun reportFailure(message: String, isAuth: Boolean = false) {
@@ -132,9 +187,9 @@ fun StudentRecordScreen(
             messenger.error(message)
             return
         }
-        val cached = entities.read(STUDENT_RECORD_CACHE_KEY, StudentRecord.serializer())?.data
+        val cached = entities.read(STUDENT_RECORD_CACHE_KEY, StudentRecord.serializer())
         if (cached != null) {
-            state = UiState.Ready(cached)
+            state = UiState.Ready(cached.data, cached.updatedAt)
             messenger.warning("$message · 已显示上次的学籍信息")
         } else {
             state = UiState.Failed(message, isAuth = isAuth)
@@ -142,13 +197,26 @@ fun StudentRecordScreen(
     }
 
     fun load(forceRefresh: Boolean = false) {
-        if (forceRefresh) refreshing = true else state = UiState.Loading
+        if (forceRefresh) {
+            if (refreshing) return
+            refreshing = true
+        } else if (state.dataOrNull() == null) {
+            // 确实没有可显示的内容才回骨架屏；已有缓存就直接后台刷新。
+            state = UiState.Loading
+            refreshing = false
+        }
         launchUi {
             try {
                 if (!jw.isBound()) {
                     state = UiState.Empty("登录教务后查看学籍档案")
+                    if (forceRefresh) messenger.info("登录教务后才能查看学籍档案")
                 } else {
-                    state = UiState.Ready(jw.studentRecord(forceRefresh = forceRefresh))
+                    // 上游只回数据；时间戳从刚写好的落盘 entry 取，读不到就不显示“更新”。
+                    val record = jw.studentRecord(forceRefresh = forceRefresh)
+                    val updatedAt = entities.read(STUDENT_RECORD_CACHE_KEY, StudentRecord.serializer())
+                        ?.updatedAt ?: 0L
+                    state = UiState.Ready(record, updatedAt)
+                    if (forceRefresh) messenger.success("已刷新")
                 }
             } catch (e: AppError.AuthExpired) {
                 reportFailure(e.userMessage, isAuth = true)
@@ -163,8 +231,12 @@ fun StudentRecordScreen(
     }
     LaunchedEffect(Unit) { load() }
 
+    // 只有缓存回读/刷新落盘后才有可信时间戳；没有缓存时为空，页头不显示。
+    val updatedAt = (state as? UiState.Ready)?.updatedAt ?: 0L
+
     UnionScreenScaffold(
         title = "学籍档案",
+        subtitle = if (updatedAt > 0) formatUpdatedAt(updatedAt) else null,
         onBack = onBack,
         modifier = modifier,
         actions = {
@@ -175,14 +247,10 @@ fun StudentRecordScreen(
                 onClick = { load(forceRefresh = true) },
             )
         },
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        AffairRefreshColumn(
+            refreshing = refreshing,
+            onRefresh = { load(forceRefresh = true) },
         ) {
             StateContent(
                 state = state,
@@ -225,9 +293,33 @@ fun NoticesScreen(
     val jw = ServiceLocator.jwRepository
     val entities = ServiceLocator.entities
     val messenger = LocalPrismMessenger.current
-    var state by remember { mutableStateOf<UiState<List<JwNotice>>>(UiState.Loading) }
+    // 进入页面先同步读落盘缓存：有缓存立刻出内容，后台再按 TTL 刷新；
+    // 没有缓存才走骨架屏。未绑定时不用过期缓存，交给下面的空态引导登录。
+    // 连 entry 的 updatedAt 一起留下，页头“xx 更新”直接用，不改数据流。
+    val initiallyBound = remember { jw.isBound() }
+    val cachedNotices = remember {
+        if (initiallyBound) {
+            entities.read(NOTICES_CACHE_KEY, ListSerializer(JwNotice.serializer()))
+                ?.takeIf { it.data.isNotEmpty() }
+        } else {
+            null
+        }
+    }
+    // 绑定状态跟着每次加载更新；空态「去登录」只在真正未绑定时给，
+    // 已绑定但两个通知来源都失败时不该误导成没登录。
+    var bound by remember { mutableStateOf(initiallyBound) }
+    var state by remember {
+        mutableStateOf<UiState<List<JwNotice>>>(
+            cachedNotices?.let { UiState.Ready(it.data, it.updatedAt) } ?: UiState.Loading,
+        )
+    }
+    // 当前内容还没被一次成功拉取覆盖（来自缓存）：刷新落空时要如实提示，不假成功。
+    var servedFromCache by remember { mutableStateOf(cachedNotices != null) }
+    // 搜索词与类型筛选用 rememberSaveable：从通知详情返回时不会丢掉刚才的定位条件。
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var kindFilter by rememberSaveable { mutableStateOf("") }
     // 已显示内容时，刷新只在顶栏图标转圈，不把整页换成骨架屏。
-    var refreshing by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(cachedNotices != null) }
 
     // 已有内容时刷新失败只提示；否则给出带重试的错误态。
     fun reportFailure(message: String, isAuth: Boolean = false) {
@@ -239,11 +331,20 @@ fun NoticesScreen(
     }
 
     fun load(forceRefresh: Boolean = false) {
-        if (forceRefresh) refreshing = true else state = UiState.Loading
+        if (forceRefresh) {
+            if (refreshing) return
+            refreshing = true
+        } else if (state.dataOrNull() == null) {
+            // 确实没有可显示的内容才回骨架屏；已有缓存就直接后台刷新。
+            state = UiState.Loading
+            refreshing = false
+        }
         launchUi {
             try {
-                if (!jw.isBound()) {
+                bound = jw.isBound()
+                if (!bound) {
                     state = UiState.Empty("登录教务后查看通知")
+                    if (forceRefresh) messenger.info("登录教务后才能查看通知")
                     return@launchUi
                 }
                 val fetched = jw.notices(forceRefresh = forceRefresh)
@@ -252,23 +353,36 @@ fun NoticesScreen(
                     // 这里回退到上次落盘的通知，并保留已显示内容。
                     val previous = state.dataOrNull()
                     val cached = if (previous == null) {
-                        entities.read(NOTICES_CACHE_KEY, ListSerializer(JwNotice.serializer()))?.data
+                        entities.read(NOTICES_CACHE_KEY, ListSerializer(JwNotice.serializer()))
                     } else {
                         null
                     }
                     when {
                         previous != null -> {
-                            // 已显示内容原样保留，刷新失败只给一条提示
-                            if (forceRefresh) messenger.warning("暂时没取到新通知，已保留上次的内容")
+                            // 已显示内容原样保留，只给一条提示：用户主动刷新就如实报失败，
+                            // 后台刷新落空且内容本来自缓存才用轻一点的口吻，避免看着像刷新成功。
+                            if (forceRefresh) {
+                                messenger.error("没取到新通知，已保留上次的内容")
+                            } else if (servedFromCache) {
+                                messenger.warning("暂时没取到新通知，已保留上次的内容")
+                            }
                         }
-                        !cached.isNullOrEmpty() -> {
-                            state = UiState.Ready(cached)
+                        cached != null && cached.data.isNotEmpty() -> {
+                            state = UiState.Ready(cached.data, cached.updatedAt)
                             messenger.warning("暂时没取到新通知，已显示上次的内容")
                         }
-                        else -> state = UiState.Empty()
+                        else -> {
+                            state = UiState.Empty()
+                            if (forceRefresh) messenger.error("没取到通知，请稍后重试")
+                        }
                     }
                 } else {
-                    state = UiState.Ready(fetched)
+                    // 时间和数据一起取：repo 刚把这一份写进缓存，读回来就是本次拉取时间。
+                    val updatedAt = entities.read(NOTICES_CACHE_KEY, ListSerializer(JwNotice.serializer()))
+                        ?.updatedAt ?: 0L
+                    state = UiState.Ready(fetched, updatedAt)
+                    servedFromCache = false
+                    if (forceRefresh) messenger.success("已刷新")
                 }
             } catch (e: AppError.AuthExpired) {
                 reportFailure(e.userMessage, isAuth = true)
@@ -283,8 +397,20 @@ fun NoticesScreen(
     }
     LaunchedEffect(Unit) { load() }
 
+    val allNotices = state.dataOrNull().orEmpty()
+    val kinds = noticeKindsOf(allNotices)
+    // 刷新后如果选中的类型已经不存在，就当作未筛选，避免只剩一个看不见的筛选条件。
+    val effectiveKind = kindFilter.takeIf { it.isBlank() || it in kinds }.orEmpty()
+    val visibleNotices = filterNotices(allNotices, searchQuery, effectiveKind)
+    val filtering = searchQuery.isNotBlank() || effectiveKind.isNotBlank()
+    // 只有缓存回读/刷新落盘后才有可信时间戳；无缓存时为空，页头不显示。
+    val updatedAt = (state as? UiState.Ready)?.updatedAt ?: 0L
+    val unboundLoginAction: (@Composable () -> Unit)? =
+        if (bound) null else ({ PrismButton(onClick = onOpenCredentials) { Text("去登录") } })
+
     UnionScreenScaffold(
         title = "教务通知",
+        subtitle = if (updatedAt > 0) formatUpdatedAt(updatedAt) else null,
         onBack = onBack,
         modifier = modifier,
         actions = {
@@ -295,46 +421,170 @@ fun NoticesScreen(
                 onClick = { load(forceRefresh = true) },
             )
         },
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        AffairRefreshColumn(
+            refreshing = refreshing,
+            onRefresh = { load(forceRefresh = true) },
         ) {
+            // 列表非空才给搜索/类型筛选，未绑定时不摆一排无用控件。
+            if (allNotices.isNotEmpty()) {
+                NoticesFilterBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    kinds = kinds,
+                    kindFilter = effectiveKind,
+                    onKindChange = { kindFilter = it },
+                )
+            }
             StateContent(
                 state = state,
                 emptyIcon = Icons.Rounded.Campaign,
                 emptyTitle = "还没有教务通知",
-                emptyAction = { PrismButton(onClick = onOpenCredentials) { Text("去登录") } },
+                emptyAction = unboundLoginAction,
                 onRetry = { load() },
             ) { notices ->
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PrismGroupedList {
-                        notices.forEach { n ->
-                            PrismRow(
-                                title = n.title,
-                                subtitle = "${TimeText.normalize(n.date)} · ${n.source}",
-                                leading = {
-                                    IconBadge(
-                                        when (n.kind) {
-                                            "change" -> Icons.Rounded.SwapHoriz
-                                            "news" -> Icons.Rounded.Campaign
-                                            else -> Icons.Rounded.Assignment
-                                        },
-                                    )
-                                },
-                                onClick = { onOpenNotice(n) },
-                            )
+                    // 过滤基于本次拿到的 notices；筛选组合无命中时给明确的空态，
+                    // 不再复用“还没有教务通知”（那是未绑定/确实没通知时的文案）。
+                    if (visibleNotices.isEmpty()) {
+                        NullStatus(
+                            icon = Icons.Rounded.Search,
+                            title = "没有匹配的通知",
+                            subtitle = "换个关键词，或切换通知类型",
+                            action = {
+                                PrismTextButton(
+                                    onClick = {
+                                        searchQuery = ""
+                                        kindFilter = ""
+                                    },
+                                ) { Text("清除筛选") }
+                            },
+                        )
+                    } else {
+                        PrismGroupedList {
+                            visibleNotices.forEach { n ->
+                                PrismRow(
+                                    title = n.title,
+                                    subtitle = "${TimeText.normalize(n.date)} · ${n.source}",
+                                    leading = {
+                                        IconBadge(
+                                            when (n.kind) {
+                                                "change" -> Icons.Rounded.SwapHoriz
+                                                "news" -> Icons.Rounded.Campaign
+                                                else -> Icons.Rounded.Assignment
+                                            },
+                                        )
+                                    },
+                                    onClick = { onOpenNotice(n) },
+                                )
+                            }
                         }
+                        Text(
+                            text = if (filtering) {
+                                "匹配 ${visibleNotices.size} 条 · 共 ${notices.size} 条"
+                            } else {
+                                "已显示最近 ${notices.size} 条"
+                            },
+                            style = footnoteStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    Text("已显示最近 ${notices.size} 条", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Spacer(Modifier.height(12.dp))
         }
+    }
+}
+
+/** 通知类型筛选条：关键词搜索 + 只列出本页真实存在的类型。 */
+@Composable
+private fun NoticesFilterBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    kinds: List<String>,
+    kindFilter: String,
+    onKindChange: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PrismTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            label = "搜索通知标题或来源",
+            leadingIcon = Icons.Rounded.Search,
+            trailingIcon = if (query.isEmpty()) {
+                null
+            } else {
+                {
+                    PrismIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "清除搜索",
+                        onClick = { onQueryChange("") },
+                    )
+                }
+            },
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PrismChip(
+                label = "全部",
+                selected = kindFilter.isBlank(),
+                onClick = { onKindChange("") },
+            )
+            kinds.forEach { kind ->
+                PrismChip(
+                    label = noticeKindLabel(kind),
+                    selected = kindFilter == kind,
+                    onClick = { onKindChange(kind) },
+                )
+            }
+        }
+    }
+}
+
+/** kind 取值：news（新闻）、change（调课/停课）、general（公告）；其他原样展示。 */
+private fun noticeKindLabel(kind: String): String = when (kind) {
+    "news" -> "新闻"
+    "change" -> "调课"
+    "general" -> "公告"
+    "" -> "其他"
+    else -> kind
+}
+
+/** 本页真实存在的类型，按新闻 → 调课 → 公告 → 其他排序，避免出现空的筛选胶囊。 */
+private fun noticeKindsOf(notices: List<JwNotice>): List<String> {
+    val order = listOf("news", "change", "general")
+    return notices
+        .map { it.kind }
+        .distinct()
+        .sortedWith(
+            compareBy<String> { kind ->
+                val index = order.indexOf(kind)
+                if (index >= 0) index else order.size
+            }.thenBy { it },
+        )
+}
+
+/** 关键词（标题/来源/正文）与类型筛选叠加，两者都为空时原样返回。 */
+private fun filterNotices(
+    notices: List<JwNotice>,
+    query: String,
+    kindFilter: String,
+): List<JwNotice> {
+    val keyword = query.trim()
+    if (keyword.isEmpty() && kindFilter.isBlank()) return notices
+    return notices.filter { n ->
+        (kindFilter.isBlank() || n.kind == kindFilter) &&
+            (
+                keyword.isEmpty() ||
+                    n.title.contains(keyword, ignoreCase = true) ||
+                    n.source.contains(keyword, ignoreCase = true) ||
+                    n.body.contains(keyword, ignoreCase = true)
+                )
     }
 }
 

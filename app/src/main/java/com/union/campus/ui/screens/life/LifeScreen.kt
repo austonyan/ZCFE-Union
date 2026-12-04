@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.ElectricLowState
@@ -32,6 +33,7 @@ import com.union.campus.domain.ElectricStats
 import com.union.campus.domain.ShowerArea
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.pageWidth
+import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismSpace
@@ -39,6 +41,9 @@ import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.surfaceColorOf
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 
 /** 生活：只放缴费类校园服务（洗浴、电费）的状态总览，含低余额告警。 */
@@ -52,26 +57,39 @@ fun LifeScreen(
     val shower = ServiceLocator.showerRepository
     val settings = ServiceLocator.settings
     val haptics = rememberPrismHaptics()
+    val messenger = LocalPrismMessenger.current
     val lowThreshold by settings.lowElectricThreshold.collectAsState(initial = ElectricLowState.DefaultThreshold)
 
     var balance by remember { mutableStateOf<ElectricBalance?>(null) }
     var area by remember { mutableStateOf<ShowerArea?>(null) }
     var refreshing by remember { mutableStateOf(false) }
 
-    suspend fun load(force: Boolean) {
-        if (electric.isBound()) runCatching {
-            electric.rooms(force).firstOrNull()?.let {
-                balance = electric.balance(it.roomVerify, force)
-            }
+    suspend fun load(force: Boolean): RefreshOutcome {
+        val outcome = RefreshOutcome()
+        // 电费与洗浴并发拉取，各自 runCatching 独立降级；结果统一回到调用线程再统计。
+        val results = coroutineScope {
+            listOf(
+                async {
+                    if (!electric.isBound()) return@async null
+                    runCatching {
+                        electric.rooms(force).firstOrNull()?.let {
+                            balance = electric.balance(it.roomVerify, force)
+                        }
+                    }
+                },
+                async {
+                    val orgArea = runCatching { settings.lastShowerOrgArea.first() }.getOrDefault("")
+                    val areaId = runCatching { settings.lastShowerAreaId.first() }.getOrDefault("")
+                    if (orgArea.isBlank()) return@async null
+                    runCatching {
+                        val list = shower.areasWithState(orgArea, forceRefresh = force)
+                        area = list.firstOrNull { it.id == areaId } ?: list.firstOrNull()
+                    }
+                },
+            ).awaitAll()
         }
-        runCatching {
-            val orgArea = settings.lastShowerOrgArea.first()
-            val areaId = settings.lastShowerAreaId.first()
-            if (orgArea.isNotBlank()) {
-                val list = shower.areasWithState(orgArea, forceRefresh = force)
-                area = list.firstOrNull { it.id == areaId } ?: list.firstOrNull()
-            }
-        }
+        results.filterNotNull().forEach(outcome::record)
+        return outcome
     }
 
     LaunchedEffect(Unit) { load(false) }
@@ -81,8 +99,22 @@ fun LifeScreen(
         refreshing = true
         launchUi {
             try {
-                load(true)
-                haptics.success()
+                val outcome = load(true)
+                // 真实结果反馈：全成功 / 部分失败 / 全失败，绝不无脑震「成功」。
+                when {
+                    outcome.failed == 0 -> {
+                        haptics.success()
+                        messenger.success("已刷新")
+                    }
+                    outcome.succeeded > 0 -> {
+                        haptics.warning()
+                        messenger.warning("部分数据未更新")
+                    }
+                    else -> {
+                        haptics.error()
+                        messenger.error("刷新失败：${outcome.firstError?.userFacingMessage() ?: "请稍后重试"}")
+                    }
+                }
             } finally {
                 refreshing = false
             }
@@ -168,6 +200,26 @@ fun LifeScreen(
             )
 
             Spacer(Modifier.height(PrismSpace.Bottom))
+        }
+    }
+}
+
+/** 刷新结果统计：成功数、失败数、首个错误（用于判定全成功 / 部分失败 / 全失败）。 */
+private class RefreshOutcome {
+    var succeeded = 0
+        private set
+    var failed = 0
+        private set
+    var firstError: Throwable? = null
+        private set
+
+    fun record(result: Result<*>) {
+        val error = result.exceptionOrNull()
+        if (error == null) {
+            succeeded++
+        } else {
+            failed++
+            if (firstError == null) firstError = error
         }
     }
 }

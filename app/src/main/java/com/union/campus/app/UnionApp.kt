@@ -27,11 +27,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.union.campus.MainActivityHolder
 import com.union.campus.R
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.union.campus.di.ServiceLocator
-import com.union.campus.domain.CourseCell
 import com.union.campus.navigation.Screen
+import com.union.campus.ui.common.ExpiredDetailScreen
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismNavigationScaffold
 import com.union.campus.ui.prism.PrismSnackbarHost
@@ -95,6 +97,9 @@ fun UnionApp(modifier: Modifier = Modifier) {
 
     // 已完成引导或绑定（含跳过绑定）的用户冷启动直接进今天页
     val startRoute = produceState(initialValue = "", producer = {
+        // 进程可能刚被系统重建：先把上次打开详情页的对象按落盘快照补回内存，
+        // 否则恢复出来的详情路由读到 null，只能静默弹回上一级。
+        withContext(Dispatchers.IO) { DetailMemory.restoreIntoAppState() }
         value = if (
             ServiceLocator.settings.onboardingDone.first() ||
             ServiceLocator.settings.boundDone.first()
@@ -314,13 +319,21 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 TimetableSettingsScreen(onBack = { navController.popBackStack() })
             }
             pushRoute(Screen.CourseDetail.route, motion.enabled) {
-                val cell = AppState.selectedCourse
-                    ?: CourseCell("0", "未选择课程", "", "", 1, "1-2节", 1, 2, "")
-                CourseDetailScreen(
-                    cell = cell,
+                RestoredDetail(
+                    selected = AppState.selectedCourse,
+                    load = { DetailMemory.course() },
+                    onRestored = { AppState.selectedCourse = it },
                     onBack = { navController.popBackStack() },
-                    onOpenTimetable = { navigateToTab(navController, Screen.Timetable) },
-                )
+                ) { cell ->
+                    LaunchedEffect(cell) {
+                        withContext(Dispatchers.IO) { DetailMemory.rememberCourse(cell) }
+                    }
+                    CourseDetailScreen(
+                        cell = cell,
+                        onBack = { navController.popBackStack() },
+                        onOpenTimetable = { navigateToTab(navController, Screen.Timetable) },
+                    )
+                }
             }
             pushRoute(Screen.Grades.route, motion.enabled) {
                 GradesScreen(
@@ -333,10 +346,15 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 )
             }
             pushRoute(Screen.GradeDetail.route, motion.enabled) {
-                val g = AppState.selectedGrade
-                if (g == null) {
-                    navController.popBackStack()
-                } else {
+                RestoredDetail(
+                    selected = AppState.selectedGrade,
+                    load = { DetailMemory.grade() },
+                    onRestored = { AppState.selectedGrade = it },
+                    onBack = { navController.popBackStack() },
+                ) { g ->
+                    LaunchedEffect(g) {
+                        withContext(Dispatchers.IO) { DetailMemory.rememberGrade(g) }
+                    }
                     GradeDetailScreen(grade = g, onBack = { navController.popBackStack() })
                 }
             }
@@ -350,10 +368,15 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 )
             }
             pushRoute(Screen.ExamDetail.route, motion.enabled) {
-                val e = AppState.selectedExam
-                if (e == null) {
-                    navController.popBackStack()
-                } else {
+                RestoredDetail(
+                    selected = AppState.selectedExam,
+                    load = { DetailMemory.exam() },
+                    onRestored = { AppState.selectedExam = it },
+                    onBack = { navController.popBackStack() },
+                ) { e ->
+                    LaunchedEffect(e) {
+                        withContext(Dispatchers.IO) { DetailMemory.rememberExam(e) }
+                    }
                     ExamDetailScreen(exam = e, onBack = { navController.popBackStack() })
                 }
             }
@@ -368,9 +391,14 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 )
             }
             pushRoute(Screen.ConfirmSelection.route, motion.enabled) {
+                // 确认选课是一次写入：进程重建后即使能从缓存恢复也不该再拿旧表单提交，
+                // 但也不能静默弹回，改成可返回的过期提示。
                 val c = AppState.confirmCourse
                 if (c == null) {
-                    navController.popBackStack()
+                    ExpiredDetailScreen(
+                        title = "课程信息已过期",
+                        onBack = { navController.popBackStack() },
+                    )
                 } else {
                     ConfirmSelectionScreen(
                         course = c,
@@ -425,10 +453,15 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 )
             }
             pushRoute(Screen.NoticeDetail.route, motion.enabled) {
-                val n = AppState.selectedNotice
-                if (n == null) {
-                    navController.popBackStack()
-                } else {
+                RestoredDetail(
+                    selected = AppState.selectedNotice,
+                    load = { DetailMemory.notice() },
+                    onRestored = { AppState.selectedNotice = it },
+                    onBack = { navController.popBackStack() },
+                ) { n ->
+                    LaunchedEffect(n) {
+                        withContext(Dispatchers.IO) { DetailMemory.rememberNotice(n) }
+                    }
                     NoticeDetailScreen(
                         notice = n,
                         onBack = { navController.popBackStack() },
@@ -452,13 +485,25 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 )
             }
             pushRoute(Screen.DeviceDetail.route, motion.enabled) {
-                val d = AppState.selectedDevice
-                if (d == null) {
-                    navController.popBackStack()
-                } else {
+                RestoredDetail(
+                    selected = AppState.selectedDevice?.let {
+                        DetailMemory.DeviceSelection(it, AppState.selectedAreaName)
+                    },
+                    load = { DetailMemory.device() },
+                    onRestored = {
+                        AppState.selectedDevice = it.device
+                        AppState.selectedAreaName = it.areaName
+                    },
+                    onBack = { navController.popBackStack() },
+                ) { selection ->
+                    LaunchedEffect(selection) {
+                        withContext(Dispatchers.IO) {
+                            DetailMemory.rememberDevice(selection.device, selection.areaName)
+                        }
+                    }
                     DeviceDetailScreen(
-                        device = d,
-                        areaName = AppState.selectedAreaName,
+                        device = selection.device,
+                        areaName = selection.areaName,
                         onBack = { navController.popBackStack() },
                         onOpenSession = { navController.navigate(Screen.ShowerSession.route) },
                     )
@@ -562,6 +607,46 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 HelpScreen(onBack = { navController.popBackStack() })
             }
         }
+    }
+}
+
+/**
+ * 详情页路由的恢复态：内存里有对象就直接渲染（正常路径不变）；
+ * 内存里没有（进程刚被系统重建）先按落盘快照恢复，恢复不到则显示
+ * 「内容已过期」而不是静默 popBackStack。
+ */
+private sealed interface DetailValue<out T> {
+    data object Loading : DetailValue<Nothing>
+    data class Ready<T>(val value: T) : DetailValue<T>
+    data object Expired : DetailValue<Nothing>
+}
+
+@Composable
+private fun <T : Any> RestoredDetail(
+    selected: T?,
+    load: suspend () -> T?,
+    onRestored: (T) -> Unit,
+    onBack: () -> Unit,
+    content: @Composable (T) -> Unit,
+) {
+    if (selected != null) {
+        content(selected)
+        return
+    }
+    val restored by produceState<DetailValue<T>>(initialValue = DetailValue.Loading) {
+        val loaded = withContext(Dispatchers.IO) { runCatching { load() }.getOrNull() }
+        value = if (loaded == null) {
+            DetailValue.Expired
+        } else {
+            onRestored(loaded)
+            DetailValue.Ready(loaded)
+        }
+    }
+    when (val state = restored) {
+        // 快照读取只是一次小文件读，这一帧几乎看不到；宁可留一帧空白也不闪退。
+        DetailValue.Loading -> Box(Modifier.fillMaxSize())
+        DetailValue.Expired -> ExpiredDetailScreen(onBack = onBack)
+        is DetailValue.Ready -> content(state.value)
     }
 }
 

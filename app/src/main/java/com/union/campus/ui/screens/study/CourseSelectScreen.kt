@@ -40,11 +40,14 @@ import com.union.campus.ui.common.GoLoginButton
 import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
+import com.union.campus.ui.common.dataOrNull
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.IconBadge
+import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismTextButton
@@ -70,49 +73,83 @@ fun CourseSelectScreen(
     modifier: Modifier = Modifier,
 ) {
     val jw = ServiceLocator.jwRepository
+    val messenger = LocalPrismMessenger.current
     var state by remember { mutableStateOf<UiState<List<SelectableCourse>>>(UiState.Loading) }
     var selectedCourseId by rememberSaveable { mutableStateOf<String?>(null) }
-    var reload by remember { mutableStateOf(0) }
     // 未绑定才在空态给「去登录」；“已绑定但暂无课程”是正常空态，不给登录入口。
     var bound by remember { mutableStateOf(false) }
+    // 已有内容时，刷新只在顶栏图标转圈，不把整页换成骨架屏。
+    var refreshing by remember { mutableStateOf(false) }
 
-    LaunchedEffect(reload) {
-        state = UiState.Loading
-        bound = jw.isBound()
-        if (!bound) {
-            state = UiState.Empty("登录教务后查看可选课程")
-            return@LaunchedEffect
-        }
-        state = try {
-            // 可选课程：Zxkc_wsxk（未开放时为空 → 空态）
-            val element = jw.rawCall(
-                "Zxkc_wsxk",
-                mapOf("xktype" to "1", "njzy" to "", "sellx" to ""),
-            )
-            val arr = com.union.campus.data.repo.Parse.array(element)
-            val list = com.union.campus.data.repo.Parse.objects(arr).mapIndexed { i, c ->
-                SelectableCourse(
-                    id = com.union.campus.data.repo.Parse.str(c, "kcid", "kcdm", "id").ifBlank { "kc_$i" },
-                    name = com.union.campus.data.repo.Parse.str(c, "kcmc", "name").ifBlank { "课程 $i" },
-                    credit = com.union.campus.data.repo.Parse.str(c, "xf", "credit"),
-                    teacher = com.union.campus.data.repo.Parse.str(c, "jsmc", "teacher"),
-                    time = com.union.campus.data.repo.Parse.str(c, "sksj", "time"),
-                )
-            }
-            if (list.isEmpty()) UiState.Empty("当前未获取到可选课程") else UiState.Ready(list)
-        } catch (e: AppError.AuthExpired) {
-            UiState.Failed(e.userMessage, isAuth = true)
-        } catch (e: AppError) {
-            UiState.Failed(e.userMessage)
-        } catch (e: Exception) {
-            UiState.Failed("选课加载失败：${e.userFacingMessage()}")
+    // 已有内容时刷新失败只提示、保留内容；确实没内容才给带重试的错误态。
+    fun reportFailure(message: String, isAuth: Boolean = false) {
+        if (state.dataOrNull() != null) {
+            messenger.error(message)
+        } else {
+            state = UiState.Failed(message, isAuth = isAuth)
         }
     }
+
+    fun load(forceRefresh: Boolean = false) {
+        if (forceRefresh) {
+            if (refreshing) return
+            refreshing = true
+        } else if (state.dataOrNull() == null) {
+            state = UiState.Loading
+        }
+        launchUi {
+            try {
+                bound = jw.isBound()
+                if (!bound) {
+                    state = UiState.Empty("登录教务后查看可选课程")
+                    if (forceRefresh) messenger.info("登录教务后才能查看可选课程")
+                    return@launchUi
+                }
+                // 可选课程：Zxkc_wsxk（未开放时为空 → 空态）
+                val element = jw.rawCall(
+                    "Zxkc_wsxk",
+                    mapOf("xktype" to "1", "njzy" to "", "sellx" to ""),
+                )
+                val arr = com.union.campus.data.repo.Parse.array(element)
+                val list = com.union.campus.data.repo.Parse.objects(arr).mapIndexed { i, c ->
+                    SelectableCourse(
+                        id = com.union.campus.data.repo.Parse.str(c, "kcid", "kcdm", "id").ifBlank { "kc_$i" },
+                        name = com.union.campus.data.repo.Parse.str(c, "kcmc", "name").ifBlank { "课程 $i" },
+                        credit = com.union.campus.data.repo.Parse.str(c, "xf", "credit"),
+                        teacher = com.union.campus.data.repo.Parse.str(c, "jsmc", "teacher"),
+                        time = com.union.campus.data.repo.Parse.str(c, "sksj", "time"),
+                    )
+                }
+                state = if (list.isEmpty()) UiState.Empty("当前未获取到可选课程") else UiState.Ready(list)
+                if (forceRefresh) {
+                    // 空列表不代表新数据到手，别报假成功。
+                    if (list.isEmpty()) messenger.info("已刷新，当前未获取到可选课程") else messenger.success("已刷新")
+                }
+            } catch (e: AppError.AuthExpired) {
+                reportFailure(e.userMessage, isAuth = true)
+            } catch (e: AppError) {
+                reportFailure(e.userMessage)
+            } catch (e: Exception) {
+                reportFailure("选课加载失败：${e.userFacingMessage()}")
+            } finally {
+                refreshing = false
+            }
+        }
+    }
+    LaunchedEffect(Unit) { load() }
 
     UnionScreenScaffold(
         title = "选课",
         onBack = onBack,
         modifier = modifier,
+        actions = {
+            PrismRefreshButton(
+                refreshing = refreshing,
+                contentDescription = "刷新可选课程",
+                enabled = state !is UiState.Loading,
+                onClick = { load(forceRefresh = true) },
+            )
+        },
     ) { padding ->
         Column(
             Modifier
@@ -130,7 +167,7 @@ fun CourseSelectScreen(
                 emptyTitle = "暂无可选课程",
                 emptyAction = unboundLoginAction,
                 authAction = { GoLoginButton(onClick = onOpenCredentials) },
-                onRetry = { reload++ },
+                onRetry = { load() },
             ) { list ->
                 val selectedCourse = list.firstOrNull { it.id == selectedCourseId }
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -30,22 +30,14 @@ class SettingsStore(private val context: Context) {
         val lowElectricThreshold = intPreferencesKey("low_electric_threshold")
         val remindEvaluation = booleanPreferencesKey("remind_evaluation")
         val remindShowerQueue = booleanPreferencesKey("remind_shower_queue")
-        val remindGradeUpdate = booleanPreferencesKey("remind_grade_update")
         val remindXxtHomework = booleanPreferencesKey("remind_xxt_homework")
         val remindXxtNotice = booleanPreferencesKey("remind_xxt_notice")
         val biometricUnlock = booleanPreferencesKey("biometric_unlock")
         val autoLock = booleanPreferencesKey("auto_lock")
         val autoLockMinutes = intPreferencesKey("auto_lock_minutes")
         val screenshotBlock = booleanPreferencesKey("screenshot_block")
-        val logMask = booleanPreferencesKey("log_mask")
-        val currentTab = stringPreferencesKey("current_tab")
-        val gpaRule = stringPreferencesKey("gpa_rule")
         val firstWeekStart = longPreferencesKey("first_week_start")
-        val showQuickEntries = booleanPreferencesKey("show_quick_entries")
-        val showNoticesCard = booleanPreferencesKey("show_notices_card")
         val currentSemesterDm = stringPreferencesKey("current_semester_dm")
-        val gradeEffectiveMode = booleanPreferencesKey("grade_effective_mode")
-        val timetableWeekMode = stringPreferencesKey("timetable_week_mode") // week/odd/all
         val timetableJLate = booleanPreferencesKey("timetable_j_late") // true=J1–J6 10:40；false=10:20
         val timetableFallbackGroup = intPreferencesKey("timetable_fallback_group") // 1=J1–J6 2=S1–S6、J7
         val lastShowerArea = stringPreferencesKey("last_shower_area")
@@ -81,22 +73,14 @@ class SettingsStore(private val context: Context) {
     val lowElectricThreshold: Flow<Int> = context.dataStore.data.map { it[K.lowElectricThreshold] ?: 20 }
     val remindEvaluation: Flow<Boolean> = context.dataStore.data.map { it[K.remindEvaluation] ?: true }
     val remindShowerQueue: Flow<Boolean> = context.dataStore.data.map { it[K.remindShowerQueue] ?: true }
-    val remindGradeUpdate: Flow<Boolean> = context.dataStore.data.map { it[K.remindGradeUpdate] ?: true }
     val remindXxtHomework: Flow<Boolean> = context.dataStore.data.map { it[K.remindXxtHomework] ?: true }
     val remindXxtNotice: Flow<Boolean> = context.dataStore.data.map { it[K.remindXxtNotice] ?: true }
     val biometricUnlock: Flow<Boolean> = context.dataStore.data.map { it[K.biometricUnlock] ?: false }
     val autoLock: Flow<Boolean> = context.dataStore.data.map { it[K.autoLock] ?: true }
     val autoLockMinutes: Flow<Int> = context.dataStore.data.map { it[K.autoLockMinutes] ?: 5 }
     val screenshotBlock: Flow<Boolean> = context.dataStore.data.map { it[K.screenshotBlock] ?: false }
-    val logMask: Flow<Boolean> = context.dataStore.data.map { it[K.logMask] ?: true }
-    val currentTab: Flow<String> = context.dataStore.data.map { it[K.currentTab] ?: "" }
-    val gpaRule: Flow<String> = context.dataStore.data.map { it[K.gpaRule] ?: "4.0" }
     val firstWeekStart: Flow<Long> = context.dataStore.data.map { it[K.firstWeekStart] ?: 0L }
-    val showQuickEntries: Flow<Boolean> = context.dataStore.data.map { it[K.showQuickEntries] ?: true }
-    val showNoticesCard: Flow<Boolean> = context.dataStore.data.map { it[K.showNoticesCard] ?: true }
     val currentSemesterDm: Flow<String> = context.dataStore.data.map { it[K.currentSemesterDm] ?: "" }
-    val gradeEffectiveMode: Flow<Boolean> = context.dataStore.data.map { it[K.gradeEffectiveMode] ?: true }
-    val timetableWeekMode: Flow<String> = context.dataStore.data.map { it[K.timetableWeekMode] ?: "week" }
     val timetableJLate: Flow<Boolean> = context.dataStore.data.map { it[K.timetableJLate] ?: true }
     val timetableFallbackGroup: Flow<Int> = context.dataStore.data.map { it[K.timetableFallbackGroup] ?: 1 }
     val lastShowerArea: Flow<String> = context.dataStore.data.map { it[K.lastShowerArea] ?: "" }
@@ -142,22 +126,14 @@ class SettingsStore(private val context: Context) {
     suspend fun setLowElectricThreshold(v: Int) = context.dataStore.edit { it[K.lowElectricThreshold] = v }
     suspend fun setRemindEvaluation(v: Boolean) = context.dataStore.edit { it[K.remindEvaluation] = v }
     suspend fun setRemindShowerQueue(v: Boolean) = context.dataStore.edit { it[K.remindShowerQueue] = v }
-    suspend fun setRemindGradeUpdate(v: Boolean) = context.dataStore.edit { it[K.remindGradeUpdate] = v }
     suspend fun setRemindXxtHomework(v: Boolean) = context.dataStore.edit { it[K.remindXxtHomework] = v }
     suspend fun setRemindXxtNotice(v: Boolean) = context.dataStore.edit { it[K.remindXxtNotice] = v }
     suspend fun setBiometricUnlock(v: Boolean) = context.dataStore.edit { it[K.biometricUnlock] = v }
     suspend fun setAutoLock(v: Boolean) = context.dataStore.edit { it[K.autoLock] = v }
     suspend fun setAutoLockMinutes(v: Int) = context.dataStore.edit { it[K.autoLockMinutes] = v }
     suspend fun setScreenshotBlock(v: Boolean) = context.dataStore.edit { it[K.screenshotBlock] = v }
-    suspend fun setLogMask(v: Boolean) = context.dataStore.edit { it[K.logMask] = v }
-    suspend fun setCurrentTab(v: String) = context.dataStore.edit { it[K.currentTab] = v }
-    suspend fun setGpaRule(v: String) = context.dataStore.edit { it[K.gpaRule] = v }
     suspend fun setFirstWeekStart(ms: Long) = context.dataStore.edit { it[K.firstWeekStart] = ms }
-    suspend fun setShowQuickEntries(v: Boolean) = context.dataStore.edit { it[K.showQuickEntries] = v }
-    suspend fun setShowNoticesCard(v: Boolean) = context.dataStore.edit { it[K.showNoticesCard] = v }
     suspend fun setCurrentSemesterDm(v: String) = context.dataStore.edit { it[K.currentSemesterDm] = v }
-    suspend fun setGradeEffectiveMode(v: Boolean) = context.dataStore.edit { it[K.gradeEffectiveMode] = v }
-    suspend fun setTimetableWeekMode(v: String) = context.dataStore.edit { it[K.timetableWeekMode] = v }
     suspend fun setTimetableJLate(v: Boolean) = context.dataStore.edit { it[K.timetableJLate] = v }
     suspend fun setTimetableFallbackGroup(v: Int) = context.dataStore.edit { it[K.timetableFallbackGroup] = v }
     suspend fun setLastShower(area: String, building: String, orgArea: String) = context.dataStore.edit {

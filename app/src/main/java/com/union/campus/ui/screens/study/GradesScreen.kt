@@ -19,13 +19,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Grade
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +74,7 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismAnimatedText
+import com.union.campus.ui.prism.PrismChip
 import com.union.campus.ui.prism.PrismCorner
 import com.union.campus.ui.prism.PrismGpaRuler
 import com.union.campus.ui.prism.PrismGroupedList
@@ -82,6 +86,8 @@ import com.union.campus.ui.prism.PrismSegmented
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.PrismTextField
+import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.caption2Style
@@ -113,6 +119,8 @@ fun GradesScreen(
     val entities = ServiceLocator.entities
 
     // 页面状态用 rememberSaveable：从课程详情返回时不会退回默认学期/默认口径。
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var scoreFilter by rememberSaveable { mutableStateOf(GradeScoreFilter.All) }
     var semesters by rememberSaveable(stateSaver = SemesterListSaver) {
         mutableStateOf<List<Semester>>(emptyList())
     }
@@ -272,6 +280,10 @@ fun GradesScreen(
     }
 
     val data = state.dataOrNull()
+    val allGrades = data?.grades.orEmpty()
+    // 课程数一直不多，每次重组现算比 remember 一份派生列表更不容易和刷新结果错位。
+    val visibleGrades = filterGrades(allGrades, searchQuery, scoreFilter)
+    val filtering = searchQuery.isNotBlank() || scoreFilter != GradeScoreFilter.All
     val summary = data?.grades?.let { computeGpa(it) }
     val semesterName = semesters.firstOrNull { it.dm == semesterDm }?.name
         ?: semesterDm.ifBlank { "本学期" }
@@ -317,6 +329,16 @@ fun GradesScreen(
                 },
             )
 
+            // 列表非空才给搜索/筛选入口，避免成绩还没出就摆一排无用控件。
+            if (allGrades.isNotEmpty()) {
+                GradesFilterBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    scoreFilter = scoreFilter,
+                    onScoreFilterChange = { scoreFilter = it },
+                )
+            }
+
             StateContent(
                 state = state,
                 emptyIcon = Icons.Rounded.Grade,
@@ -338,6 +360,12 @@ fun GradesScreen(
                             data = current,
                             summary = computeGpa(current.grades),
                             rawFailCodes = rawFailCodes,
+                            visibleGrades = visibleGrades,
+                            filtering = filtering,
+                            onClearFilters = {
+                                searchQuery = ""
+                                scoreFilter = GradeScoreFilter.All
+                            },
                             onOpenGrade = onOpenGrade,
                         )
                     }
@@ -439,11 +467,64 @@ private fun SemesterRow(
     }
 }
 
+/**
+ * 搜索与及格/挂科筛选。筛选只影响课程列表，绩点尺与学分账本仍描述整个学期。
+ */
+@Composable
+private fun GradesFilterBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    scoreFilter: GradeScoreFilter,
+    onScoreFilterChange: (GradeScoreFilter) -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        PrismTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            label = "搜索课程名、课程代码或教师",
+            leadingIcon = Icons.Rounded.Search,
+            trailingIcon = if (query.isEmpty()) {
+                null
+            } else {
+                {
+                    PrismIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "清除搜索",
+                        onClick = { onQueryChange("") },
+                    )
+                }
+            },
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            GradeScoreFilter.entries.forEach { filter ->
+                PrismChip(
+                    label = filter.label,
+                    selected = filter == scoreFilter,
+                    onClick = { onScoreFilterChange(filter) },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun GradesContent(
     data: GradesData,
     summary: GpaSummary,
     rawFailCodes: Set<String>,
+    visibleGrades: List<Grade>,
+    filtering: Boolean,
+    onClearFilters: () -> Unit,
     onOpenGrade: (Grade) -> Unit,
 ) {
     PrismGpaRuler(
@@ -452,10 +533,31 @@ private fun GradesContent(
         modifier = Modifier.padding(horizontal = 16.dp),
     )
     LedgerRow(summary)
+    if (filtering) {
+        Text(
+            text = "匹配 ${visibleGrades.size} 门 · 共 ${data.grades.size} 门",
+            style = footnoteStyle(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+    }
     val motion = rememberPrismMotion()
     // 成绩分段默认全部展开；点标题可收起，高度变化走 animateContentSize。
     var collapsedGroups by remember { mutableStateOf<Set<String>>(emptySet()) }
-    groupGrades(data.grades).forEach { (title, grades) ->
+    if (visibleGrades.isEmpty()) {
+        // 与“未绑定/本学期无成绩”区分开：这里只是筛选没命中。
+        NullStatus(
+            icon = Icons.Rounded.Search,
+            title = "没有匹配的课程",
+            subtitle = "换个关键词，或清除及格 / 挂科筛选",
+            modifier = Modifier.padding(horizontal = 16.dp),
+            action = {
+                PrismTextButton(onClick = onClearFilters) { Text("清除筛选") }
+            },
+        )
+        return
+    }
+    groupGrades(visibleGrades).forEach { (title, grades) ->
         val expanded = title !in collapsedGroups
         Column(
             Modifier
@@ -706,6 +808,55 @@ private val DistributionBands = listOf(
     GradeBand.Pass,
     GradeBand.Fail,
 )
+
+/** 筛选口径：全部 / 及格（不含缺考等无法判定的）/ 挂科。 */
+private enum class GradeScoreFilter(val label: String) {
+    All("全部"),
+    Passed("及格"),
+    Failed("挂科"),
+}
+
+/**
+ * 课程名 / 课程代码 / 类别 / 任课教师 做包含匹配（忽略大小写）。
+ * 空查询 + 全部口径时原样返回，不额外复制列表。
+ */
+private fun filterGrades(
+    grades: List<Grade>,
+    query: String,
+    scoreFilter: GradeScoreFilter,
+): List<Grade> {
+    val keyword = query.trim()
+    if (keyword.isEmpty() && scoreFilter == GradeScoreFilter.All) return grades
+    return grades.filter { grade ->
+        val band = gradeBandOf(grade.score, grade.gpa)
+        val bandMatches = when (scoreFilter) {
+            GradeScoreFilter.All -> true
+            GradeScoreFilter.Passed -> band != GradeBand.Fail && band != GradeBand.Unknown
+            GradeScoreFilter.Failed -> band == GradeBand.Fail
+        }
+        bandMatches && (
+            keyword.isEmpty() ||
+                grade.courseName.contains(keyword, ignoreCase = true) ||
+                grade.courseCode.contains(keyword, ignoreCase = true) ||
+                grade.category.contains(keyword, ignoreCase = true) ||
+                teacherOf(grade).contains(keyword, ignoreCase = true)
+            )
+    }
+}
+
+/**
+ * 任课教师：不同学期的教务字段名不一致，先按常见键名取，取不到再看含“教师/任课”的键。
+ * 成绩行不展示教师，仅用于搜索命中。
+ */
+private fun teacherOf(grade: Grade): String {
+    val preferred = listOf("rkjs", "jsmc", "skls", "teacher", "jsxm", "jsdm", "任课教师", "教师")
+    preferred.firstNotNullOfOrNull { key ->
+        grade.raw[key]?.trim()?.takeIf { it.isNotBlank() }
+    }?.let { return it }
+    return grade.raw.entries.firstOrNull { (key, _) ->
+        key.contains("教师") || key.contains("老师") || key.contains("任课")
+    }?.value?.trim().orEmpty()
+}
 
 /** 学期列表跨页面返回保存：flat 成 dm/name/isCurrent 三元组。 */
 private val SemesterListSaver = listSaver<List<Semester>, String>(

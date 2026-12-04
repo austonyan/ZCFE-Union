@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.ScreenshotMonitor
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,9 +48,19 @@ import com.union.campus.ui.prism.PrismToggleRow
 import com.union.campus.ui.prism.PrismValueChip
 import com.union.campus.ui.prism.rememberPrismMotion
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 // ---------------- 隐私与安全 ----------------
+
+/** 缓存占用的人类可读文本：不足 1 MB 显示 KB，否则显示 MB。 */
+private fun formatCacheSize(bytes: Long): String = if (bytes < 1024L * 1024L) {
+    "${(bytes + 1023L) / 1024L} KB"
+} else {
+    String.format(Locale.US, "%.1f MB", bytes / 1024.0 / 1024.0)
+}
 
 /** 隐私与安全：生物识别、自动锁定、防截屏、日志脱敏、清缓存与清数据。 */
 @Composable
@@ -73,6 +84,13 @@ fun PrivacyScreen(
     var confirmWipe by remember { mutableStateOf(false) }
     var autoLockSheet by remember { mutableStateOf(false) }
     var biometricBusy by remember { mutableStateOf(false) }
+    var cacheBytes by remember { mutableStateOf(0L) }
+    var cacheMeasured by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        cacheBytes = withContext(Dispatchers.IO) { entities.totalSizeBytes() }
+        cacheMeasured = true
+    }
 
     if (confirmWipe) {
         PrismAlertDialog(
@@ -187,12 +205,16 @@ fun PrivacyScreen(
 
             PrismGroupedList {
                 PrismRow(
-                    title = "清除缓存", subtitle = "删除课表、成绩、洗浴会话等本机缓存；凭证、设置和当天上课提醒记录保留",
+                    title = "清除缓存",
+                    subtitle = (if (cacheMeasured) "当前缓存 ${formatCacheSize(cacheBytes)}；" else "") +
+                        "删除课表、成绩、洗浴会话等本机缓存；凭证、设置和当天上课提醒记录保留",
                     leading = { IconBadge(Icons.Outlined.CleaningServices) },
                     onClick = {
                         launchUi {
-                            entities.removeAll()
-                            messenger.success("已清除本地业务缓存")
+                            withContext(Dispatchers.IO) { entities.removeAll() }
+                            cacheBytes = withContext(Dispatchers.IO) { entities.totalSizeBytes() }
+                            cacheMeasured = true
+                            messenger.success("已清除本地业务缓存 · 当前缓存 ${formatCacheSize(cacheBytes)}")
                         }
                     },
                 )

@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
@@ -204,6 +205,7 @@ fun LoginShowerScreen(
                 value = mobile,
                 onValueChange = { mobile = it; smsCode = ""; error = null },
                 label = "手机号",
+                contentType = ContentType.Username,
                 modifier = Modifier.focusRequester(mobileFocus),
                 enabled = !busy,
                 isError = error != null && mobile.isBlank(),
@@ -218,6 +220,7 @@ fun LoginShowerScreen(
                     value = password,
                     onValueChange = { password = it },
                     label = "密码",
+                    contentType = ContentType.Password,
                     modifier = Modifier.focusRequester(secretFocus),
                     enabled = !busy,
                     isError = error != null && password.isBlank(),

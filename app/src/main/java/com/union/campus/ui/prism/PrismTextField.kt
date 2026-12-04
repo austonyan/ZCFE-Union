@@ -9,6 +9,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.autofill.contentType
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +32,8 @@ fun PrismTextField(
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else 6,
     visualTransformation: VisualTransformation = VisualTransformation.None,
+    /** 系统自动填充/密码管理器的内容类型；非空时把字段标记给 Autofill 服务。 */
+    contentType: ContentType? = null,
     enabled: Boolean = true,
     readOnly: Boolean = false,
 ) {
@@ -40,6 +44,8 @@ fun PrismTextField(
         onValueChange = onValueChange,
         modifier = modifier
             .fillMaxWidth()
+            // 标记用户名/密码等语义，让系统密码管理器能识别、填充与保存。
+            .then(if (contentType != null) Modifier.contentType(contentType) else Modifier)
             // 让 TalkBack 读出「错在哪」，而不只是通用 Invalid input。
             .semantics {
                 if (isError) supportingText?.let { this.error(it) }

@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.BuildingGroup
 import com.union.campus.domain.CourseCell
@@ -67,6 +68,7 @@ import com.union.campus.domain.TodoItem
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.IconBadge
+import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCorner
@@ -89,6 +91,9 @@ import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.withAlpha
 import com.union.campus.ui.prism.SurfaceLevel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import java.text.SimpleDateFormat
@@ -116,6 +121,7 @@ fun TodayScreen(
     val shower = ServiceLocator.showerRepository
     val settings = ServiceLocator.settings
     val haptics = rememberPrismHaptics()
+    val messenger = LocalPrismMessenger.current
     val motion = rememberPrismMotion()
 
     var timetable by remember { mutableStateOf<TimetableData?>(null) }
@@ -133,20 +139,33 @@ fun TodayScreen(
             entities.read("jw.timetable.$semesterDm.w$cachedWeek", TimetableData.serializer())?.let {
                 timetable = it.data
             }
-            if (jw.isBound()) {
-                runCatching { timetable = jw.timetable(semesterDm, 0) }
-            }
-            if (electric.isBound()) runCatching {
-                val rooms = electric.rooms()
-                rooms.firstOrNull()?.let { electricBalance = electric.balance(it.roomVerify) }
-            }
-            runCatching {
-                val orgArea = settings.lastShowerOrgArea.first()
-                val areaId = settings.lastShowerAreaId.first()
-                if (orgArea.isNotBlank()) {
-                    val list = shower.areasWithState(orgArea)
-                    showerArea = list.firstOrNull { it.id == areaId } ?: list.firstOrNull()
-                }
+            // 课表 / 电费 / 洗浴三块并发拉取：首屏耗时取决于最慢的单个请求，而不是三者相加。
+            // 每块各自 runCatching 独立降级，任一接口失败不影响其它区块。
+            coroutineScope {
+                listOf(
+                    async {
+                        runCatching {
+                            if (jw.isBound()) timetable = jw.timetable(semesterDm, 0)
+                        }
+                    },
+                    async {
+                        runCatching {
+                            if (!electric.isBound()) return@runCatching
+                            val rooms = electric.rooms()
+                            rooms.firstOrNull()?.let { electricBalance = electric.balance(it.roomVerify) }
+                        }
+                    },
+                    async {
+                        runCatching {
+                            val orgArea = settings.lastShowerOrgArea.first()
+                            val areaId = settings.lastShowerAreaId.first()
+                            if (orgArea.isNotBlank()) {
+                                val list = shower.areasWithState(orgArea)
+                                showerArea = list.firstOrNull { it.id == areaId } ?: list.firstOrNull()
+                            }
+                        }
+                    },
+                ).awaitAll()
             }
         } finally {
             initialLoading = false
@@ -157,26 +176,51 @@ fun TodayScreen(
         if (refreshing) return
         refreshing = true
         launchUi {
+            var succeeded = 0
+            var failed = 0
+            var firstError: Throwable? = null
+            fun record(result: Result<*>) {
+                val error = result.exceptionOrNull()
+                if (error == null) {
+                    succeeded++
+                } else {
+                    failed++
+                    if (firstError == null) firstError = error
+                }
+            }
             try {
                 val semesterDm = jw.currentSemesterDm()
                 if (jw.isBound()) {
-                    runCatching { timetable = jw.timetable(semesterDm, 0, forceRefresh = true) }
+                    record(runCatching { timetable = jw.timetable(semesterDm, 0, forceRefresh = true) })
                 }
+                // 本地待办读取始终容错，不参与网络刷新成败统计。
                 todos = runCatching { ServiceLocator.todoRepository.localTodos() }.getOrDefault(emptyList())
-                if (electric.isBound()) runCatching {
+                if (electric.isBound()) record(runCatching {
                     electric.rooms(forceRefresh = true).firstOrNull()?.let {
                         electricBalance = electric.balance(it.roomVerify, forceRefresh = true)
                     }
-                }
-                runCatching {
-                    val orgArea = settings.lastShowerOrgArea.first()
-                    val areaId = settings.lastShowerAreaId.first()
-                    if (orgArea.isNotBlank()) {
-                        val list = shower.areasWithState(orgArea, forceRefresh = true)
-                        showerArea = list.firstOrNull { it.id == areaId } ?: list.firstOrNull()
+                })
+                val orgArea = runCatching { settings.lastShowerOrgArea.first() }.getOrDefault("")
+                val areaId = runCatching { settings.lastShowerAreaId.first() }.getOrDefault("")
+                if (orgArea.isNotBlank()) record(runCatching {
+                    val list = shower.areasWithState(orgArea, forceRefresh = true)
+                    showerArea = list.firstOrNull { it.id == areaId } ?: list.firstOrNull()
+                })
+                // 真实结果反馈：全成功 / 部分失败 / 全失败，绝不无脑震「成功」。
+                when {
+                    failed == 0 -> {
+                        haptics.success()
+                        messenger.success("已刷新")
+                    }
+                    succeeded > 0 -> {
+                        haptics.warning()
+                        messenger.warning("部分数据未更新")
+                    }
+                    else -> {
+                        haptics.error()
+                        messenger.error("刷新失败：${firstError?.userFacingMessage() ?: "请稍后重试"}")
                     }
                 }
-                haptics.success()
             } finally {
                 refreshing = false
                 initialLoading = false
