@@ -15,7 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Login
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sms
@@ -267,7 +267,7 @@ fun LoginShowerScreen(
                 enabled = !sendingSms,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Rounded.Login, null)
+                Icon(Icons.AutoMirrored.Rounded.Login, null)
                 Spacer(Modifier.width(8.dp))
                 Text("登录大白U帮", maxLines = 1)
             }

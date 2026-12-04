@@ -41,10 +41,12 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -235,13 +237,13 @@ fun PrismSlider(
     enabled: Boolean = true,
 ) {
     val haptics = rememberPrismHaptics()
+    val state = remember { SliderState(value = value, steps = steps, trackRange = valueRange) }
+    LaunchedEffect(value) { if (state.value != value) state.value = value }
     Slider(
-        value = value,
+        state = state,
         onValueChange = onValueChange,
         modifier = modifier,
         enabled = enabled,
-        valueRange = valueRange,
-        steps = steps,
         onValueChangeFinished = { haptics.tap() },
         colors = SliderDefaults.colors(
             thumbColor = MaterialTheme.colorScheme.primary,

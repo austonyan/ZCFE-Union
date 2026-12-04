@@ -17,12 +17,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Assignment
-import androidx.compose.material.icons.rounded.Assignment
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Grade
-import androidx.compose.material.icons.rounded.ListAlt
+import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -198,7 +197,7 @@ fun AcademicsScreen(
                     AcademicAction(
                         title = "选课",
                         subtitle = "可选课程预览",
-                        icon = Icons.Rounded.Assignment,
+                        icon = Icons.AutoMirrored.Rounded.Assignment,
                         shape = academicActionShape(bottomStart = PrismCorner.Xl),
                         modifier = Modifier.weight(1f),
                         onClick = { onOpen("select") },
@@ -243,7 +242,7 @@ fun AcademicsScreen(
                 PrismRow(
                     title = "全部教务事务",
                     subtitle = "选课、预约与问卷",
-                    leading = { IconBadge(Icons.Rounded.ListAlt) },
+                    leading = { IconBadge(Icons.AutoMirrored.Rounded.ListAlt) },
                     onClick = { onOpen("affairs") },
                 )
             }
@@ -266,7 +265,7 @@ fun AcademicsScreen(
                                     when (notice.kind) {
                                         "change" -> Icons.Rounded.SwapHoriz
                                         "news" -> Icons.Rounded.Campaign
-                                        else -> Icons.Rounded.Assignment
+                                        else -> Icons.AutoMirrored.Rounded.Assignment
                                     },
                                 )
                             },

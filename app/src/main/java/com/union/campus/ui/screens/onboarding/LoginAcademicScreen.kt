@@ -18,7 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Login
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -318,7 +318,7 @@ fun LoginAcademicScreen(
                 enabled = !captchaLoading,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Rounded.Login, null)
+                Icon(Icons.AutoMirrored.Rounded.Login, null)
                 Spacer(Modifier.width(8.dp))
                 Text("登录教务系统", maxLines = 1)
             }

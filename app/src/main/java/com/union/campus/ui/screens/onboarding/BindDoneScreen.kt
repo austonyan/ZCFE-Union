@@ -17,7 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
-import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Notifications
@@ -197,7 +197,7 @@ fun BindDoneScreen(
             ) {
                 Text("进入应用")
                 Spacer(Modifier.width(8.dp))
-                Icon(Icons.Rounded.ArrowForward, null)
+                Icon(Icons.AutoMirrored.Rounded.ArrowForward, null)
             }
 
             Spacer(Modifier.height(16.dp))

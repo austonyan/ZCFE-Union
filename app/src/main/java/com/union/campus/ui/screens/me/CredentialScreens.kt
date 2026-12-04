@@ -23,7 +23,7 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Shower
 import androidx.compose.material.icons.outlined.Sync
@@ -322,7 +322,7 @@ fun CredentialsCenterScreen(
                 onClick = { confirmLogout = true },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Outlined.Logout, null)
+                Icon(Icons.AutoMirrored.Outlined.Logout, null)
                 Spacer(Modifier.width(8.dp))
                 Text("全部退出")
             }
@@ -383,7 +383,7 @@ private fun PlatformCard(
             if (bound) {
                 PrismTextButton(onClick = onLogout) {
                     Icon(
-                        Icons.Outlined.Logout,
+                        Icons.AutoMirrored.Outlined.Logout,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(PrismIconSize.Chevron),

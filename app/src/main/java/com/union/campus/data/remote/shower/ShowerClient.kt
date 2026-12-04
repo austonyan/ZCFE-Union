@@ -78,7 +78,7 @@ class ShowerClient {
                 .post(form)
                 .build()
             val respBody = try {
-                client.newCall(req).execute().use { resp -> resp.body?.string() ?: "" }
+                client.newCall(req).execute().use { resp -> resp.body.string() }
             } catch (e: Exception) {
                 throw AppError.Network(e.message)
             }

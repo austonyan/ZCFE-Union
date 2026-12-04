@@ -26,7 +26,7 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Payment
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -191,7 +191,7 @@ fun WalletScreen(
                         },
                     ) {
                         if (orders.isEmpty()) {
-                            NullStatus(Icons.Rounded.ReceiptLong, "暂无消费记录", "洗浴结束后显示账单")
+                            NullStatus(Icons.AutoMirrored.Rounded.ReceiptLong, "暂无消费记录", "洗浴结束后显示账单")
                         } else {
                             PrismRecordTable(
                                 entries = orders.map { o ->
@@ -201,7 +201,7 @@ fun WalletScreen(
                                         amount = "¥ ${o.amount}",
                                     )
                                 },
-                                leading = Icons.Rounded.ReceiptLong,
+                                leading = Icons.AutoMirrored.Rounded.ReceiptLong,
                             )
                         }
                     }
@@ -270,7 +270,7 @@ fun ShowerOrdersScreen(
                     hint = "账号未绑定或登录失效时，到「我的 → 凭证中心」登录大白U帮",
                     onRetry = { loadNext() },
                 )
-                orders.isEmpty() -> NullStatus(Icons.Rounded.ReceiptLong, "暂无消费记录", "洗浴结束后显示账单")
+                orders.isEmpty() -> NullStatus(Icons.AutoMirrored.Rounded.ReceiptLong, "暂无消费记录", "洗浴结束后显示账单")
                 else -> {
                     Text(
                         "已加载 ${orders.size} 条消费记录",
@@ -285,7 +285,7 @@ fun ShowerOrdersScreen(
                                 amount = "¥ ${o.amount}",
                             )
                         },
-                        leading = Icons.Rounded.ReceiptLong,
+                        leading = Icons.AutoMirrored.Rounded.ReceiptLong,
                         modifier = Modifier.animateContentSize(motion.tween(PrismMotion.Quick)),
                     )
                     if (!isLast) {

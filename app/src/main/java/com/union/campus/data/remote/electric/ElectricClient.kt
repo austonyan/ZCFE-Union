@@ -77,7 +77,7 @@ class ElectricClient {
             repeat(attempts) { attempt ->
                 try {
                     client.newCall(req).execute().use { resp ->
-                        val body = resp.body?.string() ?: ""
+                        val body = resp.body.string()
                         val outer = json.parseToJsonElement(body).jsonObject
                         val code_ = (outer["code_"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0
                         if (code_ == 8099) throw AppError.Upstream("学校编码无效（8099），请检查绑定设置")
@@ -223,7 +223,7 @@ class ElectricClient {
             .build()
         try {
             client.newCall(req).execute().use { resp ->
-                val body = resp.body?.string() ?: ""
+                val body = resp.body.string()
                 val outer = json.parseToJsonElement(body).jsonObject
                 val resultData = (outer["resultdata"] as? JsonPrimitive)?.content
                     ?: throw AppError.Upstream("loginCheck 无 resultdata")

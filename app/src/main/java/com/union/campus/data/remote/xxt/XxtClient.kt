@@ -174,7 +174,7 @@ class XxtClient(
 
     private suspend fun bodyText(url: String, referer: String = "https://i.chaoxing.com/"): String =
         get(url, referer).use { resp ->
-            val body = resp.body?.string().orEmpty()
+            val body = resp.body.string().orEmpty()
             if (XxtParse.isAntispider(resp.request.url.toString(), body)) {
                 throw AppError.Upstream("学习通触发了验证码拦截，请稍后再同步")
             }
@@ -207,7 +207,7 @@ class XxtClient(
                 "independentId" to "0",
             )
             val text = postForm(endpoints.login, form, "https://passport2.chaoxing.com/login").use { resp ->
-                resp.body?.string().orEmpty()
+                resp.body.string().orEmpty()
             }
             val obj = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
                 ?: throw AppError.Upstream("登录响应不是 JSON：" + XxtParse.stripTags(text).take(80))
@@ -223,7 +223,7 @@ class XxtClient(
             signatureCache.clear()
             if (cookieJar.isEmpty()) {
                 // 少数节点先返回 302 再种 cookie，这里补一次主页访问把会话落全
-                runCatching { get(endpoints.base).use { it.body?.string() } }
+                runCatching { get(endpoints.base).use { it.body.string() } }
             }
         }
     }
@@ -232,7 +232,7 @@ class XxtClient(
     suspend fun checkLogin(): Boolean = io {
         if (cookieJar.isEmpty()) return@io false
         get(endpoints.base).use { resp ->
-            val body = resp.body?.string().orEmpty()
+            val body = resp.body.string().orEmpty()
             resp.isSuccessful &&
                 !XxtParse.looksLikeLogin(resp.request.url.toString(), body) &&
                 !resp.redirectedToPassport()
@@ -344,7 +344,7 @@ class XxtClient(
             )
             val text = postForm(
                 endpoints.notices, form, endpoints.noticeReferer,
-            ).use { it.body?.string().orEmpty() }
+            ).use { it.body.string().orEmpty() }
             val payload = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
                 ?: throw AppError.Upstream("通知接口返回的不是 JSON")
             val status = (payload["status"] as? JsonPrimitive)?.booleanOrNull

@@ -63,7 +63,7 @@ class JwClient(
             .get()
             .build()
         client.newCall(req).execute().use { resp ->
-            val body = resp.body?.string() ?: ""
+            val body = resp.body.string()
             if (!resp.isSuccessful || body.isEmpty()) throw AppError.Network("登录页响应异常 HTTP ${resp.code}")
             val salt = Regex("id=\"pwdEncryptSalt\"\\s+value=\"([^\"]+)\"").find(body)?.groupValues?.get(1)
                 ?: Regex("name=\"pwdEncryptSalt\"\\s+value=\"([^\"]+)\"").find(body)?.groupValues?.get(1)
@@ -99,7 +99,7 @@ class JwClient(
                 .header("Accept", "application/json, text/plain, */*")
                 .get()
                 .build()
-            client.newCall(req).execute().use { it.body?.string() ?: "" }
+            client.newCall(req).execute().use { it.body.string() }
         }.getOrDefault("")
         val isNeed = parseCheckNeedCaptcha(jsonBody)
         if (isNeed != null) return@withContext isNeed
@@ -112,7 +112,7 @@ class JwClient(
             .build()
         val legacyBody = runCatching {
             val req = Request.Builder().url(legacyUrl).header("User-Agent", UA).get().build()
-            client.newCall(req).execute().use { it.body?.string() ?: "" }
+            client.newCall(req).execute().use { it.body.string() }
         }.getOrDefault("")
         parseLegacyNeedCaptcha(legacyBody)
     }
@@ -130,7 +130,7 @@ class JwClient(
             .build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw AppError.Network("验证码获取失败 HTTP ${resp.code}")
-            resp.body?.bytes() ?: throw AppError.Network("验证码获取失败")
+            resp.body.bytes()
         }
     }
 
@@ -176,10 +176,10 @@ class JwClient(
             .build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
-                val snippet = runCatching { resp.body?.string()?.take(120) }.getOrNull().orEmpty()
+                val snippet = runCatching { resp.body.string().take(120) }.getOrNull().orEmpty()
                 throw AppError.Upstream("登录请求失败 HTTP ${resp.code}${if (snippet.isBlank()) "" else "：$snippet"}")
             }
-            val body = resp.body?.string() ?: ""
+            val body = resp.body.string()
             // 密码错误：返回登录页含 errormessages
             val errMsg = Regex("id=\"(?:msg|errorMsg)\"[^>]*>([^<]{2,80})<")
                 .find(body)?.groupValues?.get(1)
@@ -205,7 +205,7 @@ class JwClient(
                 .header("User-Agent", UA)
                 .get()
                 .build()
-            client.newCall(req).execute().body?.string()?.contains("KINGOSOFT") == true
+            client.newCall(req).execute().body.string().contains("KINGOSOFT") == true
         }.getOrDefault(false)
     }
 
@@ -254,7 +254,7 @@ class JwClient(
             val body = try {
                 (if (allowRetry) client else singleAttemptClient).newCall(req).execute().use { resp ->
                     if (!allowRetry && !resp.isSuccessful) throw java.io.IOException("HTTP ${resp.code}")
-                    resp.body?.string() ?: ""
+                    resp.body.string()
                 }
             } catch (e: Exception) {
                 throw AppError.Network(e.message)

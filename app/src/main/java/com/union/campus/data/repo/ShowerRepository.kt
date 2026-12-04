@@ -787,7 +787,6 @@ internal fun parseQueueCounts(element: JsonElement?): Map<String, Int> {
             }
         }
         is JsonPrimitive -> element.content.toIntOrNull()?.let { out[""] = it }
-        else -> Unit
     }
     return out
 }

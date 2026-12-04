@@ -82,7 +82,7 @@ class TodoRepository constructor(
                         source = "electric",
                         type = "lowElectric",
                         title = "剩余电量低于 $threshold 度",
-                        subtitle = "${room.fullName} · 剩余 ${balance?.kwh ?: "?"} 度 · ${TimeText.dateTime(System.currentTimeMillis())}",
+                        subtitle = "${room.fullName} · 剩余 ${balance.kwh} 度 · ${TimeText.dateTime(System.currentTimeMillis())}",
                         deepLink = "electric",
                     )
                 }

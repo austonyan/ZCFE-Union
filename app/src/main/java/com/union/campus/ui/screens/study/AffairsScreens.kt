@@ -18,7 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
-import androidx.compose.material.icons.rounded.Assignment
+import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Check
@@ -493,7 +493,7 @@ fun NoticesScreen(
                                             when (n.kind) {
                                                 "change" -> Icons.Rounded.SwapHoriz
                                                 "news" -> Icons.Rounded.Campaign
-                                                else -> Icons.Rounded.Assignment
+                                                else -> Icons.AutoMirrored.Rounded.Assignment
                                             },
                                         )
                                     },

@@ -24,7 +24,7 @@ import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MeetingRoom
-import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -127,7 +127,7 @@ fun CourseDetailScreen(
                         modifier = Modifier.weight(1f),
                     )
                     Icon(
-                        Icons.Rounded.MenuBook,
+                        Icons.AutoMirrored.Rounded.MenuBook,
                         contentDescription = null,
                         tint = prismCourseOnContainer(cell.name),
                         modifier = Modifier.size(28.dp),
