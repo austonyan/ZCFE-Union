@@ -179,6 +179,16 @@ jobs:
             if [ -s /tmp/release-notes.md ]; then NOTES_FILE="/tmp/release-notes.md"; fi
           fi
 
+          # 去掉 HTML 注释块（发版模板说明），避免 GitHub Release 正文和 App 更新弹窗里露出模板。
+          if [ -n "$NOTES_FILE" ]; then
+            awk '
+              /<!--/ { incomment=1 }
+              incomment { if (/-->/) incomment=0; next }
+              { print }
+            ' "$NOTES_FILE" > /tmp/release-body.md
+            NOTES_FILE="/tmp/release-body.md"
+          fi
+
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG 已存在：覆盖资产"
             gh release upload "$TAG" "$ASSET" --clobber
