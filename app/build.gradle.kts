@@ -27,8 +27,8 @@ android {
         applicationId = "com.union.campus"
         minSdk = 26
         targetSdk = 37
-        versionCode = 72
-        versionName = "0.3.5"
+        versionCode = 73
+        versionName = "0.3.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         val jwH5Key = localValue("jw.h5EncryptKey", "JW_H5_ENCRYPT_KEY") ?: ""
@@ -56,7 +56,10 @@ android {
             resValue("string", "app_name", "郑财校园 Dev")
         }
         release {
-            isMinifyEnabled = false
+            // 代码压缩/混淆 + 资源压缩：减小 APK、改善冷启、降低反编译可读性。
+            // debug 保持不混淆，便于调试与堆栈定位。
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

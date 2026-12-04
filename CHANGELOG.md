@@ -4,6 +4,26 @@
 > 每次发版前，在下面加一段 `## vX.Y.Z`（标题里必须带 tag 名），Release 流水线会按 tag 抓取该段作为正文。
 > 段落从 `## vX.Y.Z` 开始，到下一个 `## ` 标题为止。
 
+## v0.3.6
+
+### 优化
+- release 构建开启 R8 代码压缩/混淆与资源压缩（isMinifyEnabled / isShrinkResources），补全 kotlinx.serialization 与 aboutLibraries 保留规则：APK 更小、冷启更快、反编译更难
+- 五个网络客户端（教务 / 学习通 / 电费 / 洗浴 / 更新检查）改为共用同一个 OkHttp 连接池与线程池，各自保留超时与独立 CookieJar
+
+### 体验
+- 今日页空闲时改为 30 秒刷新，仅在上课进行中保持 1 秒，减少每秒整屏重组与耗电
+
+### 精简
+- 移除不可达的「教室详情」页面及路由（数据源错误、从未被导航）
+- 移除学籍页无效的「查看家庭信息」按钮（只显示固定文案、无真实数据）
+- 删除未使用的占位页 ScreenPlaceholder 与 AppState.clear()
+
+### 隐私
+- 关闭 android:allowBackup：课表 / 成绩 / 学籍 / 通知等明文缓存不再进入系统或云端备份
+
+### 校验
+- 单元测试全过（新增账号体检汇总与 HttpBase 共享连接池用例）；lint 0 error；versionCode 73 / versionName 0.3.6
+
 ## v0.3.5
 
 ### 新增
