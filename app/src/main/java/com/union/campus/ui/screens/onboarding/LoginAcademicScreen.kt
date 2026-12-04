@@ -78,6 +78,7 @@ fun LoginAcademicScreen(
     modifier: Modifier = Modifier,
     showProgress: Boolean = true,
     skipLabel: String = "稍后绑定",
+    onSkip: (() -> Unit)? = null,
 ) {
     val jw = ServiceLocator.jwRepository
     val haptics = rememberPrismHaptics()
@@ -323,7 +324,7 @@ fun LoginAcademicScreen(
             }
 
             Column(Modifier.fillMaxWidth()) {
-                PrismTextButton(onClick = onNext, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+                PrismTextButton(onClick = onSkip ?: onNext, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.Schedule, null)
                     Spacer(Modifier.width(8.dp))
                     Text(skipLabel, maxLines = 1)

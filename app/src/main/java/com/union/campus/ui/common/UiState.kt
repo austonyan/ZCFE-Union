@@ -2,7 +2,10 @@ package com.union.campus.ui.common
 
 import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
+import com.union.campus.core.UiErrorBus
+import com.union.campus.core.logDebugDetail
 import com.union.campus.core.toAppError
+import com.union.campus.core.userFacingMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,8 +21,11 @@ fun launchUi(block: suspend () -> Unit): Job = UiScope.launch {
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Exception) {
-        // 屏幕内自行 catch；这里兜底避免崩溃
-        e.printStackTrace()
+        // 屏幕内自行 catch 的不会走到这里；未兜住的异常记录日志后交给全局错误出口，
+        // 由 UnionApp 显示 error snackbar，避免用户看到「点了没反应」。
+        e.logDebugDetail("launchUi")
+        android.util.Log.e("launchUi", "界面操作未捕获异常：${e.userFacingMessage()}", e)
+        UiErrorBus.emit(e.userFacingMessage())
     }
 }
 

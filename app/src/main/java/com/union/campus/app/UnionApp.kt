@@ -27,6 +27,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.union.campus.MainActivityHolder
 import com.union.campus.R
+import com.union.campus.core.UiErrorBus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -94,6 +95,12 @@ fun UnionApp(modifier: Modifier = Modifier) {
     val messenger = LocalPrismMessenger.current
     val motion = rememberPrismMotion()
     val scope = rememberCoroutineScope()
+
+    // 全局错误出口：launchUi 兜底捕获的异常经 UiErrorBus 汇总到这里，弹出 error snackbar。
+    // 单个调用点无需各自处理，默认兜底即可覆盖约 50 处 launchUi。
+    LaunchedEffect(messenger) {
+        UiErrorBus.messages.collect { message -> messenger.error(message) }
+    }
 
     // 已完成引导或绑定（含跳过绑定）的用户冷启动直接进今天页
     val startRoute = produceState(initialValue = "", producer = {
@@ -170,13 +177,15 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     },
                     onNext = {
                         if (credentialMode) {
-                            navController.popBackStack()
+                            finishCredentialLogin(navController)
                         } else {
                             navController.navigate(Screen.LoginHomework.route)
                         }
                     },
                     showProgress = !credentialMode,
                     skipLabel = if (credentialMode) "取消" else "稍后绑定",
+                    // 取消/稍后绑定只退回凭证中心，不触发「回到来源页」。
+                    onSkip = if (credentialMode) ({ navController.popBackStack() }) else null,
                 )
             }
             // 初始化第三步：学习通（只读作业同步）。可从本页跳过，继续绑洗浴。
@@ -197,13 +206,15 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     },
                     onNext = {
                         if (credentialMode) {
-                            navController.popBackStack()
+                            finishCredentialLogin(navController)
                         } else {
                             navController.navigate(Screen.BindElectric.route)
                         }
                     },
                     showProgress = !credentialMode,
                     skipLabel = if (credentialMode) "取消" else "稍后绑定",
+                    // 取消/稍后绑定只退回上一页（凭证中心或洗浴页），不触发「回到来源页」。
+                    onSkip = if (credentialMode) ({ navController.popBackStack() }) else null,
                 )
             }
             pushRoute(Screen.BindElectric.route, motion.enabled) {
@@ -308,7 +319,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
             // ---------- 我的（tab） ----------
             tabRoute(Screen.Profile.route, motion.enabled) {
                 ProfileScreen(
-                    onOpenCredentials = { navController.navigate(Screen.Credentials.route) },
+                    onOpenCredentials = { openCredentials(navController, null) },
                     onOpenReminders = { navController.navigate(Screen.Reminders.route) },
                     onOpenSettings = { navController.navigate(Screen.Settings.route) },
                 )
@@ -342,7 +353,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                         navController.navigate(Screen.GradeDetail.route)
                     },
                     onBack = { navController.popBackStack() },
-                    onOpenCredentials = { navController.navigate(Screen.Credentials.route) },
+                    onOpenCredentials = { openCredentials(navController, Screen.Grades.route) },
                 )
             }
             pushRoute(Screen.GradeDetail.route, motion.enabled) {
@@ -387,7 +398,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                         AppState.confirmCourse = c
                         navController.navigate(Screen.ConfirmSelection.route)
                     },
-                    onOpenCredentials = { navController.navigate(Screen.Credentials.route) },
+                    onOpenCredentials = { openCredentials(navController, Screen.CourseSelect.route) },
                 )
             }
             pushRoute(Screen.ConfirmSelection.route, motion.enabled) {
@@ -427,7 +438,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
             pushRoute(Screen.StudentRecord.route, motion.enabled) {
                 StudentRecordScreen(
                     onBack = { navController.popBackStack() },
-                    onOpenCredentials = { navController.navigate(Screen.Credentials.route) },
+                    onOpenCredentials = { openCredentials(navController, Screen.StudentRecord.route) },
                 )
             }
             pushRoute(Screen.Homework.route, motion.enabled) {
@@ -439,7 +450,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
             pushRoute(Screen.HomeworkLogin.route, motion.enabled) {
                 HomeworkLoginScreen(
                     onBack = { navController.popBackStack() },
-                    onLoggedIn = { navController.popBackStack() },
+                    onLoggedIn = { finishCredentialLogin(navController) },
                 )
             }
             pushRoute(Screen.Notices.route, motion.enabled) {
@@ -449,7 +460,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                         AppState.selectedNotice = n
                         navController.navigate(Screen.NoticeDetail.route)
                     },
-                    onOpenCredentials = { navController.navigate(Screen.Credentials.route) },
+                    onOpenCredentials = { openCredentials(navController, Screen.Notices.route) },
                 )
             }
             pushRoute(Screen.NoticeDetail.route, motion.enabled) {
@@ -543,7 +554,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
             pushRoute(Screen.FreeClassrooms.route, motion.enabled) {
                 FreeClassroomsScreen(
                     onBack = { navController.popBackStack() },
-                    onOpenCredentials = { navController.navigate(Screen.Credentials.route) },
+                    onOpenCredentials = { openCredentials(navController, Screen.FreeClassrooms.route) },
                 )
             }
 
@@ -711,4 +722,34 @@ private fun navigateToTab(navController: NavHostController, tab: Screen) {
         launchSingleTop = true
         restoreState = true
     }
+}
+
+/**
+ * 从业务页「去登录」进入凭证中心：先记录来源路由（[returnRoute]），
+ * 登录成功后由 [finishCredentialLogin] 据此回到原页。
+ * 从「我的」进入凭证中心时传 null，登录后仍留在凭证中心。
+ */
+private fun openCredentials(navController: NavHostController, returnRoute: String?) {
+    AppState.authReturnRoute = returnRoute
+    navController.navigate(Screen.Credentials.route)
+}
+
+/**
+ * 登录/重新登录成功后的返回：若经凭证中心发起且记录了仍在返回栈里的来源页，
+ * 直接回到来源页；否则退回凭证中心（与原先只 popBackStack 一致）。
+ *
+ * 非凭证中心发起（如作业页直接登录、洗浴页重新登录）时，上一步不是凭证中心，
+ * 仍按原行为 popBackStack 回到进入登录页的那一页。
+ */
+private fun finishCredentialLogin(navController: NavHostController) {
+    val cameFromCredentials =
+        navController.previousBackStackEntry?.destination?.route == Screen.Credentials.route
+    val target = AppState.authReturnRoute
+    AppState.authReturnRoute = null
+    if (cameFromCredentials && target != null &&
+        navController.popBackStack(target, inclusive = false)
+    ) {
+        return
+    }
+    navController.popBackStack()
 }

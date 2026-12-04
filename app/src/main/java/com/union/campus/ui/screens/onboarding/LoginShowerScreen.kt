@@ -69,6 +69,7 @@ fun LoginShowerScreen(
     modifier: Modifier = Modifier,
     showProgress: Boolean = true,
     skipLabel: String = "稍后绑定",
+    onSkip: (() -> Unit)? = null,
 ) {
     val shower = ServiceLocator.showerRepository
     val haptics = rememberPrismHaptics()
@@ -301,7 +302,7 @@ fun LoginShowerScreen(
             }
 
             PrismTextButton(
-                onClick = onNext,
+                onClick = onSkip ?: onNext,
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
             ) {

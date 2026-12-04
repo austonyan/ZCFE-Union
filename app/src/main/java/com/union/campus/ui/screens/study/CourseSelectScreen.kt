@@ -12,11 +12,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.HowToVote
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Icon
@@ -31,7 +35,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
@@ -44,13 +50,16 @@ import com.union.campus.ui.common.dataOrNull
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
+import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.subheadlineStyle
 
@@ -76,6 +85,8 @@ fun CourseSelectScreen(
     val messenger = LocalPrismMessenger.current
     var state by remember { mutableStateOf<UiState<List<SelectableCourse>>>(UiState.Loading) }
     var selectedCourseId by rememberSaveable { mutableStateOf<String?>(null) }
+    // 搜索只影响列表可见性，不影响选择与提交。
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     // 未绑定才在空态给「去登录」；“已绑定但暂无课程”是正常空态，不给登录入口。
     var bound by remember { mutableStateOf(false) }
     // 已有内容时，刷新只在顶栏图标转圈，不把整页换成骨架屏。
@@ -161,6 +172,15 @@ fun CourseSelectScreen(
         ) {
             val unboundLoginAction: (@Composable () -> Unit)? =
                 if (bound) null else ({ GoLoginButton(onClick = onOpenCredentials) })
+            val allCourses = state.dataOrNull().orEmpty()
+            val keyword = searchQuery.trim()
+            // 有课程才给搜索入口，避免空态上方摆一个无用输入框。
+            if (allCourses.isNotEmpty()) {
+                CourseSearchField(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                )
+            }
             StateContent(
                 state = state,
                 emptyIcon = Icons.Rounded.HowToVote,
@@ -169,11 +189,32 @@ fun CourseSelectScreen(
                 authAction = { GoLoginButton(onClick = onOpenCredentials) },
                 onRetry = { load() },
             ) { list ->
+                // 选中项从完整列表里找：搜索把已选课程过滤掉时，仍然可以查看课程。
                 val selectedCourse = list.firstOrNull { it.id == selectedCourseId }
+                val visibleCourses = filterCourses(list, keyword)
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (keyword.isNotEmpty()) {
+                        Text(
+                            text = "匹配 ${visibleCourses.size} 门 · 共 ${list.size} 门",
+                            style = footnoteStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (visibleCourses.isEmpty()) {
+                        // 与“未绑定/未开放”区分开：这里只是搜索没命中。
+                        NullStatus(
+                            icon = Icons.Rounded.Search,
+                            title = "没有匹配的课程",
+                            subtitle = "换个关键词试试，比如课程名、教师或课程代码",
+                            action = {
+                                PrismTextButton(onClick = { searchQuery = "" }) { Text("清除搜索") }
+                            },
+                        )
+                        return@Column
+                    }
                     PrismSection(title = "选择课程") {
                         PrismGroupedList(modifier = Modifier.selectableGroup()) {
-                            list.forEachIndexed { i, c ->
+                            visibleCourses.forEachIndexed { i, c ->
                                 PrismRow(
                                     title = c.name,
                                     modifier = Modifier.selectable(
@@ -208,6 +249,49 @@ fun CourseSelectScreen(
         }
     }
 }
+/** 搜索框：课程名 / 教师 / 课程代码 / 时间都参与匹配。 */
+@Composable
+private fun CourseSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+) {
+    val focusManager = LocalFocusManager.current
+    PrismTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        label = "搜索课程名、教师、代码或时间",
+        leadingIcon = Icons.Rounded.Search,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+        trailingIcon = if (query.isEmpty()) {
+            null
+        } else {
+            {
+                PrismIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = "清除搜索",
+                    onClick = { onQueryChange("") },
+                )
+            }
+        },
+    )
+}
+
+/** 课程名 / 教师 / 课程代码 / 时间做包含匹配（忽略大小写）。 */
+private fun filterCourses(
+    courses: List<SelectableCourse>,
+    query: String,
+): List<SelectableCourse> {
+    val keyword = query.trim()
+    if (keyword.isEmpty()) return courses
+    return courses.filter { c ->
+        c.name.contains(keyword, ignoreCase = true) ||
+            c.teacher.contains(keyword, ignoreCase = true) ||
+            c.id.contains(keyword, ignoreCase = true) ||
+            c.time.contains(keyword, ignoreCase = true)
+    }
+}
+
 // ---------------- 课程信息预览 ----------------
 
 /** 课程信息预览；不在这里伪造选课提交。 */

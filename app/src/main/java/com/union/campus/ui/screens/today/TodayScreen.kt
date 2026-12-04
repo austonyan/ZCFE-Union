@@ -91,11 +91,13 @@ import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.withAlpha
 import com.union.campus.ui.prism.SurfaceLevel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -134,10 +136,19 @@ fun TodayScreen(
 
     LaunchedEffect(Unit) {
         try {
-            val semesterDm = jw.currentSemesterDm()
+            // currentSemesterDm 里也可能解密凭证/读设置，先在 IO 上取。
+            val semesterDm = withContext(Dispatchers.IO) { jw.currentSemesterDm() }
             val cachedWeek = SemesterCalc.currentWeek(semesterDm, settings.firstWeekStart.first())
-            entities.read("jw.timetable.$semesterDm.w$cachedWeek", TimetableData.serializer())?.let {
+            // 首屏缓存是磁盘 IO：放 IO 线程读，主线程只接收结果。
+            // 缓存命中仍然一帧出内容；命中不了才继续保持 initialLoading 骨架，
+            // 不把网络骨架提前当最终态。凭证解密（isBound）同样在 IO 上做。
+            withContext(Dispatchers.IO) {
+                entities.read("jw.timetable.$semesterDm.w$cachedWeek", TimetableData.serializer())
+            }?.let {
                 timetable = it.data
+            }
+            val (jwReady, electricReady) = withContext(Dispatchers.IO) {
+                jw.isBound() to electric.isBound()
             }
             // 课表 / 电费 / 洗浴三块并发拉取：首屏耗时取决于最慢的单个请求，而不是三者相加。
             // 每块各自 runCatching 独立降级，任一接口失败不影响其它区块。
@@ -145,12 +156,12 @@ fun TodayScreen(
                 listOf(
                     async {
                         runCatching {
-                            if (jw.isBound()) timetable = jw.timetable(semesterDm, 0)
+                            if (jwReady) timetable = jw.timetable(semesterDm, 0)
                         }
                     },
                     async {
                         runCatching {
-                            if (!electric.isBound()) return@runCatching
+                            if (!electricReady) return@runCatching
                             val rooms = electric.rooms()
                             rooms.firstOrNull()?.let { electricBalance = electric.balance(it.roomVerify) }
                         }
@@ -189,13 +200,20 @@ fun TodayScreen(
                 }
             }
             try {
-                val semesterDm = jw.currentSemesterDm()
-                if (jw.isBound()) {
+                val semesterDm = withContext(Dispatchers.IO) { jw.currentSemesterDm() }
+                // 凭证解密是磁盘 IO：主线程只拿结果，不在刷新路径上碰磁盘。
+                val (jwReady, electricReady) = withContext(Dispatchers.IO) {
+                    jw.isBound() to electric.isBound()
+                }
+                if (jwReady) {
                     record(runCatching { timetable = jw.timetable(semesterDm, 0, forceRefresh = true) })
                 }
                 // 本地待办读取始终容错，不参与网络刷新成败统计。
-                todos = runCatching { ServiceLocator.todoRepository.localTodos() }.getOrDefault(emptyList())
-                if (electric.isBound()) record(runCatching {
+                // 它要查多个落盘缓存，同样放 IO，不在主线程读文件。
+                todos = runCatching {
+                    withContext(Dispatchers.IO) { ServiceLocator.todoRepository.localTodos() }
+                }.getOrDefault(emptyList())
+                if (electricReady) record(runCatching {
                     electric.rooms(forceRefresh = true).firstOrNull()?.let {
                         electricBalance = electric.balance(it.roomVerify, forceRefresh = true)
                     }
@@ -272,7 +290,9 @@ fun TodayScreen(
     }
 
     LaunchedEffect(remindEnabled, remindExam, remindEvaluation, remindLowElectric, lowElectricThreshold) {
-        todos = runCatching { ServiceLocator.todoRepository.localTodos() }.getOrDefault(emptyList())
+        todos = runCatching {
+            withContext(Dispatchers.IO) { ServiceLocator.todoRepository.localTodos() }
+        }.getOrDefault(emptyList())
     }
 
     if (initialLoading) {

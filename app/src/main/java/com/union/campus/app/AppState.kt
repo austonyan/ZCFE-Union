@@ -24,6 +24,12 @@ object AppState {
     var deepLink by androidx.compose.runtime.mutableStateOf<String?>(null)
 
     /**
+     * 「去登录」的来源页路由：从成绩/通知等业务页跳到凭证中心时记录，
+     * 登录成功后据此回到来源页；为 null 表示从「我的」进入凭证中心，登录后仍留在凭证中心。
+     */
+    var authReturnRoute: String? = null
+
+    /**
      * 冷启动首帧内容是否已就绪（起始页已判定完成）。
      * MainActivity 的系统启动页保持条件直接读取它，不在组合中观察，故用普通布尔。
      */

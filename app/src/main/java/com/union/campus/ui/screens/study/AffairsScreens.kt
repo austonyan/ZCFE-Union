@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
@@ -43,11 +45,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
+import com.union.campus.core.htmlToPlainText
 import com.union.campus.core.userFacingMessage
+import com.union.campus.data.store.EntityStore
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.JwNotice
 import com.union.campus.domain.StudentRecord
@@ -72,6 +78,8 @@ import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.subheadlineStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 
 // 与 JwRepository 的缓存 key 保持一致：刷新失败时用落盘数据兜底。
@@ -163,31 +171,31 @@ fun StudentRecordScreen(
     val jw = ServiceLocator.jwRepository
     val entities = ServiceLocator.entities
     val messenger = LocalPrismMessenger.current
-    // 进入页面先同步读落盘缓存：有缓存立刻出内容，后台再按 TTL 刷新；
-    // 没有缓存才走骨架屏。未绑定时不用过期缓存，交给下面的空态引导登录。
+    // 进入页面先读落盘缓存：有缓存立刻出内容，后台再按 TTL 刷新；没有缓存才走骨架屏。
+    // 凭证解密（isBound）与缓存读取都是磁盘 IO，一律放 Dispatchers.IO：组合期不碰磁盘，
+    // 主线程只等一小段 Loading 接收结果，缓存命中仍是「先出内容、后台再刷新」。
+    // 未绑定时不用过期缓存，交给下面的空态引导登录。
     // 连 entry 的 updatedAt 一起留下，页头「xx 更新」直接用，不改数据流。
-    val cachedRecord = remember {
-        if (jw.isBound()) {
-            entities.read(STUDENT_RECORD_CACHE_KEY, StudentRecord.serializer())
-        } else {
-            null
-        }
-    }
-    var state by remember {
-        mutableStateOf<UiState<StudentRecord>>(
-            cachedRecord?.let { UiState.Ready(it.data, it.updatedAt) } ?: UiState.Loading,
-        )
-    }
+    var state by remember { mutableStateOf<UiState<StudentRecord>>(UiState.Loading) }
     // 已显示内容时，刷新只在顶栏图标转圈，不把整页换成骨架屏。
-    var refreshing by remember { mutableStateOf(cachedRecord != null) }
+    var refreshing by remember { mutableStateOf(false) }
+
+    /** 凭证解密是磁盘 IO：组合期与加载前都放到 IO，主线程只拿布尔结果。 */
+    suspend fun boundOffMain(): Boolean = withContext(Dispatchers.IO) { jw.isBound() }
+
+    /** 读学籍落盘缓存（含 updatedAt）：同样是磁盘 IO，不在主线程读。 */
+    suspend fun readCacheOffMain(): EntityStore.Entry<StudentRecord>? =
+        withContext(Dispatchers.IO) {
+            entities.read(STUDENT_RECORD_CACHE_KEY, StudentRecord.serializer())
+        }
 
     // 失败时：已有内容就保留内容只提示；否则退到上次落盘的学籍（可能已过期），比空白页有用。
-    fun reportFailure(message: String, isAuth: Boolean = false) {
+    suspend fun reportFailure(message: String, isAuth: Boolean = false) {
         if (state.dataOrNull() != null) {
             messenger.error(message)
             return
         }
-        val cached = entities.read(STUDENT_RECORD_CACHE_KEY, StudentRecord.serializer())
+        val cached = readCacheOffMain()
         if (cached != null) {
             state = UiState.Ready(cached.data, cached.updatedAt)
             messenger.warning("$message · 已显示上次的学籍信息")
@@ -207,14 +215,13 @@ fun StudentRecordScreen(
         }
         launchUi {
             try {
-                if (!jw.isBound()) {
+                if (!boundOffMain()) {
                     state = UiState.Empty("登录教务后查看学籍档案")
                     if (forceRefresh) messenger.info("登录教务后才能查看学籍档案")
                 } else {
                     // 上游只回数据；时间戳从刚写好的落盘 entry 取，读不到就不显示“更新”。
                     val record = jw.studentRecord(forceRefresh = forceRefresh)
-                    val updatedAt = entities.read(STUDENT_RECORD_CACHE_KEY, StudentRecord.serializer())
-                        ?.updatedAt ?: 0L
+                    val updatedAt = readCacheOffMain()?.updatedAt ?: 0L
                     state = UiState.Ready(record, updatedAt)
                     if (forceRefresh) messenger.success("已刷新")
                 }
@@ -229,7 +236,16 @@ fun StudentRecordScreen(
             }
         }
     }
-    LaunchedEffect(Unit) { load() }
+    LaunchedEffect(Unit) {
+        // 首次缓存读取在 IO 上完成，命中后立刻进 Ready 并让顶栏转圈表示后台刷新中；
+        // 未命中保持当前 Loading，交给下面的 load() 走网络（骨架屏不会提前成为最终态）。
+        val cached = if (boundOffMain()) readCacheOffMain() else null
+        if (cached != null) {
+            state = UiState.Ready(cached.data, cached.updatedAt)
+            refreshing = true
+        }
+        load()
+    }
 
     // 只有缓存回读/刷新落盘后才有可信时间戳；没有缓存时为空，页头不显示。
     val updatedAt = (state as? UiState.Ready)?.updatedAt ?: 0L
@@ -293,33 +309,28 @@ fun NoticesScreen(
     val jw = ServiceLocator.jwRepository
     val entities = ServiceLocator.entities
     val messenger = LocalPrismMessenger.current
-    // 进入页面先同步读落盘缓存：有缓存立刻出内容，后台再按 TTL 刷新；
-    // 没有缓存才走骨架屏。未绑定时不用过期缓存，交给下面的空态引导登录。
+    // 进入页面先读落盘缓存：有缓存立刻出内容，后台再按 TTL 刷新；没有缓存才走骨架屏。
+    // 凭证解密（isBound）与缓存读取都是磁盘 IO，一律放 Dispatchers.IO：组合期不碰磁盘，
+    // 主线程只等一小段 Loading 接收结果。未绑定时不用过期缓存，交给下面的空态引导登录。
     // 连 entry 的 updatedAt 一起留下，页头“xx 更新”直接用，不改数据流。
-    val initiallyBound = remember { jw.isBound() }
-    val cachedNotices = remember {
-        if (initiallyBound) {
-            entities.read(NOTICES_CACHE_KEY, ListSerializer(JwNotice.serializer()))
-                ?.takeIf { it.data.isNotEmpty() }
-        } else {
-            null
-        }
-    }
-    // 绑定状态跟着每次加载更新；空态「去登录」只在真正未绑定时给，
-    // 已绑定但两个通知来源都失败时不该误导成没登录。
-    var bound by remember { mutableStateOf(initiallyBound) }
-    var state by remember {
-        mutableStateOf<UiState<List<JwNotice>>>(
-            cachedNotices?.let { UiState.Ready(it.data, it.updatedAt) } ?: UiState.Loading,
-        )
-    }
+    var bound by remember { mutableStateOf(false) }
+    var state by remember { mutableStateOf<UiState<List<JwNotice>>>(UiState.Loading) }
     // 当前内容还没被一次成功拉取覆盖（来自缓存）：刷新落空时要如实提示，不假成功。
-    var servedFromCache by remember { mutableStateOf(cachedNotices != null) }
+    var servedFromCache by remember { mutableStateOf(false) }
     // 搜索词与类型筛选用 rememberSaveable：从通知详情返回时不会丢掉刚才的定位条件。
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var kindFilter by rememberSaveable { mutableStateOf("") }
     // 已显示内容时，刷新只在顶栏图标转圈，不把整页换成骨架屏。
-    var refreshing by remember { mutableStateOf(cachedNotices != null) }
+    var refreshing by remember { mutableStateOf(false) }
+
+    /** 凭证解密是磁盘 IO：组合期与加载前都放到 IO，主线程只拿布尔结果。 */
+    suspend fun boundOffMain(): Boolean = withContext(Dispatchers.IO) { jw.isBound() }
+
+    /** 读通知落盘缓存（含 updatedAt）：同样是磁盘 IO，不在主线程读。 */
+    suspend fun readCacheOffMain(): EntityStore.Entry<List<JwNotice>>? =
+        withContext(Dispatchers.IO) {
+            entities.read(NOTICES_CACHE_KEY, ListSerializer(JwNotice.serializer()))
+        }
 
     // 已有内容时刷新失败只提示；否则给出带重试的错误态。
     fun reportFailure(message: String, isAuth: Boolean = false) {
@@ -341,7 +352,7 @@ fun NoticesScreen(
         }
         launchUi {
             try {
-                bound = jw.isBound()
+                bound = boundOffMain()
                 if (!bound) {
                     state = UiState.Empty("登录教务后查看通知")
                     if (forceRefresh) messenger.info("登录教务后才能查看通知")
@@ -353,7 +364,7 @@ fun NoticesScreen(
                     // 这里回退到上次落盘的通知，并保留已显示内容。
                     val previous = state.dataOrNull()
                     val cached = if (previous == null) {
-                        entities.read(NOTICES_CACHE_KEY, ListSerializer(JwNotice.serializer()))
+                        readCacheOffMain()
                     } else {
                         null
                     }
@@ -378,8 +389,7 @@ fun NoticesScreen(
                     }
                 } else {
                     // 时间和数据一起取：repo 刚把这一份写进缓存，读回来就是本次拉取时间。
-                    val updatedAt = entities.read(NOTICES_CACHE_KEY, ListSerializer(JwNotice.serializer()))
-                        ?.updatedAt ?: 0L
+                    val updatedAt = readCacheOffMain()?.updatedAt ?: 0L
                     state = UiState.Ready(fetched, updatedAt)
                     servedFromCache = false
                     if (forceRefresh) messenger.success("已刷新")
@@ -395,7 +405,19 @@ fun NoticesScreen(
             }
         }
     }
-    LaunchedEffect(Unit) { load() }
+    LaunchedEffect(Unit) {
+        // 首次缓存读取在 IO 上完成：命中就直接进 Ready（后台刷新继续转圈），
+        // 未命中保持 Loading 交给 load() 走网络。绑定状态也从这次结果先落一次，
+        // 未绑定时「去登录」空态不会因为还没读到磁盘而误显示。
+        bound = boundOffMain()
+        val cached = if (bound) readCacheOffMain()?.takeIf { it.data.isNotEmpty() } else null
+        if (cached != null) {
+            state = UiState.Ready(cached.data, cached.updatedAt)
+            servedFromCache = true
+            refreshing = true
+        }
+        load()
+    }
 
     val allNotices = state.dataOrNull().orEmpty()
     val kinds = noticeKindsOf(allNotices)
@@ -506,11 +528,14 @@ private fun NoticesFilterBar(
     onKindChange: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val focusManager = LocalFocusManager.current
         PrismTextField(
             value = query,
             onValueChange = onQueryChange,
             label = "搜索通知标题或来源",
             leadingIcon = Icons.Rounded.Search,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
             trailingIcon = if (query.isEmpty()) {
                 null
             } else {
@@ -613,7 +638,7 @@ fun NoticeDetailScreen(
             Text("${TimeText.normalize(notice.date)} · ${notice.source}", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(4.dp))
             Text(
-                notice.body.ifBlank { "暂未获取到通知正文" },
+                htmlToPlainText(notice.body).ifBlank { "暂未获取到通知正文" },
                 style = subheadlineStyle(),
                 color = MaterialTheme.colorScheme.onSurface,
             )

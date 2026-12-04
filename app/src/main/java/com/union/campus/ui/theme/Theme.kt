@@ -44,10 +44,11 @@ fun UnionTheme(
 ) {
     val context = LocalContext.current
     val messenger = remember { PrismMessenger() }
-    // 字号缩放限制在 0.8–1.4：1.3x 下单行页头、Dock 与课表行仍完整。
+    // 字号缩放限制在 0.8–1.6：1.6x 下单行页头、Dock 与课表/表格单元格仍完整；
+    // 系统字号超过 1.6 的用户按 1.6 处理，避免把固定网格撑破。
     val density = LocalDensity.current
     val clampedDensity = remember(density) {
-        Density(density.density, density.fontScale.coerceIn(0.8f, 1.4f))
+        Density(density.density, density.fontScale.coerceIn(0.8f, 1.6f))
     }
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= 31 ->

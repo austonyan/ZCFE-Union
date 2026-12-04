@@ -637,14 +637,14 @@ private fun TimetableGrid(
     }
 
     val density = LocalDensity.current
-    val fontScale = density.fontScale.coerceIn(0.8f, 1.4f)
+    val fontScale = density.fontScale.coerceIn(0.8f, 1.6f)
     // 6/7 列时每列只剩约 44dp，字号和留白都要跟着收，否则课名只能看到两三个字。
     val isCompact = dayCount > 5
     val dayShape = remember(density.density) { PrismShape(8f * density.density) }
     val blockShape = remember(density.density) { PrismShape(10f * density.density) }
     val tagShape = remember(density.density) { PrismShape(4f * density.density) }
     // 课表是固定网格：字号按 dp 锁死（除以系统 fontScale），不跟着系统字号一起放大，
-    // 否则 1.25/1.4 倍字号下格子只能容下三四个字，永远和参考图对不齐。
+    // 否则 1.25–1.6 倍字号下格子只能容下三四个字，永远和参考图对不齐。
     fun fixedSp(dp: Float): TextUnit = (dp / fontScale).sp
     val timeStyle = caption2Style().copy(
         fontSize = fixedSp(if (isCompact) 9f else 9.5f),
