@@ -141,7 +141,7 @@ fun RemindersCenterScreen(
                         Column(Modifier.weight(1f)) {
                             Text("系统通知未开启", style = headlineStyle())
                             Text(
-                                "通知栏提醒需同时允许系统通知并开启对应提醒。",
+                                "允许系统通知后，上课、作业等提醒才能送达；各提醒开关需同时打开。",
                                 style = footnoteStyle(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

@@ -70,7 +70,12 @@ object CacheTtl {
     const val ELECTRIC_BALANCE = 10L * 60_000
     const val ELECTRIC_USAGE = 3600_000L
     const val SHOWER_STATE = 30_000L
-    const val NOTICES = 3600_000L
+
+    /** 教务通知：10 分钟缓存，新公告最多等 10 分钟就能看到；手动刷新可立即绕过。 */
+    const val NOTICES = 10L * 60_000
+
+    /** 学籍档案：基本不变，缓存一天，避免每次进页面都打教务。 */
+    const val STUDENT_RECORD = 24L * 3600_000
 
     /** 学习通作业：列表很轻，15 分钟缓存避免页面反复打网络。 */
     const val XXT_HOMEWORK = 15L * 60_000

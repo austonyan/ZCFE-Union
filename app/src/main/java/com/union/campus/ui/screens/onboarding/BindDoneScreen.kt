@@ -177,7 +177,7 @@ fun BindDoneScreen(
                             remindOn = on
                             launchUi { settings.setRemindEnabled(on) }
                             if (on && needsNotificationPermission()) {
-                                UnionNotifications.requestPostNotificationPermission(context)
+                                UnionNotifications.requestPostNotificationPermissionOnce(context)
                             }
                         },
                         leading = { Icon(Icons.Rounded.Notifications, null) },
@@ -189,7 +189,7 @@ fun BindDoneScreen(
                 onClick = {
                     if (remindOn && needsNotificationPermission()) {
                         // 先叫出系统授权框，再进入应用；拒绝也不拦进入。
-                        UnionNotifications.requestPostNotificationPermission(context)
+                        UnionNotifications.requestPostNotificationPermissionOnce(context)
                     }
                     enter()
                 },

@@ -4,6 +4,7 @@ import com.union.campus.core.AppError
 import com.union.campus.core.toAppError
 import com.union.campus.core.userFacingMessage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,6 +43,30 @@ class AppErrorCopyTest {
 
         val expired = AppError.AuthExpired(AppError.Module.JW)
         assertEquals("教务登录失效，请重新登录", expired.userFacingMessage())
+    }
+
+    /**
+     * 带 debugDetail 的错误：屏幕文案仍然只有 userMessage，
+     * 原始异常 / HTML 片段只留在 debugDetail（进日志），绝不拼进提示。
+     */
+    @Test
+    fun debugDetailNeverLeaksIntoUserCopy() {
+        val raw = "<html><body>java.lang.NullPointerException at JwClient.kt:42</body></html>"
+        val errors = listOf(
+            AppError.Network(raw),
+            AppError.Upstream(raw),
+            AppError.Unknown(raw),
+            AppError.AuthExpired(AppError.Module.SHOWER, raw),
+            AppError.BadCredentials(AppError.Module.XXT, raw),
+        )
+        errors.forEach { error ->
+            val copy = error.userFacingMessage()
+            assertEquals(error.userMessage, copy)
+            assertFalse(copy, copy.contains("<"))
+            assertFalse(copy, copy.contains("java."))
+            assertFalse(copy, copy.contains("Exception"))
+            assertEquals(raw, error.debugDetail)
+        }
     }
 
     @Test

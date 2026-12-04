@@ -84,6 +84,45 @@ object UnionNotifications {
     /** 系统权限框的固定请求码；必须 < 0x10000。 */
     const val POST_PERMISSION_REQUEST_CODE = 0x6e01
 
+    /** 自动申请通知权限的一次性标记：一旦弹过（无论后续允许还是拒绝）就不再自动打扰。 */
+    private const val PERMISSION_PREFS = "union_notification_permission"
+    private const val KEY_PERMISSION_ASKED = "post_notification_asked"
+
+    private fun wasPermissionAsked(context: Context): Boolean =
+        context.getSharedPreferences(PERMISSION_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_PERMISSION_ASKED, false)
+
+    private fun markPermissionAsked(context: Context) {
+        context.getSharedPreferences(PERMISSION_PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_PERMISSION_ASKED, true).apply()
+    }
+
+    /**
+     * 是否满足自动申请通知权限的条件：系统尚未授权，且此前从未自动弹过。
+     * 供调用方在弹出前决定是否一并展示“为什么要通知”的文案（被拒后不再重复）。
+     */
+    fun shouldRequestPostNotificationPermission(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !canPost(context) &&
+            !wasPermissionAsked(context)
+
+    /**
+     * 自动申请通知权限：仅当系统尚未授权、且此前从未自动弹过时才弹一次。
+     *
+     * 用于「补绑/跳过引导」这类用户首次具备提醒条件（如从凭证中心绑定教务）的场景：
+     * 补上一次当初没走的授权。被拒或允许后都记下标记，之后不再自动弹；
+     * 用户仍可在「提醒中心」的「去开启」里手动申请或跳系统设置。
+     *
+     * @return 是否真的弹出了系统授权框
+     */
+    fun requestPostNotificationPermissionOnce(context: Context): Boolean {
+        if (!shouldRequestPostNotificationPermission(context)) return false
+        val popped = requestPostNotificationPermission(context)
+        // 只有确实叫出了授权框才记标记，避免因没有 Activity 等临时原因白白用掉唯一的机会。
+        if (popped) markPermissionAsked(context)
+        return popped
+    }
+
     private tailrec fun Context.findActivity(): Activity? = when (this) {
         is Activity -> this
         is ContextWrapper -> baseContext.findActivity()

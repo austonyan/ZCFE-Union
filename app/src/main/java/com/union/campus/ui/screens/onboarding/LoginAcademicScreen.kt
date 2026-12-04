@@ -47,6 +47,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
+import com.union.campus.core.logDebugDetail
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.ExternalLinks
@@ -151,8 +152,9 @@ fun LoginAcademicScreen(
             } catch (e: AppError) {
                 loading = false
                 haptics.error()
-                val detail = e.debugDetail?.takeIf { it.isNotBlank() }?.take(140)
-                error = if (detail != null) "${e.userMessage}（$detail）" else e.userMessage
+                // 原始异常细节只进日志；登录提示只展示可读原因，不拼 debugDetail。
+                e.logDebugDetail("LoginAcademic")
+                error = e.userMessage
                 if (e is AppError.Validation && e.reason.contains("验证码")) {
                     needCaptcha = true
                     captcha = ""

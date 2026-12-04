@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
+import com.union.campus.core.logDebugDetail
 import com.union.campus.core.userFacingMessage
 import com.union.campus.data.repo.isShowerQueueTurn
 import com.union.campus.di.ServiceLocator
@@ -184,7 +185,9 @@ fun ShowerScreen(
                         orgId = savedOrg
                         error = null
                     } else {
-                        error = "洗浴加载失败：${e.debugDetail ?: e.userMessage}"
+                        // 原始细节只进日志；屏幕上一律只给可读文案。
+                        e.logDebugDetail("ShowerOrgs")
+                        error = "洗浴加载失败：${e.userMessage}"
                         loading = false
                     }
                 }
@@ -273,7 +276,9 @@ fun ShowerScreen(
                     orgAreaId = fallback
                     error = null
                 } else {
-                    error = "校区加载失败：${e.debugDetail ?: e.userMessage}"
+                    // 原始细节只进日志；屏幕上一律只给可读文案。
+                    e.logDebugDetail("ShowerOrgAreas")
+                    error = "校区加载失败：${e.userMessage}"
                     loading = false
                 }
             }

@@ -46,16 +46,23 @@ import com.union.campus.domain.StudentRecord
 import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
+import com.union.campus.ui.common.dataOrNull
 import com.union.campus.ui.common.launchUi
-import com.union.campus.ui.common.runListUi
 import com.union.campus.ui.prism.IconBadge
+import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.subheadlineStyle
+import kotlinx.serialization.builtins.ListSerializer
+
+// 与 JwRepository 的缓存 key 保持一致：刷新失败时用落盘数据兜底。
+private const val STUDENT_RECORD_CACHE_KEY = "jw.record"
+private const val NOTICES_CACHE_KEY = "jw.notices.v2"
 
 // ---------------- 教务事务 ----------------
 
@@ -109,27 +116,66 @@ fun AcademicAffairsScreen(
 @Composable
 fun StudentRecordScreen(
     onBack: () -> Unit,
+    onOpenCredentials: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val jw = ServiceLocator.jwRepository
+    val entities = ServiceLocator.entities
+    val messenger = LocalPrismMessenger.current
     var state by remember { mutableStateOf<UiState<StudentRecord>>(UiState.Loading) }
+    // 已显示内容时，刷新只在顶栏图标转圈，不把整页换成骨架屏。
+    var refreshing by remember { mutableStateOf(false) }
 
-    fun load() {
-        state = UiState.Loading
+    // 失败时：已有内容就保留内容只提示；否则退到上次落盘的学籍（可能已过期），比空白页有用。
+    fun reportFailure(message: String, isAuth: Boolean = false) {
+        if (state.dataOrNull() != null) {
+            messenger.error(message)
+            return
+        }
+        val cached = entities.read(STUDENT_RECORD_CACHE_KEY, StudentRecord.serializer())?.data
+        if (cached != null) {
+            state = UiState.Ready(cached)
+            messenger.warning("$message · 已显示上次的学籍信息")
+        } else {
+            state = UiState.Failed(message, isAuth = isAuth)
+        }
+    }
+
+    fun load(forceRefresh: Boolean = false) {
+        if (forceRefresh) refreshing = true else state = UiState.Loading
         launchUi {
-            state = if (!jw.isBound()) UiState.Empty("登录教务后查看学籍档案")
-            else try {
-                UiState.Ready(jw.studentRecord())
+            try {
+                if (!jw.isBound()) {
+                    state = UiState.Empty("登录教务后查看学籍档案")
+                } else {
+                    state = UiState.Ready(jw.studentRecord(forceRefresh = forceRefresh))
+                }
+            } catch (e: AppError.AuthExpired) {
+                reportFailure(e.userMessage, isAuth = true)
             } catch (e: AppError) {
-                UiState.Failed(e.userMessage)
+                reportFailure(e.userMessage)
             } catch (e: Exception) {
-                UiState.Failed("学籍信息加载失败：${e.userFacingMessage()}")
+                reportFailure("学籍信息加载失败：${e.userFacingMessage()}")
+            } finally {
+                refreshing = false
             }
         }
     }
     LaunchedEffect(Unit) { load() }
 
-    UnionScreenScaffold(title = "学籍档案", onBack = onBack, modifier = modifier) { padding ->
+    UnionScreenScaffold(
+        title = "学籍档案",
+        onBack = onBack,
+        modifier = modifier,
+        actions = {
+            PrismRefreshButton(
+                refreshing = refreshing,
+                contentDescription = "刷新学籍档案",
+                enabled = state !is UiState.Loading,
+                onClick = { load(forceRefresh = true) },
+            )
+        },
+    ) { padding ->
         Column(
             Modifier
                 .fillMaxSize()
@@ -142,6 +188,7 @@ fun StudentRecordScreen(
                 state = state,
                 emptyIcon = Icons.Rounded.Badge,
                 emptyTitle = "还没有学籍信息",
+                emptyAction = { PrismButton(onClick = onOpenCredentials) { Text("去登录") } },
                 onRetry = { load() },
             ) { r ->
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -172,21 +219,83 @@ fun StudentRecordScreen(
 fun NoticesScreen(
     onBack: () -> Unit,
     onOpenNotice: (JwNotice) -> Unit,
+    onOpenCredentials: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val jw = ServiceLocator.jwRepository
+    val entities = ServiceLocator.entities
+    val messenger = LocalPrismMessenger.current
     var state by remember { mutableStateOf<UiState<List<JwNotice>>>(UiState.Loading) }
+    // 已显示内容时，刷新只在顶栏图标转圈，不把整页换成骨架屏。
+    var refreshing by remember { mutableStateOf(false) }
 
-    fun load() {
-        state = UiState.Loading
+    // 已有内容时刷新失败只提示；否则给出带重试的错误态。
+    fun reportFailure(message: String, isAuth: Boolean = false) {
+        if (state.dataOrNull() != null) {
+            messenger.error(message)
+        } else {
+            state = UiState.Failed(message, isAuth = isAuth)
+        }
+    }
+
+    fun load(forceRefresh: Boolean = false) {
+        if (forceRefresh) refreshing = true else state = UiState.Loading
         launchUi {
-            state = if (!jw.isBound()) UiState.Empty("登录教务后查看通知")
-            else runListUi { jw.notices() }
+            try {
+                if (!jw.isBound()) {
+                    state = UiState.Empty("登录教务后查看通知")
+                    return@launchUi
+                }
+                val fetched = jw.notices(forceRefresh = forceRefresh)
+                if (fetched.isEmpty()) {
+                    // 两个通知来源都失败时会得到空列表（缓存不会被空结果覆盖），
+                    // 这里回退到上次落盘的通知，并保留已显示内容。
+                    val previous = state.dataOrNull()
+                    val cached = if (previous == null) {
+                        entities.read(NOTICES_CACHE_KEY, ListSerializer(JwNotice.serializer()))?.data
+                    } else {
+                        null
+                    }
+                    when {
+                        previous != null -> {
+                            // 已显示内容原样保留，刷新失败只给一条提示
+                            if (forceRefresh) messenger.warning("暂时没取到新通知，已保留上次的内容")
+                        }
+                        !cached.isNullOrEmpty() -> {
+                            state = UiState.Ready(cached)
+                            messenger.warning("暂时没取到新通知，已显示上次的内容")
+                        }
+                        else -> state = UiState.Empty()
+                    }
+                } else {
+                    state = UiState.Ready(fetched)
+                }
+            } catch (e: AppError.AuthExpired) {
+                reportFailure(e.userMessage, isAuth = true)
+            } catch (e: AppError) {
+                reportFailure(e.userMessage)
+            } catch (e: Exception) {
+                reportFailure(e.userFacingMessage())
+            } finally {
+                refreshing = false
+            }
         }
     }
     LaunchedEffect(Unit) { load() }
 
-    UnionScreenScaffold(title = "教务通知", onBack = onBack, modifier = modifier) { padding ->
+    UnionScreenScaffold(
+        title = "教务通知",
+        onBack = onBack,
+        modifier = modifier,
+        actions = {
+            PrismRefreshButton(
+                refreshing = refreshing,
+                contentDescription = "刷新教务通知",
+                enabled = state !is UiState.Loading,
+                onClick = { load(forceRefresh = true) },
+            )
+        },
+    ) { padding ->
         Column(
             Modifier
                 .fillMaxSize()
@@ -199,6 +308,7 @@ fun NoticesScreen(
                 state = state,
                 emptyIcon = Icons.Rounded.Campaign,
                 emptyTitle = "还没有教务通知",
+                emptyAction = { PrismButton(onClick = onOpenCredentials) { Text("去登录") } },
                 onRetry = { load() },
             ) { notices ->
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

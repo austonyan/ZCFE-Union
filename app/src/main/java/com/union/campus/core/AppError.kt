@@ -50,3 +50,12 @@ fun Throwable.userFacingMessage(): String = when (this) {
     is java.io.IOException -> AppError.Network().userMessage
     else -> AppError.Unknown().userMessage
 }
+
+/**
+ * 排查用：把 [AppError.debugDetail] 写进 logcat。
+ * debugDetail 只允许出现在日志里，不能拼进屏幕文案（那里只有 userFacingMessage）。
+ */
+fun Throwable.logDebugDetail(tag: String = "AppError") {
+    val detail = (this as? AppError)?.debugDetail?.takeIf { it.isNotBlank() } ?: return
+    android.util.Log.w(tag, "${this::class.java.simpleName}: $detail")
+}

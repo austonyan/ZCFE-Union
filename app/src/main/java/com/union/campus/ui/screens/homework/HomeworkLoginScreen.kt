@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
+import com.union.campus.core.logDebugDetail
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.UnionScreenScaffold
@@ -110,8 +111,9 @@ fun HomeworkLoginScreen(
                 throw e
             } catch (e: AppError) {
                 haptics.error()
-                error = e.debugDetail?.takeIf { it.isNotBlank() && it != e.userMessage }
-                    ?.let { "${e.userMessage}（$it）" } ?: e.userMessage
+                // 原始异常细节只进日志，不要拼进提示（否则会把 HTML/类名展示给用户）。
+                e.logDebugDetail("HomeworkLogin")
+                error = e.userMessage
             } catch (e: Exception) {
                 haptics.error()
                 error = "登录失败：${e.userFacingMessage()}"

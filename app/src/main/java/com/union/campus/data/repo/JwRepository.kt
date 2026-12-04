@@ -394,9 +394,12 @@ class JwRepository constructor(
 
     // ---------------- 学籍 ----------------
 
-    suspend fun studentRecord(): StudentRecord {
+    suspend fun studentRecord(forceRefresh: Boolean = false): StudentRecord {
         val cacheKey = "jw.record"
-        store.read(cacheKey, StudentRecord.serializer())?.let { return it.data }
+        if (!forceRefresh) {
+            val cached = store.read(cacheKey, StudentRecord.serializer())
+            if (cached != null && fresh(cached.updatedAt, CacheTtl.STUDENT_RECORD)) return cached.data
+        }
         val loginId = credentials.load().jwStudentNo.ifBlank { client.studentNo }
         // 教务要求 loginId；只传 other=1 会返回空 resultSet
         val element = client.h5Call("MyXjda", mapOf("loginId" to loginId))
@@ -407,9 +410,12 @@ class JwRepository constructor(
 
     // ---------------- 通知 ----------------
 
-    suspend fun notices(): List<JwNotice> {
+    suspend fun notices(forceRefresh: Boolean = false): List<JwNotice> {
         val cacheKey = "jw.notices.v2"
-        store.read(cacheKey, ListSerializer(JwNotice.serializer()))?.let { return it.data }
+        if (!forceRefresh) {
+            val cached = store.read(cacheKey, ListSerializer(JwNotice.serializer()))
+            if (cached != null && fresh(cached.updatedAt, CacheTtl.NOTICES)) return cached.data
+        }
         val news = try {
             val element = client.h5Call("edunews")
             parse.objects(parse.array(element)).mapIndexed { i, n ->

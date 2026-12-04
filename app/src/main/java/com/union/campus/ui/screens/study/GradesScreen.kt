@@ -60,6 +60,7 @@ import com.union.campus.domain.GradesData
 import com.union.campus.domain.Semester
 import com.union.campus.domain.computeGpa
 import com.union.campus.domain.gradeBandOf
+import com.union.campus.ui.common.GoLoginButton
 import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
@@ -105,6 +106,7 @@ private enum class GradesLoadSource { Network, Cache, None }
 fun GradesScreen(
     onOpenGrade: (Grade) -> Unit,
     onBack: () -> Unit,
+    onOpenCredentials: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val jw = ServiceLocator.jwRepository
@@ -319,6 +321,9 @@ fun GradesScreen(
                 state = state,
                 emptyIcon = Icons.Rounded.Grade,
                 emptyTitle = "登录教务后查看成绩",
+                // 此页的 Empty 只会在“未绑定且无缓存”时出现，直接引导去登录。
+                emptyAction = { GoLoginButton(onClick = onOpenCredentials) },
+                authAction = { GoLoginButton(onClick = onOpenCredentials) },
                 onRetry = { load() },
             ) { current ->
                 Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {

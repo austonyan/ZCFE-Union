@@ -320,6 +320,7 @@ fun PrismErrorState(
     hint: String? = null,
     retryText: String = "重试",
     onRetry: (() -> Unit)? = null,
+    action: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -356,6 +357,9 @@ fun PrismErrorState(
         }
         if (onRetry != null) {
             PrismButton(filled = false, onClick = onRetry) { Text(retryText) }
+        }
+        if (action != null) {
+            action()
         }
     }
 }

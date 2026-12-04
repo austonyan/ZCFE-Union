@@ -113,6 +113,9 @@ fun <T> StateContent(
     emptyIcon: ImageVector? = null,
     emptyTitle: String = "暂无数据",
     emptyAction: (@Composable () -> Unit)? = null,
+    // 鉴权失败（登录失效）时的额外动作，通常是「去登录」；与空态动作分开，
+    // 因为登录失效要能从错误态直接跳到凭证中心，而不是只提示一句 hint。
+    authAction: (@Composable () -> Unit)? = null,
     retryText: String = "重试",
     onRetry: () -> Unit = {},
     ready: @Composable (T) -> Unit,
@@ -142,6 +145,7 @@ fun <T> StateContent(
                         message = current.message,
                         hint = if (current.isAuth) "到「我的 → 凭证中心」重新登录教务" else null,
                         onRetry = onRetry,
+                        action = if (current.isAuth) authAction else null,
                     )
                 }
                 is UiState.Empty -> Box(

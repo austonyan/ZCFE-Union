@@ -13,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.colorResource
@@ -27,6 +28,7 @@ import androidx.navigation.compose.rememberNavController
 import com.union.campus.MainActivityHolder
 import com.union.campus.R
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.CourseCell
 import com.union.campus.navigation.Screen
@@ -89,10 +91,14 @@ fun UnionApp(modifier: Modifier = Modifier) {
     val activeSession by showerRepo.activeSession.collectAsState(initial = null)
     val messenger = LocalPrismMessenger.current
     val motion = rememberPrismMotion()
+    val scope = rememberCoroutineScope()
 
-    // 已完成引导/绑定的用户冷启动直接进今天页
+    // 已完成引导或绑定（含跳过绑定）的用户冷启动直接进今天页
     val startRoute = produceState(initialValue = "", producer = {
-        value = if (ServiceLocator.settings.boundDone.first()) Screen.Today.route else Screen.Welcome.route
+        value = if (
+            ServiceLocator.settings.onboardingDone.first() ||
+            ServiceLocator.settings.boundDone.first()
+        ) Screen.Today.route else Screen.Welcome.route
         // 起始页已定，系统品牌启动页可以撤下；此前 Compose 侧始终画同款品牌页兜底。
         AppState.contentReady = true
     })
@@ -141,8 +147,12 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 WelcomeScreen(
                     onStartBinding = { navController.navigate(Screen.LoginAcademic.route) },
                     onExplore = {
-                        navController.navigate(Screen.Today.route) {
-                            popUpTo(Screen.Welcome.route) { inclusive = true }
+                        // 「暂不绑定」也要记为已引导，否则冷启动会反复回到欢迎页。
+                        scope.launch {
+                            ServiceLocator.settings.setOnboardingDone()
+                            navController.navigate(Screen.Today.route) {
+                                popUpTo(Screen.Welcome.route) { inclusive = true }
+                            }
                         }
                     },
                 )
@@ -319,6 +329,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                         navController.navigate(Screen.GradeDetail.route)
                     },
                     onBack = { navController.popBackStack() },
+                    onOpenCredentials = { navController.navigate(Screen.Credentials.route) },
                 )
             }
             pushRoute(Screen.GradeDetail.route, motion.enabled) {
@@ -353,6 +364,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                         AppState.confirmCourse = c
                         navController.navigate(Screen.ConfirmSelection.route)
                     },
+                    onOpenCredentials = { navController.navigate(Screen.Credentials.route) },
                 )
             }
             pushRoute(Screen.ConfirmSelection.route, motion.enabled) {
@@ -385,7 +397,10 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 )
             }
             pushRoute(Screen.StudentRecord.route, motion.enabled) {
-                StudentRecordScreen(onBack = { navController.popBackStack() })
+                StudentRecordScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenCredentials = { navController.navigate(Screen.Credentials.route) },
+                )
             }
             pushRoute(Screen.Homework.route, motion.enabled) {
                 HomeworkScreen(
@@ -406,6 +421,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                         AppState.selectedNotice = n
                         navController.navigate(Screen.NoticeDetail.route)
                     },
+                    onOpenCredentials = { navController.navigate(Screen.Credentials.route) },
                 )
             }
             pushRoute(Screen.NoticeDetail.route, motion.enabled) {
@@ -480,7 +496,10 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 UsageDetailScreen(onBack = { navController.popBackStack() })
             }
             pushRoute(Screen.FreeClassrooms.route, motion.enabled) {
-                FreeClassroomsScreen(onBack = { navController.popBackStack() })
+                FreeClassroomsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenCredentials = { navController.navigate(Screen.Credentials.route) },
+                )
             }
 
             // ---------- 我的详情 ----------

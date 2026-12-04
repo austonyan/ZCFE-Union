@@ -42,6 +42,7 @@ import com.union.campus.domain.SectionTime
 import com.union.campus.domain.SemesterCalc
 import com.union.campus.domain.TeachingBuilding
 import com.union.campus.domain.TimetableData
+import com.union.campus.ui.common.GoLoginButton
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
@@ -72,6 +73,7 @@ private data class ClassroomQuery(
 @Composable
 fun FreeClassroomsScreen(
     onBack: () -> Unit,
+    onOpenCredentials: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val jw = ServiceLocator.jwRepository
@@ -417,6 +419,7 @@ fun FreeClassroomsScreen(
                             icon = Icons.Rounded.MeetingRoom,
                             title = "登录教务后查询空闲教室",
                             subtitle = "在「我的 → 凭证中心」登录教务账号",
+                            action = { GoLoginButton(onClick = onOpenCredentials) },
                         )
 
                         buildingsError != null -> PrismErrorState(

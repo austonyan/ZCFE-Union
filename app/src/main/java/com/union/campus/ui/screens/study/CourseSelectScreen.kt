@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
+import com.union.campus.ui.common.GoLoginButton
 import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
@@ -65,16 +66,20 @@ data class SelectableCourse(
 fun CourseSelectScreen(
     onBack: () -> Unit,
     onConfirm: (SelectableCourse) -> Unit,
+    onOpenCredentials: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val jw = ServiceLocator.jwRepository
     var state by remember { mutableStateOf<UiState<List<SelectableCourse>>>(UiState.Loading) }
     var selectedCourseId by rememberSaveable { mutableStateOf<String?>(null) }
     var reload by remember { mutableStateOf(0) }
+    // 未绑定才在空态给「去登录」；“已绑定但暂无课程”是正常空态，不给登录入口。
+    var bound by remember { mutableStateOf(false) }
 
     LaunchedEffect(reload) {
         state = UiState.Loading
-        if (!jw.isBound()) {
+        bound = jw.isBound()
+        if (!bound) {
             state = UiState.Empty("登录教务后查看可选课程")
             return@LaunchedEffect
         }
@@ -117,10 +122,14 @@ fun CourseSelectScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            val unboundLoginAction: (@Composable () -> Unit)? =
+                if (bound) null else ({ GoLoginButton(onClick = onOpenCredentials) })
             StateContent(
                 state = state,
                 emptyIcon = Icons.Rounded.HowToVote,
                 emptyTitle = "暂无可选课程",
+                emptyAction = unboundLoginAction,
+                authAction = { GoLoginButton(onClick = onOpenCredentials) },
                 onRetry = { reload++ },
             ) { list ->
                 val selectedCourse = list.firstOrNull { it.id == selectedCourseId }

@@ -31,6 +31,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.maskedAccountOrNull
 import com.union.campus.core.userFacingMessage
@@ -64,8 +67,19 @@ import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
+import com.union.campus.work.UnionNotifications
 
 // ---------------- 凭证中心 ----------------
+
+/**
+ * 记录上次在凭证中心看到的已绑定平台。
+ *
+ * 组件级 remember 在跳去登录页时会被导航销毁，只有进程级快照才能在补绑返回后
+ * 对比出「刚刚绑定成功」。进程重启后为 null，首次进入只做初始化，不会误弹。
+ */
+private object CredentialBindWatch {
+    var lastBound: Set<AccountPlatform>? = null
+}
 
 /**
  * 凭证中心：四个平台各自登录、重新登录或退出，互不影响。
@@ -154,6 +168,30 @@ fun CredentialsCenterScreen(
         AccountPlatform.Shower to cred.showerToken.isNotBlank(),
         AccountPlatform.Electric to cred.electricAccount.isNotBlank(),
     )
+
+    // 补绑/首次绑定成功后：如果提醒开着却还没拿到系统通知权限，自动申请一次。
+    // 未走过引导（跳过绑定）的用户原本永远拿不到 Android 13+ 的通知授权，
+    // 上课/作业提醒会一条都不发；这里补上。只在新绑定某个平台时触发，
+    // 且全局只自动弹一次（被拒后不反复骚扰，提醒中心仍可手动开启）。
+    val context = LocalContext.current
+    val remindEnabled by ServiceLocator.settings.remindEnabled.collectAsState(initial = true)
+    // 用进程级记录而不是 remember：从本页跳去登录页时，导航会销毁本页的普通
+    // remember 状态，返回后重组成新实例。只有存在组件外的快照，才能在补绑返回时
+    // 对比出「刚刚多绑定了一个平台」。
+    val boundPlatforms = bound.filterValues { it }.keys
+    LaunchedEffect(bound) {
+        val prev = CredentialBindWatch.lastBound
+        CredentialBindWatch.lastBound = boundPlatforms
+        if (prev == null) return@LaunchedEffect
+        val newlyBound = boundPlatforms.any { it !in prev }
+        if (newlyBound && remindEnabled &&
+            UnionNotifications.shouldRequestPostNotificationPermission(context)
+        ) {
+            // 文案说明为什么要通知：上课、作业提醒依赖系统通知。
+            messenger.info("开启通知权限后，上课与作业提醒才能送达。")
+            UnionNotifications.requestPostNotificationPermissionOnce(context)
+        }
+    }
 
     UnionScreenScaffold(
         title = "凭证中心",

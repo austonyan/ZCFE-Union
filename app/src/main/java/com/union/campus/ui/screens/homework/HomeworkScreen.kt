@@ -50,6 +50,7 @@ import com.union.campus.domain.XxtHomework
 import com.union.campus.domain.XxtNotice
 import com.union.campus.domain.XxtHomeworkRules
 import com.union.campus.domain.XxtHomeworkSnapshot
+import com.union.campus.ui.common.GoLoginButton
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.formatUpdatedAt
@@ -57,7 +58,6 @@ import com.union.campus.ui.common.openExternalLink
 import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
-import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismChip
 import com.union.campus.ui.prism.PrismCorner
@@ -214,7 +214,7 @@ fun HomeworkScreen(
                             onRetry = { load(refresh = true) },
                         )
                         if (s.isAuth) {
-                            PrismButton(onClick = onLogin) { Text("重新登录学习通") }
+                            GoLoginButton(onClick = onLogin, text = "重新登录学习通")
                         }
                     }
                 }
@@ -260,14 +260,11 @@ private fun BindHomeworkCard(onLogin: () -> Unit, modifier: Modifier = Modifier)
                 color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
             )
             Spacer(Modifier.height(16.dp))
-            PrismButton(
+            GoLoginButton(
                 onClick = onLogin,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = prismTextMuted(MaterialTheme.colorScheme.onPrimary),
+                text = "绑定学习通账号",
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("绑定学习通账号")
-            }
+            )
         }
         Spacer(Modifier.height(8.dp))
     }
