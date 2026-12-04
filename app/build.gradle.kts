@@ -27,8 +27,8 @@ android {
         applicationId = "com.union.campus"
         minSdk = 26
         targetSdk = 37
-        versionCode = 73
-        versionName = "0.3.6"
+        versionCode = 74
+        versionName = "0.3.7"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         val jwH5Key = localValue("jw.h5EncryptKey", "JW_H5_ENCRYPT_KEY") ?: ""
@@ -76,6 +76,10 @@ android {
         buildConfig = true
         // debug 构建用 resValue 覆盖 app_name（郑财校园 Dev），需要显式开启
         resValues = true
+    }
+    androidResources {
+        // 只保留实际使用的语言资源（中文 + 英文），裁掉第三方库附带的 80+ 语言翻译。
+        localeFilters += listOf("zh", "en")
     }
 }
 

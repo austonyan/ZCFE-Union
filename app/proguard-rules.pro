@@ -6,6 +6,10 @@
 # 修改后请跑 `./gradlew :app:assembleRelease` 验证：R8 报缺类/缺方法再往里补。
 # =============================================================================
 
+# 本项目开源，混淆（重命名）没有实际收益，还会让崩溃堆栈变成 a.b.c。
+# 只保留 R8 的 shrinking + optimization + 资源压缩；类名/方法名/字段名保持可读。
+-dontobfuscate
+
 # 保留运行时可见注解（kotlinx.serialization 依赖 @Serializable/@Polymorphic 判断多态）
 -keepattributes RuntimeVisibleAnnotations,AnnotationDefault
 -keepattributes *Annotation*,InnerClasses
