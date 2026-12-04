@@ -35,7 +35,6 @@ import com.union.campus.ui.prism.PrismNavigationScaffold
 import com.union.campus.ui.prism.PrismSnackbarHost
 import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.rememberPrismMotion
-import com.union.campus.ui.screens.life.ClassroomDetailScreen
 import com.union.campus.ui.screens.life.DeviceDetailScreen
 import com.union.campus.ui.screens.life.ElectricScreen
 import com.union.campus.ui.screens.life.FreeClassroomsScreen
@@ -482,12 +481,6 @@ fun UnionApp(modifier: Modifier = Modifier) {
             }
             pushRoute(Screen.FreeClassrooms.route, motion.enabled) {
                 FreeClassroomsScreen(onBack = { navController.popBackStack() })
-            }
-            pushRoute(Screen.ClassroomDetail.route, motion.enabled) {
-                ClassroomDetailScreen(
-                    room = AppState.selectedAreaName.ifBlank { "教室" },
-                    onBack = { navController.popBackStack() },
-                )
             }
 
             // ---------- 我的详情 ----------

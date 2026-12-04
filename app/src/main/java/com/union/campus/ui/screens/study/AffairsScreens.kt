@@ -18,7 +18,6 @@ import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material.icons.rounded.RateReview
@@ -50,7 +49,6 @@ import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.runListUi
 import com.union.campus.ui.prism.IconBadge
-import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
@@ -115,7 +113,6 @@ fun StudentRecordScreen(
 ) {
     val jw = ServiceLocator.jwRepository
     var state by remember { mutableStateOf<UiState<StudentRecord>>(UiState.Loading) }
-    var familyInfo by remember { mutableStateOf<String?>(null) }
 
     fun load() {
         state = UiState.Loading
@@ -131,15 +128,6 @@ fun StudentRecordScreen(
         }
     }
     LaunchedEffect(Unit) { load() }
-
-    if (familyInfo != null) {
-        PrismAlertDialog(
-            title = "家庭信息",
-            body = familyInfo ?: "",
-            confirmText = "确定", dismissText = null,
-            onConfirm = { familyInfo = null }, onDismiss = { familyInfo = null },
-        )
-    }
 
     UnionScreenScaffold(title = "学籍档案", onBack = onBack, modifier = modifier) { padding ->
         Column(
@@ -169,15 +157,6 @@ fun StudentRecordScreen(
                         PrismRow(title = "专业", subtitle = r.major.ifBlank { "—" }, leading = { IconBadge(Icons.Rounded.School) })
                         PrismRow(title = "学籍状态", subtitle = r.status, leading = { IconBadge(Icons.Rounded.CheckCircle) })
                         PrismRow(title = "身份证", subtitle = r.idCardMasked.ifBlank { "已脱敏 · 仅本人可见" }, leading = { IconBadge(Icons.Rounded.Lock) })
-                    }
-                    PrismButton(
-                        filled = false,
-                        onClick = { launchUi { familyInfo = "家庭信息来自教务系统，App 内只读。" } },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Rounded.FamilyRestroom, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("查看家庭信息")
                     }
                 }
             }

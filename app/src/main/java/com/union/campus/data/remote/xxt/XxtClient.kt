@@ -2,6 +2,7 @@ package com.union.campus.data.remote.xxt
 
 import com.union.campus.core.AppError
 import com.union.campus.core.crypto.XxtCrypto
+import com.union.campus.data.remote.HttpBase
 import com.union.campus.data.repo.XxtParse
 import com.union.campus.domain.XxtCourse
 import com.union.campus.domain.XxtNotice
@@ -98,7 +99,12 @@ class XxtClient(
 
     private data class CachedSignatures(val at: Long, val value: Signatures)
 
-    private val http = OkHttpClient.Builder()
+    /**
+     * 与其它客户端共用连接池 / 线程池，只保留本模块超时。
+     * cookieJar 必须显式传入：学习通会话只存在本实例的 [XxtCookieJar] 里，
+     * 与教务的 UnionCookieJar 完全独立，共用连接池不会串 cookie。
+     */
+    private val http = HttpBase.derivedBuilder()
         .cookieJar(cookieJar)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)

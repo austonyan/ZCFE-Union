@@ -41,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import com.union.campus.core.AccountCheckState
 import com.union.campus.core.maskedAccountOrNull
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
@@ -254,18 +253,8 @@ fun CredentialsCenterScreen(
                             } else {
                                 PrismTextButton(onClick = {
                                     health.check(scope) { results ->
-                                        val failures = results.filterNot { it.second.isOk }
-                                        val actionable = failures.filter { it.second.state != AccountCheckState.UNBOUND }
-                                        when {
-                                            results.all { it.second.state == AccountCheckState.UNBOUND } ->
-                                                messenger.info("还没有绑定平台账号")
-                                            actionable.isNotEmpty() ->
-                                                messenger.warning(accountCheckSummary(actionable))
-                                            failures.isEmpty() ->
-                                                messenger.success("四个平台账号均正常")
-                                            else ->
-                                                messenger.success("已保存的账号正常")
-                                        }
+                                        val toast = accountCheckToastMessage(results, "还没有绑定平台账号")
+                                        messenger.show(toast.text, toast.tone)
                                     }
                                 }, enabled = !health.checking) {
                                     Icon(Icons.Outlined.Sync, null)

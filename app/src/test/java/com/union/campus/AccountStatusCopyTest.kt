@@ -5,8 +5,10 @@ import com.union.campus.core.AccountCheckState
 import com.union.campus.ui.screens.me.AccountCheckUi
 import com.union.campus.ui.screens.me.AccountPlatform
 import com.union.campus.ui.screens.me.accountCheckSummary
+import com.union.campus.ui.screens.me.accountCheckToastMessage
 import com.union.campus.ui.screens.me.accountStatusLabel
 import com.union.campus.ui.screens.me.toUiState
+import com.union.campus.ui.prism.PrismMessageTone
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -73,5 +75,49 @@ class AccountStatusCopyTest {
     fun allHealthySummaryIsOneSentence() {
         val results = AccountPlatform.All.map { it to AccountCheck(AccountCheckState.OK) }
         assertEquals("四个平台账号均正常", accountCheckSummary(results))
+    }
+
+    @Test
+    fun toastSaysUnboundHintWhenNothingIsBound() {
+        val results = AccountPlatform.All.map { it to AccountCheck(AccountCheckState.UNBOUND) }
+        val toast = accountCheckToastMessage(results, unboundHint = "还没有绑定平台账号")
+        assertEquals("还没有绑定平台账号", toast.text)
+        assertEquals(PrismMessageTone.Info, toast.tone)
+    }
+
+    @Test
+    fun toastWarnsAboutActionableFailures() {
+        val results = listOf(
+            AccountPlatform.Jw to AccountCheck(AccountCheckState.OK),
+            AccountPlatform.Xxt to AccountCheck(AccountCheckState.EXPIRED),
+            AccountPlatform.Shower to AccountCheck(AccountCheckState.UNAVAILABLE, "网络连接失败"),
+            AccountPlatform.Electric to AccountCheck(AccountCheckState.UNBOUND),
+        )
+        val toast = accountCheckToastMessage(results, unboundHint = "未绑定平台账号，去凭证中心登录")
+        assertEquals(PrismMessageTone.Warning, toast.tone)
+        assertEquals(true, toast.text.contains("学习通：登录已失效，重新登录"))
+        assertEquals(true, toast.text.contains("洗浴：网络连接失败"))
+        assertEquals(false, toast.text.contains("电费："))
+    }
+
+    @Test
+    fun toastCongratulatesWhenAllHealthy() {
+        val results = AccountPlatform.All.map { it to AccountCheck(AccountCheckState.OK) }
+        val toast = accountCheckToastMessage(results, unboundHint = "未绑定平台账号，去凭证中心登录")
+        assertEquals("四个平台账号均正常", toast.text)
+        assertEquals(PrismMessageTone.Success, toast.tone)
+    }
+
+    @Test
+    fun toastFallsBackWhenOnlyUnboundFailuresRemain() {
+        val results = listOf(
+            AccountPlatform.Jw to AccountCheck(AccountCheckState.OK),
+            AccountPlatform.Xxt to AccountCheck(AccountCheckState.OK),
+            AccountPlatform.Shower to AccountCheck(AccountCheckState.UNBOUND),
+            AccountPlatform.Electric to AccountCheck(AccountCheckState.UNBOUND),
+        )
+        val toast = accountCheckToastMessage(results, unboundHint = "未绑定平台账号，去凭证中心登录")
+        assertEquals("已保存的账号正常", toast.text)
+        assertEquals(PrismMessageTone.Success, toast.tone)
     }
 }

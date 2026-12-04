@@ -29,15 +29,4 @@ object AppState {
      */
     @Volatile
     var contentReady: Boolean = false
-
-    fun clear() {
-        selectedCourse = null
-        selectedGrade = null
-        selectedExam = null
-        selectedNotice = null
-        selectedDevice = null
-        selectedAreaName = ""
-        confirmCourse = null
-        deepLink = null
-    }
 }

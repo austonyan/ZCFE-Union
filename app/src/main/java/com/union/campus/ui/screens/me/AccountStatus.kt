@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.union.campus.core.AccountCheck
 import com.union.campus.core.AccountCheckState
 import com.union.campus.ui.prism.PrismLoadingIndicator
+import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextRole
@@ -80,6 +81,32 @@ internal fun accountCheckSummary(
         "${platform.label}：${check.displayText}"
     }
     return lines.joinToString("；")
+}
+
+/** 体检结果转成的提示：一句话 + 语气，交给 PrismMessenger 展示。 */
+internal data class AccountCheckToast(val text: String, val tone: PrismMessageTone)
+
+/**
+ * 把一次体检结果转成轻提示：四条结论固定为「全未绑定 / 有可处理失败 / 全正常 / 其余」，
+ * 语气也随之固定。我的页与凭证中心共用这一份逻辑，只有「全未绑定」那句文案不同，
+ * 由 [unboundHint] 传入。
+ */
+internal fun accountCheckToastMessage(
+    results: List<Pair<AccountPlatform, AccountCheck>>,
+    unboundHint: String,
+): AccountCheckToast {
+    val failures = results.filterNot { it.second.isOk }
+    val actionable = failures.filter { it.second.state != AccountCheckState.UNBOUND }
+    return when {
+        results.all { it.second.state == AccountCheckState.UNBOUND } ->
+            AccountCheckToast(unboundHint, PrismMessageTone.Info)
+        actionable.isNotEmpty() ->
+            AccountCheckToast(accountCheckSummary(actionable), PrismMessageTone.Warning)
+        failures.isEmpty() ->
+            AccountCheckToast("四个平台账号均正常", PrismMessageTone.Success)
+        else ->
+            AccountCheckToast("已保存的账号正常", PrismMessageTone.Success)
+    }
 }
 
 /**

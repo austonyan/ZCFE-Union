@@ -10,7 +10,7 @@
     <!-- enableOnBackInvokedCallback 在 API 33+ 才生效，低版本会自动忽略该声明；
          这里保留是有意的（预测性返回），因此忽略 UnusedAttribute 提示。 -->
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"

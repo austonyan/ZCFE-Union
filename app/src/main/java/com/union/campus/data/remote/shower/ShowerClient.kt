@@ -2,6 +2,7 @@ package com.union.campus.data.remote.shower
 
 import com.union.campus.core.AppError
 import com.union.campus.core.crypto.ShowerCrypto
+import com.union.campus.data.remote.HttpBase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -27,7 +28,8 @@ class ShowerClient {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private val client: OkHttpClient = OkHttpClient.Builder()
+    /** 与其它客户端共用连接池 / 线程池，只保留本模块超时。 */
+    private val client: OkHttpClient = HttpBase.derivedBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()

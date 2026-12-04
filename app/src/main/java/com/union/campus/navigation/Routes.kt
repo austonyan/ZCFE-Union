@@ -67,7 +67,6 @@ enum class Screen(
     Electric("electric", "电费"),
     UsageDetail("usage-detail", "用量明细"),
     FreeClassrooms("free-classrooms", "空闲教室"),
-    ClassroomDetail("classroom-detail", "教室详情"),
 
     // 我的
     Profile("profile", "我的", Icons.Rounded.Person, Icons.Outlined.Person),

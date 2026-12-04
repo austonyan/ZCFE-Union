@@ -2,6 +2,7 @@ package com.union.campus.data.remote.jw
 
 import com.union.campus.core.AppError
 import com.union.campus.core.crypto.JwCrypto
+import com.union.campus.data.remote.HttpBase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -30,7 +31,12 @@ class JwClient(
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private val client: OkHttpClient = OkHttpClient.Builder()
+    /**
+     * 与其它客户端共用连接池 / 线程池，只保留本模块超时。
+     * cookieJar 必须显式传入：教务会话只存在本实例的 [UnionCookieJar] 里，
+     * 基础 client 不带任何 cookie 存储。
+     */
+    private val client: OkHttpClient = HttpBase.derivedBuilder()
         .cookieJar(cookieJar)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)

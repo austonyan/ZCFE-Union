@@ -1,5 +1,6 @@
 package com.union.campus.data.remote.update
 
+import com.union.campus.data.remote.HttpBase
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -33,7 +34,8 @@ object UpdateChecker {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    private val client = OkHttpClient.Builder()
+    /** 与其它客户端共用连接池 / 线程池，只保留本模块 8s 超时。 */
+    private val client: OkHttpClient = HttpBase.derivedBuilder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
         .build()

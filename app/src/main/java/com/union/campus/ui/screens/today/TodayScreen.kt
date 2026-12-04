@@ -127,13 +127,6 @@ fun TodayScreen(
     var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(Unit) {
-        while (true) {
-            nowTick = System.currentTimeMillis()
-            delay(1000L)
-        }
-    }
-
-    LaunchedEffect(Unit) {
         try {
             val semesterDm = jw.currentSemesterDm()
             val cachedWeek = SemesterCalc.currentWeek(semesterDm, settings.firstWeekStart.first())
@@ -213,6 +206,15 @@ fun TodayScreen(
     }
     val courseGroups = remember(todayCells, scheduleConfig) {
         groupTodayCells(todayCells, scheduleConfig)
+    }
+    // 平时 30s 刷新即可（与课表页一致），只有正在上课时才 1s 刷新，
+    // 保证剩余分钟与进度条平滑准确，又不会在空闲时每秒全屏重组。
+    val hasOngoingClass = current != null
+    LaunchedEffect(hasOngoingClass) {
+        while (true) {
+            nowTick = System.currentTimeMillis()
+            delay(if (hasOngoingClass) 1_000L else 30_000L)
+        }
     }
     val classReminder = if (remindEnabled && remindClass) {
         next?.let { cell ->
