@@ -57,7 +57,7 @@ object UpdateChecker {
                 version = normalizeVersion(tag),
                 pageUrl = root["html_url"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
                     ?: ReleasesPage,
-                notes = root["body"]?.jsonPrimitive?.content.orEmpty(),
+                notes = stripHtmlComments(root["body"]?.jsonPrimitive?.content.orEmpty()),
                 publishedAt = root["published_at"]?.jsonPrimitive?.content.orEmpty(),
             )
             val current = normalizeVersion(currentVersion)
@@ -68,6 +68,21 @@ object UpdateChecker {
             }
         }
     }
+}
+
+/**
+ * 去掉 Release 正文里的 HTML 注释模板（`<!-- ... -->`，含跨行）。
+ *
+ * GitHub Release 正文若直接取自 RELEASE_NOTES.md，会把文件开头的模板说明注释一起带出来；
+ * App 侧不信任远端格式，统一在这里剥掉，避免更新弹窗里露出 `<-- release: ... -->` 之类模板。
+ */
+internal fun stripHtmlComments(raw: String): String {
+    if (raw.isEmpty()) return raw
+    // 非贪婪匹配跨行注释块；未闭合的注释则从 <!-- 起全部截掉。
+    var text = Regex("(?s)<!--.*?-->").replace(raw, " ")
+    val open = text.indexOf("<!--")
+    if (open >= 0) text = text.substring(0, open)
+    return text.trim()
 }
 
 /** "v0.2.55" / "V0.2.55" → "0.2.55"；"0.2.56-debug" → "0.2.56"。 */

@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
 import com.union.campus.BuildConfig
 import com.union.campus.data.remote.update.AppRelease
+import com.union.campus.data.remote.update.stripHtmlComments
 import com.union.campus.data.remote.update.UpdateCheckResult
 import com.union.campus.data.remote.update.UpdateChecker
 import com.union.campus.data.remote.update.normalizeVersion
@@ -309,10 +310,18 @@ fun AboutScreen(
 
 /** 发布说明取前几行，过长的 Markdown 留在发布页里看。 */
 private fun releaseNotesPreview(notes: String): String {
-    val cleaned = notes.lines()
-        .map { it.trim() }
-        .filter { it.isNotEmpty() && !it.startsWith("#") }
+    val cleaned = stripHtmlComments(notes)
+        .lines()
+        .map {
+            it.trim()
+                // 去掉 markdown 标题井号、加粗与行内代码标记，弹窗里按纯文本展示。
+                .replace(Regex("^#{1,6}\\s*"), "")
+                .replace("**", "")
+                .replace("`", "")
+        }
+        .filter { it.isNotEmpty() }
         .joinToString("\n")
+        .trim()
     if (cleaned.isBlank()) return "打开发布页查看本次更新内容。"
     return if (cleaned.length > 320) cleaned.take(320).trimEnd() + "…" else cleaned
 }
