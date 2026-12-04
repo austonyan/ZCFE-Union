@@ -102,6 +102,14 @@ fun UnionApp(modifier: Modifier = Modifier) {
         UiErrorBus.messages.collect { message -> messenger.error(message) }
     }
 
+    // 本地凭证文件存在却解不开（Keystore 密钥失效 / 换机恢复）时，给一次可读提示，
+    // 避免用户看到四个平台都「未绑定」却不知道为什么。
+    LaunchedEffect(Unit) {
+        if (ServiceLocator.credentials.consumeCorruption()) {
+            messenger.warning("本地登录凭证已失效（可能因系统密钥重置或换机恢复），请重新登录相关账号")
+        }
+    }
+
     // 已完成引导或绑定（含跳过绑定）的用户冷启动直接进今天页
     val startRoute = produceState(initialValue = "", producer = {
         // 进程可能刚被系统重建：先把上次打开详情页的对象按落盘快照补回内存，
@@ -115,13 +123,14 @@ fun UnionApp(modifier: Modifier = Modifier) {
         AppState.contentReady = true
     })
 
-    // 点系统通知进入时按 deepLink 落到对应页面；没完成初始化的用户先走引导，不跳。
+    // 点系统通知进入时按 deepLink 落到对应页面。未完成引导时先保留、不丢弃；
+    // 等用户真正到达「今天」页（引导/绑定结束后）再消费，避免通知点了没反应。
     val pendingDeepLink = AppState.deepLink
-    LaunchedEffect(pendingDeepLink, startRoute.value) {
-        if (pendingDeepLink == null || startRoute.value.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(pendingDeepLink, currentScreen?.route) {
+        val link = pendingDeepLink ?: return@LaunchedEffect
+        if (currentScreen?.route != Screen.Today.route) return@LaunchedEffect
         AppState.deepLink = null
-        if (startRoute.value != Screen.Today.route) return@LaunchedEffect
-        val target = when (pendingDeepLink) {
+        val target = when (link) {
             "electric" -> Screen.Electric
             "homework" -> Screen.Homework
             "timetable" -> Screen.Timetable

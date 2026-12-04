@@ -56,9 +56,13 @@ class CredentialStore(private val context: Context) {
         }
     }
 
+    /** 是否发生过一次「文件在但解不开」（Keystore 密钥失效 / 换机恢复 / 文件损坏）。 */
+    @Volatile
+    private var corruptionDetected = false
+
     fun load(): Credentials {
         if (!file.exists()) return Credentials()
-        return runCatching {
+        return try {
             val raw = file.readBytes()
             val ivLen = raw[0].toInt()
             val iv = raw.copyOfRange(1, 1 + ivLen)
@@ -67,7 +71,20 @@ class CredentialStore(private val context: Context) {
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
             val plain = cipher.doFinal(data)
             json.decodeFromString(Credentials.serializer(), String(plain, Charsets.UTF_8))
-        }.getOrDefault(Credentials())
+        } catch (e: Exception) {
+            // 文件存在却解不开：删掉损坏文件避免每次读取都失败，并记一次标记，
+            // 由界面启动时提示用户重新登录，而不是静默当成「未绑定」。
+            corruptionDetected = true
+            runCatching { file.delete() }
+            Credentials()
+        }
+    }
+
+    /** 读取并清除「凭证损坏」标记，用于界面只提示一次。 */
+    fun consumeCorruption(): Boolean {
+        val was = corruptionDetected
+        corruptionDetected = false
+        return was
     }
 
     fun save(credentials: Credentials) {
