@@ -3,6 +3,10 @@ name: CI
 on:
   push:
     branches: [master]
+    # baseline profile 的生成物是纯数据文件，不改源码、也不影响 debug 构建。
+    # 只碰这些文件的提交不触发 CI，避免 baseline workflow 回写产物后又白跑一整轮。
+    paths-ignore:
+      - 'app/src/release/generated/baselineProfiles/**'
   pull_request:
     branches: [master]
   workflow_dispatch:
