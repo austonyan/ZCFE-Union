@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -91,6 +92,7 @@ import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.withAlpha
 import com.union.campus.ui.prism.SurfaceLevel
+import com.union.campus.widget.UnionWidgetRefreshWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -125,6 +127,7 @@ fun TodayScreen(
     val haptics = rememberPrismHaptics()
     val messenger = LocalPrismMessenger.current
     val motion = rememberPrismMotion()
+    val context = LocalContext.current
 
     var timetable by remember { mutableStateOf<TimetableData?>(null) }
     var todos by remember { mutableStateOf<List<TodoItem>>(emptyList()) }
@@ -180,6 +183,9 @@ fun TodayScreen(
             }
         } finally {
             initialLoading = false
+            // 今天页拉完缓存（课表/电费/待办来源都可能变了），顺手让桌面小组件重建一次。
+            // requestRefresh 内部去重合并；无已放置实例时是无害 no-op。
+            UnionWidgetRefreshWorker.requestRefresh(context)
         }
     }
 
@@ -242,6 +248,8 @@ fun TodayScreen(
             } finally {
                 refreshing = false
                 initialLoading = false
+                // 手动刷新落了缓存，小组件跟着重建（与首次加载同一套去重排期）。
+                UnionWidgetRefreshWorker.requestRefresh(context)
             }
         }
     }

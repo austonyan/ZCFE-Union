@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 小组件根底色：teal 浅色页色（深色在 values-night）。用 drawable 而非 cornerRadius，
+     保证 Android 12 以下也有圆角（Glance 的 cornerRadius 只在 12+ 生效）。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="20dp" />
+    <solid android:color="@color/widget_surface_bg" />
+</shape>

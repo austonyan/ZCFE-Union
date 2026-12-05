@@ -34,6 +34,21 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 桌面小组件（Glance）：exported=false 是官方推荐写法——APPWIDGET_UPDATE 是系统
+             （AppWidgetManager/特权进程）定向发出的受保护广播，非导出 receiver 照常收到；
+             挑选器展示走 provider 元数据读取，不依赖隐式广播。 -->
+        <receiver
+            android:name=".widget.UnionWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_union_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/union_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

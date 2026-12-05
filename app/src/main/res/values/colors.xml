@@ -7,4 +7,10 @@
 
     <!-- 窗口底色：与 Compose 默认 teal 预设的 Page 背景一致（深色值在 values-night） -->
     <color name="window_background">#E1EAEA</color>
+
+    <!-- 桌面小组件（teal 语义色，浅色份；深色值在 values-night）：
+         取值与 ui/theme/Color.kt 的 teal 预设一一对应，保证桌面与 App 内观感一致 -->
+    <color name="widget_surface_bg">#F2FBFB</color>
+    <color name="widget_card_bg">#E1EAEA</color>
+    <color name="widget_low_chip_bg">#F9DEDC</color>
 </resources>

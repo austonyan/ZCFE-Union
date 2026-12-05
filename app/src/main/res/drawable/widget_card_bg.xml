@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 小组件卡面色：teal 浅色 surfaceContainerHigh（深色在 values-night），与 App 内「灰页白卡」层级一致 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="14dp" />
+    <solid android:color="@color/widget_card_bg" />
+</shape>

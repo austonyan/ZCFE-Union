@@ -9,6 +9,7 @@ import androidx.work.WorkerParameters
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.HomeworkReminder
 import com.union.campus.domain.XxtHomeworkRules
+import com.union.campus.widget.UnionWidgetRefreshWorker
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
@@ -34,6 +35,8 @@ class XxtHomeworkWorker(context: Context, params: WorkerParameters) :
         } catch (_: Exception) {
             return Result.success() // 后台失败不打扰，等下一轮
         }
+        // 作业缓存刚更新：桌面小组件的待办区块跟着重建（内部去重，无实例时 no-op）。
+        UnionWidgetRefreshWorker.requestRefresh(applicationContext)
         if (snapshot.items.isEmpty()) return Result.success()
 
         val now = System.currentTimeMillis()

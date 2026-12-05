@@ -6,6 +6,7 @@ import com.union.campus.work.ClassReminderWorker
 import com.union.campus.work.ReminderWorker
 import com.union.campus.work.UnionNotifications
 import com.union.campus.work.XxtHomeworkWorker
+import com.union.campus.widget.UnionWidgetRefreshWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,6 +30,8 @@ class UnionApplication : Application() {
             ReminderWorker.schedule(this@UnionApplication)
             ClassReminderWorker.schedule(this@UnionApplication)
             XxtHomeworkWorker.schedule(this@UnionApplication)
+            // 小组件兜底刷新：无已放置实例时是 no-op，白挂一个周期任务的成本可忽略
+            UnionWidgetRefreshWorker.schedule(this@UnionApplication)
         }
     }
 }

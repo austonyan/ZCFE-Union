@@ -126,6 +126,29 @@ class ElectricRepository constructor(
 
     // ---------------- 余额 ----------------
 
+    /**
+     * 只读缓存：第一个已绑定房间（不打网络）。key 与 [rooms] 一致，凭 [client.account]
+     * 拼出；进程冷启动时 Application 会先 restore()，学号已就位。没有缓存返回 null，
+     * 供桌面小组件等「只渲染缓存」的场景使用。
+     */
+    fun cachedFirstRoom(): ElectricRoom? {
+        val account = client.account
+        if (account.isBlank()) return null
+        return store.read(
+            "electric.rooms.$account",
+            ListSerializer(ElectricRoom.serializer()),
+        )?.data?.firstOrNull()
+    }
+
+    /**
+     * 只读缓存：房间最近一次余额（不打网络）。不看 TTL——小组件宁可展示带「更新时间」的
+     * 旧值，也不每 10 分钟就翻脸成空态；完全没有缓存时返回 null，由调用方给「打开 App 同步」。
+     */
+    fun cachedBalance(roomVerify: String): ElectricBalance? {
+        if (roomVerify.isBlank()) return null
+        return store.read("electric.balance.$roomVerify", ElectricBalance.serializer())?.data
+    }
+
     suspend fun balance(roomVerify: String, forceRefresh: Boolean = false): ElectricBalance? {
         val cacheKey = "electric.balance.$roomVerify"
         if (!forceRefresh) {

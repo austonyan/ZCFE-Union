@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 小组件低电量提示胶囊：errorContainer（深色在 values-night），文字色走 GlanceTheme.onErrorContainer -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="10dp" />
+    <solid android:color="@color/widget_low_chip_bg" />
+</shape>

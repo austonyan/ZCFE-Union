@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">郑财校园</string>
+
+    <!-- 桌面小组件（挑选器里的名称与描述） -->
+    <string name="widget_union_label">郑财校园速览</string>
+    <string name="widget_union_description">今天课表、电费余额与待办速览，点区块直达对应页面</string>
 </resources>

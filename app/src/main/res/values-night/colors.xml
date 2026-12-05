@@ -2,4 +2,9 @@
 <resources>
     <!-- 深色下 Compose Page 背景（teal 预设 surfaceDim），与窗口底色保持一致 -->
     <color name="window_background">#060C0C</color>
+
+    <!-- 桌面小组件（teal 语义色，深色份；浅色值在 values/colors.xml） -->
+    <color name="widget_surface_bg">#0D1515</color>
+    <color name="widget_card_bg">#252B2B</color>
+    <color name="widget_low_chip_bg">#8C1D18</color>
 </resources>

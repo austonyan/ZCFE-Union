@@ -318,6 +318,15 @@ class JwRepository constructor(
 
     // ---------------- 考试 ----------------
 
+    /**
+     * 只读缓存：某学期考试安排（不打网络）。key 与 [exams] 一致；考试页每次刷新都会
+     * 更新这条缓存，桌面小组件的考试倒计时从这里读，[CacheTtl.EXAMS] 之外也照样展示。
+     */
+    fun cachedExams(semesterDm: String): ExamsData? {
+        if (semesterDm.isBlank()) return null
+        return store.read("jw.exams.$semesterDm", ExamsData.serializer())?.data
+    }
+
     suspend fun exams(semesterDm: String, forceRefresh: Boolean = false): ExamsData {
         val cacheKey = "jw.exams.$semesterDm"
         if (!forceRefresh) {

@@ -7,6 +7,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.union.campus.di.ServiceLocator
+import com.union.campus.widget.UnionWidgetRefreshWorker
 import kotlinx.coroutines.flow.first
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
@@ -31,6 +32,8 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
             val rooms = electric.rooms()
             val room = rooms.firstOrNull() ?: return Result.success()
             val balance = electric.balance(room.roomVerify) ?: return Result.success()
+            // 电费缓存刚更新：桌面小组件的电费/待办区块跟着重建（内部去重，无实例时 no-op）。
+            UnionWidgetRefreshWorker.requestRefresh(applicationContext)
             val kwh = balance.kwh.toDoubleOrNull()
             if (kwh != null && kwh < threshold) {
                 UnionNotifications.notify(
