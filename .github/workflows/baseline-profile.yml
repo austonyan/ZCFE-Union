@@ -39,6 +39,16 @@ jobs:
       - name: Setup Android build environment
         uses: ./.github/actions/setup-android
 
+      # GitHub 的 Linux runner 默认没放开 /dev/kvm 权限，模拟器会退回 -accel off 软件模式；
+      # 而 emulator 37.x 已不再支持纯软件 CPU 模拟会直接退出（ADB 永远连不上）。
+      # 必须先在起模拟器前放开 KVM 权限。
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
       # API 34（Android 14）：startup profile 需要 API 33+ 的设备才能采到（dexLayoutOptimization
       # 才有输入）；google_apis x86_64 镜像在 runner 上稳定、有缓存。生成产物本身与设备
       # API 无关（human-readable profile 会被 AGP 编译成全版本可用的 baseline.prof）。
@@ -48,6 +58,8 @@ jobs:
           api-level: 34
           target: google_apis
           arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: ./gradlew :app:generateBaselineProfile :baselineprofile:assemble --stacktrace --console=plain
 
       # generateBaselineProfile 把 profile 回写进 app 源集；有变化才提交，避免空 commit
