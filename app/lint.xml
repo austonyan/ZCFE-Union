@@ -10,4 +10,8 @@
 -->
 <lint>
     <issue id="NewerVersionAvailable" severity="ignore" />
+    <!-- 新版 lint 把「有新版本可用」拆成 GradleDependency / AndroidGradlePluginVersion 两个 id，
+         旧的 NewerVersionAvailable 已不再覆盖，这里一并 ignore，避免上游发版后噪声令 CI 变红。 -->
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
 </lint>
