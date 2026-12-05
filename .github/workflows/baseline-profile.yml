@@ -1,0 +1,81 @@
+# Baseline Profile 生成流水线：手动 dispatch → 模拟器上跑 :app:generateBaselineProfile
+# → 把生成物 commit 回仓库。
+#
+# 为什么单独开 workflow、而不是塞进 ci.yml：
+# 1. profile 采集必须在真实 ART（模拟器/真机）上跑，普通 CI job 做不了；
+# 2. 模拟器 job 慢（装系统镜像 + 冷启动 + 采集，约 20-30 分钟）且依赖 KVM，
+#    不能挂在每次 push 的 CI 上拖慢反馈；
+# 3. 回写产物需要 contents: write，与 ci.yml 的最小读权限隔离。
+#
+# 为什么 commit 直回 master 而不是 PR：本仓库是单人直推 master 的节奏（见 .claude/
+# skills/release），产物文件又全部集中在 app/src/release/generated/baselineProfiles/
+# 一个目录，diff 直观可回滚；开 PR 只会在单人仓库里多一步「自己审自己」。commit 回
+# master 后 ci.yml 会自动跑一轮 assembleDebug/单测/lint 兜底校验。
+#
+# 用法：GitHub → Actions → Baseline Profile → Run workflow。生成产物会出现在
+# app/src/release/generated/baselineProfiles/（baseline-prof.txt + startup-prof.txt）。
+name: Baseline Profile
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: baseline-profile-${{ github.ref }}
+  cancel-in-progress: false
+
+# 回写生成产物需要 push 权限
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    name: generateBaselineProfile（模拟器）
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            gradle/libs.versions.toml
+            gradle/wrapper/gradle-wrapper.properties
+            **/*.gradle.kts
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      # API 34（Android 14）：startup profile 需要 API 33+ 的设备才能采到（dexLayoutOptimization
+      # 才有输入）；google_apis x86_64 镜像在 runner 上稳定、有缓存。生成产物本身与设备
+      # API 无关（human-readable profile 会被 AGP 编译成全版本可用的 baseline.prof）。
+      - name: Generate baseline profile on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: ./gradlew :app:generateBaselineProfile :baselineprofile:assemble --stacktrace --console=plain
+
+      # generateBaselineProfile 把 profile 回写进 app 源集；有变化才提交，避免空 commit
+      - name: Commit generated profiles
+        run: |
+          CHANGES=$(git status --porcelain -- app/src/release/generated/baselineProfiles)
+          if [ -z "$CHANGES" ]; then
+            echo "产物无变化，跳过提交"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/release/generated/baselineProfiles
+          git commit -m "chore(perf): 更新 Baseline Profile 产物"
+          git push

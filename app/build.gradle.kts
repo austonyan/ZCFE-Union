@@ -5,6 +5,10 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    // baselineprofile 插件（consumer 侧）：把 :baselineprofile 在设备上采集的 profile
+    // 回写到 src/release/generated/baselineProfiles/，release 构建自动打包（配合下方
+    // 显式声明的 nonMinifiedRelease 变体与 baselineProfile {} 扩展）。
+    alias(libs.plugins.androidx.baselineprofile)
     // 注意：不要配 aboutLibraries.offlineMode = true。开启后生成的 aboutlibraries.json
     // 里许可证 content 为空，「开源许可」页就只剩名称与链接。
     alias(libs.plugins.aboutlibraries)
@@ -66,6 +70,17 @@ android {
                 "proguard-rules.pro",
             )
         }
+        // baselineprofile 插件的非混淆变体（同名同构：initWith release、关混淆）。显式声明
+        // 是为了改签名——插件要到 afterEvaluate 才创建同名变体，脚本里 getByName 拿不到。
+        // 该变体只用于本机/CI 上跑 profile 生成与宏基准，永不发布，改用 debug 签名让生成
+        // 链路不依赖正式签名口令（release 的签名配置保持原样，不受影响）。
+        create("nonMinifiedRelease") {
+            initWith(getByName("release"))
+            matchingFallbacks.add("release")
+            isMinifyEnabled = false
+            isShrinkResources = false
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -92,6 +107,9 @@ kotlin {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
+    // Baseline Profile 运行时：首次启动把 APK 里 assets/dexopt/baseline.prof 安装进 ART，
+    // 并在低于 Android 9 的设备上兜底；配合 src/release/generated/baselineProfiles 的产物。
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
@@ -128,4 +146,17 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+
+    // Baseline Profile 生产者：:baselineprofile 模块的宏基准测试（生成 profile 的场景）
+    baselineProfile(project(":baselineprofile"))
+}
+
+baselineProfile {
+    // 生成链路要在真实 ART（连接的设备/模拟器）上跑，不能挂进每次 assemble——profile 产物
+    // 由 CI（.github/workflows/baseline-profile.yml，手动 dispatch）或本机连设备时显式执行
+    // generateBaselineProfile 产出并提交进仓库，release 构建只负责打包已提交的 profile。
+    automaticGenerationDuringBuild = false
+    // Startup Profile → Dex 布局优化：AGP 按 startup-prof.txt 重排 dex，进一步减少冷启动
+    // 时的 IO 与缺页（需在 API 33+ 的设备上采集才能产出 startup profile）。
+    dexLayoutOptimization = true
 }

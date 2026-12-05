@@ -27,6 +27,12 @@ glance = "1.2.0"
 graphicsShapes = "1.1.0"
 # 14.2.1 是最后一条基于 Kotlin 2.3 / Compose 1.10 的分支线，与工程的 Kotlin 2.3.0 元数据兼容
 aboutLibraries = "14.2.1"
+# Baseline Profile 插件 + macrobenchmark 同一条 release train。1.5.0 是首个在 AGP 9 上开箱
+# 即用的 stable（1.5.0-alpha01 起「AGP 9.0 不再要求 newDsl=false」，b/443311090）；
+# 1.4.x 在 AGP 9 上需要 workaround，不选。见 docs/baseline-profile-2026-12-05.md
+baselineprofile = "1.5.0"
+# profileinstaller：把编译进 APK 的 baseline.prof 安装到设备 ART 的运行时组件，最新 stable
+profileinstaller = "1.4.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -39,6 +45,10 @@ androidx-work-runtime = { group = "androidx.work", name = "work-runtime-ktx", ve
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
 androidx-glance-material3 = { group = "androidx.glance", name = "glance-material3", version.ref = "glance" }
+
+# Baseline Profile：运行时安装组件（app 内）+ 宏基准测试（:baselineprofile 模块内）
+androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
+androidx-benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "baselineprofile" }
 
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
@@ -64,6 +74,9 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
+# com.android.test：instrumented-test 专用模块（:baselineprofile 生产者）
+android-test = { id = "com.android.test", version.ref = "agp" }
+androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "baselineprofile" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 aboutlibraries = { id = "com.mikepenz.aboutlibraries.plugin.android", version.ref = "aboutLibraries" }

@@ -22,3 +22,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Union"
 include(":app")
+// Baseline Profile 生产者：宏基准测试模块（生成 profile 的场景测试在这里，产物回写 :app）
+include(":baselineprofile")
