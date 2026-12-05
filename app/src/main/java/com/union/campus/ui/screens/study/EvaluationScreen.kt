@@ -242,7 +242,7 @@ fun EvaluationScreen(
                         PrismErrorState(message = listError ?: "评教列表加载失败")
                         PrismButton(onClick = ::refreshCourses, modifier = Modifier.fillMaxWidth()) { Text("重新加载") }
                     }
-                    courses.isEmpty() -> NullStatus(Icons.Rounded.Star, "暂无评教课程", "当前没有待评或可查看的课程")
+                    courses.isEmpty() -> NullStatus(Icons.Rounded.Star, "暂无评教课程", subtitle = "当前没有待评或可查看的课程")
                     else -> {
                         Text(
                             "待评 ${courses.count { it.isPending }} 门 · 共 ${courses.size} 门",
@@ -329,7 +329,7 @@ fun EvaluationScreen(
                         ) { Text("重新加载问卷") }
                     }
                     form == null || form?.formats.isNullOrEmpty() ->
-                        NullStatus(Icons.Rounded.Star, "暂未获取到评价题目", "返回评教列表后重新打开问卷")
+                        NullStatus(Icons.Rounded.Star, "暂未获取到评价题目", subtitle = "返回评教列表后重新打开问卷")
                     else -> {
                         val currentForm = form!!
                         val answers = answerDraftsFor(item, currentForm, answerDrafts)

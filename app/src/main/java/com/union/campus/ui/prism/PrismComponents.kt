@@ -741,8 +741,8 @@ fun IconBadge(
 fun NullStatus(
     icon: ImageVector,
     title: String,
-    subtitle: String = "",
     modifier: Modifier = Modifier,
+    subtitle: String = "",
     action: (@Composable () -> Unit)? = null,
 ) {
     var shown by remember { mutableStateOf(false) }

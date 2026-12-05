@@ -96,6 +96,13 @@ android {
         // 只保留实际使用的语言资源（中文 + 英文），裁掉第三方库附带的 80+ 语言翻译。
         localeFilters += listOf("zh", "en")
     }
+
+    lint {
+        // 0 告警门槛：warning 一律当 error（hint 同理），配合默认开启的 abortOnError，
+        // 任何新告警都会让 lintDebug 直接失败——CI 的 lint job 拦的就是它。
+        // 显式豁免集中在 app/lint.xml（目前仅 NewerVersionAvailable，ignore 不会被本开关升级）。
+        warningsAsErrors = true
+    }
 }
 
 kotlin {

@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -64,7 +65,7 @@ object AutoLockClock {
 
     /** 记录离开前台的时刻；`onPause` 调用。apply() 的写入在同进程内立即可见。 */
     fun recordLeft(context: Context, atMs: Long = System.currentTimeMillis()) {
-        prefs(context).edit().putLong(KEY_LEFT_AT, atMs).apply()
+        prefs(context).edit { putLong(KEY_LEFT_AT, atMs) }
     }
 
     /** 上次离开前台的时刻；0 表示从未记录过（首次安装，不锁定）。 */

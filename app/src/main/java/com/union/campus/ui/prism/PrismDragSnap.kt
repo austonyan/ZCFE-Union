@@ -29,9 +29,13 @@ import kotlinx.coroutines.launch
  *   在此 animate 到目标偏移。
  * @param onDragStart 按下即触发（早于越过 touch slop）。课表用它预取相邻周，
  *   让拖到一半时邻周数据已经就位；滚轮不需要，默认空实现。
+ *
+ * 两个工厂都定义为 Modifier 扩展（Compose 规范：modifier 工厂必须是扩展函数、
+ * 必须消费 receiver），内部 remember 的手势状态在组合期创建，语义与原
+ * remember* 函数完全一致，只是调用姿势变成了链式追加。
  */
 @Composable
-fun rememberFollowDrag(
+fun Modifier.followDrag(
     offset: Animatable<Float, AnimationVector1D>,
     axis: Orientation,
     bounds: ClosedFloatingPointRange<Float>,
@@ -43,16 +47,18 @@ fun rememberFollowDrag(
     val dragState = rememberDraggableState { delta ->
         scope.launch { offset.snapTo((offset.value + dragSign * delta).coerceIn(bounds)) }
     }
-    return Modifier.draggable(
-        orientation = axis,
-        state = dragState,
-        onDragStarted = { onDragStart() },
-        onDragStopped = { velocity -> scope.launch { onSettle(velocity) } },
+    return this.then(
+        Modifier.draggable(
+            orientation = axis,
+            state = dragState,
+            onDragStarted = { onDragStart() },
+            onDragStopped = { velocity -> scope.launch { onSettle(velocity) } },
+        ),
     )
 }
 
 /**
- * [rememberFollowDrag] 的普通状态版本：位移直接写进 float 状态，不经过 Animatable。
+ * [followDrag] 的普通状态版本：位移直接写进 float 状态，不经过 Animatable。
  *
  * 课表需要它，因为翻页提交要「位移滑满一页」和「换页号」在同一帧完成——
  * Animatable.snapTo 是挂起函数，归零那一帧会露出旧页，视觉上闪一下。
@@ -63,7 +69,7 @@ fun rememberFollowDrag(
  * @param onSettle 提交完成后的收尾（例如预取下一批邻周）
  */
 @Composable
-fun rememberFollowDragFloat(
+fun Modifier.followDragFloat(
     offset: MutableState<Float>,
     axis: Orientation,
     bounds: ClosedFloatingPointRange<Float>,
@@ -76,16 +82,18 @@ fun rememberFollowDragFloat(
     val dragState = rememberDraggableState { delta ->
         offset.value = (offset.value + dragSign * delta).coerceIn(bounds)
     }
-    return Modifier.draggable(
-        orientation = axis,
-        state = dragState,
-        onDragStarted = { onDragStart() },
-        onDragStopped = { velocity ->
-            scope.launch {
-                onCommit(velocity)
-                onSettle()
-            }
-        },
+    return this.then(
+        Modifier.draggable(
+            orientation = axis,
+            state = dragState,
+            onDragStarted = { onDragStart() },
+            onDragStopped = { velocity ->
+                scope.launch {
+                    onCommit(velocity)
+                    onSettle()
+                }
+            },
+        ),
     )
 }
 

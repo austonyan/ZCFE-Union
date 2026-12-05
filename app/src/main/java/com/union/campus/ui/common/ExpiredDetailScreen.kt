@@ -21,8 +21,8 @@ import com.union.campus.ui.prism.PrismButton
 @Composable
 fun ExpiredDetailScreen(
     onBack: () -> Unit,
-    title: String = "内容已过期",
     modifier: Modifier = Modifier,
+    title: String = "内容已过期",
 ) {
     UnionScreenScaffold(
         title = title,

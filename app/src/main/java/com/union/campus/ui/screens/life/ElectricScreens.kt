@@ -191,7 +191,7 @@ fun WalletScreen(
                         },
                     ) {
                         if (orders.isEmpty()) {
-                            NullStatus(Icons.AutoMirrored.Rounded.ReceiptLong, "暂无消费记录", "洗浴结束后显示账单")
+                            NullStatus(Icons.AutoMirrored.Rounded.ReceiptLong, "暂无消费记录", subtitle = "洗浴结束后显示账单")
                         } else {
                             PrismRecordTable(
                                 entries = orders.map { o ->
@@ -270,7 +270,7 @@ fun ShowerOrdersScreen(
                     hint = "账号未绑定或登录失效时，到「我的 → 凭证中心」登录大白U帮",
                     onRetry = { loadNext() },
                 )
-                orders.isEmpty() -> NullStatus(Icons.AutoMirrored.Rounded.ReceiptLong, "暂无消费记录", "洗浴结束后显示账单")
+                orders.isEmpty() -> NullStatus(Icons.AutoMirrored.Rounded.ReceiptLong, "暂无消费记录", subtitle = "洗浴结束后显示账单")
                 else -> {
                     Text(
                         "已加载 ${orders.size} 条消费记录",
@@ -330,8 +330,8 @@ private sealed interface ElectricPhase {
 fun ElectricScreen(
     onBack: () -> Unit,
     onOpenUsage: () -> Unit,
-    onOpenBind: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onOpenBind: () -> Unit = {},
 ) {
     val electric = ServiceLocator.electricRepository
     val settings = ServiceLocator.settings
@@ -537,14 +537,14 @@ fun ElectricScreen(
                     onRetry = { load(true) },
                 )
                 phaseState is ElectricPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    NullStatus(Icons.Rounded.Bolt, "电费未绑定", "绑定本人宿舍后查看余额与用量")
+                    NullStatus(Icons.Rounded.Bolt, "电费未绑定", subtitle = "绑定本人宿舍后查看余额与用量")
                     PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.Link, null)
                         Spacer(Modifier.width(8.dp))
                         Text("绑定房间")
                     }
                 }
-                phaseState is ElectricPhase.NoData -> NullStatus(Icons.Rounded.Bolt, "暂无电量数据", "检查房间绑定状态")
+                phaseState is ElectricPhase.NoData -> NullStatus(Icons.Rounded.Bolt, "暂无电量数据", subtitle = "检查房间绑定状态")
                 else -> {
                     val b = balance
                     if (b != null) {
@@ -835,7 +835,7 @@ fun UsageDetailScreen(
                     message = error ?: "",
                     onRetry = { load() },
                 )
-                usage == null || usage!!.days.isEmpty() -> NullStatus(Icons.Rounded.BarChart, "暂无用量数据", "绑定房间后查看每日用量")
+                usage == null || usage!!.days.isEmpty() -> NullStatus(Icons.Rounded.BarChart, "暂无用量数据", subtitle = "绑定房间后查看每日用量")
                 else -> {
                     val u = usage!!
                     val effectiveMetric = if (price == null) "use" else metric

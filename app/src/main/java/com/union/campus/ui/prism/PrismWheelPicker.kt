@@ -171,25 +171,23 @@ private fun NumberWheel(
             .semantics {
                 contentDescription = "数值选择，当前 ${range.first + currentIndex} $unit"
             }
-            .then(
-                // 跟手拖动 + 松手吸附：复用 PrismDragSnap 里的公共手势驱动。
-                rememberFollowDrag(
-                    offset = offset,
-                    axis = Orientation.Vertical,
-                    bounds = 0f..maxOffset,
-                    dragSign = -1f,
-                ) { velocity ->
-                    // 甩动时按速度多走一点，落点仍然吸附到整格。
-                    val target = wheelSnapIndex(offset.value, velocity, itemPx, lastIndex)
-                    offset.animateTo(
-                        target * itemPx,
-                        spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow,
-                        ),
-                    )
-                },
-            ),
+            // 跟手拖动 + 松手吸附：复用 PrismDragSnap 里的公共手势驱动。
+            .followDrag(
+                offset = offset,
+                axis = Orientation.Vertical,
+                bounds = 0f..maxOffset,
+                dragSign = -1f,
+            ) { velocity ->
+                // 甩动时按速度多走一点，落点仍然吸附到整格。
+                val target = wheelSnapIndex(offset.value, velocity, itemPx, lastIndex)
+                offset.animateTo(
+                    target * itemPx,
+                    spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                )
+            },
     ) {
         // 中央选中带画在最下层，不参与手势。
         Box(

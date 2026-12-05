@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    lint 例外清单（配合 app/build.gradle.kts 里 lint.warningsAsErrors = true 使用）。
+
+    NewerVersionAvailable：依赖「有新版本」提示。依赖升级是专项工作（要回归网络层、
+    Compose 行为与基准配置的组合），不适合作为常驻 CI 门槛——当前 kotlin 2.3.0 +
+    serialization-json 1.12.0 + aboutlibraries 14.2.1 是 Now in Android 示例工程
+    同款的已知良好组合。升级时统一走专项提交，本检查常驻只会制造噪音，
+    因此整体 ignore；ignore 不会被 warningsAsErrors 升级为 error。
+-->
+<lint>
+    <issue id="NewerVersionAvailable" severity="ignore" />
+</lint>

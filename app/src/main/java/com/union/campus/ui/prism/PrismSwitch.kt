@@ -45,8 +45,8 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun PrismSwitch(
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
+    onCheckedChange: (Boolean) -> Unit = {},
     enabled: Boolean = true,
     interactive: Boolean = true,
     thumbIcon: Boolean = true,

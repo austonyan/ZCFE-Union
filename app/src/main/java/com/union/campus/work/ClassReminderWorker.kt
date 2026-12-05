@@ -1,6 +1,7 @@
 package com.union.campus.work
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -271,10 +272,11 @@ internal object ClassReminderDedup {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val today = LocalDate.now().toString()
         if (prefs.getString(KEY_DAY, "") != today) {
-            prefs.edit().clear().putString(KEY_DAY, today).apply()
+            // 跨天一次性清空旧标记并落当天的日期（ktx edit 扩展自动 apply）。
+            prefs.edit { clear(); putString(KEY_DAY, today) }
         }
         if (prefs.getBoolean(key, false)) return false
-        prefs.edit().putBoolean(key, true).apply()
+        prefs.edit { putBoolean(key, true) }
         return true
     }
 }

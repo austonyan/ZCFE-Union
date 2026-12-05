@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -323,9 +324,9 @@ internal fun deviceStatusColors(state: Int, reservedByMe: Boolean): Triple<Color
 @Composable
 internal fun DeviceCard(
     device: ShowerDevice,
-    reservedByMe: Boolean = false,
-    onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    reservedByMe: Boolean = false,
 ) {
     val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
@@ -374,7 +375,8 @@ internal fun DeviceCard(
 /** 预约剩余秒数：服务端 remainTime 作为起点，本地只负责每秒递减。 */
 @Composable
 private fun rememberReservationRemaining(expiresAt: Long): Int {
-    var now by remember(expiresAt) { mutableStateOf(System.currentTimeMillis()) }
+    // 每秒递减的本地时钟：原生 Long 状态，避免每秒一次的自动装箱。
+    var now by remember(expiresAt) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(expiresAt) {
         while (true) {
             now = System.currentTimeMillis()

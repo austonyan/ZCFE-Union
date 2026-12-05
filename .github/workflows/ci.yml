@@ -87,7 +87,8 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      # lintDebug 默认 abortOnError=true：error 会让本步直接失败（当前基线 0 error）
+      # lintDebug：abortOnError 默认开启 + warningsAsErrors=true（app/build.gradle.kts），
+      # 新告警一律当 error 拦下（豁免清单见 app/lint.xml）
       - name: Lint
         run: ./gradlew :app:lintDebug --stacktrace --console=plain
 

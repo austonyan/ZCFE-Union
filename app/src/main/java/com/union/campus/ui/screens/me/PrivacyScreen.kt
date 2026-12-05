@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -84,7 +85,8 @@ fun PrivacyScreen(
     var confirmWipe by remember { mutableStateOf(false) }
     var autoLockSheet by remember { mutableStateOf(false) }
     var biometricBusy by remember { mutableStateOf(false) }
-    var cacheBytes by remember { mutableStateOf(0L) }
+    // 缓存字节数用原生 Long 状态，避免 Long 装箱。
+    var cacheBytes by remember { mutableLongStateOf(0L) }
     var cacheMeasured by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {

@@ -29,6 +29,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,6 +58,7 @@ import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.SurfaceLevel
+import java.util.Locale
 
 // ---------------- 洗浴会话 ----------------
 
@@ -75,7 +77,8 @@ fun ShowerSessionScreen(
     val haptics = rememberPrismHaptics()
     val keepScreenOn by settings.keepScreenOn.collectAsState(initial = true)
     val view = LocalView.current
-    var elapsedSec by remember { mutableStateOf(((System.currentTimeMillis() - session.startedAt) / 1000).toInt()) }
+    // 秒级计时器：Int 原生状态，避免每秒重组路径上的自动装箱。
+    var elapsedSec by remember { mutableIntStateOf(((System.currentTimeMillis() - session.startedAt) / 1000).toInt()) }
     var endConfirm by remember { mutableStateOf(false) }
     var ending by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
@@ -158,7 +161,8 @@ fun ShowerSessionScreen(
             ) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = String.format("%02d:%02d", minutes, secs),
+                        // 时钟是纯数字展示，用 ROOT 固定阿拉伯数字与冒号，不随设备语言漂移。
+                        text = String.format(Locale.ROOT, "%02d:%02d", minutes, secs),
                         style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurface,
                     )

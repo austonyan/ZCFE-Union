@@ -94,7 +94,7 @@ object UnionNotifications {
 
     private fun markPermissionAsked(context: Context) {
         context.getSharedPreferences(PERMISSION_PREFS, Context.MODE_PRIVATE)
-            .edit().putBoolean(KEY_PERMISSION_ASKED, true).apply()
+            .edit { putBoolean(KEY_PERMISSION_ASKED, true) }
     }
 
     /**

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    全量备份规则（Android 11 及以下生效）：与 allowBackup="false" 同语义兜底。
+
+    本应用是凭证敏感型应用：本地保存教务/洗浴等系统的登录凭证与个人数据，
+    不允许任何备份通道把凭证带到用户无法完全掌控的位置。Android 12+ 走
+    data_extraction_rules.xml，本文件覆盖 12 以下的旧通道，三条规则语义一致。
+-->
+<full-backup-content>
+    <exclude domain="root" path="." />
+    <exclude domain="file" path="." />
+    <exclude domain="database" path="." />
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="external" path="." />
+</full-backup-content>

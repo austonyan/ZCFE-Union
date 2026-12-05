@@ -10,6 +10,10 @@ object ElectricCrypto {
     private const val LOGIN_CHECK_KEY = "1234567812345678"
 
     fun decryptLoginCheck(base64Body: String): String {
+        // 【豁免 GetInstance】教务 H5 对端协议即 ECB：模式由服务端决定，本地无法改用
+        // CBC/GCM（换了模式服务端数据直接解不出来）。密钥由服务端下发、只用于解密
+        // 这一段 loginCheck 结果，本地不持有可解密信息之外的敏感数据做加密存储。
+        @Suppress("GetInstance")
         val cipher = Cipher.getInstance("AES/ECB/PKCS5Padding")
         cipher.init(
             Cipher.DECRYPT_MODE,

@@ -91,11 +91,11 @@ import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.buttonLabelStyle
 import com.union.campus.ui.prism.caption2Style
+import com.union.campus.ui.prism.followDragFloat
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.prismCoursePalette
 import com.union.campus.ui.prism.prismTextFaint
 import com.union.campus.ui.prism.prismTextMuted
-import com.union.campus.ui.prism.rememberFollowDragFloat
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.settleTarget
 import com.union.campus.ui.prism.withAlpha
@@ -134,6 +134,9 @@ fun TimetableScreen(
     // 标题栏的周次和日期也要跟着它走，不能藏在拖动区内部。
     // 用普通 float 状态而不是 Animatable：翻页提交时 week 和位移必须在同一帧一起写，
     // Animatable.snapTo 是挂起函数，归零跨帧会闪一下旧页。
+    // 读写一律走 floatValue（原生 float）：滑动动画热路径每帧都在读写，
+    // 走 value 的泛型接口会引入自动装箱。（状态对象还要整体传给 followDragFloat，
+    // 所以不用 `by` 委托姿势，保留命名引用。）
     val weekOffsetState = remember { mutableFloatStateOf(0f) }
     // 回位 / 翻页用的弹簧动画器，每帧把值同步进 weekOffsetState。
     val weekSlide = remember { Animatable(0f) }
@@ -287,14 +290,14 @@ fun TimetableScreen(
      */
     suspend fun animateSlideTo(dest: Float, stiffness: Float = Spring.StiffnessMediumLow): Boolean {
         return try {
-            weekSlide.snapTo(weekOffsetState.value)
+            weekSlide.snapTo(weekOffsetState.floatValue)
             weekSlide.animateTo(
                 dest,
                 spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = stiffness),
             ) {
-                weekOffsetState.value = value
+                weekOffsetState.floatValue = value
             }
-            weekOffsetState.value = dest
+            weekOffsetState.floatValue = dest
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
             false
@@ -316,7 +319,7 @@ fun TimetableScreen(
         uiScope.launch {
             if (animateSlideTo(-direction * pageWidthPx.toFloat())) {
                 // 和拖动一样：滑到位后同一帧换页 + 归零。
-                weekOffsetState.value = 0f
+                weekOffsetState.floatValue = 0f
                 changeWeek(direction)
             }
         }
@@ -354,8 +357,8 @@ fun TimetableScreen(
                 week
             } else {
                 when {
-                    weekOffsetState.value <= -width * 0.5f -> (week + 1).coerceAtMost(maxWeek)
-                    weekOffsetState.value >= width * 0.5f -> (week - 1).coerceAtLeast(1)
+                    weekOffsetState.floatValue <= -width * 0.5f -> (week + 1).coerceAtMost(maxWeek)
+                    weekOffsetState.floatValue >= width * 0.5f -> (week - 1).coerceAtLeast(1)
                     else -> week
                 }
             }
@@ -372,7 +375,7 @@ fun TimetableScreen(
 
     fun goThisWeek() {
         haptics.select()
-        weekOffsetState.value = 0f
+        weekOffsetState.floatValue = 0f
         launchUi {
             runCatching { jw.timetable(semesterDm, 0, forceRefresh = true) }
                 .getOrNull()?.let { data ->
@@ -439,29 +442,6 @@ fun TimetableScreen(
             // 首末周没有邻居，那一侧直接锁 0，拖不出空气。
             val dragBounds = (if (hasNext) -widthPx else 0f)..(if (hasPrev) widthPx else 0f)
 
-            val weekDrag = rememberFollowDragFloat(
-                offset = weekOffsetState,
-                axis = Orientation.Horizontal,
-                bounds = dragBounds,
-                // 手指一按下就开始备邻周：多数情况滑到一半数据已经回来了。
-                onDragStart = { launchUi { prefetchNeighbors() } },
-                onCommit = { velocity ->
-                    val target = settleTarget(weekOffsetState.value, widthPx, velocity)
-                    val canMove = when (target) {
-                        1 -> hasNext
-                        -1 -> hasPrev
-                        else -> false
-                    }
-                    // 回位/翻页都走同一条弹簧，手感和 NumberWheel 一致。
-                    val settled = animateSlideTo(if (canMove) -target * widthPx else 0f)
-                    if (settled && canMove) {
-                        // 动画正好停在一页边界：这一帧把 week 和位移一起改掉，
-                        // 屏幕上连续，看不出换页。同帧写入是关键。
-                        weekOffsetState.value = 0f
-                        changeWeek(target)
-                    }
-                },
-            )
             // 宽度写进状态供标题栏的 derivedStateOf 用；只在真变了才写，避免每帧打脏。
             val widthInt = widthPx.toInt()
             SideEffect { if (pageWidthPx != widthInt) pageWidthPx = widthInt }
@@ -470,7 +450,29 @@ fun TimetableScreen(
                 Modifier
                     .fillMaxSize()
                     .clipToBounds()
-                    .then(weekDrag),
+                    .followDragFloat(
+                        offset = weekOffsetState,
+                        axis = Orientation.Horizontal,
+                        bounds = dragBounds,
+                        // 手指一按下就开始备邻周：多数情况滑到一半数据已经回来了。
+                        onDragStart = { launchUi { prefetchNeighbors() } },
+                        onCommit = { velocity ->
+                            val target = settleTarget(weekOffsetState.floatValue, widthPx, velocity)
+                            val canMove = when (target) {
+                                1 -> hasNext
+                                -1 -> hasPrev
+                                else -> false
+                            }
+                            // 回位/翻页都走同一条弹簧，手感和 NumberWheel 一致。
+                            val settled = animateSlideTo(if (canMove) -target * widthPx else 0f)
+                            if (settled && canMove) {
+                                // 动画正好停在一页边界：这一帧把 week 和位移一起改掉，
+                                // 屏幕上连续，看不出换页。同帧写入是关键。
+                                weekOffsetState.floatValue = 0f
+                                changeWeek(target)
+                            }
+                        },
+                    ),
             ) {
                 if (!jw.isBound() && weekPages.isEmpty()) {
                     NullStatus(
@@ -488,7 +490,7 @@ fun TimetableScreen(
                             Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    translationX = (index - 1) * widthPx + weekOffsetState.value
+                                    translationX = (index - 1) * widthPx + weekOffsetState.floatValue
                                 },
                         ) {
                             when {

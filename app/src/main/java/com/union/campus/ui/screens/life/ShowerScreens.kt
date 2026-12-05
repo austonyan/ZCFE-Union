@@ -97,10 +97,10 @@ private sealed interface ShowerDevicesPhase {
 fun ShowerScreen(
     onBack: () -> Unit,
     onOpenWallet: () -> Unit,
+    modifier: Modifier = Modifier,
     onOpenBind: () -> Unit = {},
     onOpenDevice: (ShowerDevice, ShowerArea?) -> Unit,
     onOpenSession: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val shower = ServiceLocator.showerRepository
     val settings = ServiceLocator.settings
@@ -1137,7 +1137,7 @@ fun ShowerScreen(
                     onRetry = { reload() },
                 )
                 dp is ShowerDevicesPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    NullStatus(Icons.Rounded.Shower, "洗浴未绑定", "登录大白U帮后查看空闲设备与排队状态")
+                    NullStatus(Icons.Rounded.Shower, "洗浴未绑定", subtitle = "登录大白U帮后查看空闲设备与排队状态")
                     PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.Shower, null)
                         Spacer(Modifier.width(8.dp))
@@ -1147,7 +1147,7 @@ fun ShowerScreen(
                 dp is ShowerDevicesPhase.Empty -> NullStatus(
                     Icons.Rounded.Shower,
                     if (dp.deviceError != null) "设备加载失败" else "暂无设备数据",
-                    dp.deviceError ?: "切换区域查看设备",
+                    subtitle = dp.deviceError ?: "切换区域查看设备",
                 )
                 else -> {
                     // AnimatedContent 的内容层是层叠容器，不继承外层 Column 的排版：
