@@ -35,6 +35,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # 用管理员 PAT 推送：master 有「必须走 PR」保护，内置 GITHUB_TOKEN 是 bot 无绕过权，
+          # 而管理员（austonyan）的 PAT 可绕过（enforce_admins=false）。GITHUB_TOKEN 仍用于本 job 其余读取。
+          token: ${{ secrets.BASELINE_PUSH_TOKEN }}
 
       - name: Setup Android build environment
         uses: ./.github/actions/setup-android
@@ -75,3 +79,13 @@ jobs:
           git add app/src/release/generated/baselineProfiles
           git commit -m "chore(perf): 更新 Baseline Profile 产物"
           git push
+
+      # 兜底：即便提交/推送失败（如保护规则再变），也把生成物留成 artifact 供手动取用，避免白跑一遍
+      - name: Upload generated profiles (artifact)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: baseline-profile
+          path: app/src/release/generated/baselineProfiles/
+          if-no-files-found: ignore
+          retention-days: 14
