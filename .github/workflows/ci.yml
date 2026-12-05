@@ -19,6 +19,9 @@ jobs:
   # 编译 + 单测。与 lint 拆成两个并行 job：墙钟时间取较长的一支，而不是三者串行相加。
   build:
     name: assembleDebug + testDebugUnitTest
+    # 发版提交（chore(release): …）改由 Release 流水线自己跑 test+lint 兜底；
+    # 否则「推 master + 推 tag」指向同一 SHA 时，CI 与 Release 会各验一遍。
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message || '', 'chore(release)')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -26,24 +29,8 @@ jobs:
         uses: actions/checkout@v7
 
       # 项目要求 JDK 17；cache: gradle 缓存 ~/.gradle/caches 与 wrapper，按依赖文件哈希换 key
-      - name: Set up JDK 17
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: gradle
-          cache-dependency-path: |
-            gradle/libs.versions.toml
-            gradle/wrapper/gradle-wrapper.properties
-            **/*.gradle.kts
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
-
-      - name: Make gradlew executable
-        run: chmod +x gradlew
+      - name: Setup Android build environment
+        uses: ./.github/actions/setup-android
 
       - name: Assemble and unit test
         run: ./gradlew :app:assembleDebug :app:testDebugUnitTest --stacktrace --console=plain
@@ -62,30 +49,16 @@ jobs:
   # 静态检查单独并行跑：lint 分析是三者中最慢的（本地约 2.5min），拆出去不拖慢编译/单测这条线
   lint:
     name: lintDebug
+    # 同 build：发版提交跳过，验证交给 Release 流水线
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message || '', 'chore(release)')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: gradle
-          cache-dependency-path: |
-            gradle/libs.versions.toml
-            gradle/wrapper/gradle-wrapper.properties
-            **/*.gradle.kts
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
-
-      - name: Make gradlew executable
-        run: chmod +x gradlew
+      - name: Setup Android build environment
+        uses: ./.github/actions/setup-android
 
       # lintDebug：abortOnError 默认开启 + warningsAsErrors=true（app/build.gradle.kts），
       # 新告警一律当 error 拦下（豁免清单见 app/lint.xml）

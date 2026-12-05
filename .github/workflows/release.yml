@@ -65,24 +65,8 @@ jobs:
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: gradle
-          cache-dependency-path: |
-            gradle/libs.versions.toml
-            gradle/wrapper/gradle-wrapper.properties
-            **/*.gradle.kts
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
-
-      - name: Make gradlew executable
-        run: chmod +x gradlew
+      - name: Setup Android build environment
+        uses: ./.github/actions/setup-android
 
       - name: Unit test
         run: ./gradlew :app:testDebugUnitTest --stacktrace --console=plain
@@ -98,24 +82,8 @@ jobs:
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: gradle
-          cache-dependency-path: |
-            gradle/libs.versions.toml
-            gradle/wrapper/gradle-wrapper.properties
-            **/*.gradle.kts
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
-
-      - name: Make gradlew executable
-        run: chmod +x gradlew
+      - name: Setup Android build environment
+        uses: ./.github/actions/setup-android
 
       # lintDebug 默认 abortOnError=true：0 error 是当前基线，error 会让本步失败 → 拦下发版
       - name: Lint
@@ -135,21 +103,8 @@ jobs:
           ref: ${{ github.event.inputs.tag || github.ref }}
           fetch-depth: 0
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: gradle
-          cache-dependency-path: |
-            gradle/libs.versions.toml
-            gradle/wrapper/gradle-wrapper.properties
-            **/*.gradle.kts
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
+      - name: Setup Android build environment
+        uses: ./.github/actions/setup-android
 
       # 从加密 Secret 还原签名 keystore 到 app 模块期望的路径（storeFile = file("union-release.keystore")）
       - name: Decode signing keystore
@@ -161,9 +116,6 @@ jobs:
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > app/union-release.keystore
           test -s app/union-release.keystore
-
-      - name: Make gradlew executable
-        run: chmod +x gradlew
 
       - name: Assemble release APK
         env:
