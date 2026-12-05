@@ -4,6 +4,19 @@
 > 每次发版前，在下面加一段 `## vX.Y.Z`（标题里必须带 tag 名），Release 流水线会按 tag 抓取该段作为正文。
 > 段落从 `## vX.Y.Z` 开始，到下一个 `## ` 标题为止。
 
+## v0.3.10
+
+### 新增
+- 桌面速览小组件：今天课表 / 电费余额 / 今天待办，只读缓存渲染 + 深链跳转 + 周期刷新兜底
+
+### 体验 / 工程
+- 接入 Baseline Profile（profileinstaller 运行时 + :baselineprofile 宏基准模块），启动更快
+- lint 门槛收紧：warning 视作 error，历史 33 条告警清零
+- CI：构建环境抽取为 composite action；发版提交与 baseline 生成物提交不再重复触发 CI
+
+### 校验
+- 单元测试全过；lint 0 error；versionCode 77 / versionName 0.3.10
+
 ## v0.3.9
 
 ### 修复
