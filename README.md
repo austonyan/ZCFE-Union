@@ -1,113 +1,214 @@
-# 郑财校园（Union 校园）
+<div align="center">
+  <img src="docs/img/readme/banner.svg" alt="郑财校园 Union" width="100%" />
+</div>
 
-> 学习通作业提醒的交付证据（需求→代码→测试→发布）见 [EVIDENCE.md](EVIDENCE.md)。
+<div align="center">
 
-把「教务 + 洗浴 + 电费」装进同一个 App 的郑州财经学院校园生活入口。
+[![Release](https://img.shields.io/github/v/release/austonyan/ZCFE-Union?style=flat-square&color=F82850&label=release)](https://github.com/austonyan/ZCFE-Union/releases/latest)
+[![CI](https://github.com/austonyan/ZCFE-Union/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/austonyan/ZCFE-Union/actions/workflows/ci.yml)
+![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.3-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
+![Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202026.09-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)
+![Material 3](https://img.shields.io/badge/Material%203-Expressive-F82850?style=flat-square&logo=materialdesign&logoColor=white)
 
-## 交付物
+**课表、成绩、学习通作业、洗浴、电费 —— 一个 App 装下校园生活。**
 
-构建产物（`*.apk`）与签名密钥不入库；以下版本说明仅作发布记录。
+原生 Android · 非官方客户端 · 数据只读同步、本地优先
 
-- **`郑财校园-release-v0.2.59.apk`** — 已签名 release APK（versionCode 64，v2 签名，CN=Zhengcai Union，有效期 10000 天）
-- v0.2.59 变更：交互体验协调性修复四项——洗浴/电费整卡容器色（tertiaryContainer/secondaryContainer）改为中性卡面 + 局部强调，低电量等告警状态色保留；筛选 chip / 分段控件 / 底部 Dock 选中态统一为 secondaryContainer/onSecondaryContainer 配对；帮助页、账号状态、学习通作业与登录页补齐 PrismTextRole 文字语义角色与 prismEdge() 卡片描边；UnionApp.kt 全部 44 个路由核验转场分类，5 个 Tab 根路由走 fade-through，其余二级/详情/表单页统一走 24dp push 位移，不再隐式依赖 NavHost 默认转场
-- v0.2.59 校验：146 项单元测试通过；lintDebug 0 error（既有 warning/hint 未增加）；assembleRelease/assembleDebug 均通过；v2 签名与 16 KB 对齐验证通过
-- **`郑财校园-release-v0.2.58.apk`** — 已签名 release APK（versionCode 63，v2 签名，CN=Zhengcai Union，有效期 10000 天）
-- **GitHub Release**：<https://github.com/austonyan/ZCFE-Union/releases/tag/v0.2.58> — 附件 `ZCFE-Union-v0.2.58.apk`（v0.2.55 / v0.2.54 / v0.2.53 / v0.2.52 / v0.2.51 仍在）
-- v0.2.58 变更：修复 Prism 开关滑块垂直居中——轨道容器已是 CenterStart，旧代码又叠加 `(32 - 滑块)/2` 的 offset，滑块被压到轨道下沿。其余同 v0.2.57（v0.2.56 / v0.2.57 因开关状态与居中 bug 已撤回）：开 / 关滑块位置、禁用态按 material3 disabled token 重做、未选中补 2dp 描边、位置与尺寸分离动画；界面层级与 UX 重排、学习通正式进入账号体系（我的页四个平台行 + 行内体检、凭证中心四张卡、全部退出与清除数据一并退出学习通）、学习通作业独立分组并按缓存显示未交条数与最近截止、空闲教室收敛到「教务 → 全部教务事务」、设置与提醒中心按新层级分组、关于页接入检查更新 / 链接组 / 开源许可；另修成绩刷新误报、电费解绑误报与学习通副标题过期。设计与证据见 `docs/ui-ia-redesign-2026-11-28.md`、`docs/about-page-2026-11-29.md`、`docs/ux-heuristic-audit-2026-11-28.md`
-- **`郑财校园-release-v0.2.55.apk`** — 已签名 release APK（versionCode 60，v2 签名，CN=Zhengcai Union，有效期 10000 天）
-- **GitHub Release**：<https://github.com/austonyan/ZCFE-Union/releases/tag/v0.2.55> — 附件 `ZCFE-Union-v0.2.55.apk`（v0.2.54 / v0.2.53 / v0.2.52 / v0.2.51 仍在）
-- v0.2.55 变更：真实账号端到端跑通（7 门课 / 54 条作业 / 9 项未交 / 7 条未读通知）；修复登录后 `/base` 明文 302 被系统拦截导致的“课程全部拉不到”，全部失败时提示真实原因；单元测试 131 项、设备端 5 项通过
-- 上一版 `郑财校园-release-v0.2.49.apk`（versionCode 54）保留，便于回滚
-- v0.2.50 变更：按 `material-3` skill 官方规范复核并修复 17 个文件的真实偏差（原生组件形状单调映射、对话框 Headline Small 24/32 与对话框语义、分割线/进度轨道/卡片描边改用 colorScheme、snackbar 统一 inverse 配色、分段控件单选语义、输入错误与骨架加载语义、重复 insets 与 IME、页标题 heading）；保留 Prism 品牌与既有产品约定。范围与未做项见 `docs/md3-official-spec-2026-11-25.md`。
-- v0.2.50 校验：104 项单元测试通过；Debug/Release 构建通过；lint 0 error、11 条既有 warning/hint；v2 签名、版本与 16 KB 对齐验证通过。当前未连接设备，未做设备端视觉/TalkBack 走查。
-- **`郑财校园-release-v0.2.54.apk`** — 已签名 release APK（versionCode 59，v2 签名，CN=Zhengcai Union，有效期 10000 天）
-- v0.2.54 变更：学习通接口地址改为可注入（默认不变），新增 `XxtFlowTest`——本机 mock 服务 + 真实 OkHttp 走完「登录 → 会话 → 课程 → 作业列表 → 详情 → 通知」整条链路；行为与 v0.2.53 一致
-- **`郑财校园-release-v0.2.53.apk`** — 已签名 release APK（versionCode 58，v2 签名，CN=Zhengcai Union，有效期 10000 天）
-- v0.2.53 变更：通知构建抽到 `work/XxtNotifications.kt`，Worker 与设备端测试共用同一段逻辑；新增 `XxtNotificationTest` 证明作业提醒真的能到达通知栏；功能与 v0.2.52 一致
-- **`郑财校园-release-v0.2.52.apk`** — 已签名 release APK（versionCode 57，v2 签名，CN=Zhengcai Union，有效期 10000 天）
-- v0.2.52 变更：学习通通知中心接入——只读拉取未读通知并入作业页，未读逐条提醒（可在提醒中心关闭），首次同步不补发；其余同 v0.2.51
-- **`郑财校园-release-v0.2.51.apk`** — 已签名 release APK（versionCode 56，v2 签名，CN=Zhengcai Union，有效期 10000 天）
-- v0.2.51 变更：新增**学习通作业提醒**——只读同步课程与未交作业、截止时间分档（24 / 6 / 1 小时）系统通知、今天页待办聚合、教务入口与绑定页；协议与实现见 `docs/study-homework-v0.2.51.md`
-- v0.2.51 校验：单元测试全绿（含新增的学习通加密基准、页面解析、时间补年份与提醒分档）；Debug/Release 构建通过；MUMU 模拟器（Android 12）安装运行、页面与登录链路实机核对
-- 上一版 `郑财校园-release-v0.2.50.apk`（versionCode 55）保留，便于回滚
-- **`郑财校园-release-v0.2.47.apk`** — 已签名 release APK（versionCode 52，v2 签名，CN=Zhengcai Union，有效期 10000 天）
-- v0.2.47 变更：按 `docs/前端文本审计.csv` 应用 285 条已填写文案，共替换 45 个生产源码文件中的 317 处字符串；空白项不变，保留变量、必要换行及业务逻辑。同步更新文案相关测试断言。
-- v0.2.47 校验：91 项单元测试通过；Debug/Release 构建及 AndroidTest 编译通过；lint 0 错误、10 警告；APK 版本、v2 签名和 16 KB 对齐验证通过。当前未连接设备，未运行设备端界面测试。
-- v0.2.46 变更：MD3 Expressive 活泼化（语义形状、连接式列表与分段控件、调和选中态、今天课程主卡、教务入口组、生活状态卡、账号与引导层次）；导航与通用状态转场响应减少动效；新增五 Tab 与公共组件回归测试。范围与校验见 `docs/md3-expressive-v0.2.46.md`。
-- v0.2.46 布局补修：按 1200×2670 竖屏及三档密度、常规/大字号复测，修复预约按钮挤压、长弹窗动作、分段选项、欢迎页截字与周切换宽度；36 项设备测试通过，详见 `docs/layout-regression-1200x2670.md`。
-- v0.2.45 变更：MD3 全量审查修复（8 套预设按 M3 tone 重算、文字层级去掉二次 alpha、品牌暗色页/卡层级 1.13→1.20、`pageWidth` 大屏限宽铺到 6 个根页、Chip 选中语义 + IconButton 禁用语义、动效接入 reduce-motion、三个超大屏文件拆分、androidTest 从 0 到 4 类、lint 25→12 warning），详见 `docs/m3-audit-v0.2.44.md`
-- v0.2.26 变更：课表页头改为「学期第一行、日期第二行」
-- v0.2.25 变更：课表字号按 dp 锁定（不受系统字号放大影响）、「现在」徽标收进时间栏、页头副标题允许两行（学期名不再截断）、浅色页面压到 surfaceContainerHigh（页/卡对比 1.17→1.22:1）
-- v0.2.23 变更：字号锁定 + 时间栏宽度固定 38dp
-- v0.2.21 变更：课程卡内容水平+垂直居中、课名最多 4 行（超长走省略号并保证教室/教师可见）、地点方括号内的中文说明自动过滤
-- v0.2.20 变更：课名字号回到 12sp（对齐参考图）、卡片内容垂直居中、时间栏恢复上下课两行时间（仍是单套作息，不再并列 S/J）
-- v0.2.19 变更：时间栏压到 34dp，按本周该节实际楼栋自动选作息；课程卡片加宽；课表支持左右滑动切周
-- v0.2.18 变更：课表单元格按块高等比排版（课名/地点/教师完整显示）、去掉「本周 N 节课」与「显示周末」开关、周末有课时自动出列
-- v0.2.17 变更：UI 质感与动效第一批（表面层级 / 1px 边缘 / 文字层级 / tab fade-through / 按压形变 / Dock tonal 选中态），详见 `docs/ui-polish-direction.md`
-- 签名密钥：`app/union-release.keystore`（仅本地保留，已被 git 忽略；store/key 密码从 `local.properties` 的 `union.storePassword` / `union.keyPassword` 读取，或使用 `UNION_STORE_PASSWORD` / `UNION_KEY_PASSWORD` 环境变量，alias `union`）
-- H5 加密常量：`local.properties` 的 `jw.h5EncryptKey`，或 `JW_H5_ENCRYPT_KEY` 环境变量（仓库不保存）。缺失时教务 H5 接口一律返回「错误:无效访问请求」，课表/成绩/考试为空；现在会在页面上直接提示「当前构建没有配置教务 H5 加密常量」，不再显示成空数据
+</div>
 
-## 构建
+---
 
-```bash
-./gradlew.bat assembleDebug          # 调试包（包名 com.union.campus.debug，主屏「郑财校园 Dev」，可与正式版共存）
-./gradlew.bat assembleRelease        # 签名 release 包
-./gradlew.bat testDebugUnitTest      # 单元测试（含加密算法基准对照 + 网络冒烟）
-```
+## 目录
 
-SDK 位于 `D:\Program Files (x86)\Android SDK`（见 local.properties）。
+- [功能](#功能)
+- [界面与设计](#界面与设计)
+- [下载安装](#下载安装)
+- [架构](#架构)
+- [技术栈](#技术栈)
+- [本地构建](#本地构建)
+- [质量与工程化](#质量与工程化)
+- [文档地图](#文档地图)
+- [隐私与边界](#隐私与边界)
+- [参与贡献](#参与贡献)
+- [免责声明](#免责声明)
+- [致谢](#致谢)
 
-## 技术栈
+## 功能
 
-- AGP 9.3.2（内置 Kotlin）+ Kotlin Compose 插件 2.3.0 + Gradle 9.7.1
-- Compose BOM 2026.09.00 + material3 **1.5.0-rc01**（Expressive API：MotionScheme.expressive 等）
-- compileSdk 37 / minSdk 26 / targetSdk 37，竖屏
-- OkHttp 5.5.1 / kotlinx-serialization / DataStore / WorkManager / Biometric / graphics-shapes 1.1.0
+| 模块 | 能做什么 |
+| --- | --- |
+| 🏠 **今天** | 今日课程与「正在上课」倒计时；电费、洗浴、空闲教室生活卡；待办聚合。空闲 30 秒刷新，上课中切到 1 秒 |
+| 📅 **课表** | 周视图网格、左右滑动切周、当前时间线；课程地点与教师；按课次精确调度的上课提醒 |
+| 🎓 **教务** | 成绩与 GPA、考试安排、教务通知、学籍档案、教学评价、选课、空闲教室查询 |
+| 📚 **学习通** | 只读同步课程与未交作业；24 / 6 / 1 小时分档提醒；通知中心；作业行内展开详情 |
+| 🚿 **洗浴** | 楼栋 / 区域 / 设备四级选择；空闲状态、排队进度、预约倒计时；本月洗澡账本；「再来一次上次设备」 |
+| ⚡ **电费** | 余额、今日 / 近 7 天 / 本月用量；低余额提醒（低于 20 度时每日 20:00） |
+| 👤 **我的** | 教务 / 学习通 / 洗浴 / 电费四套账号独立绑定与体检；凭证中心；提醒中心；设置、帮助、检查更新 |
+| 🧩 **桌面组件** | 今天课表、电费余额、今日待办；只读缓存渲染，点击深链直达对应页面 |
+
+五个 Tab：**今天 · 课表 · 教务 · 生活 · 我的**，共 42 个页面。
+
+## 界面与设计
+
+界面基于自研 **prism** 设计层（复刻 [FlClash](https://github.com/chen08209/FlClash) 的 `prism_ui`）并遵循 **Material 3 Expressive**：
+
+- 连续圆角：普通卡 20dp、主卡 28dp、对话框 34dp、底部 sheet 38dp
+- 四级 Surface 色阶，亮色「灰页白卡」、暗色「近黑页 + tone15 卡」
+- 无涟漪按压反馈，按钮带轻微形变；双档 SnapSheet 使用临界阻尼弹簧
+- 统一 Prism 字阶与文字语义角色，图标补全 `contentDescription`
+- 动效跟随系统「减少动效」设置，列表增删用 `animateItem`
+
+设计逐条证据见 [`docs/flclash-design-spec.md`](docs/flclash-design-spec.md)。
+
+## 下载安装
+
+1. 打开 [**Releases**](https://github.com/austonyan/ZCFE-Union/releases/latest) 下载最新 `ZCFE-Union-vX.Y.Z.apk`，或直接看 [v0.3.10](https://github.com/austonyan/ZCFE-Union/releases/tag/v0.3.10)
+2. 需要 **Android 8.0（API 26）及以上**，允许「安装未知应用」
+3. 首次启动按引导绑定账号，四套账号均可跳过；未绑定的模块会显示可解释的空态
+
+调试包包名为 `com.union.campus.debug`，可与正式版共存。构建产物与签名密钥不入库。
 
 ## 架构
 
+```mermaid
+flowchart TB
+    subgraph UI["界面层"]
+        SC["Compose · 5 Tab / 42 页面"]
+        WG["Glance · 桌面速览组件"]
+    end
+
+    subgraph BIZ["业务层"]
+        VM["ViewModel · 页面状态"]
+        RP["Repository · 缓存优先 + 会话状态"]
+        WK["WorkManager · 上课 / 作业 / 低电费"]
+    end
+
+    subgraph NET["接入层"]
+        JW["教务 · CAS 登录 + H5"]
+        XXT["学习通 · AES-128-CBC"]
+        SH["洗浴 · DES/CBC"]
+        EL["电费 · 命令通道"]
+    end
+
+    DS[("DataStore · JSON 缓存<br/>AndroidKeyStore · 凭证")]
+
+    SC --> VM --> RP
+    WG --> RP
+    WK --> RP
+    RP --> JW & XXT & SH & EL
+    RP <--> DS
 ```
-ui/            34 屏 Compose UI + prism 设计层（FlClash 风格复刻）
-di/            ServiceLocator 轻量 DI
-data/repo/     教务 / 洗浴 / 电费 / 待办 仓库层（缓存策略 + 会话状态）
-data/remote/   四套协议客户端：
-  xxt/       学习通 AES-128-CBC 登录 + 课程/作业只读接口（Cookie 加密落盘、签名缓存、限速）
-  jw/        CAS 4 步登录（AES-CBC 密码）+ 喜鹊儿 H5（of_encrypt/getMd5_2）
-  shower/    大白U帮原生 DES/CBC + SHA-1 信封（5yoOxt9w / q9KswPoz62jQk12W）
-  electric/  完美校园 SWAEServlet 命令通道（7268 / JBSWaterElecService）+ loginCheck AES-128-ECB
-data/store/    DataStore 设置 + JSON 实体缓存 + AndroidKeyStore 加密凭证
-work/          低电费每日 20:00 检查 + 学习通作业每 2 小时同步 + 上课提醒每 15 分钟巡检（均为 WorkManager）
+
+```text
+app/src/main/java/com/union/campus/
+├── app/          单 Activity、42 路由导航、启动与恢复
+├── ui/           页面、prism 设计层、主题、锁屏
+├── domain/       用例与纯模型（GPA、课表、洗浴账本、作业…）
+├── data/
+│   ├── remote/   教务 / 学习通 / 洗浴 / 电费 / 更新 五套协议客户端
+│   ├── repo/     缓存优先仓库、刷新策略与会话状态
+│   └── store/    DataStore 设置、JSON 实体缓存、Keystore 凭证
+├── widget/       Glance 桌面速览小组件与刷新 Worker
+├── work/         上课提醒、学习通作业同步、低余额检查
+└── di/           ServiceLocator 轻量依赖注入
 ```
 
-## 设计语言（prism，复刻自 FlClash prism_ui）
+## 技术栈
 
-- 连续圆角（RoundedSuperellipse 等价实现，androidx.graphics-shapes）：普通卡 20 / 主卡 28 / 连接分组外 24、内 6 / 对话框 34 / sheet 38；按钮带轻按压形变
-- Surface 四级色阶（亮：灰页白卡；暗：近黑页 tone15 卡）
-- 无涟漪 iOS 按压反馈（ink α0.10 / tint 75%+白 20%）
-- 双档 SnapSheet（9/16 与 0.9，临界阻尼弹簧）、连接式列表 2dp 间隙、统一 Prism 字阶；Expressive 状态变化遵守系统减少动效设置
-- 详见 `docs/flclash-design-spec.md`（逐条文件:行号证据）
+| 层 | 选型 |
+| --- | --- |
+| 语言 / UI | Kotlin 2.3、Jetpack Compose（BOM 2026.09）、Material 3 `1.5.0-rc01` Expressive |
+| 构建 | AGP 9.3.2（内置 Kotlin）、Gradle 9.7.1、JDK 17 |
+| 设备 | `minSdk 26` / `targetSdk 37` / `compileSdk 37`，竖屏 |
+| 架构 | 单 Activity + 类型安全路由枚举、ServiceLocator、Repository |
+| 网络 | OkHttp 5.5.1（五个客户端共享连接池）、kotlinx.serialization |
+| 存储 | DataStore、JSON 实体缓存、AndroidKeyStore 加密凭证 |
+| 后台 | WorkManager 2.12、Glance 1.2（桌面组件） |
+| 性能 | Baseline Profile（`:baselineprofile` 宏基准模块 + profileinstaller 1.4.1） |
+| 工程 | GitHub Actions、lint `warningsAsErrors`、R8 代码裁剪与资源压缩 |
 
-## 行为约定（power.md）
+## 本地构建
 
-- 四套账号独立绑定（教务 / 学习通 / 洗浴 / 电费），初始化里按此顺序引导，全部可跳过；凭证 Keystore 加密，不出设备
-- 系统通知统一走 `work/UnionNotifications.kt`：上课（15 分钟巡检本地课表、按课次去重）、作业截止、低电费共用 `union_reminders` 渠道；点击通知按 deepLink 直达课表 / 作业 / 电费；Android 13+ 在绑定完成页与提醒中心申请通知权限
-- 读接口缓存优先（带更新时间），写操作（开关设备/绑定房间/评教/选课/确认教材）全部二次确认、不自动重试
-- 支付只做跳转/链接指引，不托管支付密码
-- 电费学号固定本人，不提供任意学号查询
-- 无假数据：上游不可达/未绑定时显示可解释的空态与引导
+环境：**JDK 17**、Android SDK（`compileSdk 37`），并在 `local.properties` 里配置 `sdk.dir`。
 
-## 已验证
+```bash
+git clone https://github.com/austonyan/ZCFE-Union.git
+cd ZCFE-Union
 
-- 教务 H5 加密算法与 Python 参考实现逐字节对照通过
-- 教务接口按真实账号验证：课表（20260/第 10 周）、学籍档案（MyXjda）、成绩、考试、调课通知、空闲教室（教学楼 dm + getJsxx）
-- 兼容 `MyXjda` 返回的单引号 JavaScript 对象（`{'resultSet':[...]}`）与未加引号键
-- 洗浴支持学校 / 校区 / 楼栋 / 区域四级选择，并记住上次位置；无空闲设备时可加入排队、查看排队进度与取消排队
-- 电费首页兼容 `bussnesstype` 拼写与 `monthuse` 字段，余额/近 7 天/本月用量可正常显示
-- 学习通登录接口实测：加密后的表单被服务端正常解开并返回 `{"msg2":"用户名或密码错误","status":false}`；作业页在 MUMU 模拟器（Android 12）上实机走通「教务 → 学习通作业 → 绑定 → 登录失败提示」链路
-- 待办会过滤早于今天的考试与截止日期；课表改为按周网格（节次时间、课程块、午休/晚休、周末切换）
-- 洗浴非服务时间/未开放等业务限制会显示“当前不在洗浴服务时间，请按浴室开放时间使用”，不再统一“数据源返回异常”
-- 洗浴开启按上游 `need_reserve=1` 先 `DeviceApi/reserve` 预约再 `DeviceApi/turnOn`（直接 turnOn 返回 code 130「您尚未预约任何设备」），开启失败会释放预约；关闭时 code 100170「您没有正在使用的设备」按已结束幂等处理
-- 洗浴预约倒计时读取 `DeviceAreaApi/getStateByDeviceType` 的 `remainTime`（`userState=reserved` 时服务端实时剩余秒数），首页与设备详情按服务端值显示并每 15 秒回读；不再写死 5/8 分钟
-- 洗浴区域加载以 `selectDeviceAreasWithDeviceState` 为主；`getBuildings` / `getDeviceArea` / 设备接口失败时自动降级到登录默认校区和全部区域，不再整页“数据源异常”
-- 洗浴/电费上游从本机可达，协议冒烟测试通过（未登录探测返回预期错误码）
-- MUMU 模拟器（Android 15）走查 16+ 屏，无崩溃；修复：竖屏锁定、学期代码解析、卡片满宽、冷启动跳过引导、未绑定态引导入口
+./gradlew.bat :app:assembleDebug        # 调试包，可与正式版共存
+./gradlew.bat :app:assembleRelease      # 签名 release 包
+./gradlew.bat :app:testDebugUnitTest    # 196 项单元测试
+./gradlew.bat :app:lintDebug            # 静态检查（warning 即 error）
+```
+
+macOS / Linux 把 `gradlew.bat` 换成 `./gradlew`。
+
+需要额外配置的本地常量（**均不入库**）：
+
+- **教务 H5 加密常量**：`local.properties` 的 `jw.h5EncryptKey`，或环境变量 `JW_H5_ENCRYPT_KEY`。缺失时课表 / 成绩 / 考试会显示「当前构建没有配置教务 H5 加密常量」，而不是空数据
+- **Release 签名**：`app/union-release.keystore`（仅本地保留）、`union.storePassword` / `union.keyPassword`，或环境变量 `UNION_STORE_PASSWORD` / `UNION_KEY_PASSWORD`；alias 为 `union`
+
+## 质量与工程化
+
+- **196 项单元测试**，含加密算法基准对照、页面解析 fixture、完整学习通链路 mock（真实 OkHttp）
+- **28 个设备端测试文件**，覆盖布局验收、通知到达、可访问性语义
+- **CI**：每次 push / PR 到 `master` 并行跑 `assembleDebug + testDebugUnitTest` 与 `lintDebug`；lint 告警已清零并设为 error
+- **Release 流水线**：推送 `v*` tag 后先 verify（单测 + lint + 发版说明校验），再签名打包并发布 GitHub Release
+- **Baseline Profile**：把启动热点编译进 APK 并安装到设备 ART，冷启动更快
+
+最新一版 **v0.3.10** 带来桌面速览小组件、Baseline Profile、lint 告警清零与 CI 构建环境复用。完整历史见 [`CHANGELOG.md`](CHANGELOG.md)。
+
+## 文档地图
+
+| 文档 | 内容 |
+| --- | --- |
+| [`CHANGELOG.md`](CHANGELOG.md) | 每个版本的变更与校验记录 |
+| [`EVIDENCE.md`](EVIDENCE.md) | 学习通作业提醒的需求 → 代码 → 测试 → 发布证据 |
+| [`docs/baseline-profile-2026-12-05.md`](docs/baseline-profile-2026-12-05.md) | Baseline Profile 的接入与实测 |
+| [`docs/glance-widget-2026-12-05.md`](docs/glance-widget-2026-12-05.md) | Glance 桌面速览小组件设计 |
+| [`docs/lint-zero-2026-12-05.md`](docs/lint-zero-2026-12-05.md) | lint 告警清零与门槛收紧 |
+| [`docs/study-homework-v0.2.51.md`](docs/study-homework-v0.2.51.md) | 学习通协议、加密与提醒策略 |
+| [`docs/flclash-design-spec.md`](docs/flclash-design-spec.md) | prism 设计规范逐条证据 |
+| [`docs/ux-heuristic-audit-2026-11-28.md`](docs/ux-heuristic-audit-2026-11-28.md) | 可用性走查与改进项 |
+
+## 隐私与边界
+
+- 四套账号**独立绑定、全部可跳过**；凭证经 AndroidKeyStore 加密，不离开设备
+- `allowBackup=false`，课表 / 成绩 / 学籍等明文缓存不进入系统或云端备份
+- 读接口缓存优先并显示更新时间；写操作（开关设备、绑定房间、评教、选课）全部二次确认、不自动重试
+- 支付只做跳转与链接指引，不托管支付密码
+- 电费学号固定为本人，不提供任意学号查询
+- 无假数据：上游不可达或未绑定时显示可解释的空态与引导
+- 支持自动锁定与生物识别解锁，冷启动保持锁定状态
+
+## 参与贡献
+
+欢迎提 Issue 或 PR。提交前请先跑：
+
+```bash
+./gradlew.bat :app:testDebugUnitTest :app:lintDebug
+```
+
+- 新增或修改协议解析时，请补一个 fixture / 单测
+- UI 改动请说明是否符合 prism 设计约定；动效需兼容「减少动效」
+- 发版流程见 [`.claude/skills/release/SKILL.md`](.claude/skills/release/SKILL.md)，需同步更新 `CHANGELOG.md` 与 `RELEASE_NOTES.md`
+
+## 免责声明
+
+本项目是**非官方**的校园生活客户端，与郑州财经学院及任何第三方平台无隶属关系。所有数据来自学校与平台公开接口，仅供个人学习与日常生活使用；请勿用于商业用途、大规模抓取或传播他人账号信息。上游接口可能随时变更，使用风险由使用者自行承担。
+
+## 致谢
+
+- [FlClash](https://github.com/chen08209/FlClash) 的 `prism_ui` 设计系统，是本项目视觉语言的参考
+- [xxt-assistant](https://github.com/led629263224-cmyk/xxt-assistant) 提供的学习通协议结论
+- [awesome-readme](https://github.com/matiassingers/awesome-readme) 的 README 结构与表达参考
+- AndroidX、Kotlin、Material 3 以及所有开源依赖的作者
+
+---
+
+<div align="center">
+
+如果这个项目对你有帮助，点个 ⭐️ 支持一下。
+
+</div>
