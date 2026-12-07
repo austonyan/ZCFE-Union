@@ -7,6 +7,7 @@ import com.union.campus.domain.TimetableSchedule
 import com.union.campus.domain.TimetableScheduleConfig
 import com.union.campus.domain.SemesterCalc
 import com.union.campus.domain.TodoItem
+import com.union.campus.ui.screens.study.displayLocation
 
 /**
  * 桌面小组件的渲染模型（纯数据）：由 [WidgetSnapshotBuilder] 从各仓库缓存一次性算出，
@@ -29,6 +30,8 @@ data class WidgetSnapshot(
     val todos: WidgetTodos,
     /** 三个缓存里最新的落盘时间；用于「HH:mm 更新」角标。 */
     val updatedAt: Long,
+    /** 洗浴本地状态；null 表示当前既没有洗浴会话也没有预约（空闲态）。 */
+    val shower: WidgetShower? = null,
 ) {
     /** 三块全部无缓存：整卡出「打开 App 同步」空态。 */
     val allEmpty: Boolean
@@ -47,6 +50,8 @@ data class WidgetCourses(
     val remainingCount: Int,
     /** 今天总节数。 */
     val totalCount: Int,
+    /** 今天全部课程（按上课时间升序），课表小组件逐条展示。 */
+    val items: List<WidgetCourse> = emptyList(),
 )
 
 /** 一节课的展示信息；时间取自楼栋对应作息（J1–J6 / S1–S6、J7 两套）。 */
@@ -57,6 +62,31 @@ data class WidgetCourse(
     val endText: String,
     val startAt: Long,
     val endAt: Long,
+    /** 节次文案，如「第1-2节」；解析不出来为空串。 */
+    val periodText: String = "",
+    /** 任课老师；没有则空串。 */
+    val teacher: String = "",
+    /** 当前时间是否落在这节课内（startAt <= now < endAt）。 */
+    val isCurrent: Boolean = false,
+    /** 当前课剩余分钟；非当前课为 0。 */
+    val remainingMinutes: Int = 0,
+)
+
+/**
+ * 洗浴本地状态（只读内存/已落盘会话，不含钱包余额——钱包是网络接口，小组件不联网）。
+ *
+ * @param inSession 正在洗浴（activeSession 非空）。
+ * @param reserved 已预约（reservation 非空）。
+ * @param elapsedSec 洗浴已进行秒数（now - startedAt）。
+ * @param remainingSec 预约剩余秒数（expiresAt - now）。
+ */
+data class WidgetShower(
+    val inSession: Boolean = false,
+    val deviceName: String = "",
+    val areaName: String = "",
+    val elapsedSec: Int = 0,
+    val reserved: Boolean = false,
+    val remainingSec: Int = 0,
 )
 
 /** 电费区块。 */
@@ -106,6 +136,7 @@ object WidgetSnapshotBuilder {
         weekText: String,
         day: Int,
         updatedAt: Long,
+        shower: WidgetShower? = null,
     ): WidgetSnapshot {
         // 按上课时间升序，算不出发作息的课（无节次信息）直接跳过
         val courses = todayCells.mapNotNull { cell -> courseOf(cell, config, now) }
@@ -126,6 +157,7 @@ object WidgetSnapshotBuilder {
                 next = next,
                 remainingCount = remaining,
                 totalCount = courses.size,
+                items = courses,
             ),
             electric = electric,
             todos = WidgetTodos(
@@ -133,6 +165,7 @@ object WidgetSnapshotBuilder {
                 hasCache = hasTodoCache,
             ),
             updatedAt = updatedAt,
+            shower = shower,
         )
     }
 
@@ -141,14 +174,28 @@ object WidgetSnapshotBuilder {
         val info = TimetableSchedule.courseSchedule(cell, config) ?: return null
         val startAt = SemesterCalc.timeToMillisToday(info.start, now) ?: return null
         val endAt = SemesterCalc.timeToMillisToday(info.end, now) ?: return null
+        val isCurrent = startAt <= now && now < endAt
         return WidgetCourse(
             name = cell.name,
-            location = cell.location,
+            // 与课表页共用同一套地点过滤（只留方括号里的教室号），两处文案才不会打架。
+            location = displayLocation(cell.location).ifBlank { "教室待定" },
             startText = info.start,
             endText = info.end,
             startAt = startAt,
             endAt = endAt,
+            periodText = periodTextOf(cell),
+            teacher = cell.teacher,
+            isCurrent = isCurrent,
+            remainingMinutes = if (isCurrent) ((endAt - now) / 60_000L).toInt() else 0,
         )
+    }
+
+    /** 节次文案；节次信息无效时返回空串，由展示层自动省略。 */
+    private fun periodTextOf(cell: CourseCell): String {
+        val start = cell.startSection
+        val end = cell.endSection
+        if (start <= 0 || end <= 0) return ""
+        return if (start == end) "第${start}节" else "第${start}-${end}节"
     }
 
     private fun buildElectric(balance: ElectricBalance, lowThreshold: Int): WidgetElectric {

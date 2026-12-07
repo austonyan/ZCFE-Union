@@ -13,4 +13,6 @@
     <color name="widget_surface_bg">#F2FBFB</color>
     <color name="widget_card_bg">#E1EAEA</color>
     <color name="widget_low_chip_bg">#F9DEDC</color>
+    <!-- 课表小组件「正在上」高亮底：primary 12% 透明叠加，深色值在 values-night -->
+    <color name="widget_course_current_bg">#1F0B4F52</color>
 </resources>

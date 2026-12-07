@@ -53,6 +53,32 @@ object WidgetDataLoader {
         val todos = runCatching { ServiceLocator.todoRepository.cachedTodos(now) }
             .getOrDefault(emptyList())
 
+        // 洗浴：只读仓库内存态/落盘恢复的会话与预约。钱包余额是网络接口，小组件不碰。
+        val shower = runCatching {
+            val repo = ServiceLocator.showerRepository
+            val session = repo.activeSession.first()
+            val reservation = repo.reservation.first()
+            when {
+                session != null -> WidgetShower(
+                    inSession = true,
+                    deviceName = session.deviceName,
+                    areaName = session.areaName,
+                    elapsedSec = ((now - session.startedAt) / 1000L).coerceAtLeast(0L).toInt(),
+                    reserved = false,
+                    remainingSec = 0,
+                )
+                reservation != null -> WidgetShower(
+                    inSession = false,
+                    deviceName = reservation.deviceName,
+                    areaName = reservation.areaName,
+                    elapsedSec = 0,
+                    reserved = true,
+                    remainingSec = ((reservation.expiresAt - now) / 1000L).coerceAtLeast(0L).toInt(),
+                )
+                else -> null
+            }
+        }.getOrNull()
+
         // 角标时间取三个来源里最新的一次落盘，任何来源都没有就退回 now。
         val updatedAt = maxOf(
             timetableEntry?.updatedAt ?: 0L,
@@ -72,6 +98,7 @@ object WidgetDataLoader {
             weekText = "第 $week 周",
             day = SemesterCalc.dayOfWeek(now),
             updatedAt = updatedAt,
+            shower = shower,
         )
     }
 

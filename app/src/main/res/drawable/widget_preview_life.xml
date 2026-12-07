@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 电费与洗浴小组件挑选器预览（占位示意）：teal 底 + 左右两张圆角卡，
+     左电费（闪电 + 余额 + 低电胶囊），右洗浴（水滴 + 计时 + 设备）。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="104dp"
+    android:viewportWidth="199"
+    android:viewportHeight="104">
+    <!-- 组件底 -->
+    <path
+        android:pathData="M11.2,0 L187.6,0 A11.2,11.2 0 0 1 198.8,11.2 L198.8,92.4 A11.2,11.2 0 0 1 187.6,103.6 L11.2,103.6 A11.2,11.2 0 0 1 0,92.4 L0,11.2 A11.2,11.2 0 0 1 11.2,0 Z"
+        android:fillColor="#F2FBFB" />
+    <!-- 左卡（电费）-->
+    <path
+        android:pathData="M15.4,7 L90.3,7 A5.6,5.6 0 0 1 95.9,12.6 L95.9,91.4 A5.6,5.6 0 0 1 90.3,97 L15.4,97 A5.6,5.6 0 0 1 9.8,91.4 L9.8,12.6 A5.6,5.6 0 0 1 15.4,7 Z"
+        android:fillColor="#E1EAEA" />
+    <!-- 闪电图标 -->
+    <path
+        android:pathData="M40.6,16.8 L33.6,27.3 h4.9 L37.4,35.7 L45.5,25.2 h-5.6 Z"
+        android:fillColor="#475F78" />
+    <!-- 电费标题与余额 -->
+    <path
+        android:pathData="M50.4,20.3 h18.2 a2.1,2.1 0 0 1 0,4.2 h-18.2 a2.1,2.1 0 0 1 0,-4.2 Z"
+        android:fillColor="#8EA1A2" />
+    <path
+        android:pathData="M18.2,40.6 h37.1 a2.8,2.8 0 0 1 0,5.6 h-37.1 a2.8,2.8 0 0 1 0,-5.6 Z"
+        android:fillColor="#2E3E3F" />
+    <path
+        android:pathData="M18.2,52.5 h54.6 a2.1,2.1 0 0 1 0,4.2 h-54.6 a2.1,2.1 0 0 1 0,-4.2 Z"
+        android:fillColor="#8EA1A2" />
+    <!-- 低电胶囊 -->
+    <path
+        android:pathData="M18.2,68.6 h31.4 a4.2,4.2 0 0 1 0,8.4 h-31.4 a4.2,4.2 0 0 1 0,-8.4 Z"
+        android:fillColor="#F9DEDC" />
+    <path
+        android:pathData="M20.7,71 h21 a1.4,1.4 0 0 1 0,2.8 h-21 a1.4,1.4 0 0 1 0,-2.8 Z"
+        android:fillColor="#410E0B" />
+    <path
+        android:pathData="M18.2,82.6 h32.9 a2.1,2.1 0 0 1 0,4.2 h-32.9 a2.1,2.1 0 0 1 0,-4.2 Z"
+        android:fillColor="#8EA1A2" />
+    <!-- 右卡（洗浴）-->
+    <path
+        android:pathData="M108.7,7 L183.6,7 A5.6,5.6 0 0 1 189.2,12.6 L189.2,91.4 A5.6,5.6 0 0 1 183.6,97 L108.7,97 A5.6,5.6 0 0 1 103.1,91.4 L103.1,12.6 A5.6,5.6 0 0 1 108.7,7 Z"
+        android:fillColor="#E1EAEA" />
+    <!-- 水滴图标 -->
+    <path
+        android:pathData="M136.7,16.4 C136.7,16.4 131.6,22.2 131.6,26.3 A5.1,5.1 0 0 0 141.8,26.3 C141.8,22.2 136.7,16.4 136.7,16.4 Z"
+        android:strokeColor="#0B4F52"
+        android:strokeWidth="1.6"
+        android:fillColor="#00000000" />
+    <!-- 洗浴标题 -->
+    <path
+        android:pathData="M148,20.3 h18.2 a2.1,2.1 0 0 1 0,4.2 h-18.2 a2.1,2.1 0 0 1 0,-4.2 Z"
+        android:fillColor="#8EA1A2" />
+    <!-- 计时与设备 -->
+    <path
+        android:pathData="M111.5,40.6 h42 a2.8,2.8 0 0 1 0,5.6 h-42 a2.8,2.8 0 0 1 0,-5.6 Z"
+        android:fillColor="#0B4F52" />
+    <path
+        android:pathData="M111.5,52.5 h54.6 a2.1,2.1 0 0 1 0,4.2 h-54.6 a2.1,2.1 0 0 1 0,-4.2 Z"
+        android:fillColor="#8EA1A2" />
+    <path
+        android:pathData="M111.5,68.6 h54.6 a2.1,2.1 0 0 1 0,4.2 h-54.6 a2.1,2.1 0 0 1 0,-4.2 Z"
+        android:fillColor="#8EA1A2" />
+    <path
+        android:pathData="M111.5,78.4 h28 a2.1,2.1 0 0 1 0,4.2 h-28 a2.1,2.1 0 0 1 0,-4.2 Z"
+        android:fillColor="#8EA1A2" />
+</vector>

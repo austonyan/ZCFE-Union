@@ -7,4 +7,6 @@
     <color name="widget_surface_bg">#0D1515</color>
     <color name="widget_card_bg">#252B2B</color>
     <color name="widget_low_chip_bg">#8C1D18</color>
+    <!-- 课表小组件「正在上」高亮底：深色 primary 20% 透明叠加，浅色值在 values/colors.xml -->
+    <color name="widget_course_current_bg">#3391E2E7</color>
 </resources>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    电费与洗浴（Glance 小组件）元数据：
+    - 默认 3x2（targetCellWidth/Height，API 31+），最小 2x2（minWidth/minHeight，API 31 以下回退）；
+    - 横竖均可 resize，两栏按 weight 均分；
+    - updatePeriodMillis 固定 30 分钟，与 widget 包 WorkManager 兜底互补；
+    - initialLayout 用 Glance 提供的加载占位（构建期由 glance-appwidget 注入）。
+    targetCellWidth/Height/description 为 API 31+ 属性，低版本自动回退 minWidth/minHeight/label，属有意声明。
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:targetCellWidth="3"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="1800000"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewImage="@drawable/widget_preview_life"
+    android:description="@string/widget_life_description"
+    tools:ignore="UnusedAttribute" />

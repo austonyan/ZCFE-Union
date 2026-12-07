@@ -5,4 +5,8 @@
     <!-- 桌面小组件（挑选器里的名称与描述） -->
     <string name="widget_union_label">郑财校园速览</string>
     <string name="widget_union_description">今天课表、电费余额与待办速览，点区块直达对应页面</string>
+    <string name="widget_timetable_label">今天课表</string>
+    <string name="widget_timetable_description">今天课程速览，正在上的课高亮，点按进入课表页</string>
+    <string name="widget_life_label">电费与洗浴</string>
+    <string name="widget_life_description">电费余额与洗浴状态速览，点按进入对应页面</string>
 </resources>

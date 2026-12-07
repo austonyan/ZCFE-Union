@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 今天课表小组件挑选器预览（占位示意）：teal 底 + 顶部日期/周次 + 3 条课程卡，
+     第一条带 primary 高亮与绿色 accent 条。真实渲染以 Glance 组合为准。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="104dp"
+    android:viewportWidth="199"
+    android:viewportHeight="104">
+    <!-- 组件底 -->
+    <path
+        android:pathData="M11.2,0 L187.6,0 A11.2,11.2 0 0 1 198.8,11.2 L198.8,92.4 A11.2,11.2 0 0 1 187.6,103.6 L11.2,103.6 A11.2,11.2 0 0 1 0,92.4 L0,11.2 A11.2,11.2 0 0 1 11.2,0 Z"
+        android:fillColor="#F2FBFB" />
+    <!-- 顶部：今天/周五 + 第 10 周 -->
+    <path
+        android:pathData="M10.5,9.8 h34.3 a2.8,2.8 0 0 1 0,5.6 h-34.3 a2.8,2.8 0 0 1 0,-5.6 Z"
+        android:fillColor="#2E3E3F" />
+    <path
+        android:pathData="M167.3,9.8 h21 a2.8,2.8 0 0 1 0,5.6 h-21 a2.8,2.8 0 0 1 0,-5.6 Z"
+        android:fillColor="#8EA1A2" />
+    <!-- 第一条：正在上（primary 高亮底）-->
+    <path
+        android:pathData="M10.5,21 L188.5,21 A6,6 0 0 1 194.5,27 L194.5,47 A6,6 0 0 1 188.5,53 L10.5,53 A6,6 0 0 1 4.5,47 L4.5,27 A6,6 0 0 1 10.5,21 Z"
+        android:fillColor="#1F0B4F52" />
+    <path
+        android:pathData="M12.6,25.2 h4.2 a2.1,2.1 0 0 1 0,4.2 h-4.2 a2.1,2.1 0 0 1 0,-4.2 Z"
+        android:fillColor="#8EA1A2" />
+    <path
+        android:pathData="M20.3,25.2 h2.8 a1.4,1.4 0 0 1 0,2.8 h-2.8 a1.4,1.4 0 0 1 0,-2.8 Z"
+        android:fillColor="#66BB6A" />
+    <path
+        android:pathData="M26.6,25.2 h56 a2.1,2.1 0 0 1 0,4.2 h-56 a2.1,2.1 0 0 1 0,-4.2 Z"
+        android:fillColor="#0B4F52" />
+    <path
+        android:pathData="M26.6,34.3 h79.8 a2.1,2.1 0 0 1 0,4.2 h-79.8 a2.1,2.1 0 0 1 0,-4.2 Z"
+        android:fillColor="#8EA1A2" />
+    <path
+        android:pathData="M158.2,28 h26.6 a2.8,2.8 0 0 1 0,5.6 h-26.6 a2.8,2.8 0 0 1 0,-5.6 Z"
+        android:fillColor="#0B4F52" />
+    <!-- 第二条 -->
+    <path
+        android:pathData="M10.5,57 L188.5,57 A6,6 0 0 1 194.5,63 L194.5,75 A6,6 0 0 1 188.5,81 L10.5,81 A6,6 0 0 1 4.5,75 L4.5,63 A6,6 0 0 1 10.5,57 Z"
+        android:fillColor="#E1EAEA" />
+    <path
+        android:pathData="M12.6,61.2 h4.2 a2.1,2.1 0 0 1 0,4.2 h-4.2 a2.1,2.1 0 0 1 0,-4.2 Z"
+        android:fillColor="#8EA1A2" />
+    <path
+        android:pathData="M20.3,61.2 h2.8 a1.4,1.4 0 0 1 0,2.8 h-2.8 a1.4,1.4 0 0 1 0,-2.8 Z"
+        android:fillColor="#42A5F5" />
+    <path
+        android:pathData="M26.6,61.2 h56 a2.1,2.1 0 0 1 0,4.2 h-56 a2.1,2.1 0 0 1 0,-4.2 Z"
+        android:fillColor="#2E3E3F" />
+    <path
+        android:pathData="M26.6,69.3 h69.3 a2.1,2.1 0 0 1 0,4.2 h-69.3 a2.1,2.1 0 0 1 0,-4.2 Z"
+        android:fillColor="#8EA1A2" />
+    <!-- 第三条 -->
+    <path
+        android:pathData="M10.5,85 L188.5,85 A6,6 0 0 1 194.5,91 L194.5,99 A6,6 0 0 1 188.5,99 L10.5,99 A6,6 0 0 1 4.5,99 L4.5,91 A6,6 0 0 1 10.5,85 Z"
+        android:fillColor="#E1EAEA" />
+    <path
+        android:pathData="M12.6,89.2 h4.2 a2.1,2.1 0 0 1 0,4.2 h-4.2 a2.1,2.1 0 0 1 0,-4.2 Z"
+        android:fillColor="#8EA1A2" />
+    <path
+        android:pathData="M20.3,89.2 h2.8 a1.4,1.4 0 0 1 0,2.8 h-2.8 a1.4,1.4 0 0 1 0,-2.8 Z"
+        android:fillColor="#FFA726" />
+    <path
+        android:pathData="M26.6,89.2 h56 a2.1,2.1 0 0 1 0,4.2 h-56 a2.1,2.1 0 0 1 0,-4.2 Z"
+        android:fillColor="#2E3E3F" />
+</vector>

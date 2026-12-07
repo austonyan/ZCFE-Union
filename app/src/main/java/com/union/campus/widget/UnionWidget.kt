@@ -89,7 +89,7 @@ class UnionWidget : GlanceAppWidget() {
  * 有意不跟壁纸动态取色——小组件要与启动图标保持同一品牌印象；App 内的动态取色
  * 只影响应用内主题，不影响桌面组件。
  */
-private val UnionWidgetColors: ColorProviders =
+internal val UnionWidgetColors: ColorProviders =
     androidx.glance.material3.ColorProviders(
         light = LightColors,
         dark = DarkColors,
@@ -619,12 +619,4 @@ internal fun deepLinkAction(context: Context, link: String): Action {
 }
 
 // ---------------- 文本样式与通用 ----------------
-
-/** 次级文字样式：onSurfaceVariant（组合期取当前 GlanceTheme 语义色）。 */
-@Composable
-private fun textStyleSecondary(size: androidx.compose.ui.unit.TextUnit, weight: FontWeight? = null) =
-    TextStyle(
-        color = GlanceTheme.colors.onSurfaceVariant,
-        fontSize = size,
-        fontWeight = weight,
-    )
+// 旧的单组件入口不再注册，通用排版 helper 已迁到 WidgetCommon.kt 供两个新组件共用。
