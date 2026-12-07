@@ -38,7 +38,6 @@ import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ShowerDevice
-import com.union.campus.domain.ShowerLastBooking
 import com.union.campus.domain.ShowerReservation
 import kotlinx.coroutines.flow.first
 import com.union.campus.ui.common.UnionScreenScaffold
@@ -170,29 +169,6 @@ fun DeviceDetailScreen(
                         reservation = r
                         expiredGuard = null
                         if (r != null) {
-                            // 记录本次预约，供洗浴首页「再来一次」一键复用。
-                            val areaId = settings.lastShowerAreaId.first()
-                            if (areaId.isNotBlank()) {
-                                runCatching {
-                                    settings.setLastShowerBooking(
-                                        ShowerLastBooking(
-                                            deviceUuid = device.uuid,
-                                            deviceName = device.name,
-                                            orgId = settings.lastShowerOrgId.first(),
-                                            orgAreaId = settings.lastShowerOrgArea.first(),
-                                            buildingId = settings.lastShowerBuildingId.first(),
-                                            buildingName = buildingName.ifBlank {
-                                                settings.lastShowerBuilding.first()
-                                            },
-                                            areaId = areaId,
-                                            areaName = areaName.ifBlank {
-                                                settings.lastShowerArea.first()
-                                            },
-                                            savedAt = System.currentTimeMillis(),
-                                        ),
-                                    )
-                                }
-                            }
                             haptics.success()
                             messenger.success("预约成功，请在倒计时内启动设备")
                         } else {

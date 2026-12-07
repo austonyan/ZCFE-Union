@@ -13,14 +13,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shower
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,8 +45,6 @@ import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ShowerArea
 import com.union.campus.domain.ShowerBuilding
 import com.union.campus.domain.ShowerDevice
-import com.union.campus.domain.ShowerLastBooking
-import com.union.campus.domain.ShowerLedgerSummary
 import com.union.campus.domain.ShowerOrg
 import com.union.campus.domain.ShowerQueue
 import com.union.campus.domain.ShowerReservation
@@ -65,7 +62,6 @@ import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.rememberPrismMotion
-import com.union.campus.ui.prism.CardHeader
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismRefreshButton
@@ -73,7 +69,6 @@ import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.SurfaceLevel
-import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.rememberPrismHaptics
@@ -141,11 +136,6 @@ fun ShowerScreen(
     var reservationBusy by remember { mutableStateOf(false) }
     var locationSheet by remember { mutableStateOf(false) }
     val remindShowerQueue by settings.remindShowerQueue.collectAsState(initial = true)
-    // 上次成功预约的设备；「再来一次」入口据此显示。
-    val lastBooking by settings.lastShowerBooking.collectAsState(initial = null)
-    var reuseBusy by remember { mutableStateOf(false) }
-    // 洗澡账本 · 本月：首次进入后台汇总，Loading/失败都只是 null，不影响整页。
-    var ledgerSummary by remember { mutableStateOf<ShowerLedgerSummary?>(null) }
 
     fun loadOrgs() {
         loading = true
@@ -227,13 +217,6 @@ fun ShowerScreen(
         } else {
             loadOrgs()
             reservation = runCatching { shower.refreshReservation() }.getOrNull()
-        }
-    }
-
-    // 洗澡账本 · 本月：仅首次进入时后台汇总一次，失败保持 null（不显示），不影响主流程。
-    LaunchedEffect(Unit) {
-        if (shower.isBound()) {
-            ledgerSummary = shower.ledgerSummary()
         }
     }
 
@@ -433,7 +416,6 @@ fun ShowerScreen(
     val queueNumAtArea = queueCounts[areaId] ?: queueCounts[""] ?: selectedArea?.queueNum ?: 0
     val idleCount = if (devices.isNotEmpty()) devices.count { it.state == 0 } else selectedArea?.idleNum ?: 0
     val queueTurn = isShowerQueueTurn(myQueueAtArea, idleCount)
-    val queueTurnDevice = if (queueTurn) devices.firstOrNull { it.state == 0 } else null
     val queueElsewhere = queueInfo != null && queueInfo!!.areaId.isNotBlank() && queueInfo!!.areaId != areaId
     val canReserveNow = !hasActiveSession && reservation == null && !queueElsewhere &&
         (myQueueAtArea == null || queueTurn)
@@ -446,7 +428,7 @@ fun ShowerScreen(
             if (queueNotifiedFor != key) {
                 queueNotifiedFor = key
                 haptics.success()
-                messenger.success("已到号，可预约空闲设备")
+                messenger.success("已到号，可在设备列表选择预约")
             }
         }
     }
@@ -569,7 +551,7 @@ fun ShowerScreen(
         }
     }
 
-    /** 预约当前区域的一个空闲设备；成功后进入等待倒计时，不再直接启动。 */
+    /** 预约用户点选的具体设备；成功后进入等待倒计时，不再直接启动。 */
     fun reserve(device: ShowerDevice) {
         if (hasActiveSession) {
             result = "请先结束当前洗浴"
@@ -594,24 +576,6 @@ fun ShowerScreen(
                 devices = runCatching { shower.devices(areaId, forceRefresh = true) }
                     .getOrDefault(devices)
                 if (r != null) {
-                    // 记录本次预约，供首页「再来一次」一键复用。
-                    if (areaId.isNotBlank()) {
-                        runCatching {
-                            settings.setLastShowerBooking(
-                                ShowerLastBooking(
-                                    deviceUuid = device.uuid,
-                                    deviceName = device.name,
-                                    orgId = orgId,
-                                    orgAreaId = orgAreaId,
-                                    buildingId = buildingId,
-                                    buildingName = selectedBuilding?.name.orEmpty(),
-                                    areaId = areaId,
-                                    areaName = r.areaName.ifBlank { selectedArea?.name.orEmpty() },
-                                    savedAt = System.currentTimeMillis(),
-                                ),
-                            )
-                        }
-                    }
                     haptics.success()
                     messenger.success("预约成功，请在倒计时内启动设备")
                 } else {
@@ -683,78 +647,6 @@ fun ShowerScreen(
                 result = "取消预约失败：${e.userFacingMessage()}"
             } finally {
                 reservationBusy = false
-            }
-        }
-    }
-
-    /**
-     * 「再来一次」：定位上次预约的设备并预填预约确认，确认后仍走原有预约流程。
-     * 设备不在当前区域时先拉取上次区域的设备，找到后切回原位置再确认。
-     */
-    fun reuseLastBooking() {
-        val rec = lastBooking ?: return
-        if (reuseBusy) return
-        if (hasActiveSession) {
-            result = "请先结束当前洗浴"
-            return
-        }
-        reservation?.let {
-            result = "请先启动或取消当前预约（${it.deviceName}）"
-            return
-        }
-        val queuedElsewhere = queueInfo?.takeIf { it.areaId.isNotBlank() && it.areaId != rec.areaId }
-        if (queuedElsewhere != null) {
-            result = "请先取消其他区域排队"
-            return
-        }
-
-        // 当前区域已加载：直接按 UUID 定位，与点击设备卡片进入同一确认流程。
-        if (areaId == rec.areaId && !loading) {
-            val device = devices.firstOrNull { it.uuid == rec.deviceUuid }
-            when {
-                device == null -> result = "上次设备不在当前区域，请在下方设备列表中选择"
-                device.state != 0 -> result = "上次设备「${device.name}」当前不可用，请选择其他设备"
-                myQueueAtArea != null && !queueTurn -> result = "排队中，到号后可在本页预约设备"
-                else -> {
-                    haptics.tap()
-                    reserveTarget = device
-                }
-            }
-            return
-        }
-
-        if (rec.areaId.isBlank()) {
-            result = "上次设备缺少区域信息，请在下方设备列表中选择"
-            return
-        }
-        reuseBusy = true
-        launchUi {
-            try {
-                val list = shower.devices(rec.areaId, forceRefresh = true)
-                val device = list.firstOrNull { it.uuid == rec.deviceUuid }
-                when {
-                    device == null -> result =
-                        "上次设备已不在${rec.areaName.ifBlank { "原区域" }}，请在下方设备列表中选择"
-                    device.state != 0 -> result = "上次设备「${device.name}」当前不可用，请选择其他设备"
-                    else -> {
-                        // 切回上次预约的位置；位置联动会重新加载校区/楼栋/区域与设备。
-                        orgId = rec.orgId.ifBlank { orgId }
-                        orgAreaId = rec.orgAreaId.ifBlank { orgAreaId }
-                        buildingId = rec.buildingId
-                        areaId = rec.areaId
-                        devices = list
-                        haptics.tap()
-                        reserveTarget = device
-                    }
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: AppError) {
-                result = e.userMessage
-            } catch (e: Exception) {
-                result = "读取上次设备失败：${e.userFacingMessage()}"
-            } finally {
-                reuseBusy = false
             }
         }
     }
@@ -875,23 +767,6 @@ fun ShowerScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 洗澡账本 · 本月：紧凑汇总卡，靠近顶部；加载/失败不显示，count==0 给柔和空态。
-            ledgerSummary?.let { ledger ->
-                PrismCard(modifier = Modifier.fillMaxWidth()) {
-                    CardHeader("洗澡账本 · 本月")
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        if (ledger.count > 0) {
-                            "本月 ${ledger.count} 次 · 共 ${ledger.totalMinutes} 分钟 · ¥${ledger.totalAmount}"
-                        } else {
-                            "暂无本月洗澡记录"
-                        },
-                        style = subheadlineStyle(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
             if (hasActiveSession) {
                 PrismCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -923,28 +798,42 @@ fun ShowerScreen(
                 }
             }
 
+            // 位置卡只保留区域层面的信息，压缩到约 1.5 行高；楼栋/设备细节留给弹窗。
             PrismCard(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { locationSheet = true },
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                CardHeader("洗浴位置")
-                Spacer(Modifier.height(6.dp))
-                val path = listOfNotNull(
-                    selectedOrg?.name,
-                    selectedOrgArea?.name,
-                    selectedBuilding?.let { buildingLabel(it.name) },
-                    selectedArea?.let { areaLabel(it) },
-                ).joinToString(" · ")
-                Text(
-                    path.ifBlank { "选择学校、校区、楼栋与区域" },
-                    style = bodyStyle(),
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    if (selectedArea != null) "空闲 ${selectedArea.idleNum}/${selectedArea.totalNum} · 更换位置" else "选择位置",
-                    style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "洗浴位置",
+                        style = footnoteStyle(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        selectedArea?.let { areaLabel(it) }
+                            ?: selectedOrgArea?.name
+                            ?: "选择区域",
+                        style = subheadlineStyle(),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (selectedArea != null) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "空闲 ${selectedArea.idleNum}/${selectedArea.totalNum}",
+                            style = footnoteStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
 
             if (buildings.isEmpty() && areas.isNotEmpty()) {
@@ -953,59 +842,6 @@ fun ShowerScreen(
                     style = footnoteStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-
-            // 「再来一次」：复用上次成功预约的设备，确认后走原预约流程。
-            val lastReuse = lastBooking
-            if (shower.isBound() && !hasActiveSession && reservation == null && lastReuse != null) {
-                PrismCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = surfaceColorOf(SurfaceLevel.Card),
-                    corner = 28f,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        IconBadge(
-                            Icons.Rounded.Replay,
-                            container = MaterialTheme.colorScheme.secondaryContainer,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "再来一次",
-                                style = headlineStyle(),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                "上次预约：${lastReuse.deviceName.ifBlank { "上次设备" }} · " +
-                                    listOfNotNull(
-                                        lastReuse.buildingName.takeIf { it.isNotBlank() }
-                                            ?.let { buildingLabel(it) },
-                                        lastReuse.areaName.takeIf { it.isNotBlank() },
-                                    ).joinToString(" ").ifBlank { "上次区域" },
-                                style = footnoteStyle(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    PrismButton(
-                        onClick = { reuseLastBooking() },
-                        enabled = !loading && !reuseBusy,
-                        loading = reuseBusy,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Rounded.Replay, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "预约上次设备",
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        )
-                    }
-                }
             }
 
             // 已在其他区域排队时给出提示，避免重复排队
@@ -1048,35 +884,13 @@ fun ShowerScreen(
                             ?: 0
                         Text(
                             when {
-                                queueTurn -> "已有空闲设备，请预约并在倒计时内启动"
+                                queueTurn -> "已有空闲设备，请在下方设备列表中选择并预约"
                                 wait > 0 -> "预计等待 $wait 分钟。开启提醒且本页打开时，到号会提醒。"
                                 else -> "到号后通知"
                             },
                             style = subheadlineStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (queueTurn) {
-                            Spacer(Modifier.height(8.dp))
-                            PrismButton(
-                                onClick = {
-                                    val device = queueTurnDevice
-                                    if (device != null) {
-                                        reserveTarget = device
-                                    } else {
-                                        result = "空闲设备加载中，请稍后重试"
-                                    }
-                                },
-                                enabled = queueTurnDevice != null && !queueBusy && !reserveBusy && !hasActiveSession,
-                                loading = reserveBusy,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    if (queueTurnDevice != null) "预约空闲设备" else "空闲设备加载中",
-                                    maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
                         PrismTextButton(onClick = { cancelQueueConfirm = true }, enabled = !queueBusy) {
                             Text("取消排队")
                         }
@@ -1151,7 +965,7 @@ fun ShowerScreen(
                 )
                 else -> {
                     // AnimatedContent 的内容层是层叠容器，不继承外层 Column 的排版：
-                    // 提示行 / 设备标题 / 预约按钮 / 设备网格必须自己用 Column 串起来。
+                    // 提示行 / 设备标题 / 设备网格必须自己用 Column 串起来。
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     val using = devices.count { it.state == 1 }
                     val reserved = devices.count { it.state == 2 }
@@ -1164,37 +978,14 @@ fun ShowerScreen(
                         }
                     }
                     SectionHeader("设备")
-                    if (canReserveNow && idleCount > 0 && myQueueAtArea == null) {
-                        val firstIdle = devices.firstOrNull { it.state == 0 }
-                        Spacer(Modifier.height(8.dp))
-                        PrismButton(
-                            onClick = {
-                                if (firstIdle != null) {
-                                    reserveTarget = firstIdle
-                                } else {
-                                    result = "空闲设备加载中，请稍后重试"
-                                }
-                            },
-                            enabled = firstIdle != null && !reserveBusy && canReserveNow,
-                            loading = reserveBusy,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(Icons.Rounded.Schedule, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                if (firstIdle != null) "预约空闲设备" else "空闲设备加载中",
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
                     Column(
                         Modifier
                             .fillMaxWidth()
                             .animateContentSize(motion.tween(PrismMotion.Quick)),
                     ) {
-                    devices.chunked(2).forEach { rowDevices ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // 每行 4 张设备卡；末行不足 4 个时用等宽占位补齐，列宽保持一致。
+                    devices.chunked(4).forEach { rowDevices ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             rowDevices.forEach { d ->
                                 DeviceCard(
                                     device = d,
@@ -1223,9 +1014,11 @@ fun ShowerScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
-                            if (rowDevices.size == 1) Spacer(Modifier.weight(1f))
+                            repeat(4 - rowDevices.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
                         }
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(8.dp))
                     }
                     }
                     }

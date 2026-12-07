@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.union.campus.domain.ShowerArea
 import com.union.campus.domain.ShowerBuilding
@@ -356,19 +357,27 @@ internal fun DeviceCard(
         containerColor = surfaceColorOf(SurfaceLevel.Card),
         corner = if (reservedByMe) 28f else 16f,
         modifier = modifier,
-        contentPadding = PaddingValues(16.dp),
+        // 每行 4 张卡时列宽较窄，收紧内边距，文字统一单行省略。
+        contentPadding = PaddingValues(10.dp),
     ) {
         IconBadge(statusIcon, container = bg, tint = onBg)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             device.name,
             style = headlineStyle(),
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(4.dp))
-        Text(statusText, style = footnoteStyle(), color = onBg, textAlign = TextAlign.Start)
+        Text(
+            statusText,
+            style = footnoteStyle(),
+            color = onBg,
+            textAlign = TextAlign.Start,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
