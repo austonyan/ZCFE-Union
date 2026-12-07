@@ -1,6 +1,7 @@
 package com.union.campus.ui.screens.onboarding
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -46,22 +48,31 @@ import com.union.campus.domain.BindWizardNode
 import com.union.campus.domain.ElectricRoom
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.rememberDiscardInputGuard
+import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
+import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismProgressRail
-import com.union.campus.ui.prism.PrismDropdownField
+import com.union.campus.ui.prism.PrismRecordEntry
+import com.union.campus.ui.prism.PrismRecordTable
+import com.union.campus.ui.prism.PrismRow
+import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.headlineStyle
+import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.surfaceColorOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+
+/** 绑定电费时当前打开的层级选择。 */
+private enum class BindPick { Zone, Build, Floor, Room }
 
 /** 绑定电费：学号带入 → 园区 → 楼栋 → 楼层 → 房间（写操作，上游不校验身份，只查本人房间）。 */
 @Composable
@@ -98,6 +109,7 @@ fun BindElectricScreen(
     var zoneRequest by remember { mutableIntStateOf(0) }
     var buildRequest by remember { mutableIntStateOf(0) }
     var floorRequest by remember { mutableIntStateOf(0) }
+    var pickLevel by remember { mutableStateOf<BindPick?>(null) }
     // 自动带入的学号不算用户输入，返回时不该为它弹「放弃填写？」。
     var prefilledAccount by rememberSaveable { mutableStateOf("") }
 
@@ -244,6 +256,45 @@ fun BindElectricScreen(
         }
     }
 
+    /** 选中某一级后清空下级，回到「从这一级继续」的状态。 */
+    fun selectNode(level: BindPick, id: String) {
+        when (level) {
+            BindPick.Zone -> zones.firstOrNull { it.id == id }?.let { node ->
+                if (node.id != zone?.id) {
+                    zone = node
+                    zoneRequest++
+                    build = null
+                    floor = null
+                    room = null
+                    builds = emptyList()
+                    floors = emptyList()
+                    rooms = emptyList()
+                }
+            }
+            BindPick.Build -> builds.firstOrNull { it.id == id }?.let { node ->
+                if (node.id != build?.id) {
+                    build = node
+                    buildRequest++
+                    floor = null
+                    room = null
+                    floors = emptyList()
+                    rooms = emptyList()
+                }
+            }
+            BindPick.Floor -> floors.firstOrNull { it.id == id }?.let { node ->
+                if (node.id != floor?.id) {
+                    floor = node
+                    floorRequest++
+                    room = null
+                    rooms = emptyList()
+                }
+            }
+            BindPick.Room -> rooms.firstOrNull { it.id == id }?.let { room = it }
+        }
+        error = null
+        focusManager.clearFocus()
+    }
+
     // 返回时若有未提交的输入（改过学号或选过房间），先确认放弃；否则直接返回。
     val guardedBack = rememberDiscardInputGuard(
         hasInput = (account.isNotBlank() && account.trim() != prefilledAccount.trim()) ||
@@ -270,6 +321,64 @@ fun BindElectricScreen(
             onConfirm = { confirmBind = false; doBind() },
             onDismiss = { confirmBind = false },
         )
+    }
+
+    pickLevel?.let { level ->
+        val options = when (level) {
+            BindPick.Zone -> zones
+            BindPick.Build -> builds
+            BindPick.Floor -> floors
+            BindPick.Room -> rooms
+        }
+        val selectedId = when (level) {
+            BindPick.Zone -> zone?.id
+            BindPick.Build -> build?.id
+            BindPick.Floor -> floor?.id
+            BindPick.Room -> room?.id
+        }.orEmpty()
+        val icon = when (level) {
+            BindPick.Zone -> Icons.Rounded.LocationOn
+            BindPick.Build, BindPick.Floor -> Icons.Rounded.Apartment
+            BindPick.Room -> Icons.Rounded.MeetingRoom
+        }
+        val title = when (level) {
+            BindPick.Zone -> "选择园区"
+            BindPick.Build -> "选择楼栋"
+            BindPick.Floor -> "选择楼层"
+            BindPick.Room -> "选择房间"
+        }
+        PrismSnapSheet(visible = true, onDismiss = { pickLevel = null }, paneTitle = title) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(title, style = pageTitleStyle())
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    PrismRecordTable(
+                        entries = options.map { node ->
+                            PrismRecordEntry(
+                                title = node.name,
+                                detail = "",
+                                selected = node.id == selectedId,
+                                key = node.id,
+                            )
+                        },
+                        leading = icon,
+                        modifier = Modifier.fillMaxWidth(),
+                        onEntryClick = { entry ->
+                            selectNode(level, entry.key.orEmpty())
+                            pickLevel = null
+                        },
+                    )
+                }
+            }
+        }
     }
 
     UnionScreenScaffold(
@@ -366,53 +475,40 @@ fun BindElectricScreen(
                 }
             }
             Text("选择本人房间", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
-            DropdownField(
-                label = "园区", icon = Icons.Rounded.LocationOn,
-                options = zones.map { it.name }, selected = zone?.name,
-                enabled = !loading && zones.isNotEmpty(),
-                onSelected = { idx ->
-                    zone = zones[idx]
-                    zoneRequest++
-                    build = null; floor = null; room = null
-                    builds = emptyList(); floors = emptyList(); rooms = emptyList()
-                    error = null
-                    focusManager.clearFocus()
-                },
-                loadHint = if (zones.isEmpty()) "输入学号后自动加载" else null,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            DropdownField(
-                label = "楼栋", icon = Icons.Rounded.Apartment,
-                options = builds.map { it.name }, selected = build?.name,
-                enabled = !loading && builds.isNotEmpty(),
-                onSelected = { idx ->
-                    build = builds[idx]
-                    buildRequest++
-                    floor = null; room = null
-                    floors = emptyList(); rooms = emptyList()
-                    error = null
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            DropdownField(
-                label = "楼层", icon = Icons.Rounded.Apartment,
-                options = floors.map { it.name }, selected = floor?.name,
-                enabled = !loading && floors.isNotEmpty(),
-                onSelected = { idx ->
-                    floor = floors[idx]
-                    floorRequest++
-                    room = null; rooms = emptyList()
-                    error = null
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            DropdownField(
-                label = "房间", icon = Icons.Rounded.MeetingRoom,
-                options = rooms.map { it.name }, selected = room?.name,
-                enabled = !loading && rooms.isNotEmpty(),
-                onSelected = { idx -> room = rooms[idx] },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            PrismGroupedList {
+                BindLevelRow(
+                    label = "园区",
+                    value = zone?.name,
+                    placeholder = if (zones.isEmpty()) "输入学号后自动加载" else "请选择",
+                    icon = Icons.Rounded.LocationOn,
+                    enabled = !loading && zones.isNotEmpty(),
+                    onClick = { pickLevel = BindPick.Zone },
+                )
+                BindLevelRow(
+                    label = "楼栋",
+                    value = build?.name,
+                    placeholder = if (zones.isEmpty()) "请先选择园区" else "请选择",
+                    icon = Icons.Rounded.Apartment,
+                    enabled = !loading && builds.isNotEmpty(),
+                    onClick = { pickLevel = BindPick.Build },
+                )
+                BindLevelRow(
+                    label = "楼层",
+                    value = floor?.name,
+                    placeholder = if (builds.isEmpty()) "请先选择楼栋" else "请选择",
+                    icon = Icons.Rounded.Apartment,
+                    enabled = !loading && floors.isNotEmpty(),
+                    onClick = { pickLevel = BindPick.Floor },
+                )
+                BindLevelRow(
+                    label = "房间",
+                    value = room?.name,
+                    placeholder = if (floors.isEmpty()) "请先选择楼层" else "请选择",
+                    icon = Icons.Rounded.MeetingRoom,
+                    enabled = !loading && rooms.isNotEmpty(),
+                    onClick = { pickLevel = BindPick.Room },
+                )
+            }
 
             error?.let { OnboardingError(it) }
 
@@ -450,26 +546,20 @@ fun BindElectricScreen(
     }
 }
 
-/** 通用下拉选择：outline 输入框 + arrow_drop_down + DropdownMenu。 */
+/** 绑定电费的一级选择行：当前值直接显示，点击打开对应层级的抽屉。 */
 @Composable
-fun DropdownField(
+private fun BindLevelRow(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector?,
-    options: List<String>,
-    selected: String?,
-    onSelected: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    loadHint: String? = null,
+    value: String?,
+    placeholder: String,
+    icon: ImageVector,
+    enabled: Boolean,
+    onClick: () -> Unit,
 ) {
-    PrismDropdownField(
-        label = label,
-        options = options,
-        selected = selected,
-        onSelected = onSelected,
-        modifier = modifier,
-        leadingIcon = icon,
-        enabled = enabled,
-        supportingText = loadHint,
+    PrismRow(
+        title = label,
+        subtitle = value ?: placeholder,
+        leading = { IconBadge(icon) },
+        onClick = onClick.takeIf { enabled },
     )
 }

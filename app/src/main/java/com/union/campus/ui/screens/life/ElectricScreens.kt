@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material.icons.rounded.Payment
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -84,6 +85,7 @@ import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
+import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.CardHeader
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismSegmented
@@ -442,6 +444,63 @@ fun ElectricScreen(
         )
     }
 
+    PrismSnapSheet(visible = roomMenu, onDismiss = { roomMenu = false }, paneTitle = "切换房间") {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("切换房间", style = pageTitleStyle())
+            Text(
+                "当前账号已绑定 ${rooms.size} 个房间",
+                style = footnoteStyle(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Box(
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                PrismRecordTable(
+                    entries = rooms.map { room ->
+                        PrismRecordEntry(
+                            title = room.fullName,
+                            detail = room.roomNum.takeIf { it.isNotBlank() }
+                                ?.let { "房间号 $it" }
+                                .orEmpty(),
+                            selected = room.roomVerify == currentRoom?.roomVerify,
+                            key = room.roomVerify,
+                        )
+                    },
+                    leading = Icons.Rounded.MeetingRoom,
+                    modifier = Modifier.fillMaxWidth(),
+                    onEntryClick = { entry ->
+                        val room = rooms.firstOrNull { it.roomVerify == entry.key }
+                        if (room != null) {
+                            roomMenu = false
+                            currentRoom = room
+                            loading = true
+                            error = null
+                            launchUi {
+                                try {
+                                    settings.setLastElectricRoom(room.roomVerify)
+                                    balance = electric.balance(room.roomVerify, true)
+                                } catch (e: AppError) {
+                                    error = e.userMessage
+                                } catch (e: Exception) {
+                                    error = "电量加载失败：${e.userFacingMessage()}"
+                                } finally {
+                                    loading = false
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
+
     UnionScreenScaffold(
         title = "电费",
         onBack = onBack,
@@ -471,46 +530,19 @@ fun ElectricScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box {
-                PrismTextButton(
-                    onClick = { if (rooms.size > 1) roomMenu = true },
-                    enabled = rooms.size > 1,
-                ) {
-                    Text(
-                        currentRoom?.fullName ?: "未选择房间",
-                        style = subheadlineStyle(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    )
-                    if (rooms.size > 1) {
-                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = "切换房间")
-                    }
-                }
-                DropdownMenu(expanded = roomMenu, onDismissRequest = { roomMenu = false }) {
-                    rooms.forEach { room ->
-                        DropdownMenuItem(
-                            text = { Text(room.fullName) },
-                            onClick = {
-                                roomMenu = false
-                                currentRoom = room
-                                loading = true
-                                error = null
-                                launchUi {
-                                    try {
-                                        settings.setLastElectricRoom(room.roomVerify)
-                                        balance = electric.balance(room.roomVerify, true)
-                                    } catch (e: AppError) {
-                                        error = e.userMessage
-                                    } catch (e: Exception) {
-                                        error = "电量加载失败：${e.userFacingMessage()}"
-                                    } finally {
-                                        loading = false
-                                    }
-                                }
-                            },
-                        )
-                    }
+            PrismTextButton(
+                onClick = { roomMenu = true },
+                enabled = rooms.size > 1,
+            ) {
+                Text(
+                    currentRoom?.fullName ?: "未选择房间",
+                    style = subheadlineStyle(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                if (rooms.size > 1) {
+                    Icon(Icons.Rounded.ArrowDropDown, contentDescription = "切换房间")
                 }
             }
 

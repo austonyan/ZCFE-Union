@@ -26,8 +26,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.union.campus.ui.prism.PrismDropdownField
-import com.union.campus.ui.prism.PrismOption
-import com.union.campus.ui.prism.PrismOptionSheet
 import com.union.campus.ui.theme.UnionTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -35,7 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
-class PrismFieldAndOptionSemanticsTest {
+class PrismDropdownFieldSemanticsTest {
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -95,35 +93,5 @@ class PrismFieldAndOptionSemanticsTest {
         composeRule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList))
             .assertCountEquals(0)
         composeRule.onAllNodes(hasSetTextAction(), useUnmergedTree = true).assertCountEquals(0)
-    }
-
-    @Test
-    fun optionSheet_exposesOneRadioGroup_andSelectsAndDismissesExactlyOnce() {
-        var visible by mutableStateOf(true)
-        val selectedKeys = mutableListOf<String>()
-        var dismissals = 0
-        composeRule.setContent {
-            UnionTheme(darkTheme = true, dynamicColor = false) {
-                PrismOptionSheet(
-                    visible = visible,
-                    title = "外观",
-                    options = listOf(PrismOption("system", "跟随系统"), PrismOption("dark", "深色")),
-                    selectedKey = "system",
-                    onSelect = { selectedKeys += it },
-                    onDismiss = { dismissals++; visible = false },
-                )
-            }
-        }
-        val radio = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
-        composeRule.onAllNodes(radio).assertCountEquals(2)
-        composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
-            .assertCountEquals(1)
-        composeRule.onNodeWithText("跟随系统").assertIsSelected().assertHeightIsAtLeast(48.dp)
-        composeRule.onNodeWithText("深色").assertIsNotSelected().assert(radio).performClick()
-        composeRule.runOnIdle {
-            assertEquals(listOf("dark"), selectedKeys)
-            assertEquals(1, dismissals)
-        }
-        composeRule.onAllNodes(radio).assertCountEquals(0)
     }
 }

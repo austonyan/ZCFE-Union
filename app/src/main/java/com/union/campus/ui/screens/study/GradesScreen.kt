@@ -27,7 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Grade
 import androidx.compose.material.icons.rounded.Search
@@ -52,8 +51,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,8 +81,9 @@ import com.union.campus.ui.prism.PrismGpaRuler
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismMotion
+import com.union.campus.ui.prism.PrismRecordEntry
+import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRefreshButton
-import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSegmented
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismSnapSheet
@@ -382,37 +380,33 @@ fun GradesScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text("选择学期", style = pageTitleStyle())
-            PrismGroupedList {
-                semesters.forEach { sem ->
-                    PrismRow(
+            PrismRecordTable(
+                entries = semesters.map { sem ->
+                    PrismRecordEntry(
                         title = sem.name,
-                        modifier = Modifier.semantics { selected = sem.dm == semesterDm },
-                        subtitle = "当前学期".takeIf { sem.isCurrent },
-                        onClick = {
-                            sheetOpen = false
-                            if (sem.dm != semesterDm) {
-                                userPicked = true
-                                semesterDm = sem.dm
-                                load()
-                            }
-                        },
-                        trailing = {
-                            if (sem.dm == semesterDm) {
-                                Icon(
-                                    Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        },
+                        detail = "当前学期".takeIf { sem.isCurrent }.orEmpty(),
+                        selected = sem.dm == semesterDm,
+                        key = sem.dm,
                     )
-                }
-            }
+                },
+                leading = Icons.Rounded.Grade,
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                onEntryClick = { entry ->
+                    val dm = entry.key.orEmpty()
+                    sheetOpen = false
+                    if (dm != semesterDm) {
+                        userPicked = true
+                        semesterDm = dm
+                        load()
+                    }
+                },
+            )
         }
     }
 }

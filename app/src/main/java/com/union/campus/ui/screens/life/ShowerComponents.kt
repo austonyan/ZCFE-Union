@@ -15,8 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -33,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +66,7 @@ import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.PrismValueChip
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.SurfaceLevel
@@ -122,135 +125,81 @@ internal fun ShowerLocationSheet(
     onSelectArea: (String) -> Unit,
 ) {
     val haptics = rememberPrismHaptics()
-    val motion = rememberPrismMotion()
+    // 默认落在第一个未选层级；点上方已选摘要可回到任意已完成层级修改。
+    val autoLevel = when {
+        selectedOrgId.isBlank() -> 0
+        selectedOrgAreaId.isBlank() -> 1
+        selectedBuildingId.isBlank() -> 2
+        else -> 3
+    }
+    var editLevel by remember(visible) { mutableIntStateOf(autoLevel) }
+    val levelLabels = listOf("学校", "校区", "楼栋", "区域")
+    val orgName = orgs.firstOrNull { it.id == selectedOrgId }?.name
+    val orgAreaName = orgAreas.firstOrNull { it.id == selectedOrgAreaId }?.name
+    val buildingName = buildings.firstOrNull { it.id == selectedBuildingId }
+        ?.let { buildingLabel(it.name) }
+    val areaName = areas.firstOrNull { it.id == selectedAreaId }?.let { areaLabel(it) }
+    val hasSummary = (orgName != null && editLevel != 0) ||
+        (orgAreaName != null && editLevel != 1) ||
+        (buildingName != null && editLevel != 2) ||
+        (areaName != null && editLevel != 3)
+
     PrismSnapSheet(visible = visible, onDismiss = onDismiss, paneTitle = "洗浴位置") {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 24.dp),
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item(key = "header") {
-                Column(
-                    Modifier.fillMaxWidth().animateItem(
-                        fadeInSpec = motion.tween(PrismMotion.Quick),
-                        placementSpec = motion.springSmooth(),
-                        fadeOutSpec = motion.tween(PrismMotion.Fast),
-                    ),
-                ) {
-                    Text("洗浴位置", style = pageTitleStyle())
+            Text("洗浴位置", style = pageTitleStyle())
+            Text(
+                "依次选择学校、校区、楼栋和区域",
+                style = footnoteStyle(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (hasSummary) {
+                PrismActionRow {
+                    // 当前展开的层级由下方列表承载，摘要里只放已完成的层级。
+                    if (orgName != null && editLevel != 0) {
+                        PrismValueChip("学校 · $orgName", onClick = { editLevel = 0 })
+                    }
+                    if (orgAreaName != null && editLevel != 1) {
+                        PrismValueChip("校区 · $orgAreaName", onClick = { editLevel = 1 })
+                    }
+                    if (buildingName != null && editLevel != 2) {
+                        PrismValueChip("楼栋 · $buildingName", onClick = { editLevel = 2 })
+                    }
+                    if (areaName != null && editLevel != 3) {
+                        PrismValueChip("区域 · $areaName", onClick = { editLevel = 3 })
+                    }
+                }
+            }
+            SectionHeader(levelLabels[editLevel])
+            when (editLevel) {
+                0 -> LocationOptionList(
+                    options = orgs.map { it.id to it.name },
+                    selectedId = selectedOrgId,
+                    onPick = { haptics.select(); onSelectOrg(it); editLevel = 1 },
+                )
+                1 -> LocationOptionList(
+                    options = orgAreas.map { it.id to it.name },
+                    selectedId = selectedOrgAreaId,
+                    onPick = { haptics.select(); onSelectOrgArea(it); editLevel = 2 },
+                )
+                2 -> LocationOptionList(
+                    options = buildings.map { it.id to buildingLabel(it.name) },
+                    selectedId = selectedBuildingId,
+                    onPick = { haptics.select(); onSelectBuilding(it); editLevel = 3 },
+                )
+                else -> if (areas.isEmpty()) {
                     Text(
-                        "依次选择学校、校区、楼栋和区域",
+                        "暂无可选项",
                         style = footnoteStyle(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-            }
-            if (orgs.isNotEmpty()) {
-                item(key = "org-header") {
-                    SectionHeader(
-                        "学校",
-                        Modifier.animateItem(
-                            fadeInSpec = motion.tween(PrismMotion.Quick),
-                            placementSpec = motion.springSmooth(),
-                            fadeOutSpec = motion.tween(PrismMotion.Fast),
-                        ),
-                    )
-                }
-                item(key = "org-list") {
-                    PrismGroupedList(
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = motion.tween(PrismMotion.Quick),
-                            placementSpec = motion.springSmooth(),
-                            fadeOutSpec = motion.tween(PrismMotion.Fast),
-                        ),
-                    ) {
-                        orgs.forEach { org ->
-                            LocationOption(
-                                title = org.name,
-                                selected = org.id == selectedOrgId,
-                                onClick = { haptics.select(); onSelectOrg(org.id) },
-                            )
-                        }
-                    }
-                }
-            }
-            if (orgAreas.isNotEmpty()) {
-                item(key = "area-header") {
-                    SectionHeader(
-                        "校区",
-                        Modifier.animateItem(
-                            fadeInSpec = motion.tween(PrismMotion.Quick),
-                            placementSpec = motion.springSmooth(),
-                            fadeOutSpec = motion.tween(PrismMotion.Fast),
-                        ),
-                    )
-                }
-                item(key = "area-list") {
-                    PrismGroupedList(
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = motion.tween(PrismMotion.Quick),
-                            placementSpec = motion.springSmooth(),
-                            fadeOutSpec = motion.tween(PrismMotion.Fast),
-                        ),
-                    ) {
-                        orgAreas.forEach { item ->
-                            LocationOption(
-                                title = item.name,
-                                selected = item.id == selectedOrgAreaId,
-                                onClick = { haptics.select(); onSelectOrgArea(item.id) },
-                            )
-                        }
-                    }
-                }
-            }
-            if (buildings.isNotEmpty()) {
-                item(key = "building-header") {
-                    SectionHeader(
-                        "楼栋",
-                        Modifier.animateItem(
-                            fadeInSpec = motion.tween(PrismMotion.Quick),
-                            placementSpec = motion.springSmooth(),
-                            fadeOutSpec = motion.tween(PrismMotion.Fast),
-                        ),
-                    )
-                }
-                item(key = "building-list") {
-                    PrismGroupedList(
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = motion.tween(PrismMotion.Quick),
-                            placementSpec = motion.springSmooth(),
-                            fadeOutSpec = motion.tween(PrismMotion.Fast),
-                        ),
-                    ) {
-                        buildings.forEach { building ->
-                            LocationOption(
-                                title = buildingLabel(building.name),
-                                selected = building.id == selectedBuildingId,
-                                onClick = { haptics.select(); onSelectBuilding(building.id) },
-                            )
-                        }
-                    }
-                }
-            }
-            if (areas.isNotEmpty()) {
-                item(key = "room-header") {
-                    SectionHeader(
-                        "区域",
-                        Modifier.animateItem(
-                            fadeInSpec = motion.tween(PrismMotion.Quick),
-                            placementSpec = motion.springSmooth(),
-                            fadeOutSpec = motion.tween(PrismMotion.Fast),
-                        ),
-                    )
-                }
-                item(key = "room-list") {
-                    PrismGroupedList(
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = motion.tween(PrismMotion.Quick),
-                            placementSpec = motion.springSmooth(),
-                            fadeOutSpec = motion.tween(PrismMotion.Fast),
-                        ),
-                    ) {
+                } else {
+                    PrismGroupedList {
                         areas.forEach { area ->
                             LocationOption(
                                 title = areaLabel(area),
@@ -262,6 +211,31 @@ internal fun ShowerLocationSheet(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LocationOptionList(
+    options: List<Pair<String, String>>,
+    selectedId: String,
+    onPick: (String) -> Unit,
+) {
+    if (options.isEmpty()) {
+        Text(
+            "暂无可选项",
+            style = footnoteStyle(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    PrismGroupedList {
+        options.forEach { (id, title) ->
+            LocationOption(
+                title = title,
+                selected = id == selectedId,
+                onClick = { onPick(id) },
+            )
         }
     }
 }

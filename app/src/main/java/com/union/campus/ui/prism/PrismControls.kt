@@ -16,14 +16,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -62,7 +58,6 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -385,69 +380,6 @@ fun PrismReveal(
         exit = fadeOut(motion.tween(PrismMotion.Fast)),
     ) {
         content()
-    }
-}
-
-/** 单值选项，用于锁定延迟等单选设置。 */
-data class PrismOption(
-    val key: String,
-    val label: String,
-    val subtitle: String? = null,
-)
-
-@Composable
-fun PrismOptionSheet(
-    visible: Boolean,
-    title: String,
-    options: List<PrismOption>,
-    selectedKey: String?,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit,
-    subtitle: String? = null,
-) {
-    val haptics = rememberPrismHaptics()
-    PrismSnapSheet(visible = visible, onDismiss = onDismiss, paneTitle = title) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(title, style = pageTitleStyle(), modifier = Modifier.semantics { heading() })
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    subtitle,
-                    style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            PrismGroupedList(modifier = Modifier.selectableGroup()) {
-                options.forEach { option ->
-                    val selected = option.key == selectedKey
-                    PrismRow(
-                        title = option.label,
-                        subtitle = option.subtitle,
-                        modifier = Modifier.selectable(
-                            selected = selected,
-                            role = Role.RadioButton,
-                            onClick = {
-                                haptics.select()
-                                onSelect(option.key)
-                                onDismiss()
-                            },
-                        ),
-                        trailing = if (selected) {
-                            {
-                                PrismCheckMark(checked = true, modifier = Modifier.clearAndSetSemantics {})
-                            }
-                        } else {
-                            null
-                        },
-                    )
-                }
-            }
-        }
     }
 }
 
