@@ -795,7 +795,12 @@ private fun StaggerItem(shown: Boolean, index: Int, content: @Composable () -> U
 
 /** 小状态胶囊（MetaChip 风格：raised 底、sm8、caption2）。 */
 @Composable
-fun MetaChip(text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
+fun MetaChip(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
     val density = LocalDensity.current
     val shape = remember { PrismShape(PrismCorner.Sm * density.density, 0.4f) }
     Surface(
@@ -807,7 +812,7 @@ fun MetaChip(text: String, modifier: Modifier = Modifier, color: Color = Color.U
         Text(
             text,
             style = caption2Style(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = contentColor,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
         )
     }

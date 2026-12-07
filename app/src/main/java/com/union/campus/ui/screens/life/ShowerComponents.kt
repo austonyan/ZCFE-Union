@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -25,6 +27,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -314,12 +317,32 @@ private fun SelectorRow(
         }
     }
 }
+/**
+ * 设备三态语义色：空闲 = 绿、预约 = 蓝、洗浴中 = 红。
+ * 故障/维护沿用错误色，但图标区分，避免与「洗浴中」混淆。
+ */
 @Composable
 internal fun deviceStatusColors(state: Int, reservedByMe: Boolean): Triple<Color, Color, ImageVector> = when {
-    reservedByMe || state == 2 -> Triple(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, Icons.Rounded.Schedule)
-    state == 0 -> Triple(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.colorScheme.onSurface, Icons.Rounded.WaterDrop)
-    state == 1 -> Triple(MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer, Icons.Rounded.WaterDrop)
-    else -> Triple(MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer, Icons.Rounded.WarningAmber)
+    reservedByMe || state == 2 -> Triple(
+        PrismStatus.infoContainer(),
+        PrismStatus.onInfoContainer(),
+        Icons.Rounded.Schedule,
+    )
+    state == 0 -> Triple(
+        PrismStatus.successContainer(),
+        PrismStatus.onSuccessContainer(),
+        Icons.Rounded.WaterDrop,
+    )
+    state == 1 -> Triple(
+        MaterialTheme.colorScheme.errorContainer,
+        MaterialTheme.colorScheme.onErrorContainer,
+        Icons.Rounded.WaterDrop,
+    )
+    else -> Triple(
+        MaterialTheme.colorScheme.errorContainer,
+        MaterialTheme.colorScheme.onErrorContainer,
+        Icons.Rounded.WarningAmber,
+    )
 }
 
 @Composable
@@ -332,12 +355,12 @@ internal fun DeviceCard(
     val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
     val (targetBadgeBg, targetBadgeTint, statusIcon) = deviceStatusColors(device.state, reservedByMe)
+    // 卡片只保留三态：空闲 / 预约 / 洗浴。计时与剩余时间等细节留在设备详情页。
     val statusText = when {
-        reservedByMe -> "已预约 · 等待启动"
-        device.state == 0 -> "空闲 · 可预约"
-        device.state == 1 -> "使用中 · ${device.remainingText.ifBlank { "计时中" }}"
-        device.state == 2 -> "已预约" + if (device.remainingText.isNotBlank()) " · ${device.remainingText}" else ""
-        else -> "故障/维护"
+        reservedByMe || device.state == 2 -> "预约"
+        device.state == 0 -> "空闲"
+        device.state == 1 -> "洗浴"
+        else -> "故障"
     }
     val bg by animateColorAsState(
         targetValue = targetBadgeBg,
@@ -357,27 +380,35 @@ internal fun DeviceCard(
         containerColor = surfaceColorOf(SurfaceLevel.Card),
         corner = if (reservedByMe) 28f else 16f,
         modifier = modifier,
-        // 每行 4 张卡时列宽较窄，收紧内边距，文字统一单行省略。
-        contentPadding = PaddingValues(10.dp),
+        // 每行 4 张卡时列宽较窄，收紧内边距，图标/号码/状态统一水平居中。
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
     ) {
-        IconBadge(statusIcon, container = bg, tint = onBg)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            device.name,
-            style = headlineStyle(),
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            statusText,
-            style = footnoteStyle(),
-            color = onBg,
-            textAlign = TextAlign.Start,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            IconBadge(statusIcon, container = bg, tint = onBg)
+            Text(
+                device.name,
+                style = headlineStyle(),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Surface(color = bg, shape = RoundedCornerShape(percent = 50)) {
+                Text(
+                    statusText,
+                    style = caption2Style(),
+                    color = onBg,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
     }
 }
 

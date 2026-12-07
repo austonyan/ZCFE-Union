@@ -57,7 +57,9 @@ import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismActionRow
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismErrorState
+import com.union.campus.ui.prism.MetaChip
 import com.union.campus.ui.prism.PrismIconButton
+import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismMotion
@@ -848,6 +850,29 @@ fun ShowerScreen(
                         )
                     }
                 }
+                // 三态统计跟随位置卡，放在其下方并居中；设备网格上方不再重复。
+                if (selectedArea != null) {
+                    Spacer(Modifier.height(8.dp))
+                    PrismActionRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    ) {
+                        MetaChip(
+                            "空闲 ${devices.count { it.state == 0 }}",
+                            color = PrismStatus.successContainer(),
+                            contentColor = PrismStatus.onSuccessContainer(),
+                        )
+                        MetaChip(
+                            "预约 ${devices.count { it.state == 2 }}",
+                            color = PrismStatus.infoContainer(),
+                            contentColor = PrismStatus.onInfoContainer(),
+                        )
+                        MetaChip(
+                            "洗浴 ${devices.count { it.state == 1 }}",
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                }
             }
 
             if (buildings.isEmpty() && areas.isNotEmpty()) {
@@ -936,11 +961,7 @@ fun ShowerScreen(
                 }
             }
 
-            Text(
-                selectedArea?.let { "${it.name} · 空闲 ${it.idleNum}/${it.totalNum}" } ?: "洗浴区域",
-                style = subheadlineStyle(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            // 区域名与空闲数已由上方位置卡承载，这里不再重复标题行。
 
             val devicesPhase: ShowerDevicesPhase = when {
                 loading -> ShowerDevicesPhase.Loading
@@ -981,16 +1002,6 @@ fun ShowerScreen(
                     // AnimatedContent 的内容层是层叠容器，不继承外层 Column 的排版：
                     // 提示行 / 设备标题 / 设备网格必须自己用 Column 串起来。
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val using = devices.count { it.state == 1 }
-                    val reserved = devices.count { it.state == 2 }
-                    PrismActionRow {
-                        com.union.campus.ui.prism.MetaChip("空闲 $idleCount", color = MaterialTheme.colorScheme.primaryContainer)
-                        com.union.campus.ui.prism.MetaChip("使用中 $using")
-                        com.union.campus.ui.prism.MetaChip("已预约 $reserved")
-                        if (queueNumAtArea > 0) {
-                            com.union.campus.ui.prism.MetaChip("排队 $queueNumAtArea")
-                        }
-                    }
                     SectionHeader("设备")
                     Column(
                         Modifier
