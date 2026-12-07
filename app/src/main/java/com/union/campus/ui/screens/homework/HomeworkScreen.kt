@@ -576,8 +576,11 @@ internal fun HomeworkReadyContent(
     modifier: Modifier = Modifier,
 ) {
     val visible = if (showAll) snapshot.items else snapshot.pending
+    // 通知：未读在两种筛选下都要看得到；已读只在「全部」回看，避免「未交」被旧通知占位。
+    val unreadNotices = snapshot.unreadNotices
+    val visibleNotices = if (showAll) snapshot.notices else unreadNotices
     val motion = rememberPrismMotion()
-    // 行内详情一次只展开一条；换筛选、转屏后仍记得展开的是谁。
+    // 行内详情一次只展开一条（作业与通知共用）；换筛选、转屏后仍记得展开的是谁。
     var expandedKey by rememberSaveable { mutableStateOf<String?>(null) }
     LazyColumn(
         modifier = modifier.fillMaxSize().pageWidth(),
@@ -687,22 +690,67 @@ internal fun HomeworkReadyContent(
                 }
             }
         }
-        if (snapshot.notices.isNotEmpty()) {
+        // 「未交」下始终保留通知区：没有未读也要给出“暂无未读通知”；
+        // 「全部」下只在确有通知时出现，已读随全部列出，避免空页多一块死区。
+        if (!showAll || snapshot.notices.isNotEmpty()) {
             item(key = "notices") {
                 PrismSection(
-                    title = "学习通通知 · ${snapshot.unreadNotices.size} 条未读",
+                    title = if (unreadNotices.isEmpty()) {
+                        "学习通通知 · 暂无未读通知"
+                    } else {
+                        "学习通通知 · ${unreadNotices.size} 条未读"
+                    },
                     modifier = Modifier.animateItem(
                         fadeInSpec = motion.tween(PrismMotion.Quick),
                         placementSpec = motion.springSmooth(),
                         fadeOutSpec = motion.tween(PrismMotion.Fast),
                     ),
                 ) {
-                    PrismGroupedList(
-                        modifier = Modifier
-                            .prismEdge(prismShape(PrismShapeRole.GroupOuter))
-                            .animateContentSize(motion.tween(PrismMotion.Quick)),
-                    ) {
-                        snapshot.notices.take(5).forEach { notice -> NoticeRow(notice) }
+                    if (visibleNotices.isEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                "暂无未读通知",
+                                style = subheadlineStyle(),
+                                color = PrismTextRole.Secondary.color(),
+                            )
+                            Text(
+                                "切到「全部」可以回看已读通知。",
+                                style = footnoteStyle(),
+                                color = PrismTextRole.Secondary.color(),
+                            )
+                        }
+                    } else {
+                        PrismGroupedList(
+                            modifier = Modifier
+                                .prismEdge(prismShape(PrismShapeRole.GroupOuter))
+                                .animateContentSize(motion.tween(PrismMotion.Quick)),
+                        ) {
+                            visibleNotices.take(5).forEach { notice ->
+                                val noticeKey = "notice:${notice.noticeId}"
+                                val expanded = expandedKey == noticeKey
+                                Column(
+                                    modifier = Modifier.animateContentSize(
+                                        motion.tween(PrismMotion.Quick),
+                                    ),
+                                ) {
+                                    NoticeRow(
+                                        notice = notice,
+                                        expanded = expanded,
+                                        onToggle = {
+                                            expandedKey = if (expanded) null else noticeKey
+                                        },
+                                    )
+                                    if (expanded) {
+                                        NoticeExpandedDetail(notice)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -725,28 +773,74 @@ internal fun HomeworkReadyContent(
     }
 }
 
-/** 通知行：未读标出来，正文压成一行副标题；全文仍以学习通为准。 */
+/** 通知行：未读标出来，正文压成一行副标题；点击展开全文，再点收起。 */
 @Composable
-private fun NoticeRow(notice: XxtNotice) {
+private fun NoticeRow(notice: XxtNotice, expanded: Boolean, onToggle: () -> Unit) {
     PrismRow(
         title = notice.title,
         subtitle = listOfNotNull(
             notice.sender.takeIf { it.isNotBlank() },
             formatNoticeTime(notice.publishTime).takeIf { it.isNotBlank() },
-            notice.content.take(48).takeIf { it.isNotBlank() },
+            // 展开后正文全文由详情区承担，副标题不再重复截断预览。
+            notice.content.take(48).takeIf { it.isNotBlank() && !expanded },
         ).joinToString(" · "),
         leading = { IconBadge(Icons.Rounded.Notifications) },
-        trailing = if (notice.read) null else {
-            {
-                Text(
-                    "未读",
-                    style = footnoteStyle(),
-                    color = PrismTextRole.Accent.color(),
+        onClick = onToggle,
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!notice.read) {
+                    Text(
+                        "未读",
+                        style = footnoteStyle(),
+                        color = PrismTextRole.Accent.color(),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                Icon(
+                    imageVector = Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = PrismTextRole.Secondary.color(),
+                    modifier = Modifier
+                        .size(16.dp)
+                        .rotate(if (expanded) 180f else 0f),
                 )
             }
         },
-        subtitleMaxLines = 2,
+        subtitleMaxLines = if (expanded) 1 else 2,
+        modifier = Modifier.semantics { stateDescription = if (expanded) "已展开" else "已收起" },
     )
+}
+
+/** 通知展开详情：全文 + 发送者/时间，空值不占行；正文只陈列学习通给出的原文。 */
+@Composable
+private fun NoticeExpandedDetail(notice: XxtNotice) {
+    val lines = buildList {
+        if (notice.sender.isNotBlank()) add("发送者：${notice.sender}")
+        formatNoticeTime(notice.publishTime).takeIf { it.isNotBlank() }?.let { add("时间：$it") }
+        if (notice.read) add("状态：已读")
+    }
+    if (lines.isEmpty() && notice.content.isBlank()) return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        lines.forEach { line ->
+            Text(
+                text = line,
+                style = footnoteStyle(),
+                color = PrismTextRole.Secondary.color(),
+            )
+        }
+        if (notice.content.isNotBlank()) {
+            Text(
+                notice.content,
+                style = subheadlineStyle(),
+                color = PrismTextRole.Primary.color(),
+            )
+        }
+    }
 }
 
 /** completeTime 是毫秒时间戳；解析不了就原样留空，不猜时间。 */
