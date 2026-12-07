@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.WaterDrop
@@ -36,13 +35,10 @@ import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ShowerSessionState
 import com.union.campus.ui.common.launchUi
-import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
-import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSwitch
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.bodyStyle
@@ -56,7 +52,7 @@ import kotlinx.coroutines.delay
 // ---------------- 洗浴会话 ----------------
 
 /**
- * 洗浴中全屏页：计时、计费提示、屏幕常亮与结束洗浴。
+ * 洗浴中全屏页：计时、屏幕常亮与结束洗浴。
  *
  * 洗浴进行中不允许跳转其他页面：本页没有返回箭头、没有账单入口，系统返回键只弹
  * 结束确认。唯一出口是「结束洗浴」，成功后回到进入前的页面。
@@ -166,13 +162,6 @@ fun ShowerSessionScreen(
                     "${session.buildingName} ${session.areaName}".trim(),
                     style = subheadlineStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            PrismGroupedList {
-                PrismRow(
-                    title = "计费说明",
-                    subtitle = "费用以最终账单为准",
-                    leading = { IconBadge(Icons.Rounded.Info) },
                 )
             }
             PrismCard(
