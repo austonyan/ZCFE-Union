@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +48,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
 import com.union.campus.BuildConfig
+import com.union.campus.data.remote.update.AppUpdateInstaller
 import com.union.campus.data.remote.update.AppRelease
 import com.union.campus.data.remote.update.stripHtmlComments
 import com.union.campus.data.remote.update.UpdateCheckResult
@@ -57,12 +60,14 @@ import com.union.campus.ui.common.openExternalLink
 import com.union.campus.ui.prism.CardHeader
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
-import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismRecordEntry
+import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
+import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.footnoteStyle
@@ -76,6 +81,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private sealed interface UpdateDownloadState {
+    data object Idle : UpdateDownloadState
+    data class Downloading(val downloaded: Long, val total: Long) : UpdateDownloadState
+}
+
 /** 关于：版本与检查更新、外部链接、作者版权、数据来源与开源许可入口。 */
 @Composable
 fun AboutScreen(
@@ -85,8 +95,10 @@ fun AboutScreen(
 ) {
     val messenger = LocalPrismMessenger.current
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var checking by remember { mutableStateOf(false) }
     var latestRelease by remember { mutableStateOf<AppRelease?>(null) }
+    var downloadState by remember { mutableStateOf<UpdateDownloadState>(UpdateDownloadState.Idle) }
 
     // 品牌卡外圈扫光：主题色沿 conic 渐变绕卡旋转；卡内保持纯色。
     // 默认 Teal 主题的 primary/secondary/tertiary 色相与明度都太接近，整圈扫光会读成
@@ -137,8 +149,10 @@ fun AboutScreen(
                 when (result) {
                     is UpdateCheckResult.UpToDate ->
                         messenger.info("已是最新版本 · v${result.currentVersion}")
-                    is UpdateCheckResult.NewerAvailable ->
+                    is UpdateCheckResult.NewerAvailable -> {
+                        downloadState = UpdateDownloadState.Idle
                         latestRelease = result.release
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -150,17 +164,55 @@ fun AboutScreen(
         }
     }
 
-    latestRelease?.let { release ->
-        PrismAlertDialog(
-            title = "发现新版本 v${release.version}",
-            body = releaseNotesPreview(release.notes),
-            confirmText = "去下载",
-            onConfirm = {
+    fun downloadAndInstall(release: AppRelease) {
+        if (downloadState is UpdateDownloadState.Downloading) return
+        if (!AppUpdateInstaller.canInstallPackages(context)) {
+            val opened = AppUpdateInstaller.openInstallPermissionSettings(context)
+            if (opened) {
+                messenger.info("请允许本应用安装未知应用，然后再次点击「下载并安装」")
+            } else {
+                messenger.error("无法打开安装权限设置，请在系统设置中允许本应用安装未知应用")
+            }
+            return
+        }
+        downloadState = UpdateDownloadState.Downloading(downloaded = 0L, total = -1L)
+        scope.launch {
+            try {
+                val apk = withContext(Dispatchers.IO) {
+                    AppUpdateInstaller.downloadApk(context, release) { downloaded, total ->
+                        withContext(Dispatchers.Main.immediate) {
+                            downloadState = UpdateDownloadState.Downloading(downloaded, total)
+                        }
+                    }
+                }
                 latestRelease = null
-                openUrl(release.pageUrl)
+                downloadState = UpdateDownloadState.Idle
+                AppUpdateInstaller.install(context, apk)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                downloadState = UpdateDownloadState.Idle
+                messenger.error("更新下载失败，请稍后重试")
+            }
+        }
+    }
+
+    latestRelease?.let { release ->
+        PrismSnapSheet(
+            visible = true,
+            onDismiss = {
+                if (downloadState !is UpdateDownloadState.Downloading) {
+                    latestRelease = null
+                }
             },
-            onDismiss = { latestRelease = null },
-        )
+            paneTitle = "发现新版本 v${release.version}",
+        ) {
+            UpdateReleaseSheet(
+                release = release,
+                downloadState = downloadState,
+                onDownloadAndInstall = { downloadAndInstall(release) },
+            )
+        }
     }
 
     UnionScreenScaffold(
@@ -319,20 +371,118 @@ fun AboutScreen(
     }
 }
 
-/** 发布说明取前几行，过长的 Markdown 留在发布页里看。 */
-private fun releaseNotesPreview(notes: String): String {
-    val cleaned = stripHtmlComments(notes)
+/** 将 Release Markdown 按小节转成可滚动的 PrismRecordTable 行。 */
+private fun releaseNoteEntries(notes: String): List<PrismRecordEntry> {
+    val lines = stripHtmlComments(notes)
         .lines()
-        .map {
-            it.trim()
-                // 去掉 markdown 标题井号、加粗与行内代码标记，弹窗里按纯文本展示。
-                .replace(Regex("^#{1,6}\\s*"), "")
-                .replace("**", "")
-                .replace("`", "")
+        .map(String::trim)
+        .filter(String::isNotEmpty)
+    val sections = mutableListOf<PrismRecordEntry>()
+    var title = "更新内容"
+    var body = mutableListOf<String>()
+
+    fun flush() {
+        if (body.isNotEmpty()) {
+            sections += PrismRecordEntry(title = title, detail = body.joinToString("\n"))
+            body = mutableListOf()
         }
-        .filter { it.isNotEmpty() }
-        .joinToString("\n")
-        .trim()
-    if (cleaned.isBlank()) return "打开发布页查看本次更新内容。"
-    return if (cleaned.length > 320) cleaned.take(320).trimEnd() + "…" else cleaned
+    }
+
+    lines.forEach { line ->
+        if (line.startsWith("#")) {
+            flush()
+            title = line.replace(Regex("^#{1,6}\\s*"), "").cleanReleaseNoteText()
+        } else {
+            body += line.cleanReleaseNoteText()
+        }
+    }
+    flush()
+    return sections.ifEmpty {
+        listOf(PrismRecordEntry("更新内容", "本次更新暂无详细说明。"))
+    }
+}
+
+private fun String.cleanReleaseNoteText(): String = trim()
+    .removePrefix("> ")
+    .replace(Regex("^[-*+]\\s+"), "")
+    .replace(Regex("^\\d+[.)]\\s+"), "")
+    .replace(Regex("\\[([^]]+)]\\([^)]*\\)"), "$1")
+    .replace("**", "")
+    .replace("__", "")
+    .replace("`", "")
+
+@Composable
+private fun UpdateReleaseSheet(
+    release: AppRelease,
+    downloadState: UpdateDownloadState,
+    onDownloadAndInstall: () -> Unit,
+) {
+    val entries = remember(release.notes) { releaseNoteEntries(release.notes) }
+    val notesScroll = rememberScrollState()
+    val downloading = downloadState is UpdateDownloadState.Downloading
+    val progressText = when (val state = downloadState) {
+        UpdateDownloadState.Idle -> null
+        is UpdateDownloadState.Downloading -> if (state.total > 0L) {
+            "正在下载 ${((state.downloaded * 100) / state.total).toInt().coerceIn(0, 100)}%"
+        } else {
+            "正在下载…"
+        }
+    }
+    val buttonText = when {
+        release.apkUrl.isNullOrBlank() -> "暂无安装包"
+        downloading -> "正在下载"
+        else -> "下载并安装"
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("发现新版本 v${release.version}", style = pageTitleStyle())
+        Text(
+            "更新说明",
+            style = subheadlineStyle(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .heightIn(max = 320.dp)
+                .verticalScroll(notesScroll),
+        ) {
+            PrismRecordTable(
+                entries = entries,
+                leading = Icons.Outlined.Description,
+                modifier = Modifier.fillMaxWidth(),
+                subtitleMaxLines = Int.MAX_VALUE,
+                titleMaxLines = Int.MAX_VALUE,
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        if (progressText != null) {
+            Text(
+                progressText,
+                style = footnoteStyle(),
+                color = MaterialTheme.colorScheme.primary,
+            )
+        } else if (release.apkUrl.isNullOrBlank()) {
+            Text(
+                "本次 Release 没有可用的 APK 安装包。",
+                style = footnoteStyle(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        PrismButton(
+            onClick = onDownloadAndInstall,
+            enabled = !downloading && !release.apkUrl.isNullOrBlank(),
+            loading = downloading,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(Icons.Outlined.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(buttonText)
+        }
+    }
 }

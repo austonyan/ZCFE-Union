@@ -2,6 +2,7 @@ package com.union.campus.data.remote.update
 
 import com.union.campus.data.remote.HttpBase
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
@@ -14,6 +15,7 @@ data class AppRelease(
     val pageUrl: String,
     val notes: String,
     val publishedAt: String,
+    val apkUrl: String? = null,
 )
 
 sealed interface UpdateCheckResult {
@@ -23,7 +25,7 @@ sealed interface UpdateCheckResult {
 
 /**
  * 检查更新：只读拉取 GitHub 最新 Release，与当前 versionName 比较。
- * 不做自动下载；发现新版本时由关于页引导用户去发布页。
+ * 同时提取 Release 中的 APK 资产，交给关于页在应用内下载与安装。
  */
 object UpdateChecker {
 
@@ -59,6 +61,23 @@ object UpdateChecker {
                     ?: ReleasesPage,
                 notes = stripHtmlComments(root["body"]?.jsonPrimitive?.content.orEmpty()),
                 publishedAt = root["published_at"]?.jsonPrimitive?.content.orEmpty(),
+                apkUrl = root["assets"]?.jsonArray
+                    ?.mapNotNull { asset ->
+                        val objectValue = asset.jsonObject
+                        val name = objectValue["name"]?.jsonPrimitive?.content.orEmpty()
+                        val url = objectValue["browser_download_url"]?.jsonPrimitive?.content
+                            ?.takeIf { it.isNotBlank() }
+                        (name to url?.takeIf { name.endsWith(".apk", ignoreCase = true) })
+                    }
+                    ?.firstOrNull { (name, url) -> url != null && name.startsWith("ZCFE-Union-") }
+                    ?.second
+                    ?: root["assets"]?.jsonArray
+                        ?.firstNotNullOfOrNull { asset ->
+                            val objectValue = asset.jsonObject
+                            val name = objectValue["name"]?.jsonPrimitive?.content.orEmpty()
+                            objectValue["browser_download_url"]?.jsonPrimitive?.content
+                                ?.takeIf { name.endsWith(".apk", ignoreCase = true) && it.isNotBlank() }
+                        },
             )
             val current = normalizeVersion(currentVersion)
             return if (compareVersions(release.version, current) > 0) {

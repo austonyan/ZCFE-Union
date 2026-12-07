@@ -234,6 +234,7 @@ fun PrismRow(
     trailing: @Composable (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     subtitleMaxLines: Int = 2,
+    titleMaxLines: Int = 2,
 ) {
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         Row(
@@ -257,7 +258,7 @@ fun PrismRow(
                     title,
                     style = bodyStyle(),
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
+                    maxLines = titleMaxLines,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (!subtitle.isNullOrBlank()) {

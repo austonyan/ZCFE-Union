@@ -26,7 +26,6 @@ import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.SurfaceLevel
-import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
@@ -61,8 +60,8 @@ fun ShowerReservationScreen(
     BackHandler { backAttempted = true }
     if (backAttempted) {
         PrismAlertDialog(
-            title = "预约已锁定",
-            body = "请先启动设备或取消预约，再离开本页。",
+            title = "已预约",
+            body = "请先启动设备或取消预约。",
             confirmText = "知道了",
             dismissText = null,
             onConfirm = { backAttempted = false },
@@ -79,20 +78,19 @@ fun ShowerReservationScreen(
 
     ShowerLockedScaffold(
         icon = Icons.Rounded.Schedule,
-        title = "预约已锁定",
-        subtitle = "启动设备或取消预约前，本页不会离开",
+        title = "已预约",
         modifier = modifier,
         primaryMetric = {
             LockedMetricCard(
                 // 倒计时是纯数字展示，固定阿拉伯数字与冒号，不随设备语言漂移。
                 value = String.format(Locale.ROOT, "%02d:%02d", remaining / 60, remaining % 60),
-                label = "剩余预约时间",
+                label = "剩余时间",
                 progress = fraction,
                 accent = timerColor,
                 supporting = if (remaining > 0) {
-                    "请在倒计时内启动设备。超时后应用会尝试释放预约，结果以页面状态为准。"
+                    "请在倒计时内启动设备。"
                 } else {
-                    "预约已过期，正在释放预约。若页面未自动退出，可手动取消预约。"
+                    "预约已过期，未退出时请取消预约。"
                 },
                 supportingAccent = if (urgent) PrismStatus.warning() else null,
             )
@@ -138,7 +136,6 @@ fun ShowerReservationScreen(
                 Text("取消预约")
             }
         },
-        footer = "预约期间已暂停其他设备的预约与排队，避免同时占用设备。",
     )
 }
 

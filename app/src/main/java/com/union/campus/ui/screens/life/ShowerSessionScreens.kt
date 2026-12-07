@@ -2,7 +2,6 @@ package com.union.campus.ui.screens.life
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,10 +44,8 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSwitch
-import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.bodyStyle
-import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.subheadlineStyle
@@ -142,14 +139,13 @@ fun ShowerSessionScreen(
 
     ShowerLockedScaffold(
         icon = Icons.Rounded.WaterDrop,
-        title = "洗浴进行中",
-        subtitle = "本页已锁定，结束洗浴前无法切换到其他页面",
+        title = "洗浴中",
         modifier = modifier,
         primaryMetric = {
             LockedMetricCard(
                 // 时钟是纯数字展示，用 ROOT 固定阿拉伯数字与冒号，不随设备语言漂移。
                 value = String.format(Locale.ROOT, "%02d:%02d", elapsedSec / 60, elapsedSec % 60),
-                label = "已使用时长",
+                label = "已用时长",
                 // 洗浴中无剩余比例概念，用整圈表达“持续进行”，与预约页共用同一环。
                 progress = 1f,
             )
@@ -172,11 +168,10 @@ fun ShowerSessionScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            SectionHeader("计费提示")
             PrismGroupedList {
                 PrismRow(
-                    title = "已使用时长",
-                    subtitle = "按实际时长计费，以最终账单为准",
+                    title = "计费说明",
+                    subtitle = "费用以最终账单为准",
                     leading = { IconBadge(Icons.Rounded.Info) },
                 )
             }
@@ -208,14 +203,7 @@ fun ShowerSessionScreen(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("屏幕常亮", style = bodyStyle())
-                        Text(
-                            "停留本页时不自动锁屏",
-                            style = footnoteStyle(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text("屏幕常亮", style = bodyStyle(), modifier = Modifier.weight(1f))
                     PrismSwitch(
                         checked = keepScreenOn,
                         interactive = false,
@@ -236,6 +224,5 @@ fun ShowerSessionScreen(
                 Text("结束洗浴")
             }
         },
-        footer = "结束后将返回上一页，账单可在生活页重新查看。",
     )
 }

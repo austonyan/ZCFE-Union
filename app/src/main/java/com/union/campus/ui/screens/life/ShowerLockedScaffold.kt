@@ -46,10 +46,10 @@ import com.union.campus.ui.prism.surfaceColorOf
 internal fun ShowerLockedScaffold(
     icon: ImageVector,
     title: String,
-    subtitle: String,
     primaryMetric: @Composable ColumnScope.() -> Unit,
     actions: @Composable ColumnScope.() -> Unit,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
     details: @Composable ColumnScope.() -> Unit = {},
     footer: String? = null,
 ) {
@@ -67,7 +67,7 @@ internal fun ShowerLockedScaffold(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // 统一锁定头部：图标容器 + 标题 + 不可离开说明。
+            // 统一头部：图标、标题与可选说明。
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -80,11 +80,13 @@ internal fun ShowerLockedScaffold(
                 )
                 Column(Modifier.weight(1f)) {
                     Text(title, style = headlineStyle(), color = MaterialTheme.colorScheme.onSurface)
-                    Text(
-                        subtitle,
-                        style = footnoteStyle(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            subtitle,
+                            style = footnoteStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 

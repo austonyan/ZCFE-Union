@@ -1,8 +1,6 @@
 package com.union.campus.ui.screens.study
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,11 +42,15 @@ import com.union.campus.ui.common.TimetableSchedulePicker
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.PrismCard
-import com.union.campus.ui.prism.PrismChip
+import com.union.campus.ui.prism.PrismRecordEntry
+import com.union.campus.ui.prism.PrismRecordTable
+import com.union.campus.ui.prism.PrismRow
+import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
+import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.subheadlineStyle
 
 /** 课表设置：教学楼作息与完整节次时间预览。 */
@@ -61,6 +64,7 @@ fun TimetableSettingsScreen(
     val savedSemesterDm by settings.timetableSemesterDm.collectAsState(initial = "")
     var currentSemesterDm by remember { mutableStateOf("") }
     var semesters by remember { mutableStateOf<List<Semester>>(emptyList()) }
+    var semesterSheetOpen by remember { mutableStateOf(false) }
     val activeSemesterDm = savedSemesterDm.ifBlank { currentSemesterDm }
     val activeSemesterLabel = semesters.firstOrNull { it.dm == activeSemesterDm }?.name
         ?: activeSemesterDm.ifBlank { "未同步" }
@@ -113,37 +117,19 @@ fun TimetableSettingsScreen(
                     )
                 }
             } else {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        // chip 是单选组：补分组语义，读屏会播报「第 N 项，共 M 项」。
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                PrismCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(0.dp),
                 ) {
-                    PrismChip(
-                        label = "跟随教务",
-                        selected = savedSemesterDm.isBlank(),
-                        onClick = {
-                            if (savedSemesterDm.isNotBlank()) {
-                                launchUi { settings.setTimetableSemesterDm("") }
-                            }
-                        },
+                    PrismRow(
+                        title = activeSemesterLabel,
+                        subtitle = if (savedSemesterDm.isBlank()) "跟随教务当前学期" else "已固定此学期",
+                        leading = { IconBadge(Icons.Rounded.Event) },
+                        onClick = { semesterSheetOpen = true },
                     )
-                    semesters.take(8).forEach { sem ->
-                        PrismChip(
-                            label = sem.shortLabel,
-                            selected = savedSemesterDm.isNotBlank() && sem.dm == activeSemesterDm,
-                            onClick = {
-                                if (savedSemesterDm != sem.dm) {
-                                    launchUi { settings.setTimetableSemesterDm(sem.dm) }
-                                }
-                            },
-                        )
-                    }
                 }
                 Text(
-                    "当前：$activeSemesterLabel${if (savedSemesterDm.isBlank()) "（跟随教务）" else ""}",
+                    "点击上方选择学期，列表支持滑动查看全部学期",
                     style = footnoteStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -218,6 +204,65 @@ fun TimetableSettingsScreen(
             }
 
             Spacer(Modifier.height(12.dp))
+        }
+    }
+
+    if (semesters.isNotEmpty()) {
+        val semesterEntries = buildList {
+            add(
+                PrismRecordEntry(
+                    title = "跟随教务",
+                    detail = "当前：$activeSemesterLabel",
+                    selected = savedSemesterDm.isBlank(),
+                    key = "",
+                ),
+            )
+            semesters.forEach { semester ->
+                add(
+                    PrismRecordEntry(
+                        title = semester.name,
+                        detail = buildString {
+                            append(semester.shortLabel)
+                            if (semester.isCurrent) append(" · 当前学期")
+                        },
+                        selected = savedSemesterDm == semester.dm,
+                        key = semester.dm,
+                    ),
+                )
+            }
+        }
+        PrismSnapSheet(
+            visible = semesterSheetOpen,
+            onDismiss = { semesterSheetOpen = false },
+            paneTitle = "选择学期",
+        ) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("选择学期", style = headlineStyle())
+                Text(
+                    "跟随教务会自动使用教务当前学期",
+                    style = footnoteStyle(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                PrismRecordTable(
+                    entries = semesterEntries,
+                    leading = Icons.Rounded.Event,
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                    onEntryClick = { entry ->
+                        val target = entry.key.orEmpty()
+                        if (savedSemesterDm != target) {
+                            launchUi { settings.setTimetableSemesterDm(target) }
+                        }
+                        semesterSheetOpen = false
+                    },
+                )
+            }
         }
     }
 }
