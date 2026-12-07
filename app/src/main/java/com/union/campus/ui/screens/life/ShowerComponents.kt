@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Shower
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.DropdownMenu
@@ -318,25 +319,25 @@ private fun SelectorRow(
     }
 }
 /**
- * 设备三态语义色：空闲 = 绿、预约 = 蓝、洗浴中 = 红。
- * 故障/维护沿用错误色，但图标区分，避免与「洗浴中」混淆。
+ * 设备与统计标签共用主题三态色：空闲 = 主色、预约 = 次色、洗浴中 = 第三色。
+ * 故障/维护使用错误色，与正常洗浴状态区分。
  */
 @Composable
 internal fun deviceStatusColors(state: Int, reservedByMe: Boolean): Triple<Color, Color, ImageVector> = when {
     reservedByMe || state == 2 -> Triple(
-        PrismStatus.infoContainer(),
-        PrismStatus.onInfoContainer(),
+        MaterialTheme.colorScheme.secondaryContainer,
+        MaterialTheme.colorScheme.onSecondaryContainer,
         Icons.Rounded.Schedule,
     )
     state == 0 -> Triple(
-        PrismStatus.successContainer(),
-        PrismStatus.onSuccessContainer(),
+        MaterialTheme.colorScheme.primaryContainer,
+        MaterialTheme.colorScheme.onPrimaryContainer,
         Icons.Rounded.WaterDrop,
     )
     state == 1 -> Triple(
-        MaterialTheme.colorScheme.errorContainer,
-        MaterialTheme.colorScheme.onErrorContainer,
-        Icons.Rounded.WaterDrop,
+        MaterialTheme.colorScheme.tertiaryContainer,
+        MaterialTheme.colorScheme.onTertiaryContainer,
+        Icons.Rounded.Shower,
     )
     else -> Triple(
         MaterialTheme.colorScheme.errorContainer,

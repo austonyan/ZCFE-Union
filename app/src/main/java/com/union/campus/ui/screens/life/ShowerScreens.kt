@@ -59,7 +59,6 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.MetaChip
 import com.union.campus.ui.prism.PrismIconButton
-import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismMotion
@@ -856,21 +855,14 @@ fun ShowerScreen(
                     PrismActionRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     ) {
-                        MetaChip(
-                            "空闲 ${devices.count { it.state == 0 }}",
-                            color = PrismStatus.successContainer(),
-                            contentColor = PrismStatus.onSuccessContainer(),
-                        )
-                        MetaChip(
-                            "预约 ${devices.count { it.state == 2 }}",
-                            color = PrismStatus.infoContainer(),
-                            contentColor = PrismStatus.onInfoContainer(),
-                        )
-                        MetaChip(
-                            "洗浴 ${devices.count { it.state == 1 }}",
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        )
+                        listOf(0 to "空闲", 2 to "预约", 1 to "洗浴").forEach { (state, label) ->
+                            val (container, contentColor) = deviceStatusColors(state, reservedByMe = false)
+                            MetaChip(
+                                "$label ${devices.count { it.state == state }}",
+                                color = container,
+                                contentColor = contentColor,
+                            )
+                        }
                     }
                 }
             }
