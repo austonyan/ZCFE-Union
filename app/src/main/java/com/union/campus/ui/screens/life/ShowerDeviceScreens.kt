@@ -1,9 +1,6 @@
 package com.union.campus.ui.screens.life
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -94,7 +91,13 @@ fun DeviceDetailScreen(
     LaunchedEffect(device.uuid) {
         while (true) {
             kotlinx.coroutines.delay(15_000)
-            reservation = runCatching { shower.refreshReservation() }.getOrNull()
+            val latest = runCatching { shower.refreshReservation() }.getOrNull()
+            if (latest != null) {
+                reservation = latest
+            } else if ((reservation?.expiresAt ?: 0L) <= System.currentTimeMillis()) {
+                // 只有本地倒计时也已结束才退出锁定页，避免一次网络抖动把预约页误解锁。
+                reservation = null
+            }
         }
     }
 
@@ -128,6 +131,48 @@ fun DeviceDetailScreen(
             runCatching { shower.cancelReserve(r.deviceUuid) }
             reservation = runCatching { shower.refreshReservation() }.getOrNull()
             messenger.warning("预约已超时，已尝试取消。请稍后查看预约状态")
+        }
+    }
+
+    /**
+     * 全屏锁定页的「启动设备」：用预约数据启动被预约的那台设备。
+     *
+     * 从详情页进入锁定页后当前设备可能已不是预约设备（例如先预约 A、再打开 B 的详情），
+     * 因此这里只依赖预约里的 uuid/name 构造启动目标，不读取区域设备列表。
+     */
+    fun startLockedReservation() {
+        if (reservationBusy) return
+        reservationBusy = true
+        launchUi {
+            try {
+                val latest = shower.refreshReservation()
+                if (latest == null) {
+                    reservation = null
+                    result = "预约已超时或取消，请重新预约"
+                    return@launchUi
+                }
+                reservation = latest
+                val target = ShowerDevice(
+                    uuid = latest.deviceUuid,
+                    name = latest.deviceName,
+                    state = 2,
+                )
+                shower.startShower(target, latest.areaName.ifBlank { areaName }, buildingName)
+                reservation = null
+                expiredGuard = null
+                haptics.success()
+                onOpenSession()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: AppError) {
+                result = e.userMessage
+                reservation = runCatching { shower.refreshReservation() }.getOrNull()
+            } catch (e: Exception) {
+                result = "启动失败：${e.userFacingMessage()}"
+                reservation = runCatching { shower.refreshReservation() }.getOrNull()
+            } finally {
+                reservationBusy = false
+            }
         }
     }
 
@@ -186,6 +231,22 @@ fun DeviceDetailScreen(
             onConfirm = { result = null }, onDismiss = { result = null })
     }
 
+    // 预约存在时整页切换为全屏锁定页：与洗浴中页共用同一骨架，系统返回也只提示。
+    // 启动走 startLockedReservation()，以预约数据定位设备，而不是详情页当前的 device。
+    val lockedReservation = reservation
+    if (lockedReservation != null) {
+        ShowerReservationScreen(
+            reservation = lockedReservation,
+            buildingName = buildingName,
+            busy = reservationBusy,
+            onStart = ::startLockedReservation,
+            onCancel = ::cancelReservation,
+            onExpired = ::reservationExpired,
+            modifier = Modifier.fillMaxSize(),
+        )
+        return
+    }
+
     val reservedHere = reservation?.deviceUuid == device.uuid
 
     UnionScreenScaffold(
@@ -242,22 +303,6 @@ fun DeviceDetailScreen(
                     tone = PrismNoticeTone.Info,
                     icon = Icons.Rounded.Schedule,
                 )
-            }
-            AnimatedVisibility(
-                visible = reservedHere && activeSession == null,
-                enter = fadeIn(motion.tween(PrismMotion.Quick)),
-                exit = fadeOut(motion.tween(PrismMotion.Fast)),
-            ) {
-                // 高度由外层 animateContentSize 统一过渡；这里只负责淡入淡出。
-                reservation?.let { r ->
-                    ReservationCard(
-                        reservation = r,
-                        busy = reservationBusy,
-                        onStart = { startConfirm = true },
-                        onCancel = ::cancelReservation,
-                        onExpired = ::reservationExpired,
-                    )
-                }
             }
             SectionHeader("设备状态")
             PrismGroupedList {
