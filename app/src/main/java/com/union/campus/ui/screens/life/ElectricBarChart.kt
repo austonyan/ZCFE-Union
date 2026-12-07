@@ -233,7 +233,10 @@ internal fun axisLabelStep(count: Int, widthPx: Int, widestLabelPx: Int, gapPx: 
     return maxOf(byWidth, byCount)
 }
 
-/** 要画标签的下标：从最后一天往前数，保证最新日期一定有一个。 */
+/**
+ * 要画标签的下标：从最后一天往前数，保证最新日期一定有一个。
+ * 保留给单测/兼容；界面改用 [axisTickIndicesEven] 以获得首尾覆盖的对称轴。
+ */
 internal fun axisTickIndices(count: Int, step: Int): List<Int> {
     if (count <= 0) return emptyList()
     val last = count - 1
@@ -241,10 +244,28 @@ internal fun axisTickIndices(count: Int, step: Int): List<Int> {
 }
 
 /**
+ * 在 `[0, count-1]` 上均匀取 [labels] 个下标，且一定包含首尾。
+ *
+ * 日期轴不能像「只从最后一天往前数」那样把左侧留空：本函数让首日与最新日
+ * 都成为刻度，中间按 `(count-1)/(labels-1)` 取整，因此相邻间隔最多只差一格，
+ * 视觉上等距、左右对称。取整可能产生重复下标，用 distinct 去重。
+ */
+internal fun axisTickIndicesEven(count: Int, labels: Int): List<Int> {
+    if (count <= 0) return emptyList()
+    if (count == 1) return listOf(0)
+    val n = labels.coerceIn(2, count)
+    val span = count - 1
+    return (0 until n)
+        .map { i -> (span.toFloat() * i / (n - 1)).roundToInt() }
+        .distinct()
+}
+
+/**
  * 轴标签层：标签独立于柱子排版，不再被单根柱子的窄宽度裁掉。
  *
- * 按「可用宽度 / 标签实际宽度」决定每隔几根标一次，并从最后一天往前数，
- * 保证最新日期一定有标签；放不下时宁可少标，也不让文字互相压住。
+ * 先按「最宽标签 + 间隙」算出当前宽度真正放得下几张，再让刻度覆盖
+ * 第一天到最后一天并沿整条横轴均匀铺开：首尾贴边、左右对称，不会被
+ * 右侧裁掉，也不会像旧实现那样左侧空一大段。窄屏放不下时自动减少数量。
  */
 @Composable
 private fun AxisLabelRow(
@@ -257,14 +278,21 @@ private fun AxisLabelRow(
         val measurer = rememberTextMeasurer()
         val style = caption2Style()
         val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
-        // 先量出最宽的日期，再决定抽稀步长；只组合真正要显示的刻度，
-        // 读屏也不会把 30 个日期全念一遍。
+        // 先量出最宽的日期。按「最宽标签 + 间隙」算当前宽度能放几张：
+        // 这个上限同时把首尾两张也计入，保证不靠裁掉端点来换空间。
         val widest = remember(bars) {
             bars.maxOfOrNull { measurer.measure(it.label, style).size.width } ?: 0
         }
-        val step = axisLabelStep(bars.size, widthPx, widest, gap)
-        val ticks = remember(bars, step) { axisTickIndices(bars.size, step) }
-        val slot = widthPx.toFloat() / bars.size.coerceAtLeast(1)
+        val maxFit = if (widest <= 0) {
+            MAX_AXIS_LABELS
+        } else {
+            ((widthPx - widest).coerceAtLeast(0) / (widest + gap).coerceAtLeast(1)) + 1
+        }
+        val labelCount = maxFit.coerceIn(1, minOf(MAX_AXIS_LABELS, bars.size))
+        // 只组合真正要显示的刻度，读屏也不会把 30 个日期全念一遍。
+        val ticks = remember(bars, labelCount) {
+            axisTickIndicesEven(bars.size, labelCount)
+        }
 
         Layout(
             content = {
@@ -274,6 +302,7 @@ private fun AxisLabelRow(
                         style = style,
                         color = color,
                         maxLines = 1,
+                        overflow = TextOverflow.Clip,
                     )
                 }
             },
@@ -281,14 +310,25 @@ private fun AxisLabelRow(
         ) { measurables, constraints ->
             val placeables = measurables.map { it.measure(Constraints()) }
             layout(constraints.maxWidth, constraints.maxHeight) {
+                if (placeables.isEmpty()) return@layout
+                val totalWidth = constraints.maxWidth
+                if (placeables.size == 1) {
+                    val only = placeables.first()
+                    only.place(((totalWidth - only.width) / 2).coerceAtLeast(0), 0)
+                    return@layout
+                }
+                // 首尾标签贴住左右边界，中间按剩余空间等分。这样日期从第一根
+                // 柱子铺到最后一根，左右留白相同，也不会在右侧被裁半截。
+                val firstCenter = placeables.first().width / 2f
+                val lastCenter = totalWidth - placeables.last().width / 2f
                 var lastRight = Int.MIN_VALUE
                 placeables.forEachIndexed { i, placeable ->
-                    val center = ((ticks[i] + 0.5f) * slot).roundToInt()
-                    val x = (center - placeable.width / 2)
-                        .coerceIn(0, (constraints.maxWidth - placeable.width).coerceAtLeast(0))
-                    if (x < lastRight + gap || x + placeable.width > constraints.maxWidth) {
-                        return@forEachIndexed
-                    }
+                    val center = firstCenter +
+                        (lastCenter - firstCenter) * i / (placeables.size - 1)
+                    val x = (center - placeable.width / 2f).roundToInt()
+                        .coerceIn(0, (totalWidth - placeable.width).coerceAtLeast(0))
+                    // 理论间距已由 maxFit 保证；这里只兜底极端字体缩放下的压字。
+                    if (x < lastRight + gap) return@forEachIndexed
                     placeable.place(x, 0)
                     lastRight = x + placeable.width
                 }
