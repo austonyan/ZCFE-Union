@@ -132,6 +132,8 @@ fun ShowerScreen(
 // collectAsState() 会订阅并在值变化时重组。
     val activeSession by shower.activeSession.collectAsState()
     val hasActiveSession = activeSession != null
+    // repo 预约流是服务端回填后的权威状态：进程重建/从详情返回时用它补回全屏锁定页。
+    val repoReservation by shower.reservation.collectAsState(initial = null)
     var reservation by remember { mutableStateOf<ShowerReservation?>(null) }
     var reservationBusy by remember { mutableStateOf(false) }
     var locationSheet by remember { mutableStateOf(false) }
@@ -218,6 +220,12 @@ fun ShowerScreen(
             loadOrgs()
             reservation = runCatching { shower.refreshReservation() }.getOrNull()
         }
+    }
+
+    // 本地镜像为空时用 repo 流补齐；已存在时以页面里的实时倒计时为准。
+    LaunchedEffect(repoReservation?.deviceUuid, repoReservation?.expiresAt) {
+        val r = repoReservation ?: return@LaunchedEffect
+        if (reservation == null) reservation = r
     }
 
     // 学校 -> 校区
@@ -628,7 +636,7 @@ fun ShowerScreen(
     }
 
     fun cancelReservation() {
-        val r = reservation ?: return
+        val r = reservation ?: repoReservation ?: return
         if (reservationBusy) return
         reservationBusy = true
         launchUi {
@@ -653,7 +661,7 @@ fun ShowerScreen(
 
     /** 本地倒计时归零：主动释放预约并以服务端状态为准，避免占住设备。 */
     fun reservationExpired() {
-        val r = reservation ?: return
+        val r = reservation ?: repoReservation ?: return
         if (expiredGuard == r.deviceUuid) return
         expiredGuard = r.deviceUuid
         launchUi {
@@ -661,7 +669,7 @@ fun ShowerScreen(
             reservation = runCatching { shower.refreshReservation() }.getOrNull()
             devices = runCatching { shower.devices(areaId, forceRefresh = true) }
                 .getOrDefault(devices)
-            messenger.warning("预约已超时，已尝试取消；取消结果以预约卡片显示为准")
+            messenger.warning("预约已超时，已尝试取消；取消结果以预约状态为准")
         }
     }
 
@@ -739,6 +747,22 @@ fun ShowerScreen(
             onConfirm = { result = null }, onDismiss = { result = null })
     }
 
+    // 预约存在时整页切换为全屏锁定页：不渲染设备列表/排队，也不显示返回箭头。
+    // 启动仍复用 startReserved()（先向服务端核对预约，再进入启动确认）。
+    val lockedReservation = reservation ?: repoReservation
+    if (lockedReservation != null) {
+        ShowerReservationScreen(
+            reservation = lockedReservation,
+            buildingName = selectedBuilding?.name.orEmpty(),
+            busy = reservationBusy,
+            onStart = ::startReserved,
+            onCancel = ::cancelReservation,
+            onExpired = ::reservationExpired,
+            modifier = Modifier.fillMaxSize(),
+        )
+        return
+    }
+
     UnionScreenScaffold(
         title = "洗浴",
         onBack = onBack,
@@ -786,17 +810,7 @@ fun ShowerScreen(
                 }
             }
 
-            if (!hasActiveSession) {
-                reservation?.let { r ->
-                    ReservationCard(
-                        reservation = r,
-                        busy = reservationBusy,
-                        onStart = ::startReserved,
-                        onCancel = ::cancelReservation,
-                        onExpired = ::reservationExpired,
-                    )
-                }
-            }
+            // 预约状态由上方全屏锁定页承接，此处不再渲染内联预约卡片。
 
             // 位置卡只保留区域层面的信息，压缩到约 1.5 行高；楼栋/设备细节留给弹窗。
             PrismCard(

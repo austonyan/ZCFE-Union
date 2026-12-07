@@ -383,7 +383,7 @@ internal fun DeviceCard(
 
 /** 预约剩余秒数：服务端 remainTime 作为起点，本地只负责每秒递减。 */
 @Composable
-private fun rememberReservationRemaining(expiresAt: Long): Int {
+internal fun rememberReservationRemaining(expiresAt: Long): Int {
     // 每秒递减的本地时钟：原生 Long 状态，避免每秒一次的自动装箱。
     var now by remember(expiresAt) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(expiresAt) {

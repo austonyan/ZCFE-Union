@@ -92,6 +92,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
     val currentScreen = Screen.fromRoute(backStackEntry?.destination?.route)
     val showerRepo = ServiceLocator.showerRepository
     val activeSession by showerRepo.activeSession.collectAsState(initial = null)
+    val reservation by showerRepo.reservation.collectAsState(initial = null)
     val messenger = LocalPrismMessenger.current
     val motion = rememberPrismMotion()
     val scope = rememberCoroutineScope()
@@ -143,11 +144,27 @@ fun UnionApp(modifier: Modifier = Modifier) {
         }
     }
 
+    // 洗浴进行中始终回到唯一全屏页：任何入口/进程恢复都落到 ShowerSession。
+    // 当前已是该路由时不重复导航，避免 LaunchedEffect 与页面回退互相拉扯。
+    LaunchedEffect(activeSession, currentScreen?.route, startRoute.value) {
+        if (activeSession == null) return@LaunchedEffect
+        if (startRoute.value.isEmpty()) return@LaunchedEffect
+        if (currentScreen?.route == Screen.ShowerSession.route) return@LaunchedEffect
+        navController.navigate(Screen.ShowerSession.route) { launchSingleTop = true }
+    }
+
     PrismNavigationScaffold(
         modifier = modifier,
         tabs = Screen.Tabs,
         current = currentScreen,
-        onSelect = { tab -> navigateToTab(navController, tab) },
+        onSelect = { tab ->
+            // 预约/洗浴锁定期间忽略 tab 选择，避免从底部导航绕开全屏页。
+            when {
+                activeSession != null -> messenger.warning("洗浴进行中，请先结束洗浴")
+                reservation != null -> messenger.warning("预约已锁定，请先启动或取消预约")
+                else -> navigateToTab(navController, tab)
+            }
+        },
         lifeActive = activeSession != null,
         snackbarHost = { PrismSnackbarHost(messenger) },
     ) { padding ->
@@ -537,7 +554,6 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     ShowerSessionScreen(
                         session = session,
                         onBack = { navController.popBackStack() },
-                        onOpenWallet = { navController.navigate(Screen.Wallet.route) },
                     )
                 }
             }
