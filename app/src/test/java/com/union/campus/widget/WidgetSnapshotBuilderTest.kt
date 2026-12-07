@@ -5,7 +5,6 @@ import com.union.campus.domain.CourseCell
 import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.MorningSlot
 import com.union.campus.domain.TimetableScheduleConfig
-import com.union.campus.domain.TodoItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -13,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Calendar
 
-/** 小组件快照构建：当前/下一节课、楼栋作息、低电量判断与待办截断。 */
+/** 小组件快照构建：课程列表/当前课、楼栋作息、低电量判断与洗浴状态。 */
 class WidgetSnapshotBuilderTest {
 
     // J1–J6 用 10:20 的第 3 节（Early 作息）；第 5 节 14:30 两套作息相同。
@@ -55,18 +54,9 @@ class WidgetSnapshotBuilderTest {
         fetchedAt = at(8, 0),
     )
 
-    private fun todo(id: String) = TodoItem(
-        id = id,
-        source = "xxt",
-        type = "homework",
-        title = "待办$id",
-        subtitle = "三天内截止",
-        deepLink = "homework",
-    )
-
     @Test
-    fun beforeClassStartsNextIsEarliestAndCountsRemaining() {
-        val now = at(9, 50) // 第 3 节 10:20 → next；第 5 节 14:30 → 还剩 1 节
+    fun coursesAreSortedByStartTime() {
+        val now = at(9, 50) // 第 3 节 10:20，第 5 节 14:30
         val snapshot = WidgetSnapshotBuilder.build(
             todayCells = listOf(cell("a", 5), cell("b", 3)), // 乱序传入
             hasTimetableCache = true,
@@ -74,22 +64,21 @@ class WidgetSnapshotBuilderTest {
             now = now,
             balance = null,
             lowThreshold = 20,
-            todos = emptyList(),
-            hasTodoCache = false,
             weekText = "第 8 周",
             day = 1,
-            updatedAt = now,
         )
-        assertNull(snapshot.courses.current)
-        assertEquals("高等数学b", snapshot.courses.next?.name)
-        assertEquals("10:20", snapshot.courses.next?.startText)
-        assertEquals("11:05", snapshot.courses.next?.endText)
-        assertEquals(2, snapshot.courses.remainingCount)
-        assertEquals(2, snapshot.courses.totalCount)
+        assertEquals(
+            listOf("高等数学b", "高等数学a"),
+            snapshot.courses.items.map { it.name },
+        )
+        assertEquals("10:20", snapshot.courses.items[0].startText)
+        assertEquals("14:30", snapshot.courses.items[1].startText)
+        assertFalse(snapshot.courses.items[0].isCurrent)
+        assertEquals(0, snapshot.courses.items[0].remainingMinutes)
     }
 
     @Test
-    fun inProgressCourseIsCurrentAndNextIsLaterOne() {
+    fun inProgressCourseIsCurrentWithRemainingMinutes() {
         val now = at(10, 30) // 第 3 节 10:20–11:05 进行中
         val snapshot = WidgetSnapshotBuilder.build(
             todayCells = listOf(cell("b", 3), cell("a", 5)),
@@ -98,15 +87,14 @@ class WidgetSnapshotBuilderTest {
             now = now,
             balance = null,
             lowThreshold = 20,
-            todos = emptyList(),
-            hasTodoCache = false,
             weekText = "第 8 周",
             day = 1,
-            updatedAt = now,
         )
-        assertEquals("高等数学b", snapshot.courses.current?.name)
-        assertEquals("14:30", snapshot.courses.next?.startText)
-        assertEquals(1, snapshot.courses.remainingCount)
+        val current = snapshot.courses.items.first { it.isCurrent }
+        assertEquals("高等数学b", current.name)
+        assertEquals(35, current.remainingMinutes)
+        assertEquals("14:30", snapshot.courses.items.last().startText)
+        assertFalse(snapshot.courses.items.last().isCurrent)
     }
 
     @Test
@@ -120,13 +108,12 @@ class WidgetSnapshotBuilderTest {
             now = now,
             balance = null,
             lowThreshold = 20,
-            todos = emptyList(),
-            hasTodoCache = false,
             weekText = "第 8 周",
             day = 1,
-            updatedAt = now,
         )
-        assertEquals("10:40", snapshot.courses.next?.startText)
+        val course = snapshot.courses.items.single()
+        assertEquals("10:40", course.startText)
+        assertFalse(course.isCurrent)
     }
 
     @Test
@@ -139,11 +126,8 @@ class WidgetSnapshotBuilderTest {
             now = now,
             balance = balance("15.5"),
             lowThreshold = 20,
-            todos = emptyList(),
-            hasTodoCache = false,
             weekText = "第 8 周",
             day = 1,
-            updatedAt = now,
         )
         assertTrue(low.electric?.isLow == true)
         assertEquals("15.5", low.electric?.kwhText)
@@ -156,11 +140,8 @@ class WidgetSnapshotBuilderTest {
             now = now,
             balance = balance("30"),
             lowThreshold = 20,
-            todos = emptyList(),
-            hasTodoCache = false,
             weekText = "第 8 周",
             day = 1,
-            updatedAt = now,
         )
         assertFalse(enough.electric?.isLow == true)
     }
@@ -175,11 +156,8 @@ class WidgetSnapshotBuilderTest {
             now = now,
             balance = balance(""),
             lowThreshold = 20,
-            todos = emptyList(),
-            hasTodoCache = false,
             weekText = "第 8 周",
             day = 1,
-            updatedAt = now,
         )
         assertEquals("—", snapshot.electric?.kwhText)
         assertNull(snapshot.electric?.kwhValue)
@@ -187,7 +165,7 @@ class WidgetSnapshotBuilderTest {
     }
 
     @Test
-    fun todosAreCappedToThree() {
+    fun showerStateIsCarriedIntoSnapshot() {
         val now = at(9, 50)
         val snapshot = WidgetSnapshotBuilder.build(
             todayCells = emptyList(),
@@ -196,41 +174,22 @@ class WidgetSnapshotBuilderTest {
             now = now,
             balance = null,
             lowThreshold = 20,
-            todos = listOf(todo("1"), todo("2"), todo("3"), todo("4"), todo("5")),
-            hasTodoCache = true,
             weekText = "第 8 周",
             day = 1,
-            updatedAt = now,
+            shower = WidgetShower(
+                inSession = true,
+                deviceName = "一号设备",
+                areaName = "测试区域",
+                elapsedSec = 120,
+            ),
         )
-        assertEquals(WidgetSnapshotBuilder.MAX_TODOS, snapshot.todos.items.size)
-        assertEquals("待办1", snapshot.todos.items.first().title)
-        assertTrue(snapshot.todos.hasCache)
+        assertTrue(snapshot.shower?.inSession == true)
+        assertEquals("一号设备", snapshot.shower?.deviceName)
+        assertEquals(120, snapshot.shower?.elapsedSec)
     }
 
     @Test
-    fun allEmptyWhenNothingCached() {
-        val now = at(9, 50)
-        val snapshot = WidgetSnapshotBuilder.build(
-            todayCells = emptyList(),
-            hasTimetableCache = false,
-            config = config,
-            now = now,
-            balance = null,
-            lowThreshold = 20,
-            todos = emptyList(),
-            hasTodoCache = false,
-            weekText = "第 8 周",
-            day = 1,
-            updatedAt = now,
-        )
-        assertFalse(snapshot.courses.hasCache)
-        assertNull(snapshot.electric)
-        assertFalse(snapshot.todos.hasCache)
-        assertTrue(snapshot.allEmpty)
-    }
-
-    @Test
-    fun cachePresentButNoCoursesTodayIsNotAllEmpty() {
+    fun cachePresentButNoCoursesTodayHasEmptyItems() {
         val now = at(9, 50)
         val snapshot = WidgetSnapshotBuilder.build(
             todayCells = emptyList(),
@@ -239,14 +198,11 @@ class WidgetSnapshotBuilderTest {
             now = now,
             balance = balance("40"),
             lowThreshold = 20,
-            todos = emptyList(),
-            hasTodoCache = true,
             weekText = "第 8 周",
             day = 1,
-            updatedAt = now,
         )
-        assertFalse(snapshot.allEmpty)
-        assertNull(snapshot.courses.current)
-        assertNull(snapshot.courses.next)
+        assertTrue(snapshot.courses.hasCache)
+        assertTrue(snapshot.courses.items.isEmpty())
+        assertFalse(snapshot.electric?.isLow == true)
     }
 }

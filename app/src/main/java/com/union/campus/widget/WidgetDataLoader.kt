@@ -1,7 +1,6 @@
 package com.union.campus.widget
 
 import com.union.campus.di.ServiceLocator
-import com.union.campus.domain.ExamsData
 import com.union.campus.domain.SemesterCalc
 import com.union.campus.domain.TimetableData
 import com.union.campus.domain.TimetableScheduleConfig
@@ -49,10 +48,6 @@ object WidgetDataLoader {
                 settings.lowElectricThreshold.first()
         }.getOrDefault(null to 20)
 
-        // 待办：TodoRepository 的缓存聚合（考试/低电费/学习通作业，无网络）。
-        val todos = runCatching { ServiceLocator.todoRepository.cachedTodos(now) }
-            .getOrDefault(emptyList())
-
         // 洗浴：只读仓库内存态/落盘恢复的会话与预约。钱包余额是网络接口，小组件不碰。
         val shower = runCatching {
             val repo = ServiceLocator.showerRepository
@@ -79,13 +74,6 @@ object WidgetDataLoader {
             }
         }.getOrNull()
 
-        // 角标时间取三个来源里最新的一次落盘，任何来源都没有就退回 now。
-        val updatedAt = maxOf(
-            timetableEntry?.updatedAt ?: 0L,
-            balance?.fetchedAt ?: 0L,
-            latestTodoCacheAt(),
-        ).takeIf { it > 0L } ?: now
-
         return WidgetSnapshotBuilder.build(
             todayCells = todayCells,
             hasTimetableCache = timetableEntry != null,
@@ -93,34 +81,12 @@ object WidgetDataLoader {
             now = now,
             balance = balance,
             lowThreshold = threshold,
-            todos = todos,
-            hasTodoCache = hasAnyTodoCache(semesterDm),
             weekText = "第 $week 周",
             day = SemesterCalc.dayOfWeek(now),
-            updatedAt = updatedAt,
             shower = shower,
         )
     }
 
     /** 课表缓存 key：与 JwRepository.timetable 写入的完全一致。 */
     private fun timetableKey(semesterDm: String, week: Int) = "jw.timetable.$semesterDm.w$week"
-
-    /** 待办「有缓存」的判定：考试 / 电费 / 学习通任一来源有落盘缓存即可。 */
-    private fun hasAnyTodoCache(semesterDm: String): Boolean {
-        val entities = ServiceLocator.entities
-        if (semesterDm.isNotBlank() &&
-            entities.read("jw.exams.$semesterDm", ExamsData.serializer()) != null
-        ) {
-            return true
-        }
-        val electric = ServiceLocator.electricRepository
-        if (electric.cachedFirstRoom()?.roomVerify
-                ?.let { electric.cachedBalance(it) != null } == true
-        ) return true
-        return ServiceLocator.xxtRepository.cached() != null
-    }
-
-    /** 学习通快照的同步时间（用于角标；考试/电费的落盘时间已在各自条目里）。 */
-    private fun latestTodoCacheAt(): Long =
-        ServiceLocator.xxtRepository.cached()?.syncedAt ?: 0L
 }

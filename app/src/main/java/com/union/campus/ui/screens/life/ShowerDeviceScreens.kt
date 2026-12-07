@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,7 +72,6 @@ fun DeviceDetailScreen(
     val messenger = LocalPrismMessenger.current
     val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
-    var startConfirm by remember { mutableStateOf(false) }
     var reserveConfirm by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     var buildingName by remember { mutableStateOf("") }
@@ -176,31 +174,6 @@ fun DeviceDetailScreen(
         }
     }
 
-    if (startConfirm) {
-        PrismAlertDialog(
-            title = "启动设备",
-            body = "设备 ${device.name} · $areaName\n启动设备将开始计费。",
-            confirmText = "启动设备",
-            onConfirm = {
-                startConfirm = false
-                launchUi {
-                    try {
-                        shower.startShower(device, areaName, buildingName)
-                        reservation = null
-                        expiredGuard = null
-                        haptics.success()
-                        onOpenSession()
-                    } catch (e: AppError) {
-                        result = e.userMessage
-                        reservation = runCatching { shower.refreshReservation() }.getOrNull()
-                    } catch (e: Exception) {
-                        result = "启动失败：${e.userFacingMessage()}。请确认设备与预约状态后再操作"
-                    }
-                }
-            },
-            onDismiss = { startConfirm = false },
-        )
-    }
     if (reserveConfirm) {
         PrismAlertDialog(
             title = "预约洗浴设备",
@@ -317,15 +290,6 @@ fun DeviceDetailScreen(
                 PrismRow(title = "故障信息", subtitle = if (device.state !in 0..2) "设备异常，请更换设备或联系管理人员" else "暂无故障码", leading = { IconBadge(Icons.Rounded.Info) })
             }
             when {
-                reservedHere -> PrismButton(
-                    onClick = { startConfirm = true },
-                    enabled = activeSession == null,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (activeSession == null) "启动设备" else "洗浴进行中")
-                }
                 device.state == 0 -> PrismButton(
                     onClick = { reserveConfirm = true },
                     enabled = activeSession == null && otherReservation == null,

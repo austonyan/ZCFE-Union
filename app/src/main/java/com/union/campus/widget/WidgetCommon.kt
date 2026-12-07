@@ -1,11 +1,21 @@
 package com.union.campus.widget
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.TextUnit
 import androidx.glance.GlanceTheme
+import androidx.glance.action.Action
+import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.color.ColorProviders
 import androidx.glance.text.FontWeight
 import androidx.glance.text.TextStyle
+import com.union.campus.MainActivity
 import com.union.campus.R
+import com.union.campus.ui.theme.DarkColors
+import com.union.campus.ui.theme.LightColors
+import com.union.campus.work.UnionNotifications
 import java.util.Locale
 
 /**
@@ -57,3 +67,43 @@ internal fun showerDeviceArea(shower: WidgetShower): String =
         .filter { it.isNotBlank() }
         .joinToString(" · ")
         .ifBlank { "洗浴设备" }
+
+// ---------------- 小组件共用：配色与点击跳转 ----------------
+
+/**
+ * 小组件配色：直接复用工程的 teal M3 语义色（浅/深两套，系统切换日夜时自动解析）。
+ * 有意不跟壁纸动态取色——小组件要与启动图标保持同一品牌印象；App 内的动态取色
+ * 只影响应用内主题，不影响桌面组件。
+ */
+internal val UnionWidgetColors: ColorProviders =
+    androidx.glance.material3.ColorProviders(
+        light = LightColors,
+        dark = DarkColors,
+    )
+
+/** 与今天页待办/系统通知一致的深链目标（UnionApp.deepLink 消费端按此路由）。 */
+internal const val DEEP_LINK_TIMETABLE = "timetable"
+internal const val DEEP_LINK_ELECTRIC = "electric"
+internal const val DEEP_LINK_TODOS = "homework"
+internal const val DEEP_LINK_TODAY = "today"
+
+/**
+ * 构造一个「点开 MainActivity 落到对应页面」的点击动作。
+ * 与 [UnionNotifications.notify] 相同的 flags 与 extra；data URI 按 link 区分，
+ * 避免多个 PendingIntent 因 filterEquals 相同被互相覆盖。
+ */
+internal fun deepLinkAction(context: Context, link: String): Action {
+    val intent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+            Intent.FLAG_ACTIVITY_SINGLE_TOP
+        putExtra(UnionNotifications.EXTRA_DEEP_LINK, link)
+        // data URI 按 link 区分，避免多个 PendingIntent 因 filterEquals 相同被互相覆盖
+        data = Uri.Builder()
+            .scheme("union")
+            .authority("widget")
+            .appendPath(link)
+            .build()
+    }
+    return actionStartActivity(intent)
+}
