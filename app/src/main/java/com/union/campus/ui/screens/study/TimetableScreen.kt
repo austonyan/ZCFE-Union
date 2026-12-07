@@ -1069,7 +1069,11 @@ private val locationBracketRegex = Regex("""\[([^\]]*)]|【([^】]*)】""")
 /** 中日韩汉字：方括号里混进来的说明文字（[多媒体]、[线上]）要剔掉，只留教室号。 */
 private val cjkRegex = Regex("""[\u3400-\u4dbf\u4e00-\u9fa5]""")
 
-private fun displayLocation(location: String): String {
+/**
+ * 课表与今天页共用的地点过滤：只显示教务地点方括号内的教室号。
+ * internal 让同模块的今天页也能复用同一套规则，避免两页地点文案不一致。
+ */
+internal fun displayLocation(location: String): String {
     val inside = locationBracketRegex.find(location)
         ?.groupValues
         ?.drop(1)

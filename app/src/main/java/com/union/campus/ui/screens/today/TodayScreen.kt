@@ -92,6 +92,7 @@ import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.withAlpha
 import com.union.campus.ui.prism.SurfaceLevel
+import com.union.campus.ui.screens.study.displayLocation
 import com.union.campus.widget.UnionWidgetRefreshWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -348,7 +349,7 @@ fun TodayScreen(
                         title = if (minutes <= 0) "即将上课" else "距上课 $minutes 分钟",
                         message = listOfNotNull(
                             cell.name,
-                            cell.location.takeIf { it.isNotBlank() },
+                            displayLocation(cell.location).takeIf { it.isNotBlank() },
                         ).joinToString(" · "),
                         tone = PrismNoticeTone.Info,
                         icon = Icons.Rounded.Notifications,
@@ -497,7 +498,7 @@ private fun TodayPageHeader(
 
 // ---------------- Hero 卡：上课态 / 无课态，两套固定高度 ----------------
 
-/** 上课态固定高度（内容容器高度，不随内容增减跳变）。 */
+/** 有课态固定高度（正在上课或还有下一节，内容容器高度，不随内容增减跳变）。 */
 private val inClassHeight = 150.dp
 
 /** 无课态固定高度。 */
@@ -514,6 +515,7 @@ private fun NextClassHero(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val hasCourse = current != null || next != null
     val containerColor = if (current != null) prismCourseContainer(current.name) else surfaceColorOf(SurfaceLevel.Card)
     val onContainer = if (current != null) prismCourseOnContainer(current.name) else MaterialTheme.colorScheme.onSurface
     val railShape = prismShape(PrismCorner.Sm)
@@ -525,13 +527,13 @@ private fun NextClassHero(
         corner = PrismCorner.Xxl,
         contentPadding = PaddingValues(20.dp),
     ) {
-        // 两套固定高度：内容容器高度只由「是否正在上课」决定（inClassHeight / idleHeight），
+        // 两套固定高度：内容容器高度只由「正在上课 / 还有下一节」决定（inClassHeight / idleHeight），
         // 与内容多少无关；秒级刷新时高度恒定，不随秒数/文案增减跳变。
         Column(
             Modifier
                 .fillMaxWidth()
-                .height(if (current != null) inClassHeight else idleHeight),
-            verticalArrangement = if (current != null) Arrangement.Top else Arrangement.Center,
+                .height(if (hasCourse) inClassHeight else idleHeight),
+            verticalArrangement = if (hasCourse) Arrangement.Top else Arrangement.Center,
         ) {
             if (current != null) {
                 // 顶行：左「正在上课」｜右「距下课 X 分钟」
@@ -561,7 +563,7 @@ private fun NextClassHero(
                     overflow = TextOverflow.Ellipsis,
                 )
                 val subtitle = listOfNotNull(
-                    current.location.takeIf { it.isNotBlank() },
+                    displayLocation(current.location).takeIf { it.isNotBlank() },
                     current.teacher.takeIf { it.isNotBlank() },
                 ).joinToString(" · ")
                 if (subtitle.isNotEmpty()) {
@@ -592,15 +594,76 @@ private fun NextClassHero(
                             .background(onContainer),
                     )
                 }
+            } else if (next != null) {
+                // 当前没有未结束的课，但今天还有下一节：Hero 直接展示下一节与倒计时。
+                val nextInfo = TimetableSchedule.courseSchedule(next, config)
+                // 顶行：左「下一节课程」｜右「距上课 X 分钟」
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "下一节课程",
+                        style = footnoteStyle(),
+                        fontWeight = FontWeight.Bold,
+                        color = onContainer,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = countdownText(next, config, nowTick) ?: "下一节课程",
+                        style = footnoteStyle().copy(fontFeatureSettings = "tnum"),
+                        color = onContainer,
+                        maxLines = 1,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = next.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = onContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val subtitle = listOfNotNull(
+                    nextInfo?.let { "${it.start} - ${it.end}" },
+                    displayLocation(next.location).takeIf { it.isNotBlank() },
+                    next.teacher.takeIf { it.isNotBlank() },
+                ).joinToString(" · ")
+                if (subtitle.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = subtitle,
+                        style = subheadlineStyle(),
+                        color = prismTextMuted(onContainer),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                // 与上课态一致：weight 把倒计时进度条压到固定高度底部。
+                Spacer(Modifier.weight(1f))
+                val progress = classProgress(next, false, config, nowTick).coerceIn(0f, 1f)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(railShape)
+                        .background(onContainer.withAlpha(PrismAlpha.Track)),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(progress)
+                            .fillMaxHeight()
+                            .clip(railShape)
+                            .background(onContainer),
+                    )
+                }
             } else {
+                // 只有确实没有下一节课时才落到空态。
                 val title = when {
                     hasClassesToday -> "当前没有课程"
                     !hasTimetable -> "课表未同步"
                     else -> "今天没有课"
                 }
-                val nextStart = next?.let { TimetableSchedule.courseSchedule(it, config)?.start }
                 val subtitle = when {
-                    next != null && nextStart != null -> "下一节 $nextStart ${next.name}"
                     hasClassesToday -> "今日课程已结束"
                     else -> "今天没有课程安排"
                 }
@@ -687,7 +750,7 @@ private fun TodayCourseRow(
     val statusColor = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     val detail = listOfNotNull(
         cell.sections.takeIf { it.isNotBlank() }?.let { "第$it" },
-        cell.location.takeIf { it.isNotBlank() },
+        displayLocation(cell.location).takeIf { it.isNotBlank() },
         cell.teacher.takeIf { it.isNotBlank() },
     ).joinToString(" | ")
     val timeText = info?.let { "${it.start} - ${it.end}" }.orEmpty()
@@ -1075,6 +1138,7 @@ private fun computeCurrentNext(
     return current to next
 }
 
+/** 距下一节课开始的文案：分钟向下取整，超过一小时也照常显示分钟数。 */
 private fun countdownText(
     cell: CourseCell,
     config: TimetableScheduleConfig,
@@ -1082,14 +1146,8 @@ private fun countdownText(
 ): String? {
     val start = TimetableSchedule.courseSchedule(cell, config)?.start ?: return null
     val startMs = SemesterCalc.timeToMillisToday(start, now) ?: return null
-    val totalSec = ((startMs - now) / 1000).coerceAtLeast(0)
-    val hours = totalSec / 3600
-    val minutes = (totalSec % 3600) / 60
-    return when {
-        hours > 0 -> "%d 小时 %02d 分".format(hours, minutes)
-        minutes > 0 -> "%d 分钟".format(minutes)
-        else -> "不足 1 分钟"
-    }
+    val minutes = ((startMs - now) / 60_000L).toInt().coerceAtLeast(0)
+    return if (minutes > 0) "距上课 $minutes 分钟" else "即将上课"
 }
 
 private fun currentRemainingText(
