@@ -64,6 +64,7 @@ import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismShapeRole
+import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismShape
@@ -88,11 +89,23 @@ fun AboutScreen(
     var latestRelease by remember { mutableStateOf<AppRelease?>(null) }
 
     // 品牌卡外圈扫光：主题色沿 conic 渐变绕卡旋转；卡内保持纯色。
+    // 默认 Teal 主题的 primary/secondary/tertiary 色相与明度都太接近，整圈扫光会读成
+    // 单一主题色，所以高对比停点改用项目已定义的语义状态色（绿/琥珀/蓝），
+    // primary 只作首尾品牌收口。关动效时只是不转，仍是多色渐变。
     val motion = rememberPrismMotion()
     val scheme = MaterialTheme.colorScheme
-    val brandBorderBrush = remember(scheme.primary, scheme.secondary, scheme.tertiary) {
+    val brandStopColors = listOf(
+        scheme.primary,
+        PrismStatus.success(),
+        PrismStatus.warning(),
+        PrismStatus.info(),
+        scheme.primary,
+    )
+    val brandBorderBrush = remember(brandStopColors) {
         Brush.sweepGradient(
-            listOf(scheme.primary, scheme.tertiary, scheme.secondary, scheme.primary),
+            *listOf(0f, 0.25f, 0.5f, 0.75f, 1f)
+                .zip(brandStopColors) { stop, color -> stop to color }
+                .toTypedArray(),
         )
     }
     val brandBorderAngle = if (motion.enabled) {
@@ -101,7 +114,7 @@ fun AboutScreen(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4_000, easing = LinearEasing),
+                animation = tween(durationMillis = 3_200, easing = LinearEasing),
             ),
             label = "about-brand-border-angle",
         )
@@ -163,25 +176,23 @@ fun AboutScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 外圈 2dp 扫光描边：铺满旋转 sweep 渐变，再由内层纯色卡盖住中心。
+            // 外圈 2.5dp 扫光描边：整块铺满旋转 sweep 渐变（四角也覆盖），
+            // 再由内层纯色卡盖住中心，只露出这一圈。
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(prismShape(PrismShapeRole.Card))
                     .drawBehind {
                         rotate(brandBorderAngle?.value ?: 0f) {
-                            drawCircle(
-                                brush = brandBorderBrush,
-                                radius = maxOf(size.width, size.height),
-                            )
+                            drawRect(brush = brandBorderBrush)
                         }
                     }
-                    .padding(2.dp),
+                    .padding(2.5.dp),
             ) {
                 PrismCard(
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    corner = PrismShapeRole.Card - 2f,
+                    corner = PrismShapeRole.Card - 2.5f,
                     contentPadding = PaddingValues(20.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
