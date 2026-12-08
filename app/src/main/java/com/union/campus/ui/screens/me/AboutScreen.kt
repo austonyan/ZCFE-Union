@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.platform.LocalContext
@@ -70,6 +71,7 @@ import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismStatus
+import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismShape
@@ -78,6 +80,8 @@ import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -99,6 +103,8 @@ fun AboutScreen(
     var checking by remember { mutableStateOf(false) }
     var latestRelease by remember { mutableStateOf<AppRelease?>(null) }
     var downloadState by remember { mutableStateOf<UpdateDownloadState>(UpdateDownloadState.Idle) }
+    // 保存下载协程：面板里的「取消下载」据此真正取消下载，而不是只能干等。
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
 
     // 品牌卡外圈扫光：主题色沿 conic 渐变绕卡旋转；卡内保持纯色。
     // 默认 Teal 主题的 primary/secondary/tertiary 色相与明度都太接近，整圈扫光会读成
@@ -176,7 +182,7 @@ fun AboutScreen(
             return
         }
         downloadState = UpdateDownloadState.Downloading(downloaded = 0L, total = -1L)
-        scope.launch {
+        downloadJob = scope.launch {
             try {
                 val apk = withContext(Dispatchers.IO) {
                     AppUpdateInstaller.downloadApk(context, release) { downloaded, total ->
@@ -193,8 +199,18 @@ fun AboutScreen(
             } catch (e: Exception) {
                 downloadState = UpdateDownloadState.Idle
                 messenger.error("更新下载失败，请稍后重试")
+            } finally {
+                // 只清理自己这一个任务：取消后立刻重新下载时，不能把新任务的句柄一起清掉。
+                if (downloadJob === currentCoroutineContext()[Job]) downloadJob = null
             }
         }
+    }
+
+    /** 取消下载：协程取消后下载循环在下一个进度回调处终止，面板回到可关闭的正常态。 */
+    fun cancelDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+        downloadState = UpdateDownloadState.Idle
     }
 
     latestRelease?.let { release ->
@@ -211,6 +227,7 @@ fun AboutScreen(
                 release = release,
                 downloadState = downloadState,
                 onDownloadAndInstall = { downloadAndInstall(release) },
+                onCancelDownload = { cancelDownload() },
             )
         }
     }
@@ -416,17 +433,20 @@ private fun UpdateReleaseSheet(
     release: AppRelease,
     downloadState: UpdateDownloadState,
     onDownloadAndInstall: () -> Unit,
+    onCancelDownload: () -> Unit,
 ) {
     val entries = remember(release.notes) { releaseNoteEntries(release.notes) }
     val notesScroll = rememberScrollState()
     val downloading = downloadState is UpdateDownloadState.Downloading
-    val progressText = when (val state = downloadState) {
-        UpdateDownloadState.Idle -> null
-        is UpdateDownloadState.Downloading -> if (state.total > 0L) {
-            "正在下载 ${((state.downloaded * 100) / state.total).toInt().coerceIn(0, 100)}%"
-        } else {
-            "正在下载…"
-        }
+    val downloaded = (downloadState as? UpdateDownloadState.Downloading)?.downloaded ?: 0L
+    val total = (downloadState as? UpdateDownloadState.Downloading)?.total ?: -1L
+    // total > 0 时才有确定进度可画；服务器没给文件大小时退回不定进度，文案保留「正在下载…」。
+    val knownProgress = total > 0L
+    val progressText = when {
+        downloadState is UpdateDownloadState.Downloading && knownProgress ->
+            "正在下载 ${((downloaded * 100) / total).toInt().coerceIn(0, 100)}%"
+        downloading -> "正在下载…"
+        else -> null
     }
     val buttonText = when {
         release.apkUrl.isNullOrBlank() -> "暂无安装包"
@@ -461,6 +481,13 @@ private fun UpdateReleaseSheet(
             )
         }
         Spacer(Modifier.weight(1f))
+        // 确定进度条只画在 total 已知的下载上：进度与百分比文字同一数据源，不会各说各话。
+        if (knownProgress) {
+            LinearProgressIndicator(
+                progress = { (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         if (progressText != null) {
             Text(
                 progressText,
@@ -482,6 +509,12 @@ private fun UpdateReleaseSheet(
         ) {
             Icon(Icons.Outlined.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
             Text(buttonText)
+        }
+        // 下载中必须留一个取消出口：否则面板被下载状态锁住，用户只能杀进程。
+        if (downloading) {
+            PrismTextButton(onClick = onCancelDownload, modifier = Modifier.fillMaxWidth()) {
+                Text("取消下载")
+            }
         }
     }
 }

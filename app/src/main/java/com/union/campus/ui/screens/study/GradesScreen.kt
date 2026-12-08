@@ -324,10 +324,9 @@ fun GradesScreen(
                 semesterName = semesterName,
                 effective = effective,
                 onPickSemester = { if (semesters.isNotEmpty()) sheetOpen = true },
-                onToggleMode = {
-                    effective = !effective
-                    load()
-                },
+                // 只改口径状态：对外请求统一由 LaunchedEffect(semesterDm, effective) 触发一次，
+                // 避免回调里再 load() 造成的同一份成绩并发加载。
+                onToggleMode = { effective = !effective },
             )
 
             // 列表非空才给搜索/筛选入口，避免成绩还没出就摆一排无用控件。
@@ -400,8 +399,8 @@ fun GradesScreen(
                     sheetOpen = false
                     if (dm != semesterDm) {
                         userPicked = true
+                        // 同上：只改学期状态，由 LaunchedEffect(semesterDm, effective) 统一加载一次。
                         semesterDm = dm
-                        load()
                     }
                 },
             )

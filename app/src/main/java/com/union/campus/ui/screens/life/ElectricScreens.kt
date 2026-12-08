@@ -119,18 +119,23 @@ fun WalletScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var topUpVisible by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    // 加载逻辑抽成可重入函数：首屏与错误态「重试」共用，重试时就地转圈重载。
+    suspend fun loadWallet() {
+        loading = true
+        error = null
         try {
             wallet = shower.wallet()
             orders = shower.recentOrders(limit = 10)
-            error = null
         } catch (e: AppError) {
             error = e.userMessage
         } catch (e: Exception) {
             error = "钱包加载失败：${e.userFacingMessage()}"
+        } finally {
+            loading = false
         }
-        loading = false
     }
+
+    LaunchedEffect(Unit) { loadWallet() }
 
     if (topUpVisible) {
         PrismAlertDialog(
@@ -159,6 +164,7 @@ fun WalletScreen(
                 error != null -> PrismErrorState(
                     message = error ?: "",
                     hint = "账号未绑定或登录已失效时，到「我的 → 凭证中心」登录大白U帮",
+                    onRetry = { launchUi { loadWallet() } },
                 )
                 else -> {
                     val w = wallet
@@ -254,7 +260,13 @@ fun ShowerOrdersScreen(
         }
     }
 
-    LaunchedEffect(Unit) { loadNext() }
+    LaunchedEffect(Unit) {
+        // 进程重建后 rememberSaveable 只恢复了 page，orders / isLast 是普通 remember 已经丢失：
+        // 若仍从 page=N 继续往后翻，会跳过前面已加载的记录（列表第 1 页永远缺失）。
+        // 所以进入时 orders 为空就把 page 归零，从头按同一套分页重新加载。
+        if (orders.isEmpty() && page != 0) page = 0
+        loadNext()
+    }
 
     UnionScreenScaffold(title = "消费记录", onBack = onBack, modifier = modifier) { padding ->
         Column(
@@ -351,6 +363,16 @@ fun ElectricScreen(
     var result by remember { mutableStateOf<String?>(null) }
     var topUpVisible by remember { mutableStateOf(false) }
 
+    // 已有内容时刷新失败不回退成整页错误态：保留当前余额，只用 snackbar 提示；
+    // 只有完全没有任何内容（首屏失败）才交给 PrismErrorState。
+    fun reportLoadFailure(message: String) {
+        if (balance != null) {
+            messenger.error(message)
+        } else {
+            error = message
+        }
+    }
+
     fun load(force: Boolean) {
         loading = true
         error = null
@@ -365,11 +387,12 @@ fun ElectricScreen(
                     currentRoom?.let { balance = electric.balance(it.roomVerify, force) }
                 }
             } catch (e: AppError) {
-                error = e.userMessage
+                reportLoadFailure(e.userMessage)
             } catch (e: Exception) {
-                error = "电费加载失败：${e.userFacingMessage()}"
+                reportLoadFailure("电费加载失败：${e.userFacingMessage()}")
+            } finally {
+                loading = false
             }
-            loading = false
         }
     }
     LaunchedEffect(Unit) { load(false) }
@@ -480,6 +503,9 @@ fun ElectricScreen(
                         if (room != null) {
                             roomMenu = false
                             currentRoom = room
+                            // 旧余额不属于当前选中的房间：先清空，失败时才能如实落回错误态，
+                            // 而不是把上一间的余额挂在新房间名下。
+                            balance = null
                             loading = true
                             error = null
                             launchUi {
@@ -518,7 +544,12 @@ fun ElectricScreen(
             )
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(text = { Text("添加房间") }, onClick = { menuOpen = false; onOpenBind() })
-                DropdownMenuItem(text = { Text("解绑房间") }, onClick = { menuOpen = false; unbindConfirm = true })
+                // 没有当前房间时没有可解绑对象：禁用而不是点了无事发生。
+                DropdownMenuItem(
+                    text = { Text("解绑房间") },
+                    enabled = currentRoom != null,
+                    onClick = { menuOpen = false; unbindConfirm = true },
+                )
             }
         },
     ) { padding ->
@@ -548,8 +579,10 @@ fun ElectricScreen(
 
             val phase: ElectricPhase = when {
                 loading -> ElectricPhase.Loading
-                error != null && electric.isBound() -> ElectricPhase.Error(error ?: "")
+                // 未绑定时优先引导去绑定（error 里记的是同一件事）。
                 !electric.isBound() -> ElectricPhase.Unbound
+                // 只有「完全没有内容」的错误才切整页错误态；已有余额时错误已在 snackbar 里提示过。
+                error != null && balance == null -> ElectricPhase.Error(error ?: "")
                 balance == null -> ElectricPhase.NoData
                 else -> ElectricPhase.Ready
             }

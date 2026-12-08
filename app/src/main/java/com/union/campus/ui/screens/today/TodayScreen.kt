@@ -49,6 +49,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -156,7 +158,7 @@ fun TodayScreen(
             }
             // 课表 / 电费 / 洗浴三块并发拉取：首屏耗时取决于最慢的单个请求，而不是三者相加。
             // 每块各自 runCatching 独立降级，任一接口失败不影响其它区块。
-            coroutineScope {
+            val results = coroutineScope {
                 listOf(
                     async {
                         runCatching {
@@ -182,6 +184,10 @@ fun TodayScreen(
                     },
                 ).awaitAll()
             }
+            // 首屏各块已独立降级：任一失败只提醒一次「部分数据未加载」，不把整页打成错误态。
+            if (results.any { it.isFailure }) {
+                messenger.warning("部分数据未加载，下拉重试")
+            }
         } finally {
             initialLoading = false
             // 今天页拉完缓存（课表/电费/待办来源都可能变了），顺手让桌面小组件重建一次。
@@ -194,10 +200,14 @@ fun TodayScreen(
         if (refreshing) return
         refreshing = true
         launchUi {
+            var attempted = 0
             var succeeded = 0
             var failed = 0
             var firstError: Throwable? = null
+            // attempted 只统计真正发起了请求的分支：未绑定的教务/电费、没有洗浴区域时都不算，
+            // 这样「一个数据源都没刷新」才能和「全部失败」区分开。
             fun record(result: Result<*>) {
+                attempted++
                 val error = result.exceptionOrNull()
                 if (error == null) {
                     succeeded++
@@ -231,8 +241,10 @@ fun TodayScreen(
                     val list = shower.areasWithState(orgArea, forceRefresh = true)
                     showerArea = list.firstOrNull { it.id == areaId } ?: list.firstOrNull()
                 })
-                // 真实结果反馈：全成功 / 部分失败 / 全失败，绝不无脑震「成功」。
+                // 真实结果反馈：没有任何数据源被真正刷新 / 全成功 / 部分失败 / 全失败。
                 when {
+                    // 教务未绑定、电费未绑定、洗浴区域为空：一次请求都没发出去，不能说「已刷新」。
+                    attempted == 0 -> messenger.info("请先绑定账号")
                     failed == 0 -> {
                         haptics.success()
                         messenger.success("已刷新")
@@ -433,36 +445,6 @@ fun TodayScreen(
                     ),
                 )
             }
-
-            item(key = "lifeAll") {
-                PrismCard(
-                    modifier = Modifier.fillMaxWidth().animateItem(
-                        fadeInSpec = motion.tween(PrismMotion.Quick),
-                        placementSpec = motion.springSmooth(),
-                        fadeOutSpec = motion.tween(PrismMotion.Fast),
-                    ),
-                    onClick = onOpenLife,
-                    containerColor = surfaceColorOf(SurfaceLevel.Card),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "查看全部生活服务",
-                            style = bodyStyle(),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
         }
     }
 }
@@ -486,6 +468,8 @@ private fun TodayPageHeader(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            // 与 PrismPageHeader 一致：TalkBack 可按标题跳转到今天页标题。
+            modifier = Modifier.semantics { heading() },
         )
         Text(
             text = todayDateLine(nowTick),

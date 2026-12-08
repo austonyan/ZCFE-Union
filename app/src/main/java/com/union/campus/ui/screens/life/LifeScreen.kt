@@ -100,8 +100,10 @@ fun LifeScreen(
         launchUi {
             try {
                 val outcome = load(true)
-                // 真实结果反馈：全成功 / 部分失败 / 全失败，绝不无脑震「成功」。
+                // 真实结果反馈：没有任何数据源被真正刷新 / 全成功 / 部分失败 / 全失败。
                 when {
+                    // 电费未绑定、洗浴没有区域：一次请求都没发出去，不能说「已刷新」。
+                    outcome.attempted == 0 -> messenger.info("请先绑定账号")
                     outcome.failed == 0 -> {
                         haptics.success()
                         messenger.success("已刷新")
@@ -204,8 +206,11 @@ fun LifeScreen(
     }
 }
 
-/** 刷新结果统计：成功数、失败数、首个错误（用于判定全成功 / 部分失败 / 全失败）。 */
+/** 刷新结果统计：attempted（真正发起请求的分支数）、成功数、失败数、首个错误。 */
 private class RefreshOutcome {
+    /** 只有真正发起了请求的分支才计入；全部未绑定/无区域时保持 0，用于区分「请先绑定账号」。 */
+    var attempted = 0
+        private set
     var succeeded = 0
         private set
     var failed = 0
@@ -214,6 +219,7 @@ private class RefreshOutcome {
         private set
 
     fun record(result: Result<*>) {
+        attempted++
         val error = result.exceptionOrNull()
         if (error == null) {
             succeeded++

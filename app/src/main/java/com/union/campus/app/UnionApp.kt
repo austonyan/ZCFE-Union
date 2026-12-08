@@ -125,11 +125,17 @@ fun UnionApp(modifier: Modifier = Modifier) {
     })
 
     // 点系统通知进入时按 deepLink 落到对应页面。未完成引导时先保留、不丢弃；
-    // 等用户真正到达「今天」页（引导/绑定结束后）再消费，避免通知点了没反应。
+    // 引导完成（起始页已是今天页，或本次会话里已离开引导流程）后，无论用户当前停在
+    // 哪一页都消费一次——不再要求当前路由必须是今天页，否则从生活/教务页点通知会静默没反应。
     val pendingDeepLink = AppState.deepLink
-    LaunchedEffect(pendingDeepLink, currentScreen?.route) {
+    LaunchedEffect(pendingDeepLink, currentScreen?.route, startRoute.value) {
         val link = pendingDeepLink ?: return@LaunchedEffect
-        if (currentScreen?.route != Screen.Today.route) return@LaunchedEffect
+        // 返回栈还没就绪（起始页判定中或 NavHost 尚未挂载）时不动，避免在没设图的控制器上导航。
+        val screen = currentScreen ?: return@LaunchedEffect
+        val onboardingDone = startRoute.value == Screen.Today.route ||
+            screen.route !in OnboardingRoutes
+        // 仍在引导/绑定流程里：继续暂存，等进入主界面后再消费。
+        if (!onboardingDone) return@LaunchedEffect
         AppState.deepLink = null
         val target = when (link) {
             "electric" -> Screen.Electric
@@ -139,7 +145,8 @@ fun UnionApp(modifier: Modifier = Modifier) {
             "evaluation" -> Screen.Evaluation
             else -> null
         }
-        if (target != null) {
+        // 已经在目标页就不重复导航，避免同一个页面被叠两层。
+        if (target != null && screen.route != target.route) {
             navController.navigate(target.route) { launchSingleTop = true }
         }
     }
@@ -736,6 +743,20 @@ private fun NavGraphBuilder.pushRoute(
         popExitTransition = { if (animationsEnabled) PrismSpec.popExit else ExitTransition.None },
     ) { content() }
 }
+
+/**
+ * 引导/绑定流程内的路由：通知深链在这些页上继续暂存，
+ * 等用户进入主界面（今天页或任一业务页）后再消费。
+ */
+private val OnboardingRoutes = setOf(
+    Screen.Welcome.route,
+    Screen.LoginAcademic.route,
+    Screen.LoginHomework.route,
+    Screen.LoginShower.route,
+    Screen.BindElectric.route,
+    Screen.BindElectricAdd.route,
+    Screen.BindDone.route,
+)
 
 private fun navigateToTab(navController: NavHostController, tab: Screen) {
     if (navController.currentDestination?.route == tab.route) return
