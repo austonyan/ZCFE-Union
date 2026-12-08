@@ -103,6 +103,7 @@ import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.settleTarget
 import com.union.campus.ui.prism.withAlpha
+import com.union.campus.ui.theme.PrismFontScale
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -689,14 +690,15 @@ private fun TimetableGrid(
     }
 
     val density = LocalDensity.current
-    val fontScale = density.fontScale.coerceIn(0.8f, 1.6f)
+    // 课表是固定网格例外：字号按 dp 锁死，除以实际 fontScale（主题已夹到 Min..Body），
+    // 不跟着系统字号一起放大；行高/留白只放大到 [PrismFontScale.Grid]，否则 2.0 倍字号下网格被撑破。
+    val fontScale = density.fontScale.coerceAtLeast(0.01f)
+    val gridScale = density.fontScale.coerceIn(PrismFontScale.Min, PrismFontScale.Grid)
     // 6/7 列时每列只剩约 44dp，字号和留白都要跟着收，否则课名只能看到两三个字。
     val isCompact = dayCount > 5
     val dayShape = remember(density.density) { PrismShape(8f * density.density) }
     val blockShape = remember(density.density) { PrismShape(10f * density.density) }
     val tagShape = remember(density.density) { PrismShape(4f * density.density) }
-    // 课表是固定网格：字号按 dp 锁死（除以系统 fontScale），不跟着系统字号一起放大，
-    // 否则 1.25–1.6 倍字号下格子只能容下三四个字，永远和参考图对不齐。
     fun fixedSp(dp: Float): TextUnit = (dp / fontScale).sp
     val timeStyle = caption2Style().copy(
         fontSize = fixedSp(if (isCompact) 9f else 9.5f),
@@ -759,16 +761,16 @@ private fun TimetableGrid(
                 .first { it.section == section }
         }
 
-        val breakHeight = 18.dp * fontScale
-        val headerHeight = 40.dp * fontScale
+        val breakHeight = 18.dp * gridScale
+        val headerHeight = 40.dp * gridScale
         val gridPadding = 4.dp
         val timeWidth = if (isCompact) 33.dp else 38.dp
         val breakCount = (if (visibleEnd > TimetableSchedule.LUNCH_AFTER_SECTION) 1 else 0) +
             (if (visibleEnd > TimetableSchedule.DINNER_AFTER_SECTION) 1 else 0)
         val rowsRoom = maxHeight - gridPadding * 2 - headerHeight - 4.dp - breakHeight * breakCount
         // 8 节以内按可用高度均分；有 9、10 节或大字号时保底行高，卡片内部滚动。
-        val minRowHeight = 42.dp * fontScale
-        val rowHeight = (rowsRoom / visibleEnd).coerceIn(minRowHeight, 56.dp * fontScale)
+        val minRowHeight = 42.dp * gridScale
+        val rowHeight = (rowsRoom / visibleEnd).coerceIn(minRowHeight, 56.dp * gridScale)
 
         fun isBreakAfter(section: Int): Boolean =
             section == TimetableSchedule.LUNCH_AFTER_SECTION ||

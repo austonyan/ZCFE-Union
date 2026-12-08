@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.union.campus.domain.ElectricStats
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismShape
@@ -93,6 +94,13 @@ fun ElectricBarChart(
     val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
     val density = LocalDensity.current
+    // 图表是固定尺寸例外：180dp 绘图区与 20dp 轴带都是按 dp 算死的，
+    // 标签字号按 dp 锁死（除以实际 fontScale），系统字号拉到 2.0 也不会把日期/数值撑出轴带。
+    val chartFontScale = density.fontScale.coerceAtLeast(0.01f)
+    val chartLabelStyle = caption2Style().copy(
+        fontSize = (11f / chartFontScale).sp,
+        lineHeight = (14f / chartFontScale).sp,
+    )
     val barShape = remember(density.density) {
         PrismShape(
             0f,
@@ -177,7 +185,7 @@ fun ElectricBarChart(
                             if (showValueLabels) {
                                 Text(
                                     if (bar.value > 0.0) valueFormat(bar.value) else "",
-                                    style = caption2Style(),
+                                    style = chartLabelStyle,
                                     color = valueColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Clip,
@@ -366,7 +374,12 @@ private fun AxisLabelRow(
     BoxWithConstraints(modifier) {
         val widthPx = constraints.maxWidth
         val measurer = rememberTextMeasurer()
-        val style = caption2Style()
+        // 轴标签与柱状图同属固定尺寸例外：按 dp 锁死，2.0 倍系统字号也不会压字或溢出 20dp 轴带。
+        val axisFontScale = LocalDensity.current.fontScale.coerceAtLeast(0.01f)
+        val style = caption2Style().copy(
+            fontSize = (11f / axisFontScale).sp,
+            lineHeight = (14f / axisFontScale).sp,
+        )
         val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
         // 先量出最宽的日期。按「最宽标签 + 间隙」算当前宽度能放几张：
         // 这个上限同时把首尾两张也计入，保证不靠裁掉端点来换空间。

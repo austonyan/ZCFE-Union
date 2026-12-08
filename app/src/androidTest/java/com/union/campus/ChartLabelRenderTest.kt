@@ -10,18 +10,24 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.union.campus.ui.screens.life.ElectricBar
 import com.union.campus.ui.screens.life.ElectricBarChart
-import com.union.campus.ui.screens.life.MAX_AXIS_LABELS
 import com.union.campus.ui.theme.UnionTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** 横轴标签：7 天全标；30 天抽稀但仍保留最新一天，且不再铺满 30 个。 */
+/**
+ * 柱状图读屏契约。
+ *
+ * 视觉部分（柱子、数值标签、轴标签）已经收成一句汇总 contentDescription，
+ * 逐条数据改由「数据表」展开后提供，因此这里不再按轴标签 Text 节点数断言，
+ * 轴刻度抽稀/不重叠的算法覆盖仍在 ChartAxisTest 单测里。
+ */
 @RunWith(AndroidJUnit4::class)
 class ChartLabelRenderTest {
     @get:Rule val composeRule = createComposeRule()
@@ -30,24 +36,32 @@ class ChartLabelRenderTest {
         ElectricBar(label = "09.%02d".format(i + 1), value = 1.0 + i % 5)
     }
 
-    /** 只匹配「09.07」这种纯日期标签，排除标题行里的「09.07 · 1.0 度」。 */
-    private fun dateLabelMatcher() = SemanticsMatcher("date-axis-label") { node ->
+    /** 汇总节点：读屏一次听完「共 N 项 + 峰值 + 最低」。 */
+    private fun summaryMatcher(count: Int) = SemanticsMatcher("chart-summary-$count") { node ->
+        node.config.getOrNull(SemanticsProperties.ContentDescription)
+            ?.any { it.contains("共 $count 项") } == true
+    }
+
+    /** 只匹配「09.07」这种纯日期标签，排除数值行。 */
+    private fun dateLabelMatcher() = SemanticsMatcher("date-label") { node ->
         node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.matches(Regex("""09\.\d{2}""")) } == true
     }
 
     @Test
-    fun sevenDaysShowEveryDate() {
+    fun sevenDaysExposeSummaryAndTable() {
         composeRule.setContent {
             UnionTheme {
                 ElectricBarChart(bars = bars(7), modifier = Modifier.fillMaxWidth().padding(16.dp))
             }
         }
-        val labels = composeRule.onAllNodes(dateLabelMatcher()).fetchSemanticsNodes().size
-        assertTrue("7 天应标出 7 个日期，实际 $labels", labels == 7)
+        composeRule.onNode(summaryMatcher(7)).assertIsDisplayed()
+        composeRule.onNodeWithText("数据表").performClick()
+        val rows = composeRule.onAllNodes(dateLabelMatcher()).fetchSemanticsNodes()
+        assertTrue("展开数据表后应逐条列出 7 天，实际 ${rows.size}", rows.size == 7)
     }
 
     @Test
-    fun thirtyDaysThinLabelsButKeepNewest() {
+    fun thirtyDaysKeepNewestInTable() {
         composeRule.setContent {
             UnionTheme {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -55,13 +69,11 @@ class ChartLabelRenderTest {
                 }
             }
         }
+        composeRule.onNode(summaryMatcher(30)).assertIsDisplayed()
+        composeRule.onNodeWithText("数据表").performClick()
+        // 最新一天必须出现在数据表里；横轴抽稀只影响视觉刻度，不影响明细完整性。
         composeRule.onNodeWithText("09.30").assertIsDisplayed()
-        val nodes = composeRule.onAllNodes(dateLabelMatcher()).fetchSemanticsNodes()
-        assertTrue("30 天不应铺满标签，实际 ${nodes.size}", nodes.size in 2..MAX_AXIS_LABELS)
-        // 标签之间不能互相压住：按左边界排序后，前一个的右边不能越过下一个的左边。
-        val bounds = nodes.map { it.boundsInRoot }.sortedBy { it.left }
-        bounds.zipWithNext().forEach { (left, right) ->
-            assertTrue("日期标签重叠：${left.right} > ${right.left}", left.right <= right.left + 1f)
-        }
+        val rows = composeRule.onAllNodes(dateLabelMatcher()).fetchSemanticsNodes()
+        assertTrue("数据表应列出全部 30 天，实际 ${rows.size}", rows.size == 30)
     }
 }

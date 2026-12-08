@@ -119,7 +119,8 @@ private fun LegendItem(state: ClassroomCellState, label: String) {
 /** 节次表头：1…10 与下方方块同宽、居中。 */
 @Composable
 internal fun SectionNumbersHeader(modifier: Modifier = Modifier) {
-    val fontScale = LocalDensity.current.fontScale.coerceIn(0.8f, 1.6f)
+    // 节次数字是固定方块上的文字：按 dp 锁死（除以实际 fontScale），不随系统字号撑出方块。
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(0.01f)
     val numberStyle = caption2Style().copy(
         fontSize = (8f / fontScale).sp,
         lineHeight = (10f / fontScale).sp,
