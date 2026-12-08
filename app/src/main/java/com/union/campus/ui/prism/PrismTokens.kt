@@ -142,6 +142,10 @@ fun bodyStyle(): TextStyle = PrismType.ListTitle
 @Composable
 fun subheadlineStyle(): TextStyle = PrismType.Subhead
 
+/** 长文正文（16/26）：通知、协议等连续段落，比列表副标题更适合久读。 */
+@Composable
+fun readingStyle(): TextStyle = PrismType.Reading
+
 /** footer（13/18）。 */
 @Composable
 fun footnoteStyle(): TextStyle = PrismType.Footnote

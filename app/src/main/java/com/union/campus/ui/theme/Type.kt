@@ -66,6 +66,9 @@ object PrismType {
     /** 列表副标题/正文 15/20 w400 */
     val Subhead = Defaults.bodyMedium.sized(15f, 20f, 400)
 
+    /** 长文阅读 16/26 w400：通知正文、协议等连续段落，行高留足久读空间。 */
+    val Reading = Defaults.bodyLarge.sized(16f, 26f, 400)
+
     /** footer 13/18 w400 */
     val Footnote = Defaults.bodySmall.sized(13f, 18f, 400)
 

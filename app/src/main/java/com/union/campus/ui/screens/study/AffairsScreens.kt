@@ -4,17 +4,20 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
@@ -43,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
@@ -52,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
 import com.union.campus.core.htmlToPlainText
+import com.union.campus.core.parseNoticeContent
 import com.union.campus.core.userFacingMessage
 import com.union.campus.data.store.EntityStore
 import com.union.campus.di.ServiceLocator
@@ -493,8 +498,11 @@ fun NoticesScreen(
                         PrismGroupedList {
                             visibleNotices.forEach { n ->
                                 PrismRow(
-                                    title = n.title,
-                                    subtitle = "${TimeText.normalize(n.date)} · ${n.source}",
+                                    title = htmlToPlainText(n.title).ifBlank { "未命名通知" },
+                                    subtitle = listOfNotNull(
+                                        TimeText.normalize(n.date).takeIf { it.isNotBlank() },
+                                        htmlToPlainText(n.source).takeIf { it.isNotBlank() },
+                                    ).joinToString(" · "),
                                     leading = {
                                         IconBadge(
                                             when (n.kind) {
@@ -611,14 +619,14 @@ private fun filterNotices(
         (kindFilter.isBlank() || n.kind == kindFilter) &&
             (
                 keyword.isEmpty() ||
-                    n.title.contains(keyword, ignoreCase = true) ||
-                    n.source.contains(keyword, ignoreCase = true) ||
-                    n.body.contains(keyword, ignoreCase = true)
+                    htmlToPlainText(n.title).contains(keyword, ignoreCase = true) ||
+                    htmlToPlainText(n.source).contains(keyword, ignoreCase = true) ||
+                    htmlToPlainText(n.body).contains(keyword, ignoreCase = true)
                 )
     }
 }
 
-/** 通知详情：正文与相关考试入口。 */
+/** 通知详情：元信息、结构化正文与相关考试入口。 */
 @Composable
 fun NoticeDetailScreen(
     notice: JwNotice,
@@ -626,6 +634,10 @@ fun NoticeDetailScreen(
     onOpenExams: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // 标题和正文都可能带 HTML：先清洗再展示，旧缓存里的原始标记也不会漏出来。
+    val title = remember(notice.title) { htmlToPlainText(notice.title).ifBlank { "通知" } }
+    val source = remember(notice.source) { htmlToPlainText(notice.source) }
+    val blocks = remember(notice.body) { parseNoticeContent(notice.body) }
     UnionScreenScaffold(
         title = "通知详情",
         onBack = onBack,
@@ -637,24 +649,56 @@ fun NoticeDetailScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(notice.title, style = pageTitleStyle())
-            Text("${TimeText.normalize(notice.date)} · ${notice.source}", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                htmlToPlainText(notice.body).ifBlank { "暂未获取到通知正文" },
-                style = subheadlineStyle(),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (notice.title.contains("考试")) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, style = pageTitleStyle())
+                Text(
+                    text = listOfNotNull(
+                        noticeKindLabel(notice.kind),
+                        TimeText.normalize(notice.date).takeIf { it.isNotBlank() },
+                        source.takeIf { it.isNotBlank() }?.let { "来源：$it" },
+                    ).joinToString(" · "),
+                    style = footnoteStyle(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            PrismCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(20.dp),
+            ) {
+                if (blocks.isEmpty()) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Campaign,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(28.dp),
+                        )
+                        Text(
+                            "暂未获取到通知正文",
+                            style = subheadlineStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    SelectionContainer { NoticeBody(blocks) }
+                }
+            }
+            if (title.contains("考试")) {
                 PrismButton(onClick = onOpenExams, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.Event, null)
                     Spacer(Modifier.width(8.dp))
                     Text("查看考试安排")
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
