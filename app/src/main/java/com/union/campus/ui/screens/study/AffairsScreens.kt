@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,10 +61,8 @@ import com.union.campus.data.store.EntityStore
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.JwNotice
 import com.union.campus.domain.StudentRecord
-import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
-import com.union.campus.ui.common.dataOrNull
 import com.union.campus.ui.common.formatUpdatedAt
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.IconBadge
@@ -77,7 +74,10 @@ import com.union.campus.ui.prism.PrismChip
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismRefreshButton
+import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismRow
+import com.union.campus.ui.prism.PrismScreenState
+import com.union.campus.ui.prism.PrismScreenStateContent
 import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.footnoteStyle
@@ -102,10 +102,10 @@ private fun AffairRefreshColumn(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    PullToRefreshBox(
-        isRefreshing = refreshing,
+    PrismRefreshContainer(
+        refreshing = refreshing,
         onRefresh = onRefresh,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier,
     ) {
         Column(
             Modifier
@@ -180,9 +180,8 @@ fun StudentRecordScreen(
     // 主线程只等一小段 Loading 接收结果，缓存命中仍是「先出内容、后台再刷新」。
     // 未绑定时不用过期缓存，交给下面的空态引导登录。
     // 连 entry 的 updatedAt 一起留下，页头「xx 更新」直接用，不改数据流。
-    var state by remember { mutableStateOf<UiState<StudentRecord>>(UiState.Loading) }
+    var screen by remember { mutableStateOf(PrismScreenState<StudentRecord>()) }
     // 已显示内容时，刷新只在顶栏图标转圈，不把整页换成骨架屏。
-    var refreshing by remember { mutableStateOf(false) }
 
     /** 凭证解密是磁盘 IO：组合期与加载前都放到 IO，主线程只拿布尔结果。 */
     suspend fun boundOffMain(): Boolean = withContext(Dispatchers.IO) { jw.isBound() }
@@ -195,38 +194,38 @@ fun StudentRecordScreen(
 
     // 失败时：已有内容就保留内容只提示；否则退到上次落盘的学籍（可能已过期），比空白页有用。
     suspend fun reportFailure(message: String, isAuth: Boolean = false) {
-        if (state.dataOrNull() != null) {
+        if (screen.data != null) {
             messenger.error(message)
             return
         }
         val cached = readCacheOffMain()
         if (cached != null) {
-            state = UiState.Ready(cached.data, cached.updatedAt)
+            screen = screen.withPhase(UiState.Ready(cached.data, cached.updatedAt))
             messenger.warning("$message · 已显示上次的学籍信息")
         } else {
-            state = UiState.Failed(message, isAuth = isAuth)
+            screen = screen.withPhase(UiState.Failed(message, isAuth = isAuth))
         }
     }
 
     fun load(forceRefresh: Boolean = false) {
         if (forceRefresh) {
-            if (refreshing) return
-            refreshing = true
-        } else if (state.dataOrNull() == null) {
+            if (screen.refreshing) return
+            screen = screen.withRefreshing(true)
+        } else if (screen.data == null) {
             // 确实没有可显示的内容才回骨架屏；已有缓存就直接后台刷新。
-            state = UiState.Loading
-            refreshing = false
+            screen = screen.withPhase(UiState.Loading)
+            screen = screen.withRefreshing(false)
         }
         launchUi {
             try {
                 if (!boundOffMain()) {
-                    state = UiState.Empty("登录教务后查看学籍档案")
+                    screen = screen.withPhase(UiState.Empty("登录教务后查看学籍档案"))
                     if (forceRefresh) messenger.info("登录教务后才能查看学籍档案")
                 } else {
-                    // 上游只回数据；时间戳从刚写好的落盘 entry 取，读不到就不显示“更新”。
+                    // 上游只回数据；时间戳从刚写好的落盘 entry 取，读不到就不显示「更新」。
                     val record = jw.studentRecord(forceRefresh = forceRefresh)
                     val updatedAt = readCacheOffMain()?.updatedAt ?: 0L
-                    state = UiState.Ready(record, updatedAt)
+                    screen = screen.withPhase(UiState.Ready(record, updatedAt))
                     if (forceRefresh) messenger.success("已刷新")
                 }
             } catch (e: AppError.AuthExpired) {
@@ -236,7 +235,7 @@ fun StudentRecordScreen(
             } catch (e: Exception) {
                 reportFailure("学籍信息加载失败：${e.userFacingMessage()}")
             } finally {
-                refreshing = false
+                screen = screen.withRefreshing(false)
             }
         }
     }
@@ -245,14 +244,14 @@ fun StudentRecordScreen(
         // 未命中保持当前 Loading，交给下面的 load() 走网络（骨架屏不会提前成为最终态）。
         val cached = if (boundOffMain()) readCacheOffMain() else null
         if (cached != null) {
-            state = UiState.Ready(cached.data, cached.updatedAt)
-            refreshing = true
+            screen = screen.withPhase(UiState.Ready(cached.data, cached.updatedAt))
+            screen = screen.withRefreshing(true)
         }
         load()
     }
 
     // 只有缓存回读/刷新落盘后才有可信时间戳；没有缓存时为空，页头不显示。
-    val updatedAt = (state as? UiState.Ready)?.updatedAt ?: 0L
+    val updatedAt = screen.updatedAt
 
     UnionScreenScaffold(
         title = "学籍档案",
@@ -261,19 +260,19 @@ fun StudentRecordScreen(
         modifier = modifier,
         actions = {
             PrismRefreshButton(
-                refreshing = refreshing,
+                refreshing = screen.refreshing,
                 contentDescription = "刷新学籍档案",
-                enabled = state !is UiState.Loading,
+                enabled = screen.phase !is UiState.Loading,
                 onClick = { load(forceRefresh = true) },
             )
         },
     ) {
         AffairRefreshColumn(
-            refreshing = refreshing,
+            refreshing = screen.refreshing,
             onRefresh = { load(forceRefresh = true) },
         ) {
-            StateContent(
-                state = state,
+            PrismScreenStateContent(
+                state = screen,
                 emptyIcon = Icons.Rounded.Badge,
                 emptyTitle = "还没有学籍信息",
                 emptyAction = { PrismButton(onClick = onOpenCredentials) { Text("去登录") } },
@@ -326,14 +325,13 @@ fun NoticesScreen(
     // 主线程只等一小段 Loading 接收结果。未绑定时不用过期缓存，交给下面的空态引导登录。
     // 连 entry 的 updatedAt 一起留下，页头“xx 更新”直接用，不改数据流。
     var bound by remember { mutableStateOf(false) }
-    var state by remember { mutableStateOf<UiState<List<JwNotice>>>(UiState.Loading) }
+    var screen by remember { mutableStateOf(PrismScreenState<List<JwNotice>>()) }
     // 当前内容还没被一次成功拉取覆盖（来自缓存）：刷新落空时要如实提示，不假成功。
     var servedFromCache by remember { mutableStateOf(false) }
     // 搜索词与类型筛选用 rememberSaveable：从通知详情返回时不会丢掉刚才的定位条件。
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var kindFilter by rememberSaveable { mutableStateOf("") }
     // 已显示内容时，刷新只在顶栏图标转圈，不把整页换成骨架屏。
-    var refreshing by remember { mutableStateOf(false) }
 
     /** 凭证解密是磁盘 IO：组合期与加载前都放到 IO，主线程只拿布尔结果。 */
     suspend fun boundOffMain(): Boolean = withContext(Dispatchers.IO) { jw.isBound() }
@@ -346,27 +344,27 @@ fun NoticesScreen(
 
     // 已有内容时刷新失败只提示；否则给出带重试的错误态。
     fun reportFailure(message: String, isAuth: Boolean = false) {
-        if (state.dataOrNull() != null) {
+        if (screen.data != null) {
             messenger.error(message)
         } else {
-            state = UiState.Failed(message, isAuth = isAuth)
+            screen = screen.withPhase(UiState.Failed(message, isAuth = isAuth))
         }
     }
 
     fun load(forceRefresh: Boolean = false) {
         if (forceRefresh) {
-            if (refreshing) return
-            refreshing = true
-        } else if (state.dataOrNull() == null) {
+            if (screen.refreshing) return
+            screen = screen.withRefreshing(true)
+        } else if (screen.data == null) {
             // 确实没有可显示的内容才回骨架屏；已有缓存就直接后台刷新。
-            state = UiState.Loading
-            refreshing = false
+            screen = screen.withPhase(UiState.Loading)
+            screen = screen.withRefreshing(false)
         }
         launchUi {
             try {
                 bound = boundOffMain()
                 if (!bound) {
-                    state = UiState.Empty("登录教务后查看通知")
+                    screen = screen.withPhase(UiState.Empty("登录教务后查看通知"))
                     if (forceRefresh) messenger.info("登录教务后才能查看通知")
                     return@launchUi
                 }
@@ -374,7 +372,7 @@ fun NoticesScreen(
                 if (fetched.isEmpty()) {
                     // 两个通知来源都失败时会得到空列表（缓存不会被空结果覆盖），
                     // 这里回退到上次落盘的通知，并保留已显示内容。
-                    val previous = state.dataOrNull()
+                    val previous = screen.data
                     val cached = if (previous == null) {
                         readCacheOffMain()
                     } else {
@@ -391,18 +389,18 @@ fun NoticesScreen(
                             }
                         }
                         cached != null && cached.data.isNotEmpty() -> {
-                            state = UiState.Ready(cached.data, cached.updatedAt)
+                            screen = screen.withPhase(UiState.Ready(cached.data, cached.updatedAt))
                             messenger.warning("暂时没取到新通知，已显示上次的内容")
                         }
                         else -> {
-                            state = UiState.Empty()
+                            screen = screen.withPhase(UiState.Empty())
                             if (forceRefresh) messenger.error("没取到通知，请稍后重试")
                         }
                     }
                 } else {
                     // 时间和数据一起取：repo 刚把这一份写进缓存，读回来就是本次拉取时间。
                     val updatedAt = readCacheOffMain()?.updatedAt ?: 0L
-                    state = UiState.Ready(fetched, updatedAt)
+                    screen = screen.withPhase(UiState.Ready(fetched, updatedAt))
                     servedFromCache = false
                     if (forceRefresh) messenger.success("已刷新")
                 }
@@ -413,7 +411,7 @@ fun NoticesScreen(
             } catch (e: Exception) {
                 reportFailure(e.userFacingMessage())
             } finally {
-                refreshing = false
+                screen = screen.withRefreshing(false)
             }
         }
     }
@@ -424,21 +422,21 @@ fun NoticesScreen(
         bound = boundOffMain()
         val cached = if (bound) readCacheOffMain()?.takeIf { it.data.isNotEmpty() } else null
         if (cached != null) {
-            state = UiState.Ready(cached.data, cached.updatedAt)
+            screen = screen.withPhase(UiState.Ready(cached.data, cached.updatedAt))
             servedFromCache = true
-            refreshing = true
+            screen = screen.withRefreshing(true)
         }
         load()
     }
 
-    val allNotices = state.dataOrNull().orEmpty()
+    val allNotices = screen.data.orEmpty()
     val kinds = noticeKindsOf(allNotices)
     // 刷新后如果选中的类型已经不存在，就当作未筛选，避免只剩一个看不见的筛选条件。
     val effectiveKind = kindFilter.takeIf { it.isBlank() || it in kinds }.orEmpty()
     val visibleNotices = filterNotices(allNotices, searchQuery, effectiveKind)
     val filtering = searchQuery.isNotBlank() || effectiveKind.isNotBlank()
     // 只有缓存回读/刷新落盘后才有可信时间戳；无缓存时为空，页头不显示。
-    val updatedAt = (state as? UiState.Ready)?.updatedAt ?: 0L
+    val updatedAt = screen.updatedAt
     val unboundLoginAction: (@Composable () -> Unit)? =
         if (bound) null else ({ PrismButton(onClick = onOpenCredentials) { Text("去登录") } })
 
@@ -449,15 +447,15 @@ fun NoticesScreen(
         modifier = modifier,
         actions = {
             PrismRefreshButton(
-                refreshing = refreshing,
+                refreshing = screen.refreshing,
                 contentDescription = "刷新教务通知",
-                enabled = state !is UiState.Loading,
+                enabled = screen.phase !is UiState.Loading,
                 onClick = { load(forceRefresh = true) },
             )
         },
     ) {
         AffairRefreshColumn(
-            refreshing = refreshing,
+            refreshing = screen.refreshing,
             onRefresh = { load(forceRefresh = true) },
         ) {
             // 列表非空才给搜索/类型筛选，未绑定时不摆一排无用控件。
@@ -470,8 +468,8 @@ fun NoticesScreen(
                     onKindChange = { kindFilter = it },
                 )
             }
-            StateContent(
-                state = state,
+            PrismScreenStateContent(
+                state = screen,
                 emptyIcon = Icons.Rounded.Campaign,
                 emptyTitle = "还没有教务通知",
                 emptyAction = unboundLoginAction,

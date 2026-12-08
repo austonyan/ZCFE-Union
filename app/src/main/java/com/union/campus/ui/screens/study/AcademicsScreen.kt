@@ -47,15 +47,20 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.union.campus.core.TimeText
+import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.JwNotice
 import com.union.campus.domain.SemesterCalc
 import com.union.campus.domain.TimetableData
 import com.union.campus.domain.TimetableSchedule
+import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.IconBadge
+import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCorner
+import com.union.campus.ui.prism.PrismRefreshButton
+import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismPageHeader
@@ -78,6 +83,7 @@ fun AcademicsScreen(
     val jw = ServiceLocator.jwRepository
     val settings = ServiceLocator.settings
     val entities = ServiceLocator.entities
+    val messenger = LocalPrismMessenger.current
 
     var semesterLabel by remember { mutableStateOf("") }
     var week by remember { mutableIntStateOf(1) }
@@ -85,10 +91,14 @@ fun AcademicsScreen(
     var notices by remember { mutableStateOf<List<JwNotice>>(emptyList()) }
     // 学习通行只读本地缓存：未绑定或还没同步过时给登录提示，不触发网络。
     var homeworkHint by remember { mutableStateOf(HOMEWORK_UNBOUND_SUMMARY) }
+    // 顶栏刷新与下拉刷新共用同一个标记：页面只出现一种刷新进度。
+    var refreshing by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    /** 读本页所需的学期、周次、课次与最近通知；返回网络部分是否全部成功。 */
+    suspend fun load(forceRefresh: Boolean): Boolean {
+        var ok = true
         val dm = jw.currentSemesterDm()
-        semesterLabel = runCatching { jw.semesterList() }
+        semesterLabel = runCatching { jw.semesterList(forceRefresh = forceRefresh) }
             .getOrDefault(emptyList())
             .firstOrNull { it.dm == dm }?.name
             ?: dm
@@ -100,9 +110,38 @@ fun AcademicsScreen(
                 }
             } ?: 0
         if (jw.isBound()) {
-            notices = runCatching { jw.notices() }.getOrDefault(emptyList()).take(3)
+            runCatching { jw.notices(forceRefresh = forceRefresh) }.fold(
+                onSuccess = { notices = it.take(3) },
+                onFailure = { ok = false },
+            )
         }
         homeworkHint = runCatching { homeworkSubtitle() }.getOrDefault(HOMEWORK_UNBOUND_SUMMARY)
+        return ok
+    }
+
+    LaunchedEffect(Unit) { load(forceRefresh = false) }
+
+    /** 顶栏与下拉共用：重新拉学期与最近通知，失败如实提示。 */
+    fun refresh() {
+        if (refreshing) return
+        if (!jw.isBound()) {
+            messenger.info("登录教务后才能刷新")
+            return
+        }
+        refreshing = true
+        launchUi {
+            try {
+                if (load(forceRefresh = true)) {
+                    messenger.success("已刷新")
+                } else {
+                    messenger.error("刷新失败，请稍后重试")
+                }
+            } catch (e: Exception) {
+                messenger.error("刷新失败：${e.userFacingMessage()}")
+            } finally {
+                refreshing = false
+            }
+        }
     }
 
     // 从学习通作业页同步完返回时，这个 tab 页面不会重建；副标题要跟着本地缓存重读一次。
@@ -110,21 +149,33 @@ fun AcademicsScreen(
         homeworkHint = runCatching { homeworkSubtitle() }.getOrDefault(HOMEWORK_UNBOUND_SUMMARY)
     }
 
-    Column(
-        modifier
-            .pageWidth()
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    PrismRefreshContainer(
+        refreshing = refreshing,
+        onRefresh = { refresh() },
+        modifier = modifier,
     ) {
-        PrismPageHeader(
-            title = "教务",
-            subtitle = listOfNotNull(
-                "第 $week 周",
-                "本周 $courseCount 次课".takeIf { courseCount > 0 },
-            ).joinToString(" · "),
-        )
+        Column(
+            Modifier
+                .pageWidth()
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            PrismPageHeader(
+                title = "教务",
+                subtitle = listOfNotNull(
+                    "第 $week 周",
+                    "本周 $courseCount 次课".takeIf { courseCount > 0 },
+                ).joinToString(" · "),
+                actions = {
+                    PrismRefreshButton(
+                        refreshing = refreshing,
+                        contentDescription = "刷新教务首页",
+                        onClick = { refresh() },
+                    )
+                },
+            )
 
         PrismCard(
             modifier = Modifier.fillMaxWidth(),
@@ -274,6 +325,7 @@ fun AcademicsScreen(
         }
 
         Spacer(Modifier.height(24.dp))
+        }
     }
 }
 

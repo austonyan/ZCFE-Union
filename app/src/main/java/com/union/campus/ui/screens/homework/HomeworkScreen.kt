@@ -65,6 +65,7 @@ import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismLoadingBlock
 import com.union.campus.ui.prism.PrismRefreshButton
+import com.union.campus.ui.prism.PrismScreenState
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
@@ -106,20 +107,19 @@ fun HomeworkScreen(
     val motion = rememberPrismMotion()
 
     var bound by remember { mutableStateOf(repo.isBound()) }
-    var state by remember { mutableStateOf<UiState<XxtHomeworkSnapshot>>(UiState.Loading) }
-    var syncing by remember { mutableStateOf(false) }
+    var screen by remember { mutableStateOf(PrismScreenState<XxtHomeworkSnapshot>()) }
     var progress by remember { mutableStateOf("") }
     var showAll by rememberSaveable { mutableStateOf(false) }
 
     fun load(refresh: Boolean) {
-        if (syncing) return
+        if (screen.refreshing) return
         if (!repo.isBound()) {
             bound = false
-            state = UiState.Empty("未绑定学习通")
+            screen = screen.withPhase(UiState.Empty("未绑定学习通"))
             return
         }
         bound = true
-        syncing = true
+        screen = screen.withRefreshing(true)
         progress = if (refresh) "正在同步作业…" else ""
         scope.launch {
             try {
@@ -128,10 +128,10 @@ fun HomeworkScreen(
                 val allFailed = snapshot.items.isEmpty() &&
                     snapshot.errors.isNotEmpty() &&
                     snapshot.errors.size >= snapshot.courseCount.coerceAtLeast(1)
-                state = when {
-                    snapshot.items.isNotEmpty() -> UiState.Ready(snapshot, snapshot.syncedAt)
-                    allFailed -> UiState.Failed(reason ?: "作业同步失败")
-                    else -> UiState.Empty("课程里还没有作业")
+                screen = when {
+                    snapshot.items.isNotEmpty() -> screen.withPhase(UiState.Ready(snapshot, snapshot.syncedAt))
+                    allFailed -> screen.withPhase(UiState.Failed(reason ?: "作业同步失败"))
+                    else -> screen.withPhase(UiState.Empty("课程里还没有作业"))
                 }
                 if (refresh) {
                     val failed = snapshot.errors.size
@@ -148,13 +148,13 @@ fun HomeworkScreen(
                 throw e
             } catch (e: AppError.AuthExpired) {
                 bound = repo.isBound()
-                state = UiState.Failed(e.userMessage, isAuth = true)
+                screen = screen.withPhase(UiState.Failed(e.userMessage, isAuth = true))
             } catch (e: AppError) {
-                state = UiState.Failed(e.userMessage)
+                screen = screen.withPhase(UiState.Failed(e.userMessage))
             } catch (e: Exception) {
-                state = UiState.Failed("作业同步失败")
+                screen = screen.withPhase(UiState.Failed("作业同步失败"))
             } finally {
-                syncing = false
+                screen = screen.withRefreshing(false)
                 progress = ""
             }
         }
@@ -170,7 +170,7 @@ fun HomeworkScreen(
         actions = {
             if (bound) {
                 PrismRefreshButton(
-                    refreshing = syncing,
+                    refreshing = screen.refreshing,
                     contentDescription = "同步作业",
                     onClick = { load(refresh = true) },
                 )
@@ -179,7 +179,7 @@ fun HomeworkScreen(
         modifier = modifier,
     ) { padding ->
         Crossfade(
-            targetState = state,
+            targetState = screen.phase,
             modifier = Modifier.fillMaxSize(),
             animationSpec = motion.tween(PrismMotion.Quick),
             label = "homework-state",
@@ -210,7 +210,7 @@ fun HomeworkScreen(
                 else -> HomeworkReadyContent(
                     snapshot = (s as? UiState.Ready)?.data ?: XxtHomeworkSnapshot(),
                     showAll = showAll,
-                    syncing = syncing,
+                    syncing = screen.refreshing,
                     progress = progress,
                     onShowAllChange = { showAll = it },
                     modifier = Modifier.padding(padding),
@@ -578,15 +578,12 @@ internal fun HomeworkReadyContent(
                 ),
             )
         }
-        item(key = "filters") {
+        stickyHeader(key = "filters") {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .animateItem(
-                        fadeInSpec = motion.tween(PrismMotion.Quick),
-                        placementSpec = motion.springSmooth(),
-                        fadeOutSpec = motion.tween(PrismMotion.Fast),
-                    )
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(vertical = 4.dp)
                     .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {

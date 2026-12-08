@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.union.campus.core.TimeText
+import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.BuildingGroup
 import com.union.campus.domain.CourseCell
@@ -81,11 +82,14 @@ import com.union.campus.ui.common.formatUpdatedAt
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.NullStatus
+import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismLoadingBlock
 import com.union.campus.ui.prism.PrismPageHeader
+import com.union.campus.ui.prism.PrismRefreshButton
+import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.caption1Style
@@ -117,6 +121,7 @@ fun TimetableScreen(
     val entities = ServiceLocator.entities
     val settings = ServiceLocator.settings
     val haptics = rememberPrismHaptics()
+    val messenger = LocalPrismMessenger.current
 
     var semesters by remember { mutableStateOf<List<Semester>>(emptyList()) }
     // 学期/周次用 rememberSaveable：进入课程详情再返回时，恢复用户翻到的那一周。
@@ -130,6 +135,8 @@ fun TimetableScreen(
     val weekLoading = remember { mutableStateMapOf<Int, Boolean>() }
     var currentWeek by remember { mutableIntStateOf(1) }
     var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // 顶栏刷新与下拉刷新共用同一个标记：页面只出现一种刷新进度。
+    var refreshing by remember { mutableStateOf(false) }
     // 横向拖动位移：0 表示当前周居中，-一页宽表示已滑到下一周。放在这里是因为
     // 标题栏的周次和日期也要跟着它走，不能藏在拖动区内部。
     // 用普通 float 状态而不是 Animatable：翻页提交时 week 和位移必须在同一帧一起写，
@@ -390,31 +397,73 @@ fun TimetableScreen(
         }
     }
 
-    Column(
-        modifier
-            .pageWidth()
-            .fillMaxSize()
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    /** 顶栏与下拉共用的刷新：强制重取当前周，失败时保留已显示的周页。 */
+    fun refresh() {
+        if (refreshing) return
+        if (!jw.isBound()) {
+            messenger.info("登录教务后才能刷新课表")
+            return
+        }
+        if (semesterDm.isBlank()) return
+        refreshing = true
+        launchUi {
+            try {
+                val result = runCatching { jw.timetable(semesterDm, week, forceRefresh = true) }
+                val data = result.getOrNull()
+                if (data == null) {
+                    messenger.error(
+                        "刷新失败：" + (result.exceptionOrNull()?.userFacingMessage() ?: "请稍后重试"),
+                    )
+                    return@launchUi
+                }
+                weekPages[data.week] = data
+                maxWeek = data.maxWeek
+                // 网络结果刚落入缓存，读回来就是本次拉取时间。
+                entities.read("jw.timetable.$semesterDm.w$week", TimetableData.serializer())
+                    ?.let { weekUpdatedAt[data.week] = it.updatedAt }
+                messenger.success("已刷新")
+                prefetchNeighbors()
+            } finally {
+                refreshing = false
+            }
+        }
+    }
+
+    PrismRefreshContainer(
+        refreshing = refreshing,
+        onRefresh = { refresh() },
+        modifier = modifier,
     ) {
-        PrismPageHeader(
-            title = "课程表",
-            // 第一行学期，第二行日期 + 上次更新时间：学期名长，放上面读起来更稳。
-            subtitle = listOfNotNull(
-                semesterLabel.takeIf { it.isNotBlank() },
-                listOf(weekRange, weekUpdatedText)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · ")
-                    .takeIf { it.isNotBlank() },
-            ).joinToString("\n"),
-            actions = {
-                PrismIconButton(
-                    icon = Icons.Outlined.Settings,
-                    contentDescription = "课表设置",
-                    onClick = onOpenTimetableSettings,
-                )
-            },
-        )
+        Column(
+            modifier
+                .pageWidth()
+                .fillMaxSize()
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PrismPageHeader(
+                title = "课程表",
+                // 第一行学期，第二行日期 + 上次更新时间：学期名长，放上面读起来更稳。
+                subtitle = listOfNotNull(
+                    semesterLabel.takeIf { it.isNotBlank() },
+                    listOf(weekRange, weekUpdatedText)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" · ")
+                        .takeIf { it.isNotBlank() },
+                ).joinToString("\n"),
+                actions = {
+                    PrismRefreshButton(
+                        refreshing = refreshing,
+                        contentDescription = "刷新课表",
+                        onClick = { refresh() },
+                    )
+                    PrismIconButton(
+                        icon = Icons.Outlined.Settings,
+                        contentDescription = "课表设置",
+                        onClick = onOpenTimetableSettings,
+                    )
+                },
+            )
 
         WeekSwitcher(
             // 拖动过程中就显示目标周，松手后 week 才真正切过去。
@@ -517,6 +566,7 @@ fun TimetableScreen(
                     }
                 }
             }
+        }
         }
     }
 }
