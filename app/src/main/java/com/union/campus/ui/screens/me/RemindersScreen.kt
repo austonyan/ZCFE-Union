@@ -139,16 +139,23 @@ fun RemindersCenterScreen(
                 PrismCard(modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("系统通知未开启", style = headlineStyle())
                             Text(
-                                "允许系统通知并开启对应提醒后，提醒才能送达。",
+                                if (remindEnabled) "提醒已开启，但通知未允许" else "系统通知未允许",
+                                style = headlineStyle(),
+                            )
+                            Text(
+                                if (remindEnabled) {
+                                    "提醒规则已生效，但系统通知被关闭，提醒无法送达。允许通知后立即恢复。"
+                                } else {
+                                    "允许系统通知并开启对应提醒后，提醒才能送达。"
+                                },
                                 style = footnoteStyle(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Spacer(Modifier.width(8.dp))
                         PrismTextButton(onClick = { requestNotifications() }) {
-                            Text("开启", maxLines = 1)
+                            Text(if (remindEnabled) "允许通知" else "开启", maxLines = 1)
                         }
                     }
                 }
@@ -163,7 +170,11 @@ fun RemindersCenterScreen(
                             set { settings.setRemindEnabled(on) }
                             if (on) {
                                 requestNotifications()
-                                messenger.success("提醒已开启")
+                                if (notificationsOn) {
+                                    messenger.success("提醒已开启")
+                                } else {
+                                    messenger.warning("提醒已开启，允许系统通知后才会送达")
+                                }
                             } else {
                                 // 用户可控：暂停是误触时可直接撤销，不用回到开关再点一次。
                                 messenger.show(

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -264,6 +265,12 @@ fun LoginAcademicScreen(
                     keyboardType = KeyboardType.Password,
                     imeAction = if (needCaptcha) ImeAction.Next else ImeAction.Done,
                 ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        focusManager.clearFocus()
+                        doLogin()
+                    },
+                ),
             )
             if (needCaptcha) {
                 Row(
@@ -304,6 +311,12 @@ fun LoginAcademicScreen(
                     isError = error != null && captcha.isBlank(),
                     leadingIcon = Icons.Rounded.VerifiedUser,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            focusManager.clearFocus()
+                            doLogin()
+                        },
+                    ),
                 )
             }
 

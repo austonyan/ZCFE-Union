@@ -83,6 +83,7 @@ fun PrivacyScreen(
     val screenshotBlock by settings.screenshotBlock.collectAsState(initial = false)
 
     var confirmWipe by remember { mutableStateOf(false) }
+    var confirmClearCache by remember { mutableStateOf(false) }
     var autoLockSheet by remember { mutableStateOf(false) }
     var biometricBusy by remember { mutableStateOf(false) }
     // 缓存字节数用原生 Long 状态，避免 Long 装箱。
@@ -94,6 +95,25 @@ fun PrivacyScreen(
         cacheMeasured = true
     }
 
+    if (confirmClearCache) {
+        PrismAlertDialog(
+            title = "清除缓存",
+            body = "删除课表、成绩、洗浴会话等本机缓存；凭证、设置和当天上课提醒记录会保留。" +
+                "下次进入相应页面会重新获取。",
+            confirmText = "清除缓存",
+            destructive = true,
+            onConfirm = {
+                confirmClearCache = false
+                launchUi {
+                    withContext(Dispatchers.IO) { entities.removeAll() }
+                    cacheBytes = withContext(Dispatchers.IO) { entities.totalSizeBytes() }
+                    cacheMeasured = true
+                    messenger.success("已清除业务缓存 · 当前缓存 ${formatCacheSize(cacheBytes)}")
+                }
+            },
+            onDismiss = { confirmClearCache = false },
+        )
+    }
     if (confirmWipe) {
         PrismAlertDialog(
             title = "清除全部数据",
@@ -211,14 +231,7 @@ fun PrivacyScreen(
                     subtitle = (if (cacheMeasured) "当前缓存 ${formatCacheSize(cacheBytes)}。" else "") +
                         "删除课表、成绩、洗浴会话等本机缓存，保留凭证、设置和当天上课提醒记录",
                     leading = { IconBadge(Icons.Outlined.CleaningServices) },
-                    onClick = {
-                        launchUi {
-                            withContext(Dispatchers.IO) { entities.removeAll() }
-                            cacheBytes = withContext(Dispatchers.IO) { entities.totalSizeBytes() }
-                            cacheMeasured = true
-                            messenger.success("已清除业务缓存 · 当前缓存 ${formatCacheSize(cacheBytes)}")
-                        }
-                    },
+                    onClick = { confirmClearCache = true },
                 )
                 PrismRow(
                     title = "清除全部数据", subtitle = "删除凭证、缓存与设置；保留当天上课提醒记录，不影响洗浴设备状态",

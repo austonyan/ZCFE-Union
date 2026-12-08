@@ -50,6 +50,7 @@ import com.union.campus.domain.assessmentText
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.prism.CardHeader
 import com.union.campus.ui.prism.IconBadge
+import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCorner
@@ -88,6 +89,7 @@ fun CourseDetailScreen(
         onBack = onBack,
         modifier = modifier,
     ) { padding ->
+        val messenger = LocalPrismMessenger.current
         // 只让来源色面板轻微展开，正文与操作保持稳定。
         var entered by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { entered = true }
@@ -192,7 +194,13 @@ fun CourseDetailScreen(
             }
             PrismButton(
                 filled = false,
-                onClick = { addToCalendar(cell.name, "${cell.weeks} ${cell.sections} ${cell.location}") },
+                onClick = {
+                    if (addToCalendar(cell.name, "${cell.weeks} ${cell.sections} ${cell.location}")) {
+                        messenger.success("已打开日历，确认后保存日程")
+                    } else {
+                        messenger.error("未找到可用的日历应用，无法创建日程")
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Rounded.CalendarMonth, null)
@@ -217,16 +225,16 @@ private fun CourseDetailIcon(icon: androidx.compose.ui.graphics.vector.ImageVect
     }
 }
 
-/** 系统日历插入（无 WRITE_CALENDAR 权限时跳转日历应用）。 */
-fun addToCalendar(title: String, detail: String) {
-    val ctx = UnionApplicationHolder.appContext ?: return
+/** 系统日历插入（无 WRITE_CALENDAR 权限时跳转日历应用）；返回是否成功拉起。 */
+fun addToCalendar(title: String, detail: String): Boolean {
+    val ctx = UnionApplicationHolder.appContext ?: return false
     val intent = Intent(Intent.ACTION_INSERT).apply {
         data = android.provider.CalendarContract.Events.CONTENT_URI
         putExtra(android.provider.CalendarContract.Events.TITLE, title)
         putExtra(android.provider.CalendarContract.Events.DESCRIPTION, detail)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    runCatching { ctx.startActivity(intent) }
+    return runCatching { ctx.startActivity(intent) }.isSuccess
 }
 
 // ---------------- 成绩详情 ----------------
@@ -240,6 +248,7 @@ fun GradeDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val motion = rememberPrismMotion()
+    val messenger = LocalPrismMessenger.current
     UnionScreenScaffold(
         title = "成绩详情",
         onBack = onBack,
@@ -250,7 +259,18 @@ fun GradeDetailScreen(
                 contentDescription = "复制成绩",
                 onClick = {
                     val text = "${grade.courseName}：${grade.score} · ${grade.credits} 学分（学号已隐藏）— 来自 郑财校园"
-                    UnionApplicationHolder.clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("union", text))
+                    val clipboard = UnionApplicationHolder.clipboard
+                    if (clipboard == null) {
+                        messenger.error("复制失败，系统剪贴板不可用")
+                    } else {
+                        runCatching {
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("union", text))
+                        }.onSuccess {
+                            messenger.success("成绩已复制，可粘贴分享")
+                        }.onFailure {
+                            messenger.error("复制失败，可重试")
+                        }
+                    }
                 },
             )
         },
@@ -312,6 +332,7 @@ fun ExamsScreen(
     modifier: Modifier = Modifier,
     refreshing: Boolean = false,
 ) {
+    val messenger = LocalPrismMessenger.current
     UnionScreenScaffold(
         title = "考试",
         onBack = onBack,
@@ -394,7 +415,15 @@ fun ExamsScreen(
                     }
                     PrismButton(
                         onClick = {
-                            exams.forEach { addToCalendar(it.courseName, "${it.time} ${it.location} ${it.seatNo}") }
+                            val opened = exams.count {
+                                addToCalendar(it.courseName, "${it.time} ${it.location} ${it.seatNo}")
+                            }
+                            when {
+                                opened == 0 -> messenger.error("未找到可用的日历应用，无法创建日程")
+                                opened < exams.size ->
+                                    messenger.warning("已打开 $opened/${exams.size} 个考试日程，其余未打开")
+                                else -> messenger.success("已打开 ${exams.size} 个考试日程，确认后保存")
+                            }
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -427,6 +456,7 @@ fun ExamDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val motion = rememberPrismMotion()
+    val messenger = LocalPrismMessenger.current
     UnionScreenScaffold(
         title = "考试详情",
         onBack = onBack,
@@ -467,7 +497,13 @@ fun ExamDetailScreen(
                 )
             }
             PrismButton(
-                onClick = { addToCalendar(exam.courseName, "${exam.time} ${exam.location} ${exam.seatNo}") },
+                onClick = {
+                    if (addToCalendar(exam.courseName, "${exam.time} ${exam.location} ${exam.seatNo}")) {
+                        messenger.success("已打开日历，确认后保存日程")
+                    } else {
+                        messenger.error("未找到可用的日历应用，无法创建日程")
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Rounded.CalendarMonth, null)

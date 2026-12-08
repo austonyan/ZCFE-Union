@@ -152,9 +152,14 @@ fun SettingsScreen(
                     GroupDivider()
                     PrismToggleRow(
                         title = "动态取色",
-                        subtitle = "Android 12 及以上可用",
+                        subtitle = if (supportsDynamicColor) {
+                            "Android 12 及以上可用"
+                        } else {
+                            "当前系统不支持（需 Android 12 及以上）"
+                        },
                         leading = { IconBadge(Icons.Outlined.Palette) },
                         checked = dynamicColor,
+                        enabled = supportsDynamicColor,
                         onCheckedChange = { on -> launchUi { settings.setDynamicColor(on) } },
                     )
                 }
