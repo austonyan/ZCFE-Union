@@ -29,7 +29,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
@@ -85,16 +90,20 @@ fun DeviceDetailScreen(
         reservation = runCatching { shower.refreshReservation() }.getOrNull()
     }
 
-    // 预约倒计时以服务端 remainTime 为准，定时回读，避免本地时钟/后台停留造成偏差
-    LaunchedEffect(device.uuid) {
-        while (true) {
-            kotlinx.coroutines.delay(15_000)
-            val latest = runCatching { shower.refreshReservation() }.getOrNull()
-            if (latest != null) {
-                reservation = latest
-            } else if ((reservation?.expiresAt ?: 0L) <= System.currentTimeMillis()) {
-                // 只有本地倒计时也已结束才退出锁定页，避免一次网络抖动把预约页误解锁。
-                reservation = null
+    // 预约倒计时以服务端 remainTime 为准，定时回读，避免本地时钟/后台停留造成偏差。
+    // 轮询只在页面 RESUMED 时跑：切到后台立即停，回到前台先立刻核对一次再按 15s 节奏回读。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(device.uuid, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val latest = runCatching { shower.refreshReservation() }.getOrNull()
+                if (latest != null) {
+                    reservation = latest
+                } else if ((reservation?.expiresAt ?: 0L) <= System.currentTimeMillis()) {
+                    // 只有本地倒计时也已结束才退出锁定页，避免一次网络抖动把预约页误解锁。
+                    reservation = null
+                }
+                kotlinx.coroutines.delay(15_000)
             }
         }
     }
@@ -307,12 +316,27 @@ fun DeviceDetailScreen(
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 }
-                else -> PrismButton(
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("设备不可用")
+                else -> {
+                    // 设备不可用：保持禁用，并让状态描述说明"为什么不能预约"，
+                    // 不能只靠灰色外观表达禁用。
+                    val unavailableReason = when (device.state) {
+                        1 -> "设备使用中，暂不可预约"
+                        2 -> "设备已被他人预约，暂不可用"
+                        else -> "设备故障或维护中，暂不可用"
+                    }
+                    PrismButton(
+                        onClick = {},
+                        enabled = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { stateDescription = unavailableReason },
+                    ) {
+                        Text(
+                            unavailableReason,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
             if (!reservedHere && device.state == 0) {

@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
@@ -54,10 +58,12 @@ import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.caption2Style
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -82,11 +88,38 @@ fun FreeClassroomsScreen(
     val messenger = LocalPrismMessenger.current
     val motion = rememberPrismMotion()
 
-    val today = remember { LocalDate.now() }
+    // 「今天」不能只在首次组合时算一次：页面整夜停留或应用隔夜再回来时，
+    // 日期都会过期。nowTick 在 RESUMED 时刷新，并自动推进到下一个本地零点。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val now = System.currentTimeMillis()
+                nowTick = now
+                val zone = ZoneId.systemDefault()
+                val nextMidnight = Instant.ofEpochMilli(now).atZone(zone)
+                    .toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                delay((nextMidnight - now).coerceAtLeast(1_000L))
+            }
+        }
+    }
+    val today = remember(nowTick) {
+        Instant.ofEpochMilli(nowTick).atZone(ZoneId.systemDefault()).toLocalDate()
+    }
     val todayIso = remember(today) { today.toString() }
 
     // 三个筛选条件都可单独使用；空值即“不限”。用 rememberSaveable 保证从详情返回后不重置。
     var dateIso by rememberSaveable { mutableStateOf(todayIso) }
+
+    // 跨过午夜时，如果筛选还停在旧的「今天」，就跟着新日期走；用户手动选过的日期保持不动。
+    var lastTodayIso by remember { mutableStateOf(todayIso) }
+    LaunchedEffect(todayIso) {
+        if (lastTodayIso != todayIso) {
+            if (dateIso == lastTodayIso) dateIso = todayIso
+            lastTodayIso = todayIso
+        }
+    }
     var sectionFilters by rememberSaveable(stateSaver = SectionFilterSaver) {
         mutableStateOf(emptyList<Int>())
     }
@@ -117,8 +150,8 @@ fun FreeClassroomsScreen(
     }
     val dayOffset = (selectedDate.toEpochDay() - today.toEpochDay()).toInt()
 
-    // 进程重建后保存的日期可能已经超出「今天起 30 天」的范围。
-    LaunchedEffect(Unit) {
+    // 进程重建/跨午夜后保存的日期可能已经超出「今天起 30 天」的范围。
+    LaunchedEffect(today) {
         if (dayOffset < 0 || dayOffset > DateRangeDays) dateIso = todayIso
     }
 

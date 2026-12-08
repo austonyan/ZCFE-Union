@@ -37,6 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.union.campus.core.AppError
 import com.union.campus.core.logDebugDetail
 import com.union.campus.core.userFacingMessage
@@ -398,19 +401,23 @@ fun ShowerScreen(
         }
     }
 
-    // 排队进度与设备状态轮询
-    LaunchedEffect(areaId, orgAreaId, buildingId) {
+    // 排队进度与设备状态轮询：只在页面 RESUMED 时跑，退到后台立即停；
+    // 回到前台先立刻刷一次再按 15s 节奏轮询，避免后台醒来先看到旧数据。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(areaId, orgAreaId, buildingId, lifecycleOwner) {
         if (areaId.isBlank() || orgAreaId.isBlank() || !shower.isBound()) return@LaunchedEffect
-        while (true) {
-            kotlinx.coroutines.delay(15_000)
-            runCatching { queueInfo = shower.myQueue() }
-            runCatching { queueCounts = shower.queueCounts(orgAreaId) }
-            runCatching { devices = shower.devices(areaId, forceRefresh = true) }
-            reservation = runCatching { shower.refreshReservation() }.getOrNull()
-            runCatching { shower.areasForBuilding(orgAreaId, buildingId, forceRefresh = true) }
-                .getOrNull()
-                ?.takeIf { it.isNotEmpty() }
-                ?.let { areas = it }
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                runCatching { queueInfo = shower.myQueue() }
+                runCatching { queueCounts = shower.queueCounts(orgAreaId) }
+                runCatching { devices = shower.devices(areaId, forceRefresh = true) }
+                reservation = runCatching { shower.refreshReservation() }.getOrNull()
+                runCatching { shower.areasForBuilding(orgAreaId, buildingId, forceRefresh = true) }
+                    .getOrNull()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { areas = it }
+                kotlinx.coroutines.delay(15_000)
+            }
         }
     }
 
@@ -814,54 +821,58 @@ fun ShowerScreen(
             // 预约状态由上方全屏锁定页承接，此处不再渲染内联预约卡片。
 
             // 位置卡只保留区域层面的信息，压缩到约 1.5 行高；楼栋/设备细节留给弹窗。
-            PrismCard(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { locationSheet = true },
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            // 未绑定时整张卡隐藏：没有位置可选，也不该显示 0 统计的假卡；
+            // 登录入口由下方未绑定态（设备区）承接。
+            if (shower.isBound()) {
+                PrismCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { locationSheet = true },
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    Text(
-                        "洗浴位置",
-                        style = footnoteStyle(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        selectedArea?.let { areaLabel(it) }
-                            ?: selectedOrgArea?.name
-                            ?: "选择区域",
-                        style = subheadlineStyle(),
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (selectedArea != null) {
-                        Spacer(Modifier.width(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
-                            "空闲 ${selectedArea.idleNum}/${selectedArea.totalNum}",
+                            "洗浴位置",
                             style = footnoteStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                         )
-                    }
-                }
-                // 三态统计跟随位置卡，放在其下方并居中；设备网格上方不再重复。
-                if (selectedArea != null) {
-                    Spacer(Modifier.height(8.dp))
-                    PrismActionRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    ) {
-                        listOf(0 to "空闲", 2 to "预约", 1 to "洗浴").forEach { (state, label) ->
-                            val (container, contentColor) = deviceStatusColors(state, reservedByMe = false)
-                            MetaChip(
-                                "$label ${devices.count { it.state == state }}",
-                                color = container,
-                                contentColor = contentColor,
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            selectedArea?.let { areaLabel(it) }
+                                ?: selectedOrgArea?.name
+                                ?: "选择区域",
+                            style = subheadlineStyle(),
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (selectedArea != null) {
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "空闲 ${selectedArea.idleNum}/${selectedArea.totalNum}",
+                                style = footnoteStyle(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
                             )
+                        }
+                    }
+                    // 三态统计跟随位置卡，放在其下方并居中；设备网格上方不再重复。
+                    if (selectedArea != null) {
+                        Spacer(Modifier.height(8.dp))
+                        PrismActionRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        ) {
+                            listOf(0 to "空闲", 2 to "预约", 1 to "洗浴").forEach { (state, label) ->
+                                val (container, contentColor) = deviceStatusColors(state, reservedByMe = false)
+                                MetaChip(
+                                    "$label ${devices.count { it.state == state }}",
+                                    color = container,
+                                    contentColor = contentColor,
+                                )
+                            }
                         }
                     }
                 }
@@ -1049,6 +1060,7 @@ fun ShowerScreen(
     ShowerLocationSheet(
         visible = locationSheet,
         onDismiss = { locationSheet = false },
+        loading = loading,
         orgs = orgs,
         orgAreas = orgAreas,
         buildings = buildings,

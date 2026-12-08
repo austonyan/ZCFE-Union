@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -79,6 +80,12 @@ fun PrismDock(
 
     Surface(
         modifier = modifier
+            // 底栏几何（可测不变量）：胶囊底边 = 窗口底边 − 导航栏 inset − 调用方外边距，
+            // 胶囊自身高度恒为 80dp，不随 inset 缩放。inset 由 Dock 自己消费，
+            // 与 PrismNavigationRail 的 windowInsets 保持一致；否则边到边布局下
+            // 手势条/三键导航会压住胶囊底部。几何回归可比对 dock 节点的
+            // bottom 与 WindowInsets.navigationBars.bottom 之差来验证。
+            .navigationBarsPadding()
             .fillMaxWidth()
             .height(80.dp),
         shape = pill,

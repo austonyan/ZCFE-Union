@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -56,6 +58,7 @@ import kotlinx.coroutines.launch
  * - 把手 32×4 r2，顶部留白 6
  * - 内容上滑先撑满 sheet 再滚动、下滑到顶再收回（NestedScrollConnection）
  * - 进出场共用一条进度：遮罩与面板同时淡入/下落，退出时先冻结高度再下滑
+ * - ≥600dp 窗口（平板/横屏）面板限宽 640dp 居中；内容区顶部 8dp 渐隐
  */
 object SnapSheetDefaults {
     const val Half = 0.5625f
@@ -86,6 +89,9 @@ fun PrismSnapSheet(
     val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
     val rootHeight = LocalWindowInfo.current.containerSize.height
+    // 平板/横屏判定按窗口宽度：≥600dp 时面板限宽 640dp 居中。
+    val rootWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val widePanel = rootWidthDp >= 600.dp
     val minPx = rootHeight * SnapSheetDefaults.Half
     val maxPx = rootHeight * SnapSheetDefaults.Full
 
@@ -161,6 +167,7 @@ fun PrismSnapSheet(
     }
     val handleShape = remember(density.density) { PrismShape(2f * density.density) }
     val sheetHeightDp = with(density) { (fraction.value * rootHeight).toDp() }
+    val sheetSurface = surfaceColorOf(SurfaceLevel.Page)
 
     PrismSheetWindow(visible, onDismiss, modifier) {
         val scrimColor = MaterialTheme.colorScheme.scrim
@@ -178,6 +185,8 @@ fun PrismSnapSheet(
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
+                // 平板/横屏：面板宽度上限 640dp 并水平居中；窄屏仍占满。圆角/拖拽/遮罩不受影响。
+                .then(if (widePanel) Modifier.widthIn(max = 640.dp) else Modifier)
                 .fillMaxWidth()
                 .height(sheetHeightDp)
                 .then(if (panelTestTag != null) Modifier.testTag(panelTestTag) else Modifier)
@@ -216,7 +225,7 @@ fun PrismSnapSheet(
                     },
                 )
                 .clip(topShape)
-                .background(surfaceColorOf(SurfaceLevel.Page))
+                .background(sheetSurface)
                 .nestedScroll(scrollConnection),
         ) {
             // 边到边 + 键盘：面板内容随 IME 抬高，避免输入框/选项被键盘遮挡。
@@ -230,7 +239,23 @@ fun PrismSnapSheet(
                         .clip(handleShape)
                         .background(MaterialTheme.colorScheme.onSurfaceVariant.withAlpha(PrismAlpha.Grip)),
                 )
-                Box(Modifier.weight(1f)) { content() }
+                Box(Modifier.weight(1f)) {
+                    content()
+                    // 内容区顶部 8dp 渐隐：正文从把手下方淡出，既不直接贴住把手，
+                    // 滚动时也有“内容在此消失”的连续性。渐变用面板同色，且不挂
+                    // pointerInput，不拦截点击与无障碍语义。
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .align(Alignment.TopCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(sheetSurface, sheetSurface.copy(alpha = 0f)),
+                                ),
+                            ),
+                    )
+                }
             }
         }
     }

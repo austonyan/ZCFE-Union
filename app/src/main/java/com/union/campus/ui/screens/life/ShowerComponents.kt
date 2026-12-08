@@ -61,6 +61,7 @@ import com.union.campus.ui.prism.PrismActionRow
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCheckMark
 import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismLoadingIndicator
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismMotion
@@ -111,6 +112,7 @@ internal fun areaLabel(area: ShowerArea): String {
 internal fun ShowerLocationSheet(
     visible: Boolean,
     onDismiss: () -> Unit,
+    loading: Boolean = false,
     orgs: List<ShowerOrg>,
     orgAreas: List<ShowerOrg>,
     buildings: List<ShowerBuilding>,
@@ -175,20 +177,24 @@ internal fun ShowerLocationSheet(
                 0 -> LocationOptionList(
                     options = orgs.map { it.id to it.name },
                     selectedId = selectedOrgId,
+                    loading = loading,
                     onPick = { haptics.select(); onSelectOrg(it); editLevel = 1 },
                 )
                 1 -> LocationOptionList(
                     options = orgAreas.map { it.id to it.name },
                     selectedId = selectedOrgAreaId,
+                    loading = loading,
                     onPick = { haptics.select(); onSelectOrgArea(it); editLevel = 2 },
                 )
                 2 -> LocationOptionList(
                     options = buildings.map { it.id to buildingLabel(it.name) },
                     selectedId = selectedBuildingId,
+                    loading = loading,
                     onPick = { haptics.select(); onSelectBuilding(it); editLevel = 3 },
                 )
                 else -> if (areas.isEmpty()) {
-                    Text(
+                    // 加载中显示骨架/加载文案，不把"还没回来"误报成"暂无可选项"。
+                    if (loading) LocationLoading() else Text(
                         "暂无可选项",
                         style = footnoteStyle(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -214,14 +220,20 @@ internal fun ShowerLocationSheet(
 private fun LocationOptionList(
     options: List<Pair<String, String>>,
     selectedId: String,
+    loading: Boolean,
     onPick: (String) -> Unit,
 ) {
     if (options.isEmpty()) {
-        Text(
-            "暂无可选项",
-            style = footnoteStyle(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        // 加载中不显示"暂无可选项"：数据还没回来，空态是谎报。
+        if (loading) {
+            LocationLoading()
+        } else {
+            Text(
+                "暂无可选项",
+                style = footnoteStyle(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         return
     }
     PrismGroupedList {
@@ -232,6 +244,23 @@ private fun LocationOptionList(
                 onClick = { onPick(id) },
             )
         }
+    }
+}
+
+/** 选项列表加载态：小环 + 文案，替代会误导的空态「暂无可选项」。 */
+@Composable
+private fun LocationLoading() {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        PrismLoadingIndicator(size = 16.dp)
+        Text(
+            "正在加载…",
+            style = footnoteStyle(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
