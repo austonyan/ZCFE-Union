@@ -176,7 +176,7 @@ class XxtClient(
         get(url, referer).use { resp ->
             val body = resp.body.string().orEmpty()
             if (XxtParse.isAntispider(resp.request.url.toString(), body)) {
-                throw AppError.Upstream("学习通触发了验证码拦截，请稍后再同步")
+                throw AppError.Upstream(userMessage = "学习通触发了验证码拦截，请稍后再同步")
             }
             // 同步中途会话过期时，页面会 302 到 passport2/mlogin 并返回 200 —— 不能当成
             // “这门课没有作业”，否则页面会安静地显示成已交完。

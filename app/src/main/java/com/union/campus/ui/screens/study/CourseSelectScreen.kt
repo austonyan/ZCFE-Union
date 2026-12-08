@@ -222,7 +222,11 @@ fun CourseSelectScreen(
                                         role = Role.RadioButton,
                                         onClick = { selectedCourseId = c.id },
                                     ),
-                                    subtitle = "${c.credit} 学分 · ${c.teacher.ifBlank { "—" }} · ${c.time.ifBlank { "时间待定" }}",
+                                    subtitle = listOfNotNull(
+                                        c.credit.takeIf { it.isNotBlank() }?.let { "$it 学分" },
+                                        c.teacher.ifBlank { "—" },
+                                        c.time.ifBlank { "时间待定" },
+                                    ).joinToString(" · "),
                                     leading = { IconBadge(when (i % 3) { 0 -> Icons.Rounded.Storage; 1 -> Icons.Rounded.SmartToy; else -> Icons.Rounded.Movie }) },
                                     trailing = {
                                         RadioButton(

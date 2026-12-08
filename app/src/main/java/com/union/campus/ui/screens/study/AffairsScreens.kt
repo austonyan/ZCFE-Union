@@ -278,7 +278,15 @@ fun StudentRecordScreen(
                     PrismCard {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(r.name.ifBlank { "—" }, style = pageTitleStyle())
-                            Text("${r.grade} 级 · ${r.major} · ${r.className}", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                listOfNotNull(
+                                    r.grade.takeIf { it.isNotBlank() }?.let { "$it 级" },
+                                    r.major.takeIf { it.isNotBlank() },
+                                    r.className.takeIf { it.isNotBlank() },
+                                ).joinToString(" · "),
+                                style = subheadlineStyle(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                     PrismGroupedList {

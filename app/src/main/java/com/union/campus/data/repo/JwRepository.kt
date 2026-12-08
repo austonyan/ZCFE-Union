@@ -430,7 +430,7 @@ class JwRepository constructor(
             parse.objects(parse.array(element)).mapIndexed { i, n ->
                 JwNotice(
                     id = "news_$i",
-                    title = parse.str(n, "title", "newstitle", "bt").ifBlank { "教务公告 $i" },
+                    title = parse.str(n, "title", "newstitle", "bt").ifBlank { "教务公告 ${i + 1}" },
                     date = parse.str(n, "time", "createtime", "rq", "fbsj"),
                     source = parse.str(n, "source", "fbr", "dept").ifBlank { "教务科" },
                     kind = "news",
@@ -546,7 +546,7 @@ private fun stripSchoolCode(raw: String): String = raw.replace(Regex("^\\[[^]]*]
 private fun maskId(raw: String): String = when {
     raw.isBlank() -> "未提供"
     raw.length >= 10 -> raw.take(4) + "**********" + raw.takeLast(2)
-    else -> raw
+    else -> "已脱敏"
 }
 
 private fun flattenJson(obj: JsonObject): Map<String, String> {

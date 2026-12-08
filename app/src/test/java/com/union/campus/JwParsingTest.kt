@@ -7,6 +7,7 @@ import com.union.campus.data.repo.parseTeachingBuildings
 import com.union.campus.data.repo.parseTimetableData
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -54,6 +55,16 @@ class JwParsingTest {
         assertEquals("2024", record.grade)
         assertEquals("在校", record.status)
         assertEquals("02", record.raw["dminfo.yxbdm"])
+    }
+
+    @Test
+    fun masksIdCardEvenWhenShort() {
+        val short = parseStudentRecordData(Json.parseToJsonElement("""{"xm":"张三","sfzjh":"123456"}"""), "fallback")
+        assertEquals("已脱敏", short.idCardMasked)
+        assertFalse(short.idCardMasked.contains("123456"))
+
+        val long = parseStudentRecordData(Json.parseToJsonElement("""{"xm":"张三","sfzjh":"410102199001011234"}"""), "fallback")
+        assertEquals("4101**********34", long.idCardMasked)
     }
 
     @Test

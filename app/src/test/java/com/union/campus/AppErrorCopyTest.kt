@@ -70,6 +70,17 @@ class AppErrorCopyTest {
     }
 
     @Test
+    fun upstreamKeepsDefaultCopyUnlessOverridden() {
+        assertEquals("服务响应异常，稍后重试", AppError.Upstream().userMessage)
+        assertEquals("服务响应异常，稍后重试", AppError.Upstream("原始响应片段").userMessage)
+        assertEquals("原始响应片段", AppError.Upstream("原始响应片段").debugDetail)
+        assertEquals(
+            "学习通触发了验证码拦截，请稍后再同步",
+            AppError.Upstream(userMessage = "学习通触发了验证码拦截，请稍后再同步").userMessage,
+        )
+    }
+
+    @Test
     fun buildConfigMissingMessageIsVisibleNotHiddenInDebugDetail() {
         val reason = "应用缺少教务配置，课表与成绩无法加载。请向应用维护者反馈"
         val error = AppError.ConfigMissing(reason)

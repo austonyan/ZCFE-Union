@@ -14,7 +14,7 @@ sealed class AppError(val userMessage: String, val debugDetail: String? = null) 
         AppError("${module.label}账号或密码不正确", detail)
 
     /** 上游返回了无法理解的响应（协议变更等） */
-    class Upstream(val detail: String? = null) : AppError("服务响应异常，稍后重试", detail)
+    class Upstream(detail: String? = null, userMessage: String = "服务响应异常，稍后重试") : AppError(userMessage, detail)
 
     /** 输入不合法 */
     class Validation(val reason: String) : AppError(reason)
