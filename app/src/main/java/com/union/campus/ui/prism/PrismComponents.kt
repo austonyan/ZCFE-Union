@@ -239,13 +239,26 @@ fun PrismRow(
     subtitleMaxLines: Int = 2,
     titleMaxLines: Int = 2,
 ) {
+    // 按压状态只驱动缩放，不改变布局与配色；无 onClick 的行共用同一个 interactionSource。
+    val interaction = remember { MutableInteractionSource() }
+    val click = onClick
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         Row(
             modifier = modifier
                 .fillMaxWidth()
+                // 整行是一个读屏节点：标题、副标题、尾部金额一起播报，
+                // 否则不可点击的行会被拆成几段分别朗读。
+                .semantics(mergeDescendants = true) {}
                 .then(
-                    if (onClick != null) {
-                        Modifier.clickable(role = Role.Button, onClick = onClick)
+                    if (click != null) {
+                        Modifier
+                            .prismPressScale(interaction, target = 0.985f)
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = LocalIndication.current,
+                                role = Role.Button,
+                                onClick = click,
+                            )
                     } else {
                         Modifier
                     },

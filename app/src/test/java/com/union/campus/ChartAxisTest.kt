@@ -1,7 +1,9 @@
 package com.union.campus
 
+import com.union.campus.ui.screens.life.ElectricBar
 import com.union.campus.ui.screens.life.axisLabelStep
 import com.union.campus.ui.screens.life.axisTickIndices
+import com.union.campus.ui.screens.life.electricChartSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -59,5 +61,44 @@ class ChartAxisTest {
         val ticks = axisTickIndices(6, step)
         assertEquals(5, ticks.last())
         assertTrue(ticks.size >= 2)
+    }
+
+    @Test
+    fun chartSummaryNamesPeakLowAndSelection() {
+        // 读屏整块图表只念一句：项数 + 峰值 + 最低 + 当前点选，逐条数据交给数据表。
+        val bars = listOf(
+            ElectricBar("07-01", 3.1),
+            ElectricBar("07-02", 12.3),
+            ElectricBar("07-03", 5.0),
+        )
+        assertEquals(
+            "柱状图，共 3 项，峰值 12.3度（07-02），最低 3.1度（07-01），当前 07-03 5.0度",
+            electricChartSummary(bars, "度", { it.toString() }, activeIndex = 2),
+        )
+    }
+
+    @Test
+    fun chartSummarySkipsSelectedPeak() {
+        // 当前选中的就是峰值那一根时，不重复播报「当前」。
+        val bars = listOf(ElectricBar("07-02", 12.3), ElectricBar("07-01", 3.1))
+        assertEquals(
+            "柱状图，共 2 项，峰值 12.3度（07-02），最低 3.1度（07-01）",
+            electricChartSummary(bars, "度", { it.toString() }, activeIndex = 0),
+        )
+    }
+
+    @Test
+    fun chartSummaryKeepsSingleBarShort() {
+        // 只有一个数据点时峰谷是同一根，只念一次。
+        val bars = listOf(ElectricBar("07-01", 4.0))
+        assertEquals(
+            "柱状图，共 1 项，峰值 4.0度（07-01）",
+            electricChartSummary(bars, "度", { it.toString() }),
+        )
+    }
+
+    @Test
+    fun chartSummaryHandlesEmptyInput() {
+        assertEquals("柱状图，暂无数据", electricChartSummary(emptyList(), "度", { it.toString() }))
     }
 }

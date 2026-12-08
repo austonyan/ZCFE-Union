@@ -24,16 +24,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -164,12 +172,46 @@ private fun NumberWheel(
         }
     }
 
+    val currentValue = range.first + currentIndex
+    val scope = rememberCoroutineScope()
+    // 读屏调节直接吸附到目标格，不走弹簧：避免 TalkBack 把中间经过的每一格都播报一遍。
+    fun snapToIndex(index: Int) {
+        val target = index.coerceIn(0, lastIndex)
+        scope.launch { offset.snapTo(target * itemPx) }
+    }
+    // 读屏动作可能连发：落点按「当前实际偏移」算，不用重组时捕获的旧下标。
+    fun liveIndex(): Int = wheelIndexAt(offset.value, itemPx, lastIndex)
+
     Box(
         modifier
             .height(itemHeight * rows)
             .clipToBounds()
-            .semantics {
-                contentDescription = "数值选择，当前 ${range.first + currentIndex} $unit"
+            // 滚轮对外是一个「可调值」控件：clearAndSetSemantics 把 60 个 Text 收成一个节点，
+            // 再用 progressBarRangeInfo + setProgress 让双指上下滑直接改值；
+            // 「上一项/下一项」则给不支持调节手势的读屏留整格步进的入口。
+            .clearAndSetSemantics {
+                contentDescription = "数值滚轮"
+                stateDescription = "$currentValue $unit"
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    current = currentValue.toFloat(),
+                    range = range.first.toFloat()..range.last.toFloat(),
+                    // 1..60 这类整数区间共 59 个间隔，步数扣除首尾两个端点。
+                    steps = (lastIndex - 1).coerceAtLeast(0),
+                )
+                setProgress { target ->
+                    snapToIndex(wheelIndexForValue(target, range.first, lastIndex))
+                    true
+                }
+                customActions = listOf(
+                    CustomAccessibilityAction("上一项") {
+                        snapToIndex(wheelStepTarget(liveIndex(), -1, lastIndex))
+                        true
+                    },
+                    CustomAccessibilityAction("下一项") {
+                        snapToIndex(wheelStepTarget(liveIndex(), 1, lastIndex))
+                        true
+                    },
+                )
             }
             // 跟手拖动 + 松手吸附：复用 PrismDragSnap 里的公共手势驱动。
             .followDrag(
@@ -249,3 +291,11 @@ internal fun wheelSnapIndex(
     itemPx: Float,
     lastIndex: Int,
 ): Int = wheelIndexAt(offsetPx - velocityPxPerSecond * DragFlickProjection, itemPx, lastIndex)
+
+/** 读屏「上一项 / 下一项」的落点：整格步进，夹在区间内。 */
+internal fun wheelStepTarget(index: Int, delta: Int, lastIndex: Int): Int =
+    (index + delta).coerceIn(0, lastIndex)
+
+/** 读屏 setProgress 的落点：把浮点目标值换成格子下标。 */
+internal fun wheelIndexForValue(value: Float, first: Int, lastIndex: Int): Int =
+    (value.roundToInt() - first).coerceIn(0, lastIndex)

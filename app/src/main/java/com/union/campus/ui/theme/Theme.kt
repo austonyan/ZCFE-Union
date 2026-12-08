@@ -29,6 +29,22 @@ import com.union.campus.ui.prism.PrismMaterialShapes
 import com.union.campus.ui.prism.SurfaceLevel
 
 /**
+ * 字号缩放策略 token。
+ *
+ * 正文/列表跟随系统字号放大到 [Body] = 2.0（对应 WCAG 1.4.4 文本放大 200%），
+ * 超过按 2.0 处理；[Min] 兜底极小字号。
+ *
+ * 固定网格（课表、教室座位）与图表是例外：行高/列宽是按 dp 算死的，这些页面
+ * 各自按 fontScale 反算 dp 把字号锁在单元格里，上限取 [Grid] = 1.6；
+ * 未同步改这些页面之前不要把 [Body] 直接套进网格，否则会挤破行高。
+ */
+object PrismFontScale {
+    const val Min = 0.8f
+    const val Body = 2.0f
+    const val Grid = 1.6f
+}
+
+/**
  * Union 主题：M3 动态取色 + Teal 备用；交互/形状/色阶复刻 FlClash prism_ui：
  * Prism 按压反馈 + M3 三态叠加、SurfaceLevel 体系、expressive 动效。
  */
@@ -44,11 +60,13 @@ fun UnionTheme(
 ) {
     val context = LocalContext.current
     val messenger = remember { PrismMessenger() }
-    // 字号缩放限制在 0.8–1.6：1.6x 下单行页头、Dock 与课表/表格单元格仍完整；
-    // 系统字号超过 1.6 的用户按 1.6 处理，避免把固定网格撑破。
+    // 字号策略见 [PrismFontScale]：正文放开到 2.0 倍，固定网格/图表另按 1.6 锁死。
     val density = LocalDensity.current
     val clampedDensity = remember(density) {
-        Density(density.density, density.fontScale.coerceIn(0.8f, 1.6f))
+        Density(
+            density.density,
+            density.fontScale.coerceIn(PrismFontScale.Min, PrismFontScale.Body),
+        )
     }
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= 31 ->

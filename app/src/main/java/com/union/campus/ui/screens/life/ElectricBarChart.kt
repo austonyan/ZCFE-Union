@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +31,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CollectionInfo
+import androidx.compose.ui.semantics.CollectionItemInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.collectionItemInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.union.campus.domain.ElectricStats
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismShape
+import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.prismTextFaint
 import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.caption2Style
@@ -92,125 +102,205 @@ fun ElectricBarChart(
         )
     }
     var selected by remember(bars) { mutableStateOf<Int?>(null) }
+    // 数据表替代视图：展开后逐条朗读，不依赖柱子的视觉高度。
+    var tableExpanded by remember(bars) { mutableStateOf(false) }
     val activeIndex = selected ?: highlightIndex
     val activeBar = activeIndex?.let { bars.getOrNull(it) }
+    val chartSummary = electricChartSummary(bars, valueSuffix, valueFormat, activeIndex) +
+        if (tableExpanded) "，数据表已展开" else "，下方可展开数据表"
 
     Column(modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "峰值 ${valueFormat(maxValue)}$valueSuffix",
-                style = footnoteStyle(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.weight(1f))
-            if (activeBar != null) {
+        // 视觉部分（柱高、轴标签、数值标签）对读屏只报一句汇总：
+        // 逐条数据交给下面的数据表，避免 30 根柱子各念一遍。
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clearAndSetSemantics { contentDescription = chartSummary },
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${activeBar.label} · ${valueFormat(activeBar.value)}$valueSuffix",
+                    "峰值 ${valueFormat(maxValue)}$valueSuffix",
                     style = footnoteStyle(),
-                    fontWeight = FontWeight(600),
-                    color = barColor,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Box(Modifier.fillMaxWidth().height(180.dp)) {
-            Canvas(Modifier.fillMaxSize()) {
-                for (index in 0..3) {
-                    val y = size.height * index / 3f
-                    drawLine(
-                        color = gridColor,
-                        start = Offset(0f, y),
-                        end = Offset(size.width, y),
-                        strokeWidth = 1f,
+                Spacer(Modifier.weight(1f))
+                if (activeBar != null) {
+                    Text(
+                        "${activeBar.label} · ${valueFormat(activeBar.value)}$valueSuffix",
+                        style = footnoteStyle(),
+                        fontWeight = FontWeight(600),
+                        color = barColor,
                     )
                 }
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(bars) {
-                        detectTapGestures { offset ->
-                            selected = indexAt(offset.x, size.width, bars.size)
-                            haptics.tap()
-                        }
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.fillMaxWidth().height(180.dp)) {
+                Canvas(Modifier.fillMaxSize()) {
+                    for (index in 0..3) {
+                        val y = size.height * index / 3f
+                        drawLine(
+                            color = gridColor,
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = 1f,
+                        )
                     }
-                    .pointerInput(bars) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { offset ->
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(bars) {
+                            detectTapGestures { offset ->
                                 selected = indexAt(offset.x, size.width, bars.size)
                                 haptics.tap()
-                            },
-                            onHorizontalDrag = { change, _ ->
-                                selected = indexAt(change.position.x, size.width, bars.size)
-                                change.consume()
-                            },
-                        )
-                    },
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                bars.forEachIndexed { index, bar ->
-                    Column(
-                        Modifier.weight(1f).fillMaxHeight(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        if (showValueLabels) {
-                            Text(
-                                if (bar.value > 0.0) valueFormat(bar.value) else "",
-                                style = caption2Style(),
-                                color = valueColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Clip,
-                            )
+                            }
                         }
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .background(
-                                    if (activeIndex == index) barColor.withAlpha(PrismAlpha.Border)
-                                    else Color.Transparent,
-                                ),
-                            contentAlignment = Alignment.BottomCenter,
+                        .pointerInput(bars) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    selected = indexAt(offset.x, size.width, bars.size)
+                                    haptics.tap()
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    selected = indexAt(change.position.x, size.width, bars.size)
+                                    change.consume()
+                                },
+                            )
+                        },
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    bars.forEachIndexed { index, bar ->
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            val target = (bar.value / maxValue).toFloat().coerceIn(0f, 1f)
-                            val animation = remember { Animatable(0f) }
-                            LaunchedEffect(target) {
-                                // 入场逐根生长的手感保留；数据变化时柱子平滑过渡。
-                                // 规格统一经 rememberPrismMotion()：系统减少动效时退化为 snap。
-                                if (motion.enabled && index > 0) {
-                                    kotlinx.coroutines.delay((index * 30L).coerceAtMost(180L))
-                                }
-                                animation.animateTo(
-                                    targetValue = target,
-                                    animationSpec = motion.springSmooth(),
+                            if (showValueLabels) {
+                                Text(
+                                    if (bar.value > 0.0) valueFormat(bar.value) else "",
+                                    style = caption2Style(),
+                                    color = valueColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Clip,
                                 )
                             }
                             Box(
                                 Modifier
-                                    .fillMaxWidth(0.56f)
-                                    .fillMaxHeight(animation.value)
-                                    .clip(barShape)
+                                    .weight(1f)
+                                    .fillMaxWidth()
                                     .background(
-                                        if (activeIndex == index) barColor
-                                        else barColor.withAlpha(PrismAlpha.Hint),
+                                        if (activeIndex == index) barColor.withAlpha(PrismAlpha.Border)
+                                        else Color.Transparent,
                                     ),
-                            )
+                                contentAlignment = Alignment.BottomCenter,
+                            ) {
+                                val target = (bar.value / maxValue).toFloat().coerceIn(0f, 1f)
+                                val animation = remember { Animatable(0f) }
+                                LaunchedEffect(target) {
+                                    // 入场逐根生长的手感保留；数据变化时柱子平滑过渡。
+                                    // 规格统一经 rememberPrismMotion()：系统减少动效时退化为 snap。
+                                    if (motion.enabled && index > 0) {
+                                        kotlinx.coroutines.delay((index * 30L).coerceAtMost(180L))
+                                    }
+                                    animation.animateTo(
+                                        targetValue = target,
+                                        animationSpec = motion.springSmooth(),
+                                    )
+                                }
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth(0.56f)
+                                        .fillMaxHeight(animation.value)
+                                        .clip(barShape)
+                                        .background(
+                                            if (activeIndex == index) barColor
+                                            else barColor.withAlpha(PrismAlpha.Hint),
+                                        ),
+                                )
+                            }
+                            // 轴标签统一由 AxisLabelRow 画在下方；这里只给文字留出高度。
+                            Spacer(Modifier.height(20.dp))
                         }
-                        // 轴标签统一由 AxisLabelRow 画在下方；这里只给文字留出高度。
-                        Spacer(Modifier.height(20.dp))
+                    }
+                }
+                AxisLabelRow(
+                    bars = bars,
+                    color = labelColor,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(20.dp),
+                )
+            }
+        }
+        // 数据表替代视图：读屏逐条朗读同一份数据，视觉仍是一行一条的明细。
+        PrismTextButton(
+            onClick = { tableExpanded = !tableExpanded },
+            modifier = Modifier
+                .align(Alignment.End)
+                .semantics { stateDescription = if (tableExpanded) "已展开" else "已收起" },
+        ) {
+            Text(if (tableExpanded) "收起数据表" else "数据表", maxLines = 1)
+        }
+        if (tableExpanded) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp)
+                    .semantics { collectionInfo = CollectionInfo(bars.size, 1) },
+            ) {
+                bars.forEachIndexed { index, bar ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .semantics(mergeDescendants = true) {
+                                collectionItemInfo = CollectionItemInfo(index, 1, 0, 1)
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            bar.label,
+                            style = footnoteStyle(),
+                            color = labelColor,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "${valueFormat(bar.value)}$valueSuffix",
+                            style = footnoteStyle(),
+                            fontWeight = FontWeight(600),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
                 }
             }
-            AxisLabelRow(
-                bars = bars,
-                color = labelColor,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(20.dp),
-            )
         }
     }
+}
+
+/**
+ * 图表汇总：读屏一次听完「共几项 + 峰值 + 最低 + 当前」，
+ * 不再逐根朗读柱高与轴标签。空数据由调用方提前返回，这里仅兜底。
+ */
+internal fun electricChartSummary(
+    bars: List<ElectricBar>,
+    valueSuffix: String,
+    valueFormat: (Double) -> String,
+    activeIndex: Int? = null,
+): String {
+    if (bars.isEmpty()) return "柱状图，暂无数据"
+    val peak = bars.maxByOrNull { it.value } ?: return "柱状图，暂无数据"
+    val low = bars.minByOrNull { it.value } ?: return "柱状图，暂无数据"
+    val text = StringBuilder("柱状图，共 ${bars.size} 项")
+    text.append("，峰值 ${valueFormat(peak.value)}$valueSuffix（${peak.label}）")
+    // 只有一个数据点时峰谷同一根，不重复播报。
+    if (low !== peak) {
+        text.append("，最低 ${valueFormat(low.value)}$valueSuffix（${low.label}）")
+    }
+    val active = activeIndex?.let { bars.getOrNull(it) }
+    if (active != null && active !== peak) {
+        text.append("，当前 ${active.label} ${valueFormat(active.value)}$valueSuffix")
+    }
+    return text.toString()
 }
 
 private fun indexAt(x: Float, width: Int, count: Int): Int {
