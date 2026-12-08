@@ -1,6 +1,7 @@
 package com.union.campus
 
 import com.union.campus.data.remote.update.stripHtmlComments
+import com.union.campus.ui.screens.me.releaseNoteSections
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -38,6 +39,44 @@ class UpdateNotesTest {
     fun keepsBodyWithNoComments() {
         val raw = "- 优化\n- 修复"
         assertEquals(raw, stripHtmlComments(raw))
+    }
+
+    @Test
+    fun releaseNotesKeepEachBulletOnItsOwnLine() {
+        val raw = """
+            <!-- release: v0.4.0 -->
+            ### 新增
+            - 统一异步状态
+            - 课表补上刷新入口
+
+            ### 修复
+            - 通知深链
+        """.trimIndent()
+        val sections = releaseNoteSections(raw)
+        assertEquals(2, sections.size)
+        assertEquals("新增", sections[0].title)
+        assertEquals(listOf("统一异步状态", "课表补上刷新入口"), sections[0].items)
+        assertEquals("修复", sections[1].title)
+        assertEquals(listOf("通知深链"), sections[1].items)
+    }
+
+    @Test
+    fun releaseNotesStripListMarkersAndInlineMarkup() {
+        val raw = """
+            ### 体验
+            1. 明细表补 **分组** 语义
+            * [发布页](https://example.com) 的链接文字
+        """.trimIndent()
+        val section = releaseNoteSections(raw).single()
+        assertEquals("体验", section.title)
+        assertEquals(listOf("明细表补 分组 语义", "发布页 的链接文字"), section.items)
+    }
+
+    @Test
+    fun releaseNotesWithoutSectionsFallBackToPlaceholder() {
+        val section = releaseNoteSections("").single()
+        assertEquals("更新内容", section.title)
+        assertEquals(listOf("本次更新暂无详细说明。"), section.items)
     }
 
     @Test

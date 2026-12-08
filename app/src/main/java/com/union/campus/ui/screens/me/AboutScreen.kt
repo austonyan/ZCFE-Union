@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -64,15 +63,16 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismRecordEntry
-import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSnapSheet
+import com.union.campus.ui.prism.SnapSheetDefaults
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
+import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.prismTextMuted
@@ -222,6 +222,8 @@ fun AboutScreen(
                 }
             },
             paneTitle = "发现新版本 v${release.version}",
+            // 更新说明可能很长：默认直接展开整页，避免半屏里只露出前几条、还要先上滑。
+            startAt = SnapSheetDefaults.Full,
         ) {
             UpdateReleaseSheet(
                 release = release,
@@ -388,20 +390,27 @@ fun AboutScreen(
     }
 }
 
-/** 将 Release Markdown 按小节转成可滚动的 PrismRecordTable 行。 */
-private fun releaseNoteEntries(notes: String): List<PrismRecordEntry> {
+/** Release 正文的一个小节：标题 + 若干条更新项。 */
+internal data class ReleaseNoteSection(val title: String, val items: List<String>)
+
+/**
+ * 将 Release Markdown 按小节拆成标题 + 条目。
+ * 每条列表项单独成行（旧版把所有条目拼成一段，读起来像一整块），
+ * 小节内没有列表时，普通段落也按条目展示。
+ */
+internal fun releaseNoteSections(notes: String): List<ReleaseNoteSection> {
     val lines = stripHtmlComments(notes)
         .lines()
         .map(String::trim)
         .filter(String::isNotEmpty)
-    val sections = mutableListOf<PrismRecordEntry>()
+    val sections = mutableListOf<ReleaseNoteSection>()
     var title = "更新内容"
-    var body = mutableListOf<String>()
+    var items = mutableListOf<String>()
 
     fun flush() {
-        if (body.isNotEmpty()) {
-            sections += PrismRecordEntry(title = title, detail = body.joinToString("\n"))
-            body = mutableListOf()
+        if (items.isNotEmpty()) {
+            sections += ReleaseNoteSection(title, items)
+            items = mutableListOf()
         }
     }
 
@@ -409,13 +418,16 @@ private fun releaseNoteEntries(notes: String): List<PrismRecordEntry> {
         if (line.startsWith("#")) {
             flush()
             title = line.replace(Regex("^#{1,6}\\s*"), "").cleanReleaseNoteText()
+                .ifBlank { "更新内容" }
         } else {
-            body += line.cleanReleaseNoteText()
+            line.cleanReleaseNoteText()
+                .takeIf(String::isNotBlank)
+                ?.let(items::add)
         }
     }
     flush()
     return sections.ifEmpty {
-        listOf(PrismRecordEntry("更新内容", "本次更新暂无详细说明。"))
+        listOf(ReleaseNoteSection("更新内容", listOf("本次更新暂无详细说明。")))
     }
 }
 
@@ -435,8 +447,11 @@ private fun UpdateReleaseSheet(
     onDownloadAndInstall: () -> Unit,
     onCancelDownload: () -> Unit,
 ) {
-    val entries = remember(release.notes) { releaseNoteEntries(release.notes) }
+    val sections = remember(release.notes) { releaseNoteSections(release.notes) }
     val notesScroll = rememberScrollState()
+    // 说明放不下时给一个明确的可滚动提示，避免看起来像「内容只加载了一半」。
+    // maxValue 为 Int.MAX_VALUE 表示还没量过内容，先不显示，避免入场时闪一下。
+    val notesCanScroll = notesScroll.maxValue != Int.MAX_VALUE && notesScroll.canScrollForward
     val downloading = downloadState is UpdateDownloadState.Downloading
     val downloaded = (downloadState as? UpdateDownloadState.Downloading)?.downloaded ?: 0L
     val total = (downloadState as? UpdateDownloadState.Downloading)?.total ?: -1L
@@ -457,30 +472,52 @@ private fun UpdateReleaseSheet(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            "更新说明",
-            style = subheadlineStyle(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Box(
+        // 面板自己的标题：页面内所有 SnapSheet 都在内容顶部放 pageTitle，
+        // paneTitle 只服务读屏；此前只剩「更新说明」一行，打开面板不知道是哪个版本。
+        Column {
+            Text("发现新版本 v${release.version}", style = pageTitleStyle())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    release.publishedAt.takeIf { it.length >= 10 }
+                        ?.let { "发布于 ${it.take(10)} · 更新说明" }
+                        ?: "更新说明",
+                    style = footnoteStyle(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                if (notesCanScroll) {
+                    Text(
+                        "上滑查看全部",
+                        style = caption2Style(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        // 说明区占满剩余高度（整页展开时能一次读到大部分条目），任意长正文都在这里滚动；
+        // 旧版与底部留白各占一半，正文只露出前几条，看起来像是「内容没加载完」。
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(max = 320.dp)
+                .weight(1f)
                 .verticalScroll(notesScroll),
         ) {
-            PrismRecordTable(
-                entries = entries,
-                leading = Icons.Outlined.Description,
-                modifier = Modifier.fillMaxWidth(),
-                subtitleMaxLines = Int.MAX_VALUE,
-                titleMaxLines = Int.MAX_VALUE,
-            )
+            PrismCard(modifier = Modifier.fillMaxWidth()) {
+                sections.forEachIndexed { index, section ->
+                    if (index > 0) Spacer(Modifier.height(16.dp))
+                    Text(
+                        section.title,
+                        style = headlineStyle(),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    section.items.forEach { item -> ReleaseNoteBullet(item) }
+                }
+            }
         }
-        Spacer(Modifier.weight(1f))
         // 确定进度条只画在 total 已知的下载上：进度与百分比文字同一数据源，不会各说各话。
         if (knownProgress) {
             LinearProgressIndicator(
@@ -516,5 +553,31 @@ private fun UpdateReleaseSheet(
                 Text("取消下载")
             }
         }
+    }
+}
+
+/** 更新说明的一条：圆点 + 单行正文；每条独立换行，长条目仍在行内自动折行。 */
+@Composable
+private fun ReleaseNoteBullet(text: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        // 用字形圆点而不是固定 4dp 方块：随系统字号一起放大，始终对齐第一行文字。
+        Text(
+            "•",
+            style = subheadlineStyle(),
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text,
+            style = subheadlineStyle(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
     }
 }

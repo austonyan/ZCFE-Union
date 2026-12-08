@@ -1,19 +1,12 @@
 package com.union.campus.ui.screens.me
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,9 +15,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,29 +33,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.union.campus.ui.common.ExternalLinks
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.openExternalLink
-import com.union.campus.ui.prism.GroupDivider
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
-import com.union.campus.ui.prism.PrismCard
+import com.union.campus.ui.prism.NullStatus
+import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
-import com.union.campus.ui.prism.PrismShapeRole
-import com.union.campus.ui.prism.PrismTextRole
-import com.union.campus.ui.prism.bodyStyle
-import com.union.campus.ui.prism.color
+import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.footnoteStyle
-import com.union.campus.ui.prism.prismEdge
-import com.union.campus.ui.prism.prismPressScale
-import com.union.campus.ui.prism.prismShape
+import com.union.campus.ui.prism.readingStyle
 import com.union.campus.ui.prism.rememberPrismMotion
 
 private data class HelpQa(val question: String, val answer: String)
@@ -66,6 +60,9 @@ private data class HelpTopic(val title: String, val items: List<HelpQa>)
 /**
  * 应用内帮助：把「为什么拉不到课程」「为什么收不到通知」这类高频疑问
  * 放在用户能自己找到的地方，而不是只在出错瞬间给一句提示。
+ *
+ * 页面按「搜索 + 主题折叠」组织：搜索同时匹配问题、答案和主题名，
+ * 命中后直接展开答案；没搜索时按主题浏览。
  */
 private val HelpTopics = listOf(
     HelpTopic(
@@ -101,7 +98,7 @@ private val HelpTopics = listOf(
             ),
             HelpQa(
                 "上课时间和我实际的不一样？",
-                "到「我的 → 设置 → 课表设置」选择教学楼作息（J1–J6 早/晚）和默认分组，" +
+                "到「我的 → 设置 → 课表设置」选择 J1–J6 的上午作息与默认楼栋组，" +
                     "课表会按本周实际楼栋套用对应作息。",
             ),
             HelpQa(
@@ -205,6 +202,7 @@ fun HelpScreen(
     modifier: Modifier = Modifier,
 ) {
     val messenger = LocalPrismMessenger.current
+    val motion = rememberPrismMotion()
     // 记住展开的问题，进出详情页不丢；用问题原文当 key，内容改动后也不会串。
     var expanded by rememberSaveable(
         stateSaver = listSaver<Set<String>, String>(
@@ -212,9 +210,58 @@ fun HelpScreen(
             restore = { it.toSet() },
         ),
     ) { mutableStateOf<Set<String>>(emptySet()) }
+    var query by rememberSaveable { mutableStateOf("") }
+    // 搜索前用户自己展开过的项，清空搜索时还原，避免一次搜索打乱浏览状态。
+    var expandedBeforeSearch by remember { mutableStateOf<Set<String>?>(null) }
+
+    val trimmedQuery = query.trim()
+    val totalQuestions = remember { HelpTopics.sumOf { it.items.size } }
+    val visibleTopics = remember(trimmedQuery) {
+        if (trimmedQuery.isBlank()) {
+            HelpTopics
+        } else {
+            HelpTopics.mapNotNull { topic ->
+                val items = if (topic.title.contains(trimmedQuery, ignoreCase = true)) {
+                    topic.items
+                } else {
+                    topic.items.filter { qa ->
+                        qa.question.contains(trimmedQuery, ignoreCase = true) ||
+                            qa.answer.contains(trimmedQuery, ignoreCase = true)
+                    }
+                }
+                if (items.isEmpty()) null else HelpTopic(topic.title, items)
+            }
+        }
+    }
+    val visibleQuestions = remember(visibleTopics) {
+        visibleTopics.flatMap { topic -> topic.items.map { it.question } }.toSet()
+    }
+    val allExpanded = visibleQuestions.isNotEmpty() && expanded.containsAll(visibleQuestions)
+
+    // 搜索命中后直接展开答案；清空搜索时还原搜索前的展开状态。
+    LaunchedEffect(trimmedQuery) {
+        if (trimmedQuery.isNotBlank()) {
+            if (expandedBeforeSearch == null) expandedBeforeSearch = expanded
+            expanded = visibleQuestions
+        } else {
+            expandedBeforeSearch?.let {
+                expanded = it
+                expandedBeforeSearch = null
+            }
+        }
+    }
+
+    fun toggleAll() {
+        expanded = if (allExpanded) {
+            expanded - visibleQuestions
+        } else {
+            expanded + visibleQuestions
+        }
+    }
 
     UnionScreenScaffold(
         title = "帮助与常见问题",
+        subtitle = "搜索关键词，或按主题浏览",
         onBack = onBack,
         modifier = modifier,
     ) { padding ->
@@ -226,34 +273,93 @@ fun HelpScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            HelpTopics.forEach { topic ->
-                PrismSection(topic.title) {
-                    PrismCard(modifier = Modifier.fillMaxWidth()) {
-                        topic.items.forEachIndexed { index, qa ->
-                            if (index > 0) GroupDivider(startPadding = 0.dp)
-                            HelpQaRow(
-                                qa = qa,
-                                expanded = qa.question in expanded,
-                                onToggle = {
-                                    expanded = if (qa.question in expanded) {
-                                        expanded - qa.question
-                                    } else {
-                                        expanded + qa.question
-                                    }
-                                },
-                            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                PrismTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = "搜索问题或答案",
+                    leadingIcon = Icons.Rounded.Search,
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = "清除搜索",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (trimmedQuery.isBlank()) {
+                            "共 $totalQuestions 个问题 · ${HelpTopics.size} 个主题"
+                        } else {
+                            "找到 ${visibleQuestions.size} 个相关问题"
+                        },
+                        style = footnoteStyle(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (visibleTopics.isNotEmpty()) {
+                        PrismTextButton(onClick = ::toggleAll) {
+                            Text(if (allExpanded) "全部收起" else "全部展开", maxLines = 1)
                         }
                     }
                 }
             }
 
-            PrismSection("反馈") {
-                PrismGroupedList(
-                    modifier = Modifier.prismEdge(prismShape(PrismShapeRole.GroupOuter)),
-                ) {
+            if (visibleTopics.isEmpty()) {
+                NullStatus(
+                    icon = Icons.Rounded.SearchOff,
+                    title = "没有找到相关答案",
+                    subtitle = "换个更短的关键词，或在下方提交反馈。",
+                    action = {
+                        PrismButton(filled = false, onClick = { query = "" }) {
+                            Text("清除搜索")
+                        }
+                    },
+                )
+            } else {
+                visibleTopics.forEach { topic ->
+                    PrismSection(topic.title) {
+                        PrismGroupedList(
+                            modifier = Modifier.animateContentSize(
+                                motion.tween(PrismMotion.Quick),
+                            ),
+                        ) {
+                            topic.items.forEach { qa ->
+                                val isOpen = qa.question in expanded
+                                // 问题行与展开答案同属一个分组项：展开时整块长高，
+                                // 与学习通作业列表使用同一套分组卡片与动效。
+                                Column(Modifier.animateContentSize(motion.tween(PrismMotion.Quick))) {
+                                    HelpQaRow(
+                                        qa = qa,
+                                        expanded = isOpen,
+                                        onToggle = {
+                                            expanded = if (isOpen) {
+                                                expanded - qa.question
+                                            } else {
+                                                expanded + qa.question
+                                            }
+                                        },
+                                    )
+                                    if (isOpen) HelpAnswer(qa.answer)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            PrismSection("没有解决？") {
+                PrismGroupedList {
                     PrismRow(
                         title = "提交问题或建议",
-                        subtitle = "在 GitHub Issues 反馈",
+                        subtitle = "在 GitHub Issues 反馈，附上版本号与复现步骤",
                         leading = { IconBadge(Icons.AutoMirrored.Outlined.Chat) },
                         onClick = {
                             openExternalLink(ExternalLinks.Feedback, onFailure = {
@@ -262,19 +368,19 @@ fun HelpScreen(
                         },
                     )
                 }
+                Text(
+                    "版本号见「我的 → 设置 → 关于」。",
+                    style = footnoteStyle(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
-            Text(
-                "反馈问题时附上版本号和复现步骤。版本号见「我的 → 设置 → 关于」。",
-                style = footnoteStyle(),
-                color = PrismTextRole.Secondary.color(),
-            )
             Spacer(Modifier.height(12.dp))
         }
     }
 }
 
-/** 一问一答：整行可点，展开后答案接在问题下方；读屏会播报展开/收起状态。 */
+/** 问题行：沿用列表行的按压与无障碍语义，尾部箭头只在展开时翻转。 */
 @Composable
 private fun HelpQaRow(
     qa: HelpQa,
@@ -282,59 +388,38 @@ private fun HelpQaRow(
     onToggle: () -> Unit,
 ) {
     val motion = rememberPrismMotion()
-    // 整行是点击区域：按压回弹与卡片/按钮同一档，避免只有 FAQ 行按下去没反馈。
-    val interaction = remember { MutableInteractionSource() }
-    // 箭头跟随展开角度，和答案一样有方向：转 180° 表示"翻开了"。
     val arrowAngle by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = motion.spec(PrismMotion.springSmooth()),
         label = "help-qa-arrow",
     )
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            // 展开/收起由 animateContentSize 统一过渡高度；答案文本仍保持淡入淡出。
-            .animateContentSize(motion.tween(PrismMotion.Quick))
-            .prismPressScale(interaction, target = 0.985f)
-            .clickable(
-                interactionSource = interaction,
-                indication = LocalIndication.current,
-                role = Role.Button,
-                onClick = onToggle,
-            )
-            .semantics { stateDescription = if (expanded) "已展开" else "已收起" }
-            .padding(vertical = 12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                qa.question,
-                style = bodyStyle(),
-                color = PrismTextRole.Primary.color(),
-                modifier = Modifier.weight(1f),
-            )
+    PrismRow(
+        title = qa.question,
+        onClick = onToggle,
+        titleMaxLines = Int.MAX_VALUE,
+        trailing = {
             Icon(
                 imageVector = Icons.Outlined.ExpandMore,
                 contentDescription = null,
-                tint = PrismTextRole.Secondary.color(),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .size(20.dp)
                     .rotate(arrowAngle),
             )
-        }
-        // 答案按自身高度展开/收起，不再"啪"地多一段文字。
-        AnimatedVisibility(
-            visible = expanded,
-            enter = fadeIn(motion.tween(PrismMotion.Quick)),
-            exit = fadeOut(motion.tween(PrismMotion.Fast)),
-        ) {
-            Column {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    qa.answer,
-                    style = footnoteStyle(),
-                    color = PrismTextRole.Secondary.color(),
-                )
-            }
-        }
-    }
+        },
+        modifier = Modifier.semantics {
+            stateDescription = if (expanded) "已展开" else "已收起"
+        },
+    )
+}
+
+/** 答案接在问题行下方，留在同一个分组项里；长文走阅读字号，比脚注更适合连续阅读。 */
+@Composable
+private fun HelpAnswer(answer: String) {
+    Text(
+        answer,
+        style = readingStyle(),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+    )
 }
