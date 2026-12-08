@@ -90,7 +90,7 @@ fun ShowerReservationScreen(
                 supporting = if (remaining > 0) {
                     "请在倒计时内启动设备。"
                 } else {
-                    "预约已过期，未退出时请取消预约。"
+                    "预约已过期，请取消预约。"
                 },
                 supportingAccent = if (urgent) PrismStatus.warning() else null,
             )

@@ -177,7 +177,7 @@ fun DeviceDetailScreen(
     if (reserveConfirm) {
         PrismAlertDialog(
             title = "预约洗浴设备",
-            body = "确认预约 ${device.name}？请在预约倒计时内启动，超时后应用会尝试取消。",
+            body = "设备 ${device.name}。请在倒计时内启动，超时会尝试取消。",
             confirmText = "预约",
             onConfirm = {
                 reserveConfirm = false
@@ -190,7 +190,7 @@ fun DeviceDetailScreen(
                             haptics.success()
                             messenger.success("预约成功，请在倒计时内启动设备")
                         } else {
-                            messenger.info("预约已提交，请在倒计时内查看预约状态")
+                            messenger.info("预约已提交，结果待确认。稍后查看预约状态，勿重复预约。")
                         }
                     } catch (e: AppError) { result = e.userMessage }
                     catch (e: Exception) { result = "预约失败：${e.userFacingMessage()}" }
@@ -200,7 +200,7 @@ fun DeviceDetailScreen(
         )
     }
     if (result != null) {
-        PrismAlertDialog(title = "提示", body = result ?: "", confirmText = "确定", dismissText = null,
+        PrismAlertDialog(title = "洗浴操作结果", body = result ?: "", confirmText = "关闭", dismissText = null,
             onConfirm = { result = null }, onDismiss = { result = null })
     }
 
@@ -262,7 +262,7 @@ fun DeviceDetailScreen(
             }
             if (activeSession != null) {
                 PrismNoticeBanner(
-                    title = "洗浴进行中",
+                    title = "洗浴中",
                     message = "返回洗浴页，进入本次洗浴后结束。",
                     tone = PrismNoticeTone.Warning,
                     icon = Icons.Rounded.WaterDrop,
@@ -299,7 +299,7 @@ fun DeviceDetailScreen(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         when {
-                            activeSession != null -> "洗浴进行中"
+                            activeSession != null -> "洗浴中"
                             otherReservation != null -> "先启动或取消其他预约"
                             else -> "预约此设备"
                         },

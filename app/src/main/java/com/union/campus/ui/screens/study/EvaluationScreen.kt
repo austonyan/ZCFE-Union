@@ -104,7 +104,7 @@ fun EvaluationScreen(
             try {
                 if (!isBound()) {
                     courses = emptyList()
-                    listError = "请先绑定教务账号"
+                    listError = "到「我的 → 凭证中心」登录教务"
                 } else {
                     courses = loadCourses()
                     submissionUncertain = false
@@ -175,23 +175,23 @@ fun EvaluationScreen(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
-                                "评价已提交；列表刷新失败，请重新打开评教列表核对状态。"
+                                "评价已提交，列表更新失败。重新打开评教列表核对状态。"
                             }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: AppError.Network) {
                             submissionUncertain = true
-                            submitResult = "提交状态暂无法确认。请刷新待评列表核对，避免直接重复提交。"
+                            submitResult = "提交结果未确认。刷新评教列表核对，避免重复提交。"
                         } catch (e: EvaluationSubmissionRejected) {
                             submitResult = e.message ?: "教务未接受本次评价"
                         } catch (e: AppError.Validation) {
                             submitResult = e.userMessage
                         } catch (e: AppError) {
                             submissionUncertain = true
-                            submitResult = "提交状态暂无法确认（${e.userMessage}）。请刷新待评列表核对，避免直接重复提交。"
+                            submitResult = "提交结果未确认（${e.userMessage}）。刷新评教列表核对，避免重复提交。"
                         } catch (e: Exception) {
                             submissionUncertain = true
-                            submitResult = "提交状态暂无法确认。请刷新待评列表核对，避免直接重复提交。"
+                            submitResult = "提交结果未确认。刷新评教列表核对，避免重复提交。"
                         } finally {
                             submitting = false
                         }
@@ -206,7 +206,7 @@ fun EvaluationScreen(
         PrismAlertDialog(
             title = "评教结果",
             body = message,
-            confirmText = "确定",
+            confirmText = "关闭",
             dismissText = null,
             onConfirm = { submitResult = null },
             onDismiss = { submitResult = null },
@@ -242,7 +242,7 @@ fun EvaluationScreen(
                         PrismErrorState(message = listError ?: "评教列表加载失败")
                         PrismButton(onClick = ::refreshCourses, modifier = Modifier.fillMaxWidth()) { Text("重新加载") }
                     }
-                    courses.isEmpty() -> NullStatus(Icons.Rounded.Star, "暂无评教课程", subtitle = "当前没有待评或可查看的课程")
+                    courses.isEmpty() -> NullStatus(Icons.Rounded.Star, "暂无评教课程")
                     else -> {
                         Text(
                             "待评 ${courses.count { it.isPending }} 门 · 共 ${courses.size} 门",
@@ -348,7 +348,7 @@ fun EvaluationScreen(
                             }
                         }
                         if (!editable) {
-                            Text("此课程已提交或当前不可修改。", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("当前不可修改评价。", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else {
                             val validation = validateEvaluationAnswers(currentForm, answers)
                             if (validation != null) {
@@ -356,7 +356,7 @@ fun EvaluationScreen(
                             }
                             if (submissionUncertain) {
                                 Text(
-                                    "上次提交结果未确认，请先回到列表刷新状态，不要直接重复提交。",
+                                    "上次提交结果未确认，先刷新评教列表核对，不要重复提交。",
                                     style = footnoteStyle(),
                                     color = MaterialTheme.colorScheme.error,
                                 )
@@ -366,7 +366,7 @@ fun EvaluationScreen(
                                         refreshCourses()
                                     },
                                     modifier = Modifier.fillMaxWidth(),
-                                ) { Text("刷新待评列表") }
+                                ) { Text("刷新评教列表") }
                             } else {
                                 PrismButton(
                                     onClick = { confirmSubmit = true },

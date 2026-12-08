@@ -186,7 +186,7 @@ class MainActivity : FragmentActivity() {
         val code = BiometricManager.from(this)
             .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
         return if (code == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) {
-            "本机还没有录入指纹或面容。请先在系统设置里录入生物识别，或设置锁屏密码后重试。"
+            "本机还没有录入指纹或面容。请在系统设置中录入，或设置锁屏密码后重试。"
         } else {
             "本机没有可用的指纹、面容或锁屏密码验证，暂时无法解锁。"
         }

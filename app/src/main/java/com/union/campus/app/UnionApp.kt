@@ -107,7 +107,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
     // 避免用户看到四个平台都「未绑定」却不知道为什么。
     LaunchedEffect(Unit) {
         if (ServiceLocator.credentials.consumeCorruption()) {
-            messenger.warning("本地登录凭证已失效（可能因系统密钥重置或换机恢复），请重新登录相关账号")
+            messenger.warning("本地登录凭证已失效，请重新登录")
         }
     }
 
@@ -160,8 +160,8 @@ fun UnionApp(modifier: Modifier = Modifier) {
         onSelect = { tab ->
             // 预约/洗浴锁定期间忽略 tab 选择，避免从底部导航绕开全屏页。
             when {
-                activeSession != null -> messenger.warning("洗浴进行中，请先结束洗浴")
-                reservation != null -> messenger.warning("预约已锁定，请先启动或取消预约")
+                activeSession != null -> messenger.warning("洗浴中，请先结束")
+                reservation != null -> messenger.warning("已预约，请先启动设备或取消预约")
                 else -> navigateToTab(navController, tab)
             }
         },

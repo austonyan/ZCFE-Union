@@ -10,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,11 +54,9 @@ import com.union.campus.ui.prism.PrismTextRole
 import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.color
 import com.union.campus.ui.prism.footnoteStyle
-import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.prismEdge
 import com.union.campus.ui.prism.prismPressScale
 import com.union.campus.ui.prism.prismShape
-import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.rememberPrismMotion
 
 private data class HelpQa(val question: String, val answer: String)
@@ -77,20 +73,20 @@ private val HelpTopics = listOf(
         listOf(
             HelpQa(
                 "为什么要分别登录四个账号？",
-                "教务、学习通、洗浴、电费来自四个系统，凭证各自独立：登录或退出其中一个，不影响另外三个。" +
-                    "初始化可以全部跳过；凭证只加密保存在本机。",
+                "四个平台的账号相互独立，登录或退出其中一个不影响其他平台。" +
+                    "首次设置可全部跳过；凭证仅在本机加密保存。",
             ),
             HelpQa(
                 "账号在哪里登录、怎么确认还能用？",
-                "「我的 → 平台账号」四行对应四个平台，点任意一行进入「凭证中心」，登录、重新登录与退出都在那里。" +
-                    "同组「检查全部账号」会验证四个平台，结果写回每行的状态（未绑定 / 正常 / 登录失效 / 暂不可用）。",
+                "在「我的 → 平台账号」点任一平台进入「凭证中心」，可登录、重新登录或退出。" +
+                    "「检查全部账号」会验证四个平台，结果显示在各行状态（未绑定 / 正常 / 登录已失效 / 暂不可用）。",
             ),
             HelpQa(
                 "忘记教务密码怎么办？",
                 "登录页的「忘记密码？」打开学校统一认证的找回页面。App 不保存密码明文。",
             ),
             HelpQa(
-                "提示「登录失效」怎么办？",
+                "提示「登录已失效」怎么办？",
                 "会话会过期。到「我的 → 平台账号 → 凭证中心」重新登录对应账号，其他账号不用动。",
             ),
         ),
@@ -100,7 +96,7 @@ private val HelpTopics = listOf(
         listOf(
             HelpQa(
                 "课表拉不到课程？",
-                "先确认教务已登录。教务维护或网络不通时会显示原因，恢复后点「重试」。" +
+                "先确认教务已登录；网络或服务异常时，稍后重试。" +
                     "课表按周显示，左右滑动切周，点「返回本周」回到当前周。",
             ),
             HelpQa(
@@ -115,7 +111,7 @@ private val HelpTopics = listOf(
             ),
             HelpQa(
                 "空闲教室在哪里查？",
-                "从「教务 → 全部教务事务 → 教室预约」进入「空闲教室」，按日期、节次和教学楼查询。",
+                "从「教务 → 全部教务事务 → 空闲教室」进入，按日期、节次和教学楼查询。",
             ),
         ),
     ),
@@ -124,7 +120,7 @@ private val HelpTopics = listOf(
         listOf(
             HelpQa(
                 "作业清单在哪里看？",
-                "「教务」页的「学习通」分组里点「学习通作业」。入口只读上次同步结果：有未交作业时写条数与最近截止时间，" +
+                "「教务」页的「学习通」分组里点「学习通作业」。入口只读上次同步结果：有未交作业时写条数与最早截止时间，" +
                     "同步不完整时提示「同步不完整」；未绑定或还没同步过只提示登录，不会自行请求网络。",
             ),
             HelpQa(
@@ -133,8 +129,8 @@ private val HelpTopics = listOf(
             ),
             HelpQa(
                 "作业同步失败？",
-                "会话过期时，重新登录学习通后再点右上角刷新。遇到验证码拦截时，应用内没有输入验证码的入口，" +
-                    "请稍后再试。部分课程失败时，其余课程照常显示；页面会提示同步错误，只列出前几条，不代表全部失败原因。",
+                "会话过期时，重新登录后再刷新。验证码拦截时应用内没有输入入口，请稍后再试。" +
+                    "部分课程失败时其余照常显示；同步错误只列前几条，不代表全部失败原因。",
             ),
         ),
     ),
@@ -143,7 +139,7 @@ private val HelpTopics = listOf(
         listOf(
             HelpQa(
                 "为什么提示不在洗浴服务时间？",
-                "浴室开放时间由大白U帮决定。未开放时无法预约或启动设备，按浴室开放时间使用。",
+                "浴室开放时间由大白U帮决定，未开放时无法预约或启动设备。",
             ),
             HelpQa(
                 "预约了没启动会怎样？",
@@ -157,11 +153,11 @@ private val HelpTopics = listOf(
         listOf(
             HelpQa(
                 "绑定电费要填什么？",
-                "本人学号，再依次选园区、楼栋和房间。仅限本人学号与宿舍；学号可修改，请核对。",
+                "本人学号，再依次选园区、楼栋、楼层和房间。仅限本人学号与宿舍；学号可修改，请核对。",
             ),
             HelpQa(
                 "为什么没有金额，只显示度数？",
-                "服务端没返回电价时只显示度数，不估算金额。点右上角刷新可重新取余额与用量。",
+                "未获取到电价时只显示度数，不估算金额。点右上角刷新余额与用量。",
             ),
         ),
     ),
@@ -193,7 +189,7 @@ private val HelpTopics = listOf(
                 "只在本机：凭证用系统 Keystore 加密，查询结果缓存在本机。" +
                     "到「我的 → 设置 → 隐私与安全」可开启防截屏、生物识别解锁，或清除缓存 / 全部数据。" +
                     "清除缓存保留凭证、设置和当天上课提醒记录；清除全部数据会删除凭证、业务缓存和设置并退出登录，" +
-                    "但当天上课提醒记录仍会保留。两种清理都不会停止正在进行的洗浴，也不会取消已预约或排队中的设备。",
+                    "当天上课提醒记录仍保留。两种清理都不会停止洗浴，也不会取消预约或排队。",
             ),
             HelpQa(
                 "这是学校官方应用吗？",
@@ -230,18 +226,6 @@ fun HelpScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PrismCard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentPadding = PaddingValues(20.dp),
-            ) {
-                Text(
-                    "常见问题",
-                    style = headlineStyle(),
-                    color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
-                )
-            }
-
             HelpTopics.forEach { topic ->
                 PrismSection(topic.title) {
                     PrismCard(modifier = Modifier.fillMaxWidth()) {
@@ -269,7 +253,7 @@ fun HelpScreen(
                 ) {
                     PrismRow(
                         title = "提交问题或建议",
-                        subtitle = "在 GitHub Issues 里描述复现步骤",
+                        subtitle = "在 GitHub Issues 反馈",
                         leading = { IconBadge(Icons.AutoMirrored.Outlined.Chat) },
                         onClick = {
                             openExternalLink(ExternalLinks.Feedback, onFailure = {

@@ -130,9 +130,9 @@ fun AcademicAffairsScreen(
         val entries = listOf(
             "学籍档案" to ("姓名、院系、专业与学籍状态" to Icons.Rounded.Badge),
             "选课" to ("可选课程预览" to Icons.Rounded.Event),
-            "教室预约" to ("查询空闲教室" to Icons.Rounded.MeetingRoom),
-            "问卷与评价" to ("待填问卷、班主任评价" to Icons.Rounded.RateReview),
-            "教务通知" to ("新闻、公告、调课/停课" to Icons.Rounded.Campaign),
+            "空闲教室" to ("按日期查询" to Icons.Rounded.MeetingRoom),
+            "教学评价" to ("待评课程" to Icons.Rounded.RateReview),
+            "教务通知" to ("新闻、公告、调课与停课" to Icons.Rounded.Campaign),
         )
         val links = listOf("record", "select", "freeClassrooms", "evaluation", "notices")
         Column(
@@ -153,7 +153,6 @@ fun AcademicAffairsScreen(
                     )
                 }
             }
-            Text("功能以学校开放情况为准", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(12.dp))
         }
     }
@@ -287,7 +286,7 @@ fun StudentRecordScreen(
                         PrismRow(title = "院系", subtitle = r.college.ifBlank { "—" }, leading = { IconBadge(Icons.Rounded.AccountBalance) })
                         PrismRow(title = "专业", subtitle = r.major.ifBlank { "—" }, leading = { IconBadge(Icons.Rounded.School) })
                         PrismRow(title = "学籍状态", subtitle = r.status, leading = { IconBadge(Icons.Rounded.CheckCircle) })
-                        PrismRow(title = "身份证", subtitle = r.idCardMasked.ifBlank { "已脱敏 · 仅本人可见" }, leading = { IconBadge(Icons.Rounded.Lock) })
+                        PrismRow(title = "身份证", subtitle = r.idCardMasked.ifBlank { "未提供" }, leading = { IconBadge(Icons.Rounded.Lock) })
                     }
                 }
             }
@@ -472,7 +471,7 @@ fun NoticesScreen(
                         NullStatus(
                             icon = Icons.Rounded.Search,
                             title = "没有匹配的通知",
-                            subtitle = "换个关键词，或切换通知类型",
+                            subtitle = "换个关键词",
                             action = {
                                 PrismTextButton(
                                     onClick = {
@@ -501,15 +500,13 @@ fun NoticesScreen(
                                 )
                             }
                         }
-                        Text(
-                            text = if (filtering) {
-                                "匹配 ${visibleNotices.size} 条 · 共 ${notices.size} 条"
-                            } else {
-                                "已显示最近 ${notices.size} 条"
-                            },
-                            style = footnoteStyle(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        if (filtering) {
+                            Text(
+                                text = "匹配 ${visibleNotices.size} 条 · 共 ${notices.size} 条",
+                                style = footnoteStyle(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
@@ -532,7 +529,7 @@ private fun NoticesFilterBar(
         PrismTextField(
             value = query,
             onValueChange = onQueryChange,
-            label = "搜索通知标题或来源",
+            label = "搜索通知",
             leadingIcon = Icons.Rounded.Search,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),

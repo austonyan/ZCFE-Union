@@ -130,12 +130,12 @@ internal fun decodeEvaluationMultiAnswer(value: String): List<String> = runCatch
 /** Mirrors the official H5's validation: each question must have an answer before submit. */
 internal fun validateEvaluationAnswers(form: EvaluationForm, answers: Map<String, String>): String? {
     if (form.formats.isEmpty() || form.formats.flatMap { it.categories }.flatMap { it.questions }.isEmpty()) {
-        return "教务没有返回评价题目"
+        return "暂未获取到评价题目"
     }
     if (form.statusCode != "0") return "该问卷当前不可提交"
     if (form.formats.any { it.code.isBlank() || it.categories.isEmpty() || it.categories.any { c ->
             c.code.isBlank() || c.questions.isEmpty() || c.questions.any { it.code.isBlank() }
-        } }) return "教务返回的问卷信息不完整"
+        } }) return "评价问卷信息不完整"
     for (question in form.formats.flatMap { it.categories }.flatMap { it.questions }) {
         val answer = answers[question.key].orEmpty()
         when (question.typeCode) {
@@ -153,7 +153,7 @@ internal fun validateEvaluationAnswers(form: EvaluationForm, answers: Map<String
                 }
             }
             "4" -> if (answer.isBlank()) return "请完成所有问答题"
-            else -> return "问卷含暂不支持的题型，无法提交"
+            else -> return "暂不支持的题型，无法提交评价"
         }
     }
     return null
@@ -167,7 +167,7 @@ internal fun buildEvaluationSubmissionJson(
     studentNo: String,
 ): String {
     if (!item.isPending || studentNo.isBlank() || !hasCoreEvaluationIds(item)) {
-        throw AppError.Validation("暂时无法提交，请刷新评教列表核对课程状态")
+        throw AppError.Validation("暂时无法提交，返回评教列表核对课程状态")
     }
     validateEvaluationAnswers(form, answers)?.let { throw AppError.Validation(it) }
     val pjnrSet = buildJsonArray {

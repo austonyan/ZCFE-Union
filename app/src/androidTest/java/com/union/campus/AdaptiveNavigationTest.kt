@@ -87,7 +87,7 @@ class AdaptiveNavigationTest {
         }
         composeRule.onNode(
             hasText("生活") and SemanticsMatcher.expectValue(
-                SemanticsProperties.StateDescription, "洗浴进行中",
+                SemanticsProperties.StateDescription, "洗浴中",
             ),
         ).assertIsDisplayed().assertIsSelected()
     }

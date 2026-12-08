@@ -348,8 +348,8 @@ class ShowerRepository constructor(
             throw e
         } catch (e: AppError.Upstream) {
             // 上游仅给错误码/技术文案时，给出可执行提示，避免“数据源返回异常”
-            throw AppError.Validation("启动结果未确认，请查看洗浴页的设备状态，确认未启动后再试")
-        } ?: throw AppError.Validation("未收到启动结果，请查看洗浴页的设备状态，确认未启动后再试")
+            throw AppError.Validation("启动结果未确认。核对设备状态，确认未启动后再试")
+        } ?: throw AppError.Validation("启动结果未确认。核对设备状态，确认未启动后再试")
         val orderSn = parse.str(result, "order_sn", "orderSn")
         val session = ShowerSessionState(
             deviceUuid = device.uuid,

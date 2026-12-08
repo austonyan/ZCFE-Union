@@ -356,7 +356,7 @@ class JwRepository constructor(
 
     suspend fun evaluationQuestions(item: EvaluationItem): EvaluationForm {
         val params = evaluationCourseParams(item)
-        if (!hasCoreEvaluationIds(item)) throw AppError.Validation("教务返回的课程评教信息不完整")
+        if (!hasCoreEvaluationIds(item)) throw AppError.Validation("课程评教信息不完整")
         val response = client.h5Call("getJxpjnr", params)
         return parseEvaluationForm(response)
     }
@@ -544,7 +544,7 @@ internal fun parseStudentRecordData(element: JsonElement, fallbackNo: String): S
 private fun stripSchoolCode(raw: String): String = raw.replace(Regex("^\\[[^]]*]\\s*"), "")
 
 private fun maskId(raw: String): String = when {
-    raw.isBlank() -> "已脱敏"
+    raw.isBlank() -> "未提供"
     raw.length >= 10 -> raw.take(4) + "**********" + raw.takeLast(2)
     else -> raw
 }

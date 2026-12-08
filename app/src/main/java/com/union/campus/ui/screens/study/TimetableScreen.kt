@@ -478,7 +478,7 @@ fun TimetableScreen(
                     NullStatus(
                         icon = Icons.AutoMirrored.Rounded.MenuBook,
                         title = "登录后查看课表",
-                        subtitle = "请在「我的 → 凭证中心」登录教务以同步课表",
+                        subtitle = "到「我的 → 凭证中心」登录教务",
                     )
                 } else {
                     // 三页各占满容器，靠各自的 graphicsLayer 平移排开：

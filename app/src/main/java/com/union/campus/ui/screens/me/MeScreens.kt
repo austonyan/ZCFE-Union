@@ -225,11 +225,6 @@ fun ProfileScreen(
                 )
                 PrismRow(
                     title = if (health.checking) "正在检查四个平台" else "检查全部账号",
-                    subtitle = if (health.checking) {
-                        "正在验证凭证"
-                    } else {
-                        "验证凭证是否仍可用"
-                    },
                     leading = { IconBadge(Icons.Outlined.Sync) },
                     onClick = if (health.checking) null else ({ runCheck() }),
                 )
@@ -240,7 +235,7 @@ fun ProfileScreen(
             PrismGroupedList {
                 PrismRow(
                     title = "提醒中心",
-                    subtitle = "上课、考试、作业与低电费提醒",
+                    subtitle = "上课、考试、作业与低电量提醒",
                     leading = { IconBadge(Icons.Outlined.Notifications) },
                     onClick = onOpenReminders,
                 )

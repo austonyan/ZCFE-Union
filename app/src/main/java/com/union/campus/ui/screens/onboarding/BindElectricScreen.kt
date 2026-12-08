@@ -306,7 +306,7 @@ fun BindElectricScreen(
         PrismAlertDialog(
             title = "绑定说明",
             body = "只能绑定本人宿舍，绑定结果写入当前完美校园账号。",
-            confirmText = "确定",
+            confirmText = "关闭",
             dismissText = null,
             onConfirm = { helpVisible = false },
             onDismiss = { helpVisible = false },
@@ -479,7 +479,12 @@ fun BindElectricScreen(
                 BindLevelRow(
                     label = "园区",
                     value = zone?.name,
-                    placeholder = if (zones.isEmpty()) "输入学号后自动加载" else "请选择",
+                    placeholder = when {
+                        zones.isNotEmpty() -> "请选择"
+                        account.isBlank() -> "输入学号后自动加载"
+                        boundLoading -> "园区加载中…"
+                        else -> "暂无可选园区"
+                    },
                     icon = Icons.Rounded.LocationOn,
                     enabled = !loading && zones.isNotEmpty(),
                     onClick = { pickLevel = BindPick.Zone },

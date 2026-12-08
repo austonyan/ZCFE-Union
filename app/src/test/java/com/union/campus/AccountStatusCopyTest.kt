@@ -39,7 +39,7 @@ class AccountStatusCopyTest {
     @Test
     fun checkResultReplacesBindingState() {
         assertEquals("正常", accountStatusLabel(bound = true, state = AccountCheckUi.Ok))
-        assertEquals("登录失效", accountStatusLabel(bound = true, state = AccountCheckUi.Expired))
+        assertEquals("登录已失效", accountStatusLabel(bound = true, state = AccountCheckUi.Expired))
         assertEquals("暂不可用", accountStatusLabel(bound = true, state = AccountCheckUi.Unavailable))
         // 检查后未绑定的平台也统一显示「未绑定」，不显示「已保存」
         assertEquals("未绑定", accountStatusLabel(bound = false, state = AccountCheckUi.Unbound))

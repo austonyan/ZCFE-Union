@@ -42,7 +42,7 @@ class AppErrorCopyTest {
         assertSame(validation, validation.toAppError())
 
         val expired = AppError.AuthExpired(AppError.Module.JW)
-        assertEquals("教务登录失效，请重新登录", expired.userFacingMessage())
+        assertEquals("教务登录已失效，请重新登录", expired.userFacingMessage())
     }
 
     /**

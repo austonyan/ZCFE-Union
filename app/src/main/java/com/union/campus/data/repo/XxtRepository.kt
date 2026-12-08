@@ -95,7 +95,7 @@ class XxtRepository constructor(
     suspend fun login(account: String, password: String, remember: Boolean) {
         val name = account.trim()
         if (name.isBlank() || password.isBlank()) {
-            throw AppError.Validation("请填写学习通账号与密码")
+            throw AppError.Validation("输入学习通账号与密码")
         }
         client.login(name, password)
         client.checkLogin()
@@ -186,7 +186,7 @@ class XxtRepository constructor(
             } catch (e: Exception) {
                 // 这里以前静默吞成「同步失败」，异常类型看不到；留一行告警便于定位解析/线程问题。
                 Log.w("XxtSync", "course ${course.name} failed", e)
-                errors += "${course.name}：作业同步未完成，请稍后重试"
+                errors += "${course.name}：作业同步未完成"
                 return@forEachIndexed
             }
             page.items.forEach { work ->
@@ -289,7 +289,7 @@ class XxtRepository constructor(
             errors += "通知：${e.userMessage}"
             previous?.notices.orEmpty()
         } catch (e: Exception) {
-            errors += "学习通通知未更新，请稍后重试"
+            errors += "学习通通知未更新"
             previous?.notices.orEmpty()
         }
     }

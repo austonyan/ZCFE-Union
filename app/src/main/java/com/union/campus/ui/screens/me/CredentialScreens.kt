@@ -108,11 +108,11 @@ fun CredentialsCenterScreen(
 
     if (confirmLogout) {
         PrismAlertDialog(
-            title = "全部退出",
-            body = "退出四个平台，并清除本机业务缓存与登录状态，不可撤销。" +
-                "不会停止正在进行的洗浴，也不会取消已预约或排队中的设备；" +
-                "洗浴密码和当天上课提醒记录仍会保留在本机。",
-            confirmText = "全部退出",
+            title = "退出全部账号？",
+            body = "退出四个平台并清除本机业务缓存与登录状态，不可撤销。" +
+                "不会停止洗浴，也不会取消预约或排队；" +
+                "洗浴密码和当天上课提醒记录仍保留在本机。",
+            confirmText = "退出",
             destructive = true,
             onConfirm = {
                 confirmLogout = false
@@ -130,15 +130,15 @@ fun CredentialsCenterScreen(
     }
     logoutTarget?.let { target ->
         val platformImpact = when (target) {
-            AccountPlatform.Jw -> "会清除教务登录状态和所缓存的课表、成绩。"
-            AccountPlatform.Xxt -> "会清除学习通登录状态和已同步的作业、通知。"
-            AccountPlatform.Shower -> "会清除洗浴登录状态和本机会话、预约记录；不会停止正在使用的设备，也不会取消预约或排队；洗浴密码仍会保存。"
-            AccountPlatform.Electric -> "会清除本机电费账号、房间选择和用电缓存，保留完美校园的房间绑定。"
+            AccountPlatform.Jw -> "清除教务登录状态及课表、成绩缓存。"
+            AccountPlatform.Xxt -> "清除学习通登录状态及已同步的作业、通知。"
+            AccountPlatform.Shower -> "清除洗浴登录状态及本机会话、预约记录；不会停止设备，也不会取消预约或排队；洗浴密码仍保存。"
+            AccountPlatform.Electric -> "清除本机电费账号、房间选择和用电缓存，保留完美校园的房间绑定。"
         }
         PrismAlertDialog(
-            title = "退出${target.label}登录？",
+            title = "退出${target.label}账号？",
             body = "只退出${target.label}，其他平台不受影响。$platformImpact",
-            confirmText = "退出登录",
+            confirmText = "退出",
             destructive = true,
             onConfirm = {
                 logoutTarget = null
@@ -154,7 +154,7 @@ fun CredentialsCenterScreen(
                         haptics.success()
                         messenger.info("已退出${target.label}账号")
                     } catch (e: Exception) {
-                        messenger.error("退出失败：${e.userFacingMessage()}")
+                        messenger.error("退出${target.label}失败：${e.userFacingMessage()}")
                     }
                 }
             },
@@ -258,7 +258,7 @@ fun CredentialsCenterScreen(
                 accountLine = maskedAccountOrNull(cred.electricAccount),
                 purpose = "用于查询本人宿舍余额与用量",
                 state = health.stateOf(AccountPlatform.Electric),
-                actionLabel = if (bound.getValue(AccountPlatform.Electric)) "重新登录" else "绑定",
+                actionLabel = if (bound.getValue(AccountPlatform.Electric)) "重新绑定" else "绑定",
                 onAction = onLoginElectric,
                 onLogout = { logoutTarget = AccountPlatform.Electric },
                 modifier = Modifier.animateContentSize(motion.tween(PrismMotion.Quick)),
@@ -273,11 +273,6 @@ fun CredentialsCenterScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("检查全部账号", style = headlineStyle())
-                            Text(
-                                if (health.checking) "正在验证四个平台" else "验证凭证是否仍然可用",
-                                style = footnoteStyle(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                         Spacer(Modifier.width(8.dp))
                         // 检查中 ↔ 可检查：按钮和转圈同一位置交叉淡入，避免行尾控件"闪一下"。
@@ -324,7 +319,7 @@ fun CredentialsCenterScreen(
             ) {
                 Icon(Icons.AutoMirrored.Outlined.Logout, null)
                 Spacer(Modifier.width(8.dp))
-                Text("全部退出")
+                Text("退出全部账号")
             }
             Spacer(Modifier.height(12.dp))
         }

@@ -88,10 +88,14 @@ fun PrismGpaRuler(
     )
     val pointer = if (animations) animated else targetFraction
 
-    val description = if (gpa == null) {
-        "暂无绩点数据"
-    } else {
-        "绩点 ${formatGpa(gpa)}，满分 4.0，等级：${GpaRulerBands.labelOf(gpa)}"
+    val weighted = weightedAverage.takeIf { it.isNotBlank() && it != "—" }
+    val description = buildString {
+        if (gpa == null) {
+            append("暂无绩点数据")
+        } else {
+            append("绩点 ${formatGpa(gpa)}，满分 4.0，等级：${GpaRulerBands.labelOf(gpa)}")
+        }
+        if (weighted != null) append("；加权平均 $weighted")
     }
 
     PrismCard(
@@ -108,7 +112,7 @@ fun PrismGpaRuler(
                 modifier = Modifier.alignByBaseline(),
             )
             Text(
-                text = "加权 ${weightedAverage.ifBlank { "—" }}",
+                text = "加权平均 ${weightedAverage.ifBlank { "—" }}",
                 style = subheadlineStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.End,

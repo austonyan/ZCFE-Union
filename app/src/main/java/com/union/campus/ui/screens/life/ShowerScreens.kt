@@ -154,7 +154,7 @@ fun ShowerScreen(
                         orgId = savedOrg
                         error = null
                     } else {
-                        error = "未找到所属学校。到「我的 → 凭证中心」重新登录大白U帮"
+                        error = "未找到所属学校。到「我的 → 凭证中心」登录大白U帮"
                         loading = false
                     }
                     return@launchUi
@@ -567,7 +567,7 @@ fun ShowerScreen(
             return
         }
         if (myQueueAtArea != null && !queueTurn) {
-            result = "排队中，到号后可在本页预约设备"
+            result = "排队中，到号后可预约"
             return
         }
         if (queueElsewhere) {
@@ -680,7 +680,7 @@ fun ShowerScreen(
         val buildingText = selectedBuilding?.let { buildingLabel(it.name) } ?: "当前楼栋"
         PrismAlertDialog(
             title = "预约洗浴设备",
-            body = "设备 ${device.name} · $buildingText $areaText\n预约后请在倒计时内启动，超时会自动取消。",
+            body = "设备 ${device.name} · $buildingText $areaText\n请在倒计时内启动，超时会尝试取消。",
             confirmText = "预约",
             onConfirm = {
                 reserveTarget = null
@@ -744,7 +744,7 @@ fun ShowerScreen(
         )
     }
     if (result != null) {
-        PrismAlertDialog(title = "操作结果", body = result ?: "", confirmText = "确定", dismissText = null,
+        PrismAlertDialog(title = "洗浴操作结果", body = result ?: "", confirmText = "关闭", dismissText = null,
             onConfirm = { result = null }, onDismiss = { result = null })
     }
 
@@ -806,7 +806,7 @@ fun ShowerScreen(
                             tint = MaterialTheme.colorScheme.onTertiaryContainer,
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("洗浴进行中 · 查看本次洗浴", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurface)
+                        Text("洗浴中 · 查看本次洗浴", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -915,9 +915,9 @@ fun ShowerScreen(
                             ?: 0
                         Text(
                             when {
-                                queueTurn -> "已有空闲设备，请在下方设备列表中选择并预约"
+                                queueTurn -> "在下方设备列表预约空闲设备"
                                 wait > 0 -> "预计等待 $wait 分钟。开启提醒且本页打开时，到号会提醒。"
-                                else -> "到号后通知"
+                                else -> "开启提醒且本页打开时，到号会提醒。"
                             },
                             style = subheadlineStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1020,7 +1020,7 @@ fun ShowerScreen(
                                                 } else if (queueElsewhere) {
                                                     result = "请先取消其他区域排队"
                                                 } else if (myQueueAtArea != null && !queueTurn) {
-                                                    result = "排队中，请到号后预约"
+                                                    result = "排队中，到号后可预约"
                                                 } else {
                                                     result = "请先完成当前预约或洗浴"
                                                 }

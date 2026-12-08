@@ -547,7 +547,7 @@ private fun NextClassHero(
                     )
                     Spacer(Modifier.weight(1f))
                     Text(
-                        text = currentRemainingText(current, config, nowTick) ?: "正在上课",
+                        text = currentRemainingText(current, config, nowTick) ?: "时间未知",
                         style = footnoteStyle().copy(fontFeatureSettings = "tnum"),
                         color = onContainer,
                         maxLines = 1,
@@ -600,7 +600,7 @@ private fun NextClassHero(
                 // 顶行：左「下一节课程」｜右「距上课 X 分钟」
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "下一节课程",
+                        text = "下一节",
                         style = footnoteStyle(),
                         fontWeight = FontWeight.Bold,
                         color = onContainer,
@@ -608,7 +608,7 @@ private fun NextClassHero(
                     )
                     Spacer(Modifier.weight(1f))
                     Text(
-                        text = countdownText(next, config, nowTick) ?: "下一节课程",
+                        text = countdownText(next, config, nowTick) ?: "时间未知",
                         style = footnoteStyle().copy(fontFeatureSettings = "tnum"),
                         color = onContainer,
                         maxLines = 1,
@@ -659,14 +659,11 @@ private fun NextClassHero(
             } else {
                 // 只有确实没有下一节课时才落到空态。
                 val title = when {
-                    hasClassesToday -> "当前没有课程"
+                    hasClassesToday -> "今日课程已结束"
                     !hasTimetable -> "课表未同步"
                     else -> "今天没有课"
                 }
-                val subtitle = when {
-                    hasClassesToday -> "今日课程已结束"
-                    else -> "今天没有课程安排"
-                }
+                val subtitle = if (!hasTimetable) "查看本周课表" else null
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
@@ -675,14 +672,16 @@ private fun NextClassHero(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = subtitle,
-                    style = subheadlineStyle(),
-                    color = prismTextMuted(onContainer),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (subtitle != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = subtitle,
+                        style = subheadlineStyle(),
+                        color = prismTextMuted(onContainer),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -752,7 +751,7 @@ private fun TodayCourseRow(
         cell.sections.takeIf { it.isNotBlank() }?.let { "第$it" },
         displayLocation(cell.location).takeIf { it.isNotBlank() },
         cell.teacher.takeIf { it.isNotBlank() },
-    ).joinToString(" | ")
+    ).joinToString(" · ")
     val timeText = info?.let { "${it.start} - ${it.end}" }.orEmpty()
     val interaction = remember { MutableInteractionSource() }
 
@@ -885,7 +884,9 @@ private fun TodayLifeSection(
                     label = "洗浴",
                     accent = MaterialTheme.colorScheme.onSurfaceVariant,
                     value = showerArea?.let { "${it.idleNum} / ${it.totalNum}" } ?: "—",
-                    subtitle = showerArea?.let { "空闲 · 排队 ${it.queueNum} 人" } ?: "查看空闲设备与排队",
+                    subtitle = showerArea?.let {
+                        if (it.queueNum > 0) "空闲 · 排队 ${it.queueNum} 人" else "空闲"
+                    } ?: "查看空闲设备与排队",
                     onClick = onOpenShower,
                 )
             }
@@ -972,7 +973,7 @@ private fun TodayTodoSection(
         ) {
             if (todos.isEmpty()) {
                 Text(
-                    text = "今天没有待办",
+                    text = "暂无待办",
                     style = footnoteStyle(),
                     color = prismTextMuted(),
                     modifier = Modifier.padding(16.dp),

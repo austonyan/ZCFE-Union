@@ -334,7 +334,7 @@ internal fun SectionFilterSheet(
                         onDismiss()
                     },
                 ) {
-                    Text("确定")
+                    Text("应用筛选")
                 }
             }
         }
@@ -364,8 +364,7 @@ internal fun BuildingFilterSheet(
             Text("选择教学楼", style = pageTitleStyle())
             PrismGroupedList {
                 PrismRow(
-                    title = "全部楼栋",
-                    subtitle = "跨楼栋查询，按楼栋分组",
+                    title = "全部教学楼",
                     onClick = {
                         onSelect("")
                         onDismiss()

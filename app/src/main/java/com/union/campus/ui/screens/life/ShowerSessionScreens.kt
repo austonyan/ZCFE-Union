@@ -112,10 +112,10 @@ fun ShowerSessionScreen(
                         throw e
                     } catch (e: AppError) {
                         ending = false
-                        result = "结束失败：${e.userMessage}。洗浴可能已结束，请稍后查看账单确认，勿重复操作。"
+                        result = "结束结果未确认：${e.userMessage}。洗浴可能已结束，请查看账单确认，勿重复操作。"
                     } catch (e: Exception) {
                         ending = false
-                        result = "结束失败：${e.userFacingMessage()}。洗浴可能已结束，请稍后查看账单确认，勿重复操作。"
+                        result = "结束结果未确认：${e.userFacingMessage()}。洗浴可能已结束，请查看账单确认，勿重复操作。"
                     }
                 }
             },
@@ -126,7 +126,7 @@ fun ShowerSessionScreen(
         PrismAlertDialog(
             title = "结束结果",
             body = result ?: "",
-            confirmText = "确定",
+            confirmText = "关闭",
             dismissText = null,
             onConfirm = { result = null },
             onDismiss = { result = null },

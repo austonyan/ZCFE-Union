@@ -151,7 +151,7 @@ fun LifeScreen(
             // 正常态用中性卡面 + 主色强调；低余额时整卡保留告警色。
             val electricContainer = if (low) PrismStatus.warningContainer() else surfaceColorOf(SurfaceLevel.Card)
             val electricOn = if (low) PrismStatus.onWarningContainer() else MaterialTheme.colorScheme.onSurface
-            val roomName = b?.fullName?.takeIf { it.isNotBlank() } ?: "电费信息待获取"
+            val roomName = b?.fullName?.takeIf { it.isNotBlank() } ?: "暂无电费信息"
             val days = b?.let { estimateDays(it) } ?: "—"
             val todayCost = b?.let {
                 ElectricStats.cost(ElectricStats.useValue(it.todayUse), ElectricStats.unitPrice(it))
@@ -183,7 +183,7 @@ fun LifeScreen(
             val queueing = a != null && a.queueNum > 0
             LifeServiceCard(
                 title = "洗浴",
-                location = a?.name ?: "洗浴信息待获取",
+                location = a?.name ?: "暂无洗浴信息",
                 value = a?.let { "${it.idleNum} 个空闲" } ?: "—",
                 detail = if (a != null) {
                     "共 ${a.totalNum} 个位置 · 排队 ${a.queueNum} 人"

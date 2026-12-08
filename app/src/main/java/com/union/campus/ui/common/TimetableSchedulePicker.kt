@@ -2,7 +2,6 @@ package com.union.campus.ui.common
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -11,7 +10,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.union.campus.domain.BuildingGroup
@@ -52,11 +50,6 @@ fun TimetableSchedulePicker(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
-            "选择教学楼对应的作息时间",
-            style = footnoteStyle(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         ScheduleRow(
             title = "J1–J6",
             slot = jSlot,
@@ -103,21 +96,7 @@ private fun ScheduleRow(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = headlineStyle())
-                Text(
-                    "第 3、4 节时间",
-                    style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Text(
-                slot.label,
-                style = footnoteStyle(),
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
+        Text(title, style = headlineStyle())
         Spacer(Modifier.height(8.dp))
         PrismSegmented(
             options = listOf("10:20", "10:40"),

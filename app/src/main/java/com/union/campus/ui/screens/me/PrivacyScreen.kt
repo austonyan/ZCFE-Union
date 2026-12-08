@@ -98,7 +98,7 @@ fun PrivacyScreen(
         PrismAlertDialog(
             title = "清除全部数据",
             body = "删除四个平台的凭证、本机业务缓存和设置，并回到欢迎页，不可撤销。" +
-                "当天已发过的上课提醒记录仍会保留；不会停止正在进行的洗浴，也不会取消已预约或排队中的设备。",
+                "当天已发过的上课提醒记录仍保留；不会停止洗浴，也不会取消预约或排队。",
             confirmText = "清除全部", destructive = true,
             onConfirm = {
                 confirmWipe = false
@@ -208,20 +208,20 @@ fun PrivacyScreen(
             PrismGroupedList {
                 PrismRow(
                     title = "清除缓存",
-                    subtitle = (if (cacheMeasured) "当前缓存 ${formatCacheSize(cacheBytes)}；" else "") +
-                        "删除课表、成绩、洗浴会话等本机缓存；凭证、设置和当天上课提醒记录保留",
+                    subtitle = (if (cacheMeasured) "当前缓存 ${formatCacheSize(cacheBytes)}。" else "") +
+                        "删除课表、成绩、洗浴会话等本机缓存，保留凭证、设置和当天上课提醒记录",
                     leading = { IconBadge(Icons.Outlined.CleaningServices) },
                     onClick = {
                         launchUi {
                             withContext(Dispatchers.IO) { entities.removeAll() }
                             cacheBytes = withContext(Dispatchers.IO) { entities.totalSizeBytes() }
                             cacheMeasured = true
-                            messenger.success("已清除本地业务缓存 · 当前缓存 ${formatCacheSize(cacheBytes)}")
+                            messenger.success("已清除业务缓存 · 当前缓存 ${formatCacheSize(cacheBytes)}")
                         }
                     },
                 )
                 PrismRow(
-                    title = "清除全部数据", subtitle = "删除凭证、缓存与设置；当天上课提醒记录保留，洗浴设备状态不受影响",
+                    title = "清除全部数据", subtitle = "删除凭证、缓存与设置；保留当天上课提醒记录，不影响洗浴设备状态",
                     leading = { IconBadge(Icons.Outlined.DeleteForever) },
                     onClick = { confirmWipe = true },
                 )
@@ -234,7 +234,7 @@ fun PrivacyScreen(
     PrismNumberWheelSheet(
         visible = autoLockSheet,
         title = "自动锁定延迟",
-        subtitle = "离开应用超过所选时长后，再次进入需验证（1–60 分钟）",
+        subtitle = "离开超过所选时长后，再次进入需验证（1–60 分钟）",
         unit = "分钟",
         range = 1..60,
         value = autoLockMinutes,

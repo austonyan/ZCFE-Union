@@ -145,7 +145,7 @@ fun CourseDetailScreen(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        cell.weeks.ifBlank { "本学期" },
+                        cell.weeks.ifBlank { "周次未提供" },
                         style = subheadlineStyle(),
                         color = prismCourseOnContainer(cell.name),
                     )
@@ -197,7 +197,7 @@ fun CourseDetailScreen(
             ) {
                 Icon(Icons.Rounded.CalendarMonth, null)
                 Spacer(Modifier.width(8.dp))
-                Text("加入日历")
+                Text("在日历中创建")
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -249,7 +249,7 @@ fun GradeDetailScreen(
                 icon = Icons.Outlined.Share,
                 contentDescription = "复制成绩",
                 onClick = {
-                    val text = "${grade.courseName}: ${grade.score} 分 / ${grade.credits} 学分（学号已隐藏）— 来自 郑财校园"
+                    val text = "${grade.courseName}：${grade.score} · ${grade.credits} 学分（学号已隐藏）— 来自 郑财校园"
                     UnionApplicationHolder.clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("union", text))
                 },
             )
@@ -272,7 +272,7 @@ fun GradeDetailScreen(
                 Text(grade.courseName, style = pageTitleStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "${grade.score} 分 · ${grade.gpa.ifBlank { "—" }} 绩点 · ${grade.credits.ifBlank { "?" }} 学分",
+                    "${grade.score} · ${grade.gpa.ifBlank { "—" }} 绩点 · ${grade.credits.ifBlank { "—" }} 学分",
                     style = subheadlineStyle(),
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
@@ -286,7 +286,7 @@ fun GradeDetailScreen(
             if (grade.score.toDoubleOrNull()?.let { it < 60 } == true) {
                 PrismNoticeBanner(
                     title = "课程成绩低于 60 分",
-                    message = "补考或重修申请请查看教务事务",
+                    message = "补考或重修安排见教务通知",
                     tone = PrismNoticeTone.Error,
                     icon = Icons.Rounded.Info,
                 )
@@ -349,13 +349,12 @@ fun ExamsScreen(
                 // 只有真的没有数据时才整页报错；刷新失败保留上次结果并说明。
                 error != null && exams.isEmpty() -> PrismErrorState(
                     message = error,
-                    hint = if (isAuth) "到「我的 → 凭证中心」重新登录教务" else null,
+                    hint = if (isAuth) "到「我的 → 凭证中心」登录教务" else null,
                     onRetry = onRetry,
                 )
                 exams.isEmpty() -> com.union.campus.ui.prism.NullStatus(
                     icon = Icons.Rounded.Event,
                     title = "暂无考试安排",
-                    subtitle = "考试安排通常在考前 2–4 周发布",
                 )
                 else -> {
                     if (error != null) {
@@ -401,7 +400,7 @@ fun ExamsScreen(
                     ) {
                         Icon(Icons.Rounded.CalendarMonth, null)
                         Spacer(Modifier.width(8.dp))
-                        Text("加入日历")
+                        Text("在日历中创建")
                     }
                 }
             }
@@ -414,7 +413,7 @@ fun ExamsScreen(
 fun findExamConflict(exams: List<Exam>): String? {
     for (i in exams.indices) for (j in i + 1 until exams.size) {
         val a = exams[i]; val b = exams[j]
-        if (a.time == b.time && a.time.isNotBlank()) return "「${a.courseName}」与「${b.courseName}」时间重叠，"
+        if (a.time == b.time && a.time.isNotBlank()) return "「${a.courseName}」与「${b.courseName}」时间相同，"
     }
     return null
 }
@@ -462,7 +461,7 @@ fun ExamDetailScreen(
                 CardHeader("考试待办")
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "最近的考试会显示在今天页待办；提醒中心可关闭考试提醒。",
+                    "最近的考试会显示在今天页待办。",
                     style = subheadlineStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -473,7 +472,7 @@ fun ExamDetailScreen(
             ) {
                 Icon(Icons.Rounded.CalendarMonth, null)
                 Spacer(Modifier.width(8.dp))
-                Text("加入日历")
+                Text("在日历中创建")
             }
             Spacer(Modifier.height(12.dp))
         }

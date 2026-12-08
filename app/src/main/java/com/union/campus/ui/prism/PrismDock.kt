@@ -137,7 +137,7 @@ fun PrismDock(
                             .clip(pill)
                             .then(if (focused) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, pill) else Modifier)
                             .semantics {
-                                if (lifeActive && tab == Screen.Life) stateDescription = "洗浴进行中"
+                                if (lifeActive && tab == Screen.Life) stateDescription = "洗浴中"
                             }
                             .selectable(
                                 selected = selected,
@@ -284,7 +284,7 @@ fun PrismNavigationRail(
                 },
                 label = { Text(tab.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier.semantics {
-                    if (lifeActive && tab == Screen.Life) stateDescription = "洗浴进行中"
+                    if (lifeActive && tab == Screen.Life) stateDescription = "洗浴中"
                 },
             )
         }

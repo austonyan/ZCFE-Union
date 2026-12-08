@@ -141,14 +141,14 @@ fun RemindersCenterScreen(
                         Column(Modifier.weight(1f)) {
                             Text("系统通知未开启", style = headlineStyle())
                             Text(
-                                "允许系统通知后，上课、作业等提醒才能送达；各提醒开关需同时打开。",
+                                "允许系统通知并开启对应提醒后，提醒才能送达。",
                                 style = footnoteStyle(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Spacer(Modifier.width(8.dp))
                         PrismTextButton(onClick = { requestNotifications() }) {
-                            Text("去开启", maxLines = 1)
+                            Text("开启", maxLines = 1)
                         }
                     }
                 }
@@ -213,7 +213,7 @@ fun RemindersCenterScreen(
                         onCheckedChange = { on -> set { settings.setRemindExam(on) } },
                     )
                     PrismToggleRow(
-                        title = "评教截止",
+                        title = "评教待办",
                         leading = { IconBadge(Icons.Outlined.RateReview) },
                         checked = remindEvaluation,
                         enabled = remindEnabled,
@@ -231,7 +231,7 @@ fun RemindersCenterScreen(
             PrismSection("生活") {
                 PrismGroupedList {
                     PrismToggleRow(
-                        title = "低电费提醒",
+                        title = "低电量提醒",
                         leading = { IconBadge(Icons.Outlined.Bolt) },
                         checked = remindLowElectric,
                         enabled = remindEnabled,
@@ -328,7 +328,7 @@ fun RemindersCenterScreen(
 
     PrismNumberWheelSheet(
         visible = thresholdSheet,
-        title = "低电费阈值",
+        title = "低电量阈值",
         subtitle = "剩余电量低于该值时提醒（每天约 20:00 检查）",
         unit = "度",
         range = 1..60,
@@ -336,7 +336,7 @@ fun RemindersCenterScreen(
         onConfirm = { kwh ->
             thresholdSheet = false
             set { settings.setLowElectricThreshold(kwh) }
-            messenger.success("低电费提醒已设为 $kwh 度")
+            messenger.success("低电量提醒已设为 $kwh 度")
         },
         onDismiss = { thresholdSheet = false },
     )

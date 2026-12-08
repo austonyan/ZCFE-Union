@@ -115,12 +115,6 @@ private fun ElectricCard(electric: WidgetElectric?, modifier: GlanceModifier) {
                 ),
                 maxLines = 1,
             )
-            Spacer(modifier = GlanceModifier.defaultWeight())
-            Text(
-                text = "同步电费后显示余额",
-                style = textStyleSecondary(9.sp),
-                maxLines = 2,
-            )
         } else {
             Text(
                 text = "${electric.kwhText} 度",
@@ -190,12 +184,6 @@ private fun ShowerCard(shower: WidgetShower?, modifier: GlanceModifier) {
                     style = textStyleSecondary(9.sp),
                     maxLines = 1,
                 )
-                Spacer(modifier = GlanceModifier.defaultWeight())
-                Text(
-                    text = "进行中 · 点看详情",
-                    style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 9.sp),
-                    maxLines = 1,
-                )
             }
             shower?.reserved == true -> {
                 LifeCardHeader(
@@ -218,12 +206,6 @@ private fun ShowerCard(shower: WidgetShower?, modifier: GlanceModifier) {
                     style = textStyleSecondary(9.sp),
                     maxLines = 1,
                 )
-                Spacer(modifier = GlanceModifier.defaultWeight())
-                Text(
-                    text = "请准时前往",
-                    style = textStyleSecondary(9.sp),
-                    maxLines = 1,
-                )
             }
             else -> {
                 LifeCardHeader(
@@ -239,12 +221,6 @@ private fun ShowerCard(shower: WidgetShower?, modifier: GlanceModifier) {
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                     ),
-                    maxLines = 1,
-                )
-                Spacer(modifier = GlanceModifier.defaultWeight())
-                Text(
-                    text = "去洗浴页",
-                    style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 10.sp),
                     maxLines = 1,
                 )
             }

@@ -66,7 +66,7 @@ internal fun accountStatusLabel(bound: Boolean, state: AccountCheckUi): String =
     AccountCheckUi.Checking -> "检查中"
     AccountCheckUi.Ok -> "正常"
     AccountCheckUi.Unbound -> "未绑定"
-    AccountCheckUi.Expired -> "登录失效"
+    AccountCheckUi.Expired -> "登录已失效"
     AccountCheckUi.Unavailable -> "暂不可用"
 }
 

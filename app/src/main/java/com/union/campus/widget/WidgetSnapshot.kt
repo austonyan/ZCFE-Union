@@ -137,7 +137,7 @@ object WidgetSnapshotBuilder {
         return WidgetCourse(
             name = cell.name,
             // 与课表页共用同一套地点过滤（只留方括号里的教室号），两处文案才不会打架。
-            location = displayLocation(cell.location).ifBlank { "教室待定" },
+            location = displayLocation(cell.location).ifBlank { "地点未知" },
             startText = info.start,
             periodText = periodTextOf(cell),
             teacher = cell.teacher,

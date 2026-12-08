@@ -158,7 +158,7 @@ fun WalletScreen(
                 loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4)
                 error != null -> PrismErrorState(
                     message = error ?: "",
-                    hint = "账号未绑定或登录失效时，到「我的 → 凭证中心」登录大白U帮",
+                    hint = "账号未绑定或登录已失效时，到「我的 → 凭证中心」登录大白U帮",
                 )
                 else -> {
                     val w = wallet
@@ -185,7 +185,7 @@ fun WalletScreen(
                         Text("充值")
                     }
                     PrismSection(
-                        title = "最近订单",
+                        title = "最近消费记录",
                         action = {
                             PrismTextButton(onClick = onOpenAllOrders) {
                                 Text("查看全部")
@@ -256,7 +256,7 @@ fun ShowerOrdersScreen(
 
     LaunchedEffect(Unit) { loadNext() }
 
-    UnionScreenScaffold(title = "全部订单", onBack = onBack, modifier = modifier) { padding ->
+    UnionScreenScaffold(title = "消费记录", onBack = onBack, modifier = modifier) { padding ->
         Column(
             Modifier
                 .fillMaxSize()
@@ -269,7 +269,7 @@ fun ShowerOrdersScreen(
                 orders.isEmpty() && loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 6)
                 orders.isEmpty() && error != null -> PrismErrorState(
                     message = error ?: "",
-                    hint = "账号未绑定或登录失效时，到「我的 → 凭证中心」登录大白U帮",
+                    hint = "账号未绑定或登录已失效时，到「我的 → 凭证中心」登录大白U帮",
                     onRetry = { loadNext() },
                 )
                 orders.isEmpty() -> NullStatus(Icons.AutoMirrored.Rounded.ReceiptLong, "暂无消费记录", subtitle = "洗浴结束后显示账单")
@@ -377,7 +377,7 @@ fun ElectricScreen(
     if (unbindConfirm) {
         PrismAlertDialog(
             title = "解绑房间",
-            body = "解绑后将无法查看该房间的余额与用量。确认解绑？",
+            body = "解绑后将无法查看该房间的余额与用量。",
             confirmText = "解绑", destructive = true,
             onConfirm = {
                 unbindConfirm = false
@@ -428,7 +428,7 @@ fun ElectricScreen(
         )
     }
     if (result != null) {
-        PrismAlertDialog(title = "解绑结果", body = result ?: "", confirmText = "确定", dismissText = null,
+        PrismAlertDialog(title = "解绑结果", body = result ?: "", confirmText = "关闭", dismissText = null,
             onConfirm = { result = null }, onDismiss = { result = null })
     }
     if (topUpVisible) {
@@ -623,13 +623,13 @@ fun ElectricScreen(
                             Text("充值", maxLines = 1, softWrap = false)
                         }
                         PrismTextButton(onClick = onOpenUsage) {
-                            Text("用量明细", maxLines = 1, softWrap = false)
+                            Text("查看用量", maxLines = 1, softWrap = false)
                         }
                     }
 
                     if (isLow) {
                         PrismNoticeBanner(
-                            title = "余额低于 $lowThreshold 度，请及时充值",
+                            title = "剩余电量低于 $lowThreshold 度",
                             tone = PrismNoticeTone.Warning,
                             icon = Icons.Rounded.WarningAmber,
                             actionLabel = "充值",
@@ -640,7 +640,7 @@ fun ElectricScreen(
 
                     if (price != null) {
                         PrismCard(modifier = Modifier.fillMaxWidth()) {
-                            CardHeader("费用计算", icon = Icons.Rounded.Payment)
+                            CardHeader("费用估算", icon = Icons.Rounded.Payment)
                             Spacer(Modifier.height(10.dp))
                             Row(
                                 Modifier.fillMaxWidth(),
@@ -737,7 +737,7 @@ fun ElectricScreen(
                     PrismGroupedList {
                         PrismRow(
                             title = "用量明细",
-                            subtitle = "近 30 天每日用量与费用估算",
+                            subtitle = "查看每日用量与费用估算",
                             leading = { IconBadge(Icons.Rounded.BarChart) },
                             onClick = onOpenUsage,
                         )
@@ -867,7 +867,7 @@ fun UsageDetailScreen(
                     message = error ?: "",
                     onRetry = { load() },
                 )
-                usage == null || usage!!.days.isEmpty() -> NullStatus(Icons.Rounded.BarChart, "暂无用量数据", subtitle = "绑定房间后查看每日用量")
+                usage == null || usage!!.days.isEmpty() -> NullStatus(Icons.Rounded.BarChart, "暂无用量数据")
                 else -> {
                     val u = usage!!
                     val effectiveMetric = if (price == null) "use" else metric
@@ -968,7 +968,7 @@ fun UsageDetailScreen(
                                     title = TimeText.normalize(d.date),
                                     detail = buildString {
                                         append("${d.use} 度")
-                                        if (d.balance.isNotBlank()) append(" · 余额 ${d.balance} 度")
+                                        if (d.balance.isNotBlank()) append(" · 剩余电量 ${d.balance} 度")
                                     },
                                     amount = dayCost?.let { "¥${ElectricStats.formatMoney(it)}" },
                                 )
@@ -976,13 +976,6 @@ fun UsageDetailScreen(
                             leading = Icons.Rounded.BarChart,
                         )
                         }
-                    }
-                    if (price == null) {
-                        Text(
-                            "暂无电价，仅显示用量。",
-                            style = footnoteStyle(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }

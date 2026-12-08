@@ -37,8 +37,7 @@ fun ExpiredDetailScreen(
         ) {
             NullStatus(
                 icon = Icons.Outlined.HistoryToggleOff,
-                title = "这条内容已经不在内存里了",
-                subtitle = "应用在后台被系统回收，重新打开列表再点一次就能看到最新的内容。",
+                title = "应用在后台被回收",
                 action = {
                     PrismButton(onClick = onBack) { Text("返回列表") }
                 },

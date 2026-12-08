@@ -153,11 +153,6 @@ internal fun ShowerLocationSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text("洗浴位置", style = pageTitleStyle())
-            Text(
-                "依次选择学校、校区、楼栋和区域",
-                style = footnoteStyle(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             if (hasSummary) {
                 PrismActionRow {
                     // 当前展开的层级由下方列表承载，摘要里只放已完成的层级。
@@ -471,16 +466,10 @@ internal fun ReservationCard(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     if (remaining > 0) {
-                        "请在倒计时内启动设备，超时后应用会尝试取消 · ${reservation.areaName.ifBlank { "当前区域" }}"
+                        "在倒计时内手动启动设备，超时会尝试取消 · ${reservation.areaName.ifBlank { "当前区域" }}"
                     } else {
-                        "预约已过期，正在取消，请重新预约"
+                        "预约已超时，取消结果待确认，勿重复预约"
                     },
-                    style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "请在倒计时内手动启动设备。",
                     style = footnoteStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

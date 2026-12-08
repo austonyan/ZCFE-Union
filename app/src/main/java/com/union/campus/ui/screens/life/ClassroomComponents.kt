@@ -101,7 +101,7 @@ internal fun ClassroomLegend(
     ) {
         if (showFree) LegendItem(ClassroomCellState.Free, "空闲")
         if (showOccupied) LegendItem(ClassroomCellState.Occupied, "有课")
-        if (showMine) LegendItem(ClassroomCellState.Mine, "我的冲突")
+        if (showMine) LegendItem(ClassroomCellState.Mine, "我有课")
     }
 }
 
@@ -293,7 +293,7 @@ private fun ClassroomRow(
                 Text(
                     listOfNotNull(
                         seatText(room).takeIf { it.isNotBlank() },
-                        "${filterLabel}可用",
+                        "${filterLabel}空闲",
                     ).joinToString(" · "),
                     style = caption2Style(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -509,7 +509,7 @@ internal fun AllFreeCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(4.dp))
-        PrismTextButton(onClick = onShowDetails) { Text("查看详情") }
+        PrismTextButton(onClick = onShowDetails) { Text("查看教室列表") }
     }
 }
 

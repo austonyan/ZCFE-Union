@@ -150,7 +150,7 @@ fun CourseSelectScreen(
     LaunchedEffect(Unit) { load() }
 
     UnionScreenScaffold(
-        title = "选课",
+        title = "选课预览",
         onBack = onBack,
         modifier = modifier,
         actions = {
@@ -205,7 +205,7 @@ fun CourseSelectScreen(
                         NullStatus(
                             icon = Icons.Rounded.Search,
                             title = "没有匹配的课程",
-                            subtitle = "换个关键词试试，比如课程名、教师或课程代码",
+                            subtitle = "换个关键词",
                             action = {
                                 PrismTextButton(onClick = { searchQuery = "" }) { Text("清除搜索") }
                             },

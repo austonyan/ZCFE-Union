@@ -106,7 +106,7 @@ class ShowerClient {
 
         if (auth == "00001" || code == 90) throw AppError.AuthExpired(AppError.Module.SHOWER, msg)
         if (code == 102) throw AppError.BadCredentials(AppError.Module.SHOWER, msg)
-        if (code == 139) throw AppError.Validation("设备区域不存在，请刷新后重试")
+        if (code == 139) throw AppError.Validation("设备区域不存在，请切换区域")
         if (code == 298) throw AppError.Validation("校区不存在，请重新选择")
 
         // 非服务时间等业务限制：直接把可读文案返回给用户，不要落入“数据源返回异常”

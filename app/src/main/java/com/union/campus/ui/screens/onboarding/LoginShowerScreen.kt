@@ -194,7 +194,7 @@ fun LoginShowerScreen(
             }
             OnboardingIntro(
                 title = "登录洗浴",
-                description = "登录大白U帮，查看空闲设备、排队与账单。",
+                description = "登录后可查看空闲设备、排队与账单。",
                 icon = Icons.Rounded.Phone,
             )
             // 密码登录 ↔ 验证码登录：小标题随模式上滑淡入，和下面换掉输入框的是同一次变化。
@@ -269,7 +269,7 @@ fun LoginShowerScreen(
             ) {
                 Icon(Icons.AutoMirrored.Rounded.Login, null)
                 Spacer(Modifier.width(8.dp))
-                Text("登录大白U帮", maxLines = 1)
+                Text("登录", maxLines = 1)
             }
 
             PrismTextButton(

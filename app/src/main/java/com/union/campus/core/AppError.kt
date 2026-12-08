@@ -7,7 +7,7 @@ sealed class AppError(val userMessage: String, val debugDetail: String? = null) 
 
     /** 凭证失效，需要重新登录（教务会话 / 洗浴 token / 电费学号失效） */
     class AuthExpired(val module: Module, detail: String? = null) :
-        AppError("${module.label}登录失效，请重新登录", detail)
+        AppError("${module.label}登录已失效，请重新登录", detail)
 
     /** 账号或密码错误 */
     class BadCredentials(val module: Module, detail: String? = null) :

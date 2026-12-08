@@ -227,7 +227,7 @@ object XxtHomeworkRules {
                 title = "新作业：${item.title}",
                 body = buildString {
                     if (item.courseName.isNotBlank()) append(item.courseName).append("\n")
-                    if (item.deadlineAt > 0) append(countdownText(item.deadlineAt, now)).append("截止")
+                    if (item.deadlineAt > 0) append(countdownText(item.deadlineAt, now))
                     else append("未获取到截止时间")
                 },
                 urgent = false,

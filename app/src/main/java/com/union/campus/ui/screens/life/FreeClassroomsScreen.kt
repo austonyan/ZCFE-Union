@@ -298,7 +298,7 @@ fun FreeClassroomsScreen(
                         },
                     )
                     FilterPill(
-                        label = buildings.firstOrNull { it.dm == buildingId }?.name ?: "全部楼栋",
+                        label = buildings.firstOrNull { it.dm == buildingId }?.name ?: "全部教学楼",
                         selected = buildingId.isNotBlank(),
                         onClick = { buildingSheetOpen = true },
                         onClear = if (buildingId.isNotBlank()) {
@@ -418,13 +418,12 @@ fun FreeClassroomsScreen(
                         !jw.isBound() -> NullStatus(
                             icon = Icons.Rounded.MeetingRoom,
                             title = "登录教务后查询空闲教室",
-                            subtitle = "在「我的 → 凭证中心」登录教务账号",
+                            subtitle = "到「我的 → 凭证中心」登录教务",
                             action = { GoLoginButton(onClick = onOpenCredentials) },
                         )
 
                         buildingsError != null -> PrismErrorState(
                             message = buildingsError ?: "",
-                            hint = "教学楼列表来自教务系统",
                             onRetry = { buildingReloadTick++ },
                         )
 

@@ -216,10 +216,9 @@ fun LoginAcademicScreen(
 
             OnboardingIntro(
                 title = "登录教务",
-                description = "用学号和教务密码登录，查看课表、成绩与考试。",
+                description = "登录后可查看课表、成绩和考试。",
                 icon = Icons.Rounded.Person,
             )
-            Text("教务账号", style = MaterialTheme.typography.titleMedium)
             PrismTextField(
                 value = studentNo,
                 onValueChange = {
@@ -320,7 +319,7 @@ fun LoginAcademicScreen(
             ) {
                 Icon(Icons.AutoMirrored.Rounded.Login, null)
                 Spacer(Modifier.width(8.dp))
-                Text("登录教务系统", maxLines = 1)
+                Text("登录", maxLines = 1)
             }
 
             Column(Modifier.fillMaxWidth()) {
@@ -342,7 +341,7 @@ fun LoginAcademicScreen(
             }
 
             Text(
-                "「忘记密码？」打开学校统一认证的找回页面；密码只加密保存在本机。",
+                "在学校统一认证页面找回密码；密码只加密保存在本机。",
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

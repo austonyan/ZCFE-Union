@@ -273,7 +273,7 @@ fun AboutScreen(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
                             Text(
-                                "郑州财经学院校园生活入口",
+                                "郑州财经学院",
                                 style = subheadlineStyle(),
                                 color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
                             )
@@ -440,7 +440,6 @@ private fun UpdateReleaseSheet(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("发现新版本 v${release.version}", style = pageTitleStyle())
         Text(
             "更新说明",
             style = subheadlineStyle(),
@@ -470,7 +469,7 @@ private fun UpdateReleaseSheet(
             )
         } else if (release.apkUrl.isNullOrBlank()) {
             Text(
-                "本次 Release 没有可用的 APK 安装包。",
+                "本次更新没有可用的安装包。",
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

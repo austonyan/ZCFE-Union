@@ -91,13 +91,11 @@ private fun TimetableRoot(snapshot: WidgetSnapshot, size: DpSize, context: Conte
             when {
                 !courses.hasCache -> TimetableEmpty(
                     title = "打开 App 同步",
-                    subtitle = "同步课表后显示今天课程",
                     highlight = true,
                     modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
                 )
                 courses.items.isEmpty() -> TimetableEmpty(
                     title = "今天没有课",
-                    subtitle = "享受空闲时光",
                     highlight = false,
                     modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
                 )
@@ -214,7 +212,6 @@ private fun CourseRow(course: WidgetCourse, accentIndex: Int) {
 @Composable
 private fun TimetableEmpty(
     title: String,
-    subtitle: String,
     highlight: Boolean,
     modifier: GlanceModifier,
 ) {
@@ -231,12 +228,6 @@ private fun TimetableEmpty(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                 ),
-                maxLines = 1,
-            )
-            Spacer(modifier = GlanceModifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = textStyleSecondary(10.sp),
                 maxLines = 1,
             )
         }

@@ -95,7 +95,6 @@ import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.metricSmallStyle
-import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismPressScale
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.rememberPrismMotion
@@ -165,7 +164,7 @@ fun GradesScreen(
                 GradesData.serializer(),
             )
             state = cached?.let { UiState.Ready(it.data, it.updatedAt) }
-                ?: UiState.Empty("在「我的 → 凭证中心」登录教务账号")
+                ?: UiState.Empty("到「我的 → 凭证中心」登录教务")
             return if (cached != null) GradesLoadSource.Cache else GradesLoadSource.None
         }
         return try {
@@ -239,7 +238,7 @@ fun GradesScreen(
                         is UiState.Ready -> messenger.success("成绩已刷新")
                         // 空态也要有反馈：未登录说清楚原因，已登录说明这门课还没出分。
                         is UiState.Empty -> messenger.info(
-                            if (jw.isBound()) "已刷新，当前学期暂无成绩" else "登录教务后才能同步成绩",
+                            if (jw.isBound()) "已刷新，暂无成绩" else "登录教务后才能同步成绩",
                         )
                         else -> Unit
                     }
@@ -354,7 +353,7 @@ fun GradesScreen(
                     if (current.grades.isEmpty()) {
                         NullStatus(
                             icon = Icons.Rounded.Grade,
-                            title = "本学期暂无成绩",
+                            title = "暂无成绩",
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     } else {
@@ -383,7 +382,6 @@ fun GradesScreen(
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("选择学期", style = pageTitleStyle())
             PrismRecordTable(
                 entries = semesters.map { sem ->
                     PrismRecordEntry(
@@ -485,7 +483,7 @@ private fun GradesFilterBar(
         PrismTextField(
             value = query,
             onValueChange = onQueryChange,
-            label = "搜索课程名、课程代码或教师",
+            label = "搜索课程、代码或教师",
             leadingIcon = Icons.Rounded.Search,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
@@ -550,7 +548,6 @@ private fun GradesContent(
         NullStatus(
             icon = Icons.Rounded.Search,
             title = "没有匹配的课程",
-            subtitle = "换个关键词，或清除及格 / 挂科筛选",
             modifier = Modifier.padding(horizontal = 16.dp),
             action = {
                 PrismTextButton(onClick = onClearFilters) { Text("清除筛选") }
@@ -613,7 +610,7 @@ private fun GradesContent(
     GradeDistribution(data.grades)
     Text(
         text = buildString {
-            append("成绩为客户端估算，以教务系统为准")
+            append("汇总统计仅供参考，以教务为准")
             if (summary.excludedCount > 0) {
                 append("\n${summary.excludedCount} 门成绩无法折算，未计入汇总绩点")
             }
@@ -732,7 +729,7 @@ private fun MakeupBadge() {
         Modifier
             .clip(RoundedCornerShape(4.dp))
             .background(MaterialTheme.colorScheme.primary.withAlpha(MakeupBadgeAlpha))
-            .clearAndSetSemantics { contentDescription = "补考通过" }
+            .clearAndSetSemantics { contentDescription = "补考" }
             .padding(horizontal = 5.dp, vertical = 1.dp),
     ) {
         Text(
@@ -926,7 +923,7 @@ private suspend fun shareGrades(summary: GpaSummary?, data: GradesData?) {
     val text = buildString {
         appendLine("学期成绩（学号已隐藏）")
         appendLine("汇总绩点 ${summary?.gpa ?: "—"} · 加权平均 ${summary?.weightedAverage ?: "—"}")
-        data.grades.forEach { appendLine("${it.courseName}: ${it.score} 分 / ${it.credits} 学分") }
+        data.grades.forEach { appendLine("${it.courseName}：${it.score} · ${it.credits} 学分") }
         appendLine("— 来自 郑财校园")
     }
     shareText(text)

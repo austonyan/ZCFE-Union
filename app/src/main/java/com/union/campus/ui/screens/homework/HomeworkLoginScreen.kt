@@ -157,7 +157,7 @@ fun HomeworkLoginScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "登录后按截止时间列出未交作业，并在截止前提醒。",
+                    "登录后按截止时间列出未交作业。",
                     style = subheadlineStyle(),
                     color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
                 )
@@ -177,7 +177,7 @@ fun HomeworkLoginScreen(
                     )
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        "只读 · 账号密码仅加密保存在本机",
+                        "只读同步 · 登录凭证仅加密保存在本机",
                         style = footnoteStyle(),
                         color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
                     )
@@ -216,7 +216,7 @@ fun HomeworkLoginScreen(
 
             PrismToggleRow(
                 title = "记住密码",
-                subtitle = if (rememberPassword) "登录状态过期后自动重新登录" else "只保存账号，过期后手动登录",
+                subtitle = if (rememberPassword) "登录已失效时尝试自动登录" else "不保存密码，失效后手动登录",
                 checked = rememberPassword,
                 enabled = !loading,
                 onCheckedChange = { rememberPassword = it },
@@ -250,7 +250,7 @@ fun HomeworkLoginScreen(
             }
 
             Text(
-                "遇到图形验证码时，应用内暂无输入入口，可稍后再试，或到学习通查看。",
+                "遇到图形验证码时，应用内暂无输入入口，可稍后再试。",
                 style = footnoteStyle(),
                 color = PrismTextRole.Secondary.color(),
             )

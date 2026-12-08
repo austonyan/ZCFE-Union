@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -123,7 +122,7 @@ fun AcademicsScreen(
             title = "教务",
             subtitle = listOfNotNull(
                 "第 $week 周",
-                "本周 $courseCount 节课".takeIf { courseCount > 0 },
+                "本周 $courseCount 次课".takeIf { courseCount > 0 },
             ).joinToString(" · "),
         )
 
@@ -157,13 +156,11 @@ fun AcademicsScreen(
             Spacer(Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "本周课表与教室",
+                    "本周课表",
                     style = subheadlineStyle(),
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.weight(1f),
                 )
-                Text("查看课表", style = footnoteStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Spacer(Modifier.width(4.dp))
                 Icon(
                     Icons.AutoMirrored.Rounded.ArrowForward,
                     contentDescription = null,
@@ -241,7 +238,7 @@ fun AcademicsScreen(
                 )
                 PrismRow(
                     title = "全部教务事务",
-                    subtitle = "选课、预约与问卷",
+                    subtitle = "选课、教室与评价",
                     leading = { IconBadge(Icons.AutoMirrored.Rounded.ListAlt) },
                     onClick = { onOpen("affairs") },
                 )
@@ -280,7 +277,7 @@ fun AcademicsScreen(
     }
 }
 
-private const val HOMEWORK_UNBOUND_SUMMARY = "登录学习通后同步课程作业与通知"
+private const val HOMEWORK_UNBOUND_SUMMARY = "登录学习通后同步作业与通知"
 
 /**
  * 学习通入口的副标题：只读本地缓存快照，不发任何请求。
@@ -293,7 +290,7 @@ private fun homeworkSubtitle(): String {
     val pending = snapshot.pending
     if (snapshot.items.isEmpty()) return "还没有同步到作业"
     if (pending.isEmpty()) {
-        return if (snapshot.errors.isNotEmpty()) "同步不完整 · 只读同步" else "暂无未交作业 · 只读同步"
+        return if (snapshot.errors.isNotEmpty()) "同步不完整" else "暂无未交作业"
     }
     val nearest = pending.filter { it.deadlineAt > 0 }.minByOrNull { it.deadlineAt }
     return if (nearest == null) {

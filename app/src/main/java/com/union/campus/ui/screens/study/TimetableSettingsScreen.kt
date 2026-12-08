@@ -64,13 +64,15 @@ fun TimetableSettingsScreen(
     val savedSemesterDm by settings.timetableSemesterDm.collectAsState(initial = "")
     var currentSemesterDm by remember { mutableStateOf("") }
     var semesters by remember { mutableStateOf<List<Semester>>(emptyList()) }
+    var bound by remember { mutableStateOf(false) }
     var semesterSheetOpen by remember { mutableStateOf(false) }
     val activeSemesterDm = savedSemesterDm.ifBlank { currentSemesterDm }
     val activeSemesterLabel = semesters.firstOrNull { it.dm == activeSemesterDm }?.name
         ?: activeSemesterDm.ifBlank { "未同步" }
     LaunchedEffect(Unit) {
         currentSemesterDm = jw.currentSemesterDm()
-        semesters = if (jw.isBound()) {
+        bound = jw.isBound()
+        semesters = if (bound) {
             runCatching { jw.semesterList() }.getOrDefault(emptyList())
         } else {
             emptyList()
@@ -111,7 +113,8 @@ fun TimetableSettingsScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 ) {
                     Text(
-                        "登录教务后选择学期。当前：$activeSemesterLabel",
+                        if (bound) "暂未获取到学期列表。当前：$activeSemesterLabel"
+                        else "登录教务后选择学期。当前：$activeSemesterLabel",
                         style = subheadlineStyle(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -128,11 +131,6 @@ fun TimetableSettingsScreen(
                         onClick = { semesterSheetOpen = true },
                     )
                 }
-                Text(
-                    "点击上方选择学期，列表支持滑动查看全部学期",
-                    style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
 
             SectionHeader("教学楼作息")
@@ -158,7 +156,7 @@ fun TimetableSettingsScreen(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(6.dp))
-                Text("其余节次（作息相同）", style = headlineStyle())
+                Text("其余节次", style = headlineStyle())
             }
             PrismCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -242,12 +240,7 @@ fun TimetableSettingsScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("选择学期", style = headlineStyle())
-                Text(
-                    "跟随教务会自动使用教务当前学期",
-                    style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text("跟随教务使用当前学期", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 PrismRecordTable(
                     entries = semesterEntries,
                     leading = Icons.Rounded.Event,

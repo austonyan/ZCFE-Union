@@ -107,7 +107,7 @@ fun BindDoneScreen(
     val boundCount = listOf(jwBound, xxtBound, showerBound, electricBound).count { it }
 
     UnionScreenScaffold(
-        title = "绑定完成",
+        title = "账号设置",
         modifier = modifier,
     ) { padding ->
         Column(
@@ -145,23 +145,23 @@ fun BindDoneScreen(
             PrismSection(title = "账号状态") {
                 PrismGroupedList {
                     StatusRow(
-                        title = "教务系统",
-                        subtitle = if (jwBound) "已保存 · 学号 ${ServiceLocator.jwRepository.maskedStudentNo()}" else "未绑定 · 在凭证中心登录",
+                        title = "教务",
+                        subtitle = if (jwBound) "学号 ${ServiceLocator.jwRepository.maskedStudentNo()}" else "在凭证中心登录",
                         ok = jwBound, icon = Icons.Rounded.School,
                     )
                     StatusRow(
                         title = "学习通",
-                        subtitle = if (xxtBound) "已保存 · ${ServiceLocator.xxtRepository.maskedAccount()}" else "未绑定 · 在学习通作业页登录",
+                        subtitle = if (xxtBound) "账号 ${ServiceLocator.xxtRepository.maskedAccount()}" else "在学习通作业页登录",
                         ok = xxtBound, icon = Icons.AutoMirrored.Rounded.Assignment,
                     )
                     StatusRow(
-                        title = "大白U帮",
-                        subtitle = if (showerBound) "已保存 · 手机 ${ServiceLocator.showerRepository.maskedMobile()}" else "未绑定 · 可在凭证中心补绑",
+                        title = "洗浴",
+                        subtitle = if (showerBound) "手机 ${ServiceLocator.showerRepository.maskedMobile()}" else "可在凭证中心补绑",
                         ok = showerBound, icon = Icons.Rounded.Shower,
                     )
                     StatusRow(
-                        title = "完美校园",
-                        subtitle = if (electricBound) "学号 ${maskAccount(cred.electricAccount)}" else "未绑定 · 可在凭证中心补绑",
+                        title = "电费",
+                        subtitle = if (electricBound) "学号 ${maskAccount(cred.electricAccount)}" else "可在凭证中心补绑",
                         ok = electricBound, icon = Icons.Rounded.Bolt,
                     )
                 }
@@ -171,7 +171,7 @@ fun BindDoneScreen(
                 PrismGroupedList {
                     PrismToggleRow(
                         title = "开启提醒",
-                        subtitle = "上课、考试、作业与低电费",
+                        subtitle = "上课、考试、作业与低电量",
                         checked = remindOn,
                         onCheckedChange = { on ->
                             remindOn = on

@@ -24,7 +24,7 @@ fun rememberDiscardInputGuard(hasInput: Boolean, onBack: () -> Unit): () -> Unit
     if (confirmDiscard) {
         PrismAlertDialog(
             title = "放弃填写？",
-            body = "已填写但尚未提交的内容不会保存。",
+            body = "未提交的内容不会保存。",
             confirmText = "放弃填写",
             dismissText = "继续填写",
             destructive = true,

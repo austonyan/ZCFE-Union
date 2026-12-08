@@ -219,7 +219,7 @@ private fun AutoLockContent(
                     hint = null
                 }
                 BiometricOutcome.Cancelled -> {
-                    hint = "已取消验证，应用仍处于锁定状态。"
+                    hint = "已取消验证，应用仍锁定。"
                 }
                 is BiometricOutcome.Unavailable -> {
                     hint = outcome.message
@@ -288,7 +288,7 @@ private fun LockedScreen(
         NullStatus(
             icon = Icons.Outlined.Lock,
             title = "应用已锁定",
-            subtitle = hint ?: "离开超过 $minutes 分钟，验证身份后才能继续使用。",
+            subtitle = hint ?: "离开超过 $minutes 分钟，需验证身份。",
             action = {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,

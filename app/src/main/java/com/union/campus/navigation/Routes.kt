@@ -30,7 +30,7 @@ enum class Screen(
     LoginShower("login-shower", "登录大白U帮"),
     BindElectric("bind-electric", "绑定电费账户"),
     BindElectricAdd("bind-electric-add", "添加电费房间"),
-    BindDone("bind-done", "绑定完成"),
+    BindDone("bind-done", "账号设置"),
 
     // 学习
     Today("today", "今天", Icons.Rounded.Home, Icons.Outlined.Home),
@@ -63,7 +63,7 @@ enum class Screen(
     ShowerSession("shower-session", "洗浴中"),
     DeviceDetail("device-detail", "设备详情"),
     Wallet("wallet", "钱包与账单"),
-    ShowerOrders("shower-orders", "全部订单"),
+    ShowerOrders("shower-orders", "消费记录"),
     Electric("electric", "电费"),
     UsageDetail("usage-detail", "用量明细"),
     FreeClassrooms("free-classrooms", "空闲教室"),
