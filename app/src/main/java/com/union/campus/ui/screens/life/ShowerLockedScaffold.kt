@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -18,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -26,7 +28,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.SurfaceLevel
@@ -61,6 +70,9 @@ internal fun ShowerLockedScaffold(
     ) {
         Column(
             modifier = Modifier
+                // 满屏外层保留（背景、手势热区仍是全屏），正文按普通详情页的 840dp 限宽居中，
+                // 再套原有 20dp 内边距——宽窗口下卡片和按钮不再拉到屏幕两侧。
+                .pageWidth()
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp),
@@ -112,11 +124,23 @@ internal fun ShowerLockedScaffold(
     }
 }
 
+/** 环形指标的最小直径：常规字号下的原始视觉尺寸。 */
+private val MetricRingMinSize = 190.dp
+
+/** 计时文字两侧在圆环内的留白。 */
+private val MetricRingTextInset = 48.dp
+
+/** 上下布局时环形只作进度提示，收到这个尺寸以内，纵向空间留给计时文字。 */
+private val MetricRingStackedSize = 140.dp
+
 /**
  * 共享主指标卡：大号等宽数字 + 说明 + 环形进度。
  *
  * 预约页传剩余时间与剩余比例，洗浴页传已用时长与整圈；两页的卡片内边距、圆角、
  * 字号层级与颜色角色保持一致，只通过 [accent] 表达紧急态。
+ *
+ * 尺寸按实测文本宽度决定，不再写死 190dp：2.0 倍字号下「100:00」约 250dp 宽，
+ * 装不进圆环时环形进度与计时文字改成上下排布，字号缩放原样保留。
  */
 @Composable
 internal fun LockedMetricCard(
@@ -130,47 +154,66 @@ internal fun LockedMetricCard(
 ) {
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val sweep = progress.coerceIn(0f, 1f)
+    val valueStyle = displayStyle()
+    val labelStyle = footnoteStyle()
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    // 实测「计时值 / 说明」一行写完需要多宽，据此决定环形直径。
+    val textWidth = remember(value, label, valueStyle, labelStyle, density) {
+        val valueWidth = measurer.measure(AnnotatedString(value), valueStyle, maxLines = 1).size.width
+        val labelWidth = measurer.measure(AnnotatedString(label), labelStyle, maxLines = 1).size.width
+        with(density) { maxOf(valueWidth, labelWidth).toDp() }
+    }
+    // 数值与「剩余时间 / 已用时长」合成一条语义，读屏一次读完，不再拆成两个节点。
+    val spoken = "$label $value"
     PrismCard(
         modifier = modifier.fillMaxWidth(),
         containerColor = surfaceColorOf(SurfaceLevel.Card),
         corner = 28f,
     ) {
-        Box(
-            modifier = Modifier
-                .size(190.dp)
-                .align(Alignment.CenterHorizontally),
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val stroke = 9.dp.toPx()
-                val inset = stroke / 2f
-                val arcSize = Size(size.width - stroke, size.height - stroke)
-                drawArc(
-                    color = trackColor,
-                    startAngle = -90f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    topLeft = Offset(inset, inset),
-                    size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
-                )
-                drawArc(
-                    color = accent,
-                    startAngle = -90f,
-                    sweepAngle = 360f * sweep,
-                    useCenter = false,
-                    topLeft = Offset(inset, inset),
-                    size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
-                )
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(value, style = displayStyle(), color = accent)
-                Text(
-                    label,
-                    style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val ringMin = maxOf(MetricRingMinSize, textWidth + MetricRingTextInset)
+            if (ringMin <= maxWidth) {
+                MetricRing(
+                    size = ringMin,
+                    sweep = sweep,
+                    accent = accent,
+                    trackColor = trackColor,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .clearAndSetSemantics { contentDescription = spoken },
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(value, style = valueStyle, color = accent)
+                        Text(
+                            label,
+                            style = labelStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else {
+                // 窄屏 + 大字号：环形进度在上、计时在下，字号与行高都不压缩。
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clearAndSetSemantics { contentDescription = spoken },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    MetricRing(
+                        size = minOf(MetricRingStackedSize, maxWidth),
+                        sweep = sweep,
+                        accent = accent,
+                        trackColor = trackColor,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(value, style = valueStyle, color = accent)
+                    Text(
+                        label,
+                        style = labelStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         if (!supporting.isNullOrBlank()) {
@@ -181,5 +224,46 @@ internal fun LockedMetricCard(
                 color = supportingAccent ?: MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** 环形进度：轨道 + 进度弧；[content] 为圆环内居中的内容（上下布局时不传）。 */
+@Composable
+private fun MetricRing(
+    size: Dp,
+    sweep: Float,
+    accent: Color,
+    trackColor: Color,
+    modifier: Modifier = Modifier,
+    content: (@Composable () -> Unit)? = null,
+) {
+    Box(
+        modifier = modifier.size(size),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = 9.dp.toPx()
+            val inset = stroke / 2f
+            val arcSize = Size(this.size.width - stroke, this.size.height - stroke)
+            drawArc(
+                color = trackColor,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+            drawArc(
+                color = accent,
+                startAngle = -90f,
+                sweepAngle = 360f * sweep,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+        }
+        content?.invoke()
     }
 }

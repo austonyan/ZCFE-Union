@@ -207,6 +207,8 @@ fun RemindersCenterScreen(
                                 PrismValueChip(
                                     text = "$classLead 分钟",
                                     enabled = remindEnabled,
+                                    // 数值胶囊会独立聚焦：声明用途，读屏才知道改的是哪一项。
+                                    purpose = "课前提醒时间",
                                     onClick = { classLeadSheet = true },
                                 )
                             }
@@ -257,6 +259,7 @@ fun RemindersCenterScreen(
                                 PrismValueChip(
                                     text = "$lowThreshold 度",
                                     enabled = remindEnabled,
+                                    purpose = "低电量提醒阈值",
                                     onClick = { thresholdSheet = true },
                                 )
                             }
