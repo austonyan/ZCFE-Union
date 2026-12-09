@@ -5,6 +5,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,10 +15,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Assignment
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -27,7 +30,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,14 +40,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
 import com.union.campus.di.ServiceLocator
@@ -56,6 +70,7 @@ import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.formatUpdatedAt
 import com.union.campus.ui.common.openExternalLink
 import com.union.campus.ui.common.pageWidth
+import com.union.campus.ui.prism.GroupDivider
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismCard
@@ -73,9 +88,12 @@ import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSkeletonList
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismTextRole
+import com.union.campus.ui.prism.SectionHeader
+import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.caption2Style
@@ -87,8 +105,12 @@ import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
+import com.union.campus.ui.prism.surfaceColorOf
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * 学习通作业提醒：未交清单按截止压力排序，倒计时分级配色沿用语义状态色。
@@ -259,18 +281,88 @@ private fun BindHomeworkCard(onLogin: () -> Unit, modifier: Modifier = Modifier)
     }
 }
 
-/** 顶部概览：未交数量 + 最紧急的一条，压力最大时换成 error 语义色。 */
+/** 一分钟的毫秒数：倒计时按分钟展示，时钟对齐到整分钟。 */
+private const val MINUTE_MILLIS = 60_000L
+
+/** 尾栏与标题并排时，标题至少还要留出的可读宽度（约 6 个汉字）。 */
+private val HomeworkTitleMinWidth = 96.dp
+
+/** Hero 文案与倒计时并排时，文案至少还要留出的可读宽度。 */
+private val HomeworkHeroMinTitleWidth = 132.dp
+
+/** 徽标最小边长与水平内边距：宽度由文案决定，2.0 字号下不再裁切。 */
+private val DeadlineBadgeMinSize = 44.dp
+private val DeadlineBadgeHorizontalPadding = 8.dp
+
+/** 行内除标题与日期之外的固定占用：左右内边距 16×2、徽标两侧间距 16×2、日期与箭头间距 4、箭头 16。 */
+private val HomeworkRowFixedWidth = 16.dp * 2 + 16.dp * 2 + 4.dp + 16.dp
+
+/**
+ * 前台分钟级时钟：页面停留期间倒计时、紧急配色和截止分组都读同一个 `now`，
+ * 因此跨过 6 小时线与截止时刻时它们会一起刷新。
+ *
+ * 只在 RESUMED 时走（退到后台即停，不占资源），每次对齐到下一个整分钟；
+ * 回到前台先取一次真实时间，隔夜回来也不会继续用旧时间。
+ */
+@Composable
+internal fun rememberHomeworkNow(): Long {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val current = System.currentTimeMillis()
+                now = current
+                delay(MINUTE_MILLIS - current % MINUTE_MILLIS)
+            }
+        }
+    }
+    return now
+}
+
+/**
+ * 按当前字号与密度量出文字宽度（dp）。
+ * 判断尾栏能否与标题并排时按真实占用算，而不是用固定 dp 阈值猜大字号下的宽度。
+ */
+@Composable
+private fun measuredTextWidth(text: String, style: TextStyle, maxLines: Int = 1): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(text, style, density, maxLines) {
+        with(density) {
+            measurer.measure(
+                text = text,
+                style = style,
+                maxLines = maxLines,
+                softWrap = false,
+            ).size.width.toDp()
+        }
+    }
+}
+
+/**
+ * 顶部概览：未交数量 + 最紧急的一条，压力最大时换成 error 语义色。
+ *
+ * Hero 只认 `deadlineAt > now` 的未交作业：已过期的作业不再长期占住首屏，
+ * 也不再用负的剩余时间去点亮紧急底色；过期项单独报数量，没有未来项时才
+ * 退回到最近过期的那一条。倒计时是普通 Text，每分钟只换文字，不重播入场动画。
+ */
 @Composable
 private fun HomeworkHero(
     snapshot: XxtHomeworkSnapshot,
+    now: Long,
     syncing: Boolean,
     progress: String,
     modifier: Modifier = Modifier,
 ) {
     val pending = snapshot.pending
-    val nearest = pending.filter { it.deadlineAt > 0 }.minByOrNull { it.deadlineAt }
-    val remain = nearest?.let { XxtHomeworkRules.remainHours(it.deadlineAt) }
-    val urgent = remain != null && remain <= 6
+    val upcoming = pending.filter { it.deadlineAt > now }.minByOrNull { it.deadlineAt }
+    val overdue = pending.filter { it.deadlineAt in 1L..now }
+    val recentOverdue = overdue.maxByOrNull { it.deadlineAt }
+    val hero = upcoming ?: recentOverdue
+    val remain = upcoming?.let { XxtHomeworkRules.remainHours(it.deadlineAt, now) }
+    // 只有还在未来的截止才算紧急；remain 为负说明已经过期，不再走 error 底色。
+    val urgent = remain != null && remain > 0 && remain <= 6
     val content = prismTextMuted(
         if (urgent) MaterialTheme.colorScheme.onErrorContainer
         else MaterialTheme.colorScheme.onPrimaryContainer,
@@ -282,48 +374,35 @@ private fun HomeworkHero(
         else MaterialTheme.colorScheme.primaryContainer,
         contentPadding = PaddingValues(20.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    if (pending.isEmpty()) "暂无未交作业" else "未交 ${pending.size} 项",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = content,
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // 大字号下倒计时与日期会吃掉标题宽度：放不下时改成上下布局。
+            val trailingWidth = if (hero != null) heroTrailingWidth(hero.deadlineAt, now) else 0.dp
+            val sideBySide = hero != null && maxWidth - trailingWidth >= HomeworkHeroMinTitleWidth
+            val summary: @Composable () -> Unit = {
+                HomeworkHeroSummary(
+                    pending = pending,
+                    upcoming = upcoming,
+                    recentOverdue = recentOverdue,
+                    overdueCount = overdue.size,
+                    hasErrors = snapshot.errors.isNotEmpty(),
+                    content = content,
                 )
-                if (nearest != null) {
-                    Text(
-                        "${nearest.courseName} · ${nearest.title}",
-                        style = subheadlineStyle(),
-                        color = content,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                } else if (pending.isNotEmpty()) {
-                    Text(
-                        "截止未知",
-                        style = subheadlineStyle(),
-                        color = content,
-                    )
-                } else if (snapshot.errors.isNotEmpty()) {
-                    Text(
-                        "部分内容未同步，结果可能不完整",
-                        style = subheadlineStyle(),
-                        color = content,
-                    )
-                }
             }
-            if (nearest != null) {
-                Spacer(Modifier.width(12.dp))
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        XxtHomeworkRules.countdownText(nearest.deadlineAt),
-                        style = headlineStyle(),
-                        color = content,
-                    )
-                    Text(
-                        "截止 ${XxtHomeworkRules.formatDeadline(nearest.deadlineAt)}",
-                        style = footnoteStyle(),
-                        color = content,
-                    )
+            if (sideBySide) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { summary() }
+                    Spacer(Modifier.width(12.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        HomeworkHeroDeadline(hero!!.deadlineAt, now, content)
+                    }
+                }
+            } else {
+                Column {
+                    summary()
+                    if (hero != null) {
+                        Spacer(Modifier.height(8.dp))
+                        HomeworkHeroDeadline(hero.deadlineAt, now, content)
+                    }
                 }
             }
         }
@@ -332,6 +411,78 @@ private fun HomeworkHero(
             Text(progress, style = footnoteStyle(), color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+/** 倒计时栏在并排布局下的实际宽度（取倒计时与截止日期两者较宽的一个）。 */
+@Composable
+private fun heroTrailingWidth(deadlineAt: Long, now: Long): Dp = maxOf(
+    measuredTextWidth(XxtHomeworkRules.countdownText(deadlineAt, now), headlineStyle()),
+    measuredTextWidth("截止 ${XxtHomeworkRules.formatDeadline(deadlineAt)}", footnoteStyle()),
+)
+
+/** Hero 左侧文案：数量、最紧急的一条、过期数量。空值不占行。 */
+@Composable
+private fun HomeworkHeroSummary(
+    pending: List<XxtHomework>,
+    upcoming: XxtHomework?,
+    recentOverdue: XxtHomework?,
+    overdueCount: Int,
+    hasErrors: Boolean,
+    content: Color,
+) {
+    Text(
+        if (pending.isEmpty()) "暂无未交作业" else "未交 ${pending.size} 项",
+        style = MaterialTheme.typography.titleLarge,
+        color = content,
+    )
+    when {
+        upcoming != null -> Text(
+            "${upcoming.courseName} · ${upcoming.title}",
+            style = subheadlineStyle(),
+            color = content,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        recentOverdue != null -> Text(
+            "最近过期 · ${recentOverdue.courseName} · ${recentOverdue.title}",
+            style = subheadlineStyle(),
+            color = content,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        pending.isNotEmpty() -> Text(
+            "截止未知",
+            style = subheadlineStyle(),
+            color = content,
+        )
+        hasErrors -> Text(
+            "部分内容未同步，结果可能不完整",
+            style = subheadlineStyle(),
+            color = content,
+        )
+    }
+    if (overdueCount > 0) {
+        Text(
+            if (upcoming != null) "另有 $overdueCount 项已过期" else "已过期 $overdueCount 项",
+            style = footnoteStyle(),
+            color = content,
+        )
+    }
+}
+
+/** Hero 右侧（或下侧）的倒计时与截止时刻；普通 Text，不带动画。 */
+@Composable
+private fun HomeworkHeroDeadline(deadlineAt: Long, now: Long, content: Color) {
+    Text(
+        XxtHomeworkRules.countdownText(deadlineAt, now),
+        style = headlineStyle(),
+        color = content,
+    )
+    Text(
+        "截止 ${XxtHomeworkRules.formatDeadline(deadlineAt)}",
+        style = footnoteStyle(),
+        color = content,
+    )
 }
 
 @Composable
@@ -361,83 +512,141 @@ private fun HomeworkEmpty(
     }
 }
 
-/** 分组：按截止压力分桶，桶名本身就是信息，不做装饰性编号。 */
-internal data class HomeworkGroup(val title: String, val items: List<XxtHomework>)
+/**
+ * 分组：按截止压力分桶，桶名本身就是信息，不做装饰性编号。
+ *
+ * [id] 是稳定 key，条数变化不会改变整组身份；条数只进展示标题。
+ */
+internal data class HomeworkGroup(
+    val id: String,
+    val title: String,
+    val items: List<XxtHomework>,
+)
+
+/** 分桶定义：id 稳定，列表顺序就是展示顺序。 */
+private val HomeworkBuckets = listOf(
+    "due-24h" to "24 小时内",
+    "due-3d" to "3 天内",
+    "later" to "更晚",
+    "unknown" to "截止未知",
+    "overdue" to "已过期",
+    "done" to "已交",
+)
 
 internal fun homeworkGroups(items: List<XxtHomework>, now: Long = System.currentTimeMillis()): List<HomeworkGroup> {
-    val buckets = linkedMapOf(
-        "24 小时内" to mutableListOf<XxtHomework>(),
-        "3 天内" to mutableListOf<XxtHomework>(),
-        "更晚" to mutableListOf<XxtHomework>(),
-        "截止未知" to mutableListOf<XxtHomework>(),
-        "已过期" to mutableListOf<XxtHomework>(),
-        "已交" to mutableListOf<XxtHomework>(),
-    )
+    val buckets = HomeworkBuckets.associateTo(
+        LinkedHashMap<String, MutableList<XxtHomework>>(),
+    ) { (id, _) -> id to mutableListOf() }
     items.forEach { item ->
-        val remain = XxtHomeworkRules.remainHours(item.deadlineAt, now)
-        val key = when {
-            item.done -> "已交"
-            item.deadlineAt <= 0L -> "截止未知"
-            remain != null && remain <= 0 -> "已过期"
-            remain != null && remain <= 24 -> "24 小时内"
-            remain != null && remain <= 72 -> "3 天内"
-            else -> "更晚"
-        }
-        buckets.getValue(key) += item
+        buckets.getValue(homeworkBucketId(item, now)) += item
     }
-    return buckets.mapNotNull { (title, list) ->
+    return HomeworkBuckets.mapNotNull { (id, label) ->
+        val list = buckets.getValue(id)
         if (list.isEmpty()) null else HomeworkGroup(
-            title = "$title · ${list.size}",
+            id = id,
+            title = "$label · ${list.size}",
             items = list.sortedBy { if (it.deadlineAt == 0L) Long.MAX_VALUE else it.deadlineAt },
         )
     }
 }
 
+/** 单条作业属于哪一桶：已交优先，截止未知不进时间桶。 */
+private fun homeworkBucketId(item: XxtHomework, now: Long): String {
+    val remain = XxtHomeworkRules.remainHours(item.deadlineAt, now)
+    return when {
+        item.done -> "done"
+        item.deadlineAt <= 0L -> "unknown"
+        remain != null && remain <= 0 -> "overdue"
+        remain != null && remain <= 24 -> "due-24h"
+        remain != null && remain <= 72 -> "due-3d"
+        else -> "later"
+    }
+}
+
+/**
+ * 行尾紧凑日期：今天只给时刻，其余给月日。
+ * 完整年月日与时刻留在展开详情里，窄屏和大字号下标题不会被一长串日期挤成零宽。
+ */
+internal fun compactDeadline(deadlineAt: Long, now: Long): String {
+    if (deadlineAt <= 0L) return "截止未知"
+    val zone = ZoneId.systemDefault()
+    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val date = Instant.ofEpochMilli(deadlineAt).atZone(zone).toLocalDate()
+    return if (date == today) TimeText.time(deadlineAt) else TimeText.monthDay(deadlineAt)
+}
+
 @Composable
-private fun HomeworkRow(item: XxtHomework, expanded: Boolean, onToggle: () -> Unit) {
+private fun HomeworkRow(item: XxtHomework, expanded: Boolean, now: Long, onToggle: () -> Unit) {
     // 倒计时在徽标与顶部概览里已经各有一份，行尾只保留“什么时候截止”，
     // 副标题只留课程名，避免 “高等数学 · 截止 11-2…” 被 ellipsis 截断。
-    val remain = XxtHomeworkRules.remainHours(item.deadlineAt)
-    PrismRow(
-        title = item.title,
-        subtitle = when {
-            item.done && item.status.isNotBlank() -> listOfNotNull(
-                item.courseName.takeIf { it.isNotBlank() },
-                item.status,
-            ).joinToString(" · ")
-            item.courseName.isBlank() -> "课程名称未知"
-            else -> item.courseName
-        },
-        leading = { DeadlineBadge(item) },
-        onClick = onToggle,
-        trailing = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // 已交的“已交”由左侧徽标表达，行尾不再重复。
-                if (!item.done) {
-                    Text(
-                        text = if (item.deadlineAt <= 0L) "截止未知"
-                        else XxtHomeworkRules.formatDeadline(item.deadlineAt),
-                        style = footnoteStyle(),
-                        color = if (item.deadlineAt <= 0L) PrismTextRole.Secondary.color()
-                        else if ((remain ?: 999.0) <= 6) PrismTextRole.Danger.color()
-                        else PrismTextRole.Accent.color(),
-                        maxLines = 1,
+    val remain = XxtHomeworkRules.remainHours(item.deadlineAt, now)
+    val trailingText = when {
+        item.done -> null
+        item.deadlineAt <= 0L -> "截止未知"
+        else -> compactDeadline(item.deadlineAt, now)
+    }
+    val baseSubtitle = when {
+        item.done && item.status.isNotBlank() -> listOfNotNull(
+            item.courseName.takeIf { it.isNotBlank() },
+            item.status,
+        ).joinToString(" · ")
+        item.courseName.isBlank() -> "课程名称未知"
+        else -> item.courseName
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // 行尾完整年份 + 固定徽标并排会把标题压到接近零宽：先量出真实占用，
+        // 剩余宽度不够最低可读标题时改成“时间在标题下方”的上下布局。
+        val badgeWidth = maxOf(
+            DeadlineBadgeMinSize,
+            measuredTextWidth(
+                deadlineBadgeLabel(item.deadlineAt, remain, item.done),
+                caption2Style().copy(fontWeight = FontWeight.Bold),
+            ) + DeadlineBadgeHorizontalPadding * 2,
+        )
+        val dateWidth = trailingText?.let { measuredTextWidth(it, footnoteStyle()) } ?: 0.dp
+        val stacked = trailingText != null && item.deadlineAt > 0L &&
+            maxWidth - HomeworkRowFixedWidth - badgeWidth - dateWidth < HomeworkTitleMinWidth
+        PrismRow(
+            title = item.title,
+            // 上下布局把时间移到标题下方，用完整日期；并排布局才用紧凑日期。
+            subtitle = if (stacked && item.deadlineAt > 0L) {
+                "$baseSubtitle · ${XxtHomeworkRules.formatDeadline(item.deadlineAt)}"
+            } else {
+                baseSubtitle
+            },
+            leading = { DeadlineBadge(item, now) },
+            onClick = onToggle,
+            trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // 已交的“已交”由左侧徽标表达，行尾不再重复。
+                    if (trailingText != null && !stacked) {
+                        Text(
+                            text = trailingText,
+                            style = footnoteStyle(),
+                            color = when {
+                                item.deadlineAt <= 0L -> PrismTextRole.Secondary.color()
+                                (remain ?: 999.0) <= 6 -> PrismTextRole.Danger.color()
+                                else -> PrismTextRole.Accent.color()
+                            },
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        tint = PrismTextRole.Secondary.color(),
+                        modifier = Modifier
+                            .size(16.dp)
+                            .rotate(if (expanded) 180f else 0f),
                     )
-                    Spacer(Modifier.width(4.dp))
                 }
-                Icon(
-                    imageVector = Icons.Rounded.ExpandMore,
-                    contentDescription = null,
-                    tint = PrismTextRole.Secondary.color(),
-                    modifier = Modifier
-                        .size(16.dp)
-                        .rotate(if (expanded) 180f else 0f),
-                )
-            }
-        },
-        subtitleMaxLines = 1,
-        modifier = Modifier.semantics { stateDescription = if (expanded) "已展开" else "已收起" },
-    )
+            },
+            subtitleMaxLines = if (stacked) 2 else 1,
+            modifier = Modifier.semantics { stateDescription = if (expanded) "已展开" else "已收起" },
+        )
+    }
 }
 
 /** 行内展开详情：只陈列已有字段，空值不占行；链接沿用外部浏览器打开。 */
@@ -508,10 +717,14 @@ internal fun deadlineBadgeSpoken(deadlineAt: Long, remainHours: Double?, done: B
     }
 }
 
-/** 倒计时徽标：形状固定 44dp，颜色只表达"还有多久"，与文字倒计时同一套语义。 */
+/**
+ * 倒计时徽标：最小 44dp 方块，宽度由文案决定，颜色只表达"还有多久"。
+ * 固定 `size(44.dp)` 在 2.0 字号下会把“59分钟”“不足1分”裁掉，这里改成
+ * `sizeIn(minWidth, minHeight)`，数值与单位始终完整。
+ */
 @Composable
-private fun DeadlineBadge(item: XxtHomework) {
-    val remain = XxtHomeworkRules.remainHours(item.deadlineAt)
+private fun DeadlineBadge(item: XxtHomework, now: Long) {
+    val remain = XxtHomeworkRules.remainHours(item.deadlineAt, now)
     val container = when {
         item.done -> MaterialTheme.colorScheme.surfaceContainerHighest
         item.deadlineAt <= 0L -> MaterialTheme.colorScheme.surfaceContainerHighest
@@ -532,11 +745,23 @@ private fun DeadlineBadge(item: XxtHomework) {
         color = container,
         contentColor = content,
         modifier = Modifier
-            .size(44.dp)
+            .sizeIn(minWidth = DeadlineBadgeMinSize, minHeight = DeadlineBadgeMinSize)
             .semantics { stateDescription = deadlineBadgeSpoken(item.deadlineAt, remain, item.done) },
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(label, style = caption2Style().copy(fontWeight = FontWeight.Bold), maxLines = 1)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(
+                horizontal = DeadlineBadgeHorizontalPadding,
+                vertical = 6.dp,
+            ),
+        ) {
+            Text(
+                label,
+                style = caption2Style().copy(fontWeight = FontWeight.Bold),
+                maxLines = 1,
+                softWrap = false,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -544,6 +769,8 @@ private fun DeadlineBadge(item: XxtHomework) {
 /**
  * 内容就绪态：概览卡 + 筛选 + 按截止压力分组。
  * 抽成独立组合函数，设备端测试可以直接渲染，不依赖仓库与网络。
+ *
+ * [now] 由 [rememberHomeworkNow] 提供（也可由测试直接注入），Hero、分组和行读同一个值。
  */
 @Composable
 internal fun HomeworkReadyContent(
@@ -553,6 +780,7 @@ internal fun HomeworkReadyContent(
     progress: String,
     onShowAllChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    now: Long = rememberHomeworkNow(),
 ) {
     val visible = if (showAll) snapshot.items else snapshot.pending
     // 通知：未读在两种筛选下都要看得到；已读只在「全部」回看，避免「未交」被旧通知占位。
@@ -561,17 +789,19 @@ internal fun HomeworkReadyContent(
     val motion = rememberPrismMotion()
     // 行内详情一次只展开一条（作业与通知共用）；换筛选、转屏后仍记得展开的是谁。
     var expandedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    // 间距改由每个条目自己给：分组内的作业行要首尾相连，不能再被列表级 spacedBy 拉开。
+    val gap = Modifier.padding(bottom = PrismSpace.Item)
     LazyColumn(
         modifier = modifier.fillMaxSize().pageWidth(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "hero") {
             HomeworkHero(
                 snapshot = snapshot,
+                now = now,
                 syncing = syncing,
                 progress = progress,
-                modifier = Modifier.animateItem(
+                modifier = gap.animateItem(
                     fadeInSpec = motion.tween(PrismMotion.Quick),
                     placementSpec = motion.springSmooth(),
                     fadeOutSpec = motion.tween(PrismMotion.Fast),
@@ -583,7 +813,7 @@ internal fun HomeworkReadyContent(
                 Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surface)
-                    .padding(vertical = 4.dp)
+                    .padding(top = 4.dp, bottom = PrismSpace.Item)
                     .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -606,7 +836,7 @@ internal fun HomeworkReadyContent(
                     message = snapshot.errors.take(2).joinToString("；") +
                         if (snapshot.errors.size > 2) "；等" else "",
                     tone = PrismNoticeTone.Warning,
-                    modifier = Modifier.animateItem(
+                    modifier = gap.animateItem(
                         fadeInSpec = motion.tween(PrismMotion.Quick),
                         placementSpec = motion.springSmooth(),
                         fadeOutSpec = motion.tween(PrismMotion.Fast),
@@ -619,7 +849,7 @@ internal fun HomeworkReadyContent(
                 HomeworkEmpty(
                     snapshot = snapshot,
                     showAll = showAll,
-                    modifier = Modifier.animateItem(
+                    modifier = gap.animateItem(
                         fadeInSpec = motion.tween(PrismMotion.Quick),
                         placementSpec = motion.springSmooth(),
                         fadeOutSpec = motion.tween(PrismMotion.Fast),
@@ -627,40 +857,66 @@ internal fun HomeworkReadyContent(
                 )
             }
         } else {
-            homeworkGroups(visible).forEach { group ->
-                item(key = "group-${group.title}") {
-                    PrismSection(
+            // 分组头 + 逐条作业各自成为一个惰性条目：组内不再一次性组合全部作业，
+            // 组 key 用稳定的 bucket id（条数只进标题），行 key 用作业主键。
+            val groups = homeworkGroups(visible, now)
+            groups.forEach { group ->
+                item(key = "group-${group.id}", contentType = "homework-header") {
+                    SectionHeader(
                         title = group.title,
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = motion.tween(PrismMotion.Quick),
-                            placementSpec = motion.springSmooth(),
-                            fadeOutSpec = motion.tween(PrismMotion.Fast),
-                        ),
+                        modifier = Modifier
+                            .padding(bottom = PrismSpace.Item)
+                            .animateItem(
+                                fadeInSpec = motion.tween(PrismMotion.Quick),
+                                placementSpec = motion.springSmooth(),
+                                fadeOutSpec = motion.tween(PrismMotion.Fast),
+                            ),
+                    )
+                }
+                itemsIndexed(
+                    items = group.items,
+                    key = { _, item -> item.key },
+                    contentType = { _, _ -> "homework-row" },
+                ) { index, item ->
+                    val expanded = expandedKey == item.key
+                    // 组内首尾相连：首行外圆角、中间直角，行间用 hairline 分隔，
+                    // 与 ClassroomList 的惰性分组保持同一套几何。
+                    val outer = PrismShapeRole.GroupOuter.dp
+                    val top = if (index == 0) outer else 0.dp
+                    val bottom = if (index == group.items.lastIndex) outer else 0.dp
+                    Column(
+                        modifier = Modifier
+                            .animateItem(
+                                fadeInSpec = motion.tween(PrismMotion.Quick),
+                                placementSpec = motion.springSmooth(),
+                                fadeOutSpec = motion.tween(PrismMotion.Fast),
+                            )
+                            .fillMaxWidth()
+                            .padding(bottom = if (index == group.items.lastIndex) PrismSpace.Item else 0.dp)
+                            .clip(
+                                RoundedCornerShape(
+                                    topStart = top,
+                                    topEnd = top,
+                                    bottomStart = bottom,
+                                    bottomEnd = bottom,
+                                ),
+                            )
+                            .background(surfaceColorOf(SurfaceLevel.Card))
+                            .animateContentSize(motion.tween(PrismMotion.Quick)),
                     ) {
-                        PrismGroupedList(
-                            modifier = Modifier
-                                .prismEdge(prismShape(PrismShapeRole.GroupOuter))
-                                .animateContentSize(motion.tween(PrismMotion.Quick)),
-                        ) {
-                            group.items.forEach { item ->
-                                val expanded = expandedKey == item.key
-                                Column(
-                                    modifier = Modifier.animateContentSize(
-                                        motion.tween(PrismMotion.Quick),
-                                    ),
-                                ) {
-                                    HomeworkRow(
-                                        item = item,
-                                        expanded = expanded,
-                                        onToggle = {
-                                            expandedKey = if (expanded) null else item.key
-                                        },
-                                    )
-                                    if (expanded) {
-                                        HomeworkExpandedDetail(item)
-                                    }
-                                }
-                            }
+                        HomeworkRow(
+                            item = item,
+                            expanded = expanded,
+                            now = now,
+                            onToggle = {
+                                expandedKey = if (expanded) null else item.key
+                            },
+                        )
+                        if (expanded) {
+                            HomeworkExpandedDetail(item)
+                        }
+                        if (index < group.items.lastIndex) {
+                            GroupDivider()
                         }
                     }
                 }
@@ -676,7 +932,7 @@ internal fun HomeworkReadyContent(
                     } else {
                         "学习通通知 · ${unreadNotices.size} 条未读"
                     },
-                    modifier = Modifier.animateItem(
+                    modifier = gap.animateItem(
                         fadeInSpec = motion.tween(PrismMotion.Quick),
                         placementSpec = motion.springSmooth(),
                         fadeOutSpec = motion.tween(PrismMotion.Fast),
