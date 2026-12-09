@@ -60,6 +60,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -160,6 +161,12 @@ fun PrismChip(
  *
  * 和筛选用的 [PrismChip] 区分开：这里是动作入口而不是单选项，右侧带展开箭头，
  * 语义是按钮，点击打开底部的数值滚轮；高度压在 32dp，不改变同一分组里开关行的行高。
+ *
+ * @param purpose 这个数值属于哪一项设置（如「课前提醒时间」「低电量提醒阈值」
+ *   「自动锁定延迟」）。数值胶囊会独立聚焦，只有数字 + 泛化的「修改」时读屏
+ *   无法判断改的是哪一项，因此调用方应声明用途：contentDescription 说明「改的
+ *   是哪一项」，stateDescription 承载当前值，onClickLabel 说明「点了会修改什么」，
+ *   例如「修改课前提醒时间」。
  */
 @Composable
 fun PrismValueChip(
@@ -167,6 +174,7 @@ fun PrismValueChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    purpose: String? = null,
 ) {
     val haptics = rememberPrismHaptics()
     val content = if (enabled) {
@@ -174,6 +182,8 @@ fun PrismValueChip(
     } else {
         MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Disabled)
     }
+    val named = purpose?.takeIf { it.isNotBlank() }
+    val modifyLabel = if (named != null) "修改$named" else "修改"
     // 触控区按 48dp 算，视觉仍是 32dp 的小胶囊：多出来的 8dp 在上下，不撑高开关行。
     Box(
         modifier = modifier
@@ -182,12 +192,18 @@ fun PrismValueChip(
             .clickable(
                 enabled = enabled,
                 role = Role.Button,
-                onClickLabel = "修改",
+                onClickLabel = modifyLabel,
                 onClick = {
                     haptics.tap()
                     onClick()
                 },
-            ),
+            )
+            // 用途、当前值与动作分开声明：contentDescription 说明「改的是哪一项」，
+            // stateDescription 承载当前值，读屏停在数值胶囊上就能判断这是什么设置。
+            .semantics {
+                contentDescription = named ?: text
+                if (named != null) stateDescription = text
+            },
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -198,8 +214,11 @@ fun PrismValueChip(
                 MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Track)
             },
         ) {
+            // 可见文字已经由 contentDescription/stateDescription 表达，避免重复朗读。
             Row(
-                Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                Modifier
+                    .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
+                    .clearAndSetSemantics { },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {

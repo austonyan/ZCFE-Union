@@ -193,6 +193,8 @@ fun PrivacyScreen(
                             PrismValueChip(
                                 text = "$autoLockMinutes 分钟",
                                 enabled = biometric,
+                                // 数值胶囊会独立聚焦：声明用途，读屏才知道改的是哪一项。
+                                purpose = "自动锁定延迟",
                                 onClick = { autoLockSheet = true },
                             )
                         }

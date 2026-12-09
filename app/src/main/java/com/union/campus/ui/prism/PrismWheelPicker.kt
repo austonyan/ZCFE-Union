@@ -7,14 +7,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,10 +44,40 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+/** 滚轮行高下限：一行至少 44dp，1.0 倍字号下维持原来的手感。 */
+private val WheelItemHeight = 44.dp
+
+/** 常规高度下滚轮期望可见的行数。 */
+private const val WheelRows = 5
+
+/**
+ * 滚轮行高：跟随系统字号放大。
+ *
+ * 居中行用 headline（17/22），2.0 倍字号时行高本身就是 44dp，固定 44dp 的行会把
+ * 相邻文字压在一起、居中行也贴着上下边界；按实测行高 × 1.5 起算，2.0 倍时约 66dp。
+ */
+@Composable
+private fun wheelItemHeight(): Dp {
+    val density = LocalDensity.current
+    val lineHeight = headlineStyle().lineHeight
+    return maxOf(WheelItemHeight, with(density) { lineHeight.toDp() } * 1.5f)
+}
+
+/**
+ * 当前项居中所需的顶部留白。
+ *
+ * 只由「实测视口高度」和「行高」决定：(viewportHeight - itemHeight) / 2。
+ * 旧实现按固定的「五行 × 44dp」推算 88dp，视口被压到 166dp 时高亮带仍在真实中心，
+ * 数字却偏下 27dp —— 所见值与保存值因此可能对不上。
+ */
+internal fun wheelLeadingPad(viewportHeightPx: Float, itemPx: Float): Float =
+    ((viewportHeightPx - itemPx) / 2f).coerceAtLeast(0f)
 
 /**
  * 数值滚轮底部面板：一个可拖动的定高列表 + 中央选中带，选定后一次回写。
@@ -71,6 +105,15 @@ fun PrismNumberWheelSheet(
     val current = value.coerceIn(range.first, range.last)
     // 每次打开都从外部当前值起算，未保存的草稿不跨次保留。
     var draft by remember(visible) { mutableIntStateOf(current) }
+    val itemHeight = wheelItemHeight()
+    val density = LocalDensity.current
+    val titleLine = pageTitleStyle().lineHeight
+    val subtitleLine = footnoteStyle().lineHeight
+    // 标题 + 说明 + 底部按钮的近似固定高度（字号已随系统放大），只用于判断
+    // 「滚轮能不能完整放下」；放下就按剩余空间居中，放不下就整体滚动。
+    val chromeHeight = with(density) {
+        titleLine.toDp() + (if (subtitle.isNullOrBlank()) 0.dp else subtitleLine.toDp())
+    } + 76.dp
 
     PrismSnapSheet(
         visible = visible,
@@ -79,57 +122,97 @@ fun PrismNumberWheelSheet(
         paneTitle = title,
         modifier = modifier,
     ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-        ) {
-            Text(title, style = pageTitleStyle())
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    subtitle,
-                    style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            // 定高滚轮在剩余空间里垂直居中、取消/保存按钮固定吸附底部：
-            // 标题贴顶、按钮贴底，中间用 weight 吃掉剩余高度并居中滚轮——半屏档与
-            // 全屏档下滚轮都稳定落在视觉中心，按钮也不会被滚轮高度顶得悬空。
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // 极短窗口（横屏、分屏、大字号）：连「两行滚轮 + 标题 + 按钮」都放不下，
+            // 这时让标题、滚轮和按钮一起滚动，当前值与保存按钮始终能滚到。
+            // 空间够时按剩余高度收缩可见行数（居中留白按实测视口算），按钮保持贴底。
+            val compact = maxHeight < itemHeight * 2 + chromeHeight
+            val wheelHeight = itemHeight * 3
             // key 让滚轮跟着面板一起重置，避免「滚动 → 回写 draft → 又把轮盘滚回去」的自我打架。
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
+            val wheel: @Composable () -> Unit = {
                 key(visible) {
                     NumberWheel(
                         range = range,
                         selected = draft,
                         unit = unit,
                         onSelected = { draft = it },
-                        modifier = Modifier.fillMaxWidth(),
+                        itemHeight = itemHeight,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (compact) Modifier.height(wheelHeight) else Modifier),
                     )
                 }
             }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                PrismTextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f),
+            val buttons: @Composable () -> Unit = {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("取消", maxLines = 1)
-                }
-                PrismButton(
-                    onClick = { onConfirm(draft) },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(confirmLabel, maxLines = 1)
+                    PrismTextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("取消", maxLines = 1)
+                    }
+                    PrismButton(
+                        onClick = { onConfirm(draft) },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(confirmLabel, maxLines = 1)
+                    }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+
+            if (compact) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                ) {
+                    Text(title, style = pageTitleStyle())
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            subtitle,
+                            style = footnoteStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    wheel()
+                    Spacer(Modifier.height(12.dp))
+                    buttons()
+                    Spacer(Modifier.height(12.dp))
+                }
+            } else {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                ) {
+                    Text(title, style = pageTitleStyle())
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            subtitle,
+                            style = footnoteStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    // 定高滚轮在剩余空间里垂直居中、取消/保存按钮固定吸附底部：
+                    // 标题贴顶、按钮贴底，中间用 weight 吃掉剩余高度并居中滚轮——半屏档与
+                    // 全屏档下滚轮都稳定落在视觉中心，按钮也不会被滚轮高度顶得悬空。
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        wheel()
+                    }
+                    buttons()
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
         }
     }
 }
@@ -147,8 +230,8 @@ private fun NumberWheel(
     unit: String,
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    itemHeight: Dp = 44.dp,
-    rows: Int = 5,
+    itemHeight: Dp = wheelItemHeight(),
+    rows: Int = WheelRows,
 ) {
     val haptics = rememberPrismHaptics()
     val density = LocalDensity.current
@@ -157,8 +240,6 @@ private fun NumberWheel(
     val maxOffset = lastIndex * itemPx
     val initialIndex = (selected - range.first).coerceIn(0, lastIndex)
     val offset = remember { Animatable(initialIndex * itemPx) }
-    // 上下各留 rows/2 行空白，偏移为整格时当前项正好落在可视区中间。
-    val leadingPad = itemPx * (rows / 2)
 
     val currentIndex by remember {
         derivedStateOf { wheelIndexAt(offset.value, itemPx, lastIndex) }
@@ -182,9 +263,12 @@ private fun NumberWheel(
     // 读屏动作可能连发：落点按「当前实际偏移」算，不用重组时捕获的旧下标。
     fun liveIndex(): Int = wheelIndexAt(offset.value, itemPx, lastIndex)
 
-    Box(
+    BoxWithConstraints(
         modifier
-            .height(itemHeight * rows)
+            // 期望 5 行；父容器更矮（短窗口 / 大字号）时按实际高度收缩，
+            // 居中留白与高亮带都以实测视口为准，不再假设视口就是「行数 × 行高」。
+            .heightIn(max = itemHeight * rows)
+            .fillMaxWidth()
             .clipToBounds()
             // 滚轮对外是一个「可调值」控件：clearAndSetSemantics 把 60 个 Text 收成一个节点，
             // 再用 progressBarRangeInfo + setProgress 让双指上下滑直接改值；
@@ -231,6 +315,13 @@ private fun NumberWheel(
                 )
             },
     ) {
+        // 实测视口高度：面板剩余空间不足时（短窗口、2.0 倍字号）可能小于「行数 × 行高」。
+        val viewportHeightPx = if (constraints.hasBoundedHeight) {
+            constraints.maxHeight.toFloat()
+        } else {
+            itemPx * rows
+        }
+        val leadingPad = wheelLeadingPad(viewportHeightPx, itemPx)
         // 中央选中带画在最下层，不参与手势。
         Box(
             Modifier
@@ -248,7 +339,10 @@ private fun NumberWheel(
                 val placeable = measurable.measure(
                     constraints.copy(minHeight = 0, maxHeight = Int.MAX_VALUE),
                 )
-                layout(placeable.width, constraints.maxHeight) {
+                layout(
+                    placeable.width,
+                    constraints.constrainHeight(viewportHeightPx.roundToInt()),
+                ) {
                     val shift = (leadingPad - offset.value).roundToInt()
                     placeable.placeRelative(0, shift)
                 }

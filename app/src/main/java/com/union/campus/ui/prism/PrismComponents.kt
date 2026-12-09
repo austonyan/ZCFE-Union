@@ -76,6 +76,7 @@ import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.constrainHeight
@@ -619,7 +620,18 @@ fun PrismNoticeBanner(
     }
 }
 
-/** 设置开关行：整行可点，开关只作指示，触控目标 ≥48dp。 */
+/** 开关行内边距与间距：与 [PrismToggleRow] 的两种排布共用同一套节奏。 */
+private val ToggleRowGap = 12.dp
+private val ToggleRowStackGap = 8.dp
+
+/**
+ * 设置开关行：整行可点，开关只作指示，触控目标 ≥48dp。
+ *
+ * 排布按「实测文本宽度」切换，而不是先按固定比例分配宽度再压省略号：
+ * - 行内：标题、数值动作、开关排在一行，标题拿到自己需要的完整宽度（不换行、不截断）。
+ * - 上下：标题（含说明）独占一行、开关仍贴在行尾，数值动作落到标题下方并左对齐，
+ *   与标题保持同一视觉列；320dp 窗口 + 2.0 倍字号下每一项都完整可读。
+ */
 @Composable
 fun PrismToggleRow(
     title: String,
@@ -630,15 +642,56 @@ fun PrismToggleRow(
     leading: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
     /**
-     * 行内动作（如数值胶囊）：排在开关左侧，开关始终贴住行尾，
-     * 同一分组里所有开关的右边缘保持对齐；由调用方用 AnimatedVisibility 控制展开。
+     * 行内动作（如数值胶囊）：默认排在开关左侧，开关始终贴住行尾，
+     * 同一分组里所有开关的右边缘保持对齐；空间不足时自动移到标题下方。
+     * 由调用方用 AnimatedVisibility 控制展开。
      */
     inlineAction: (@Composable () -> Unit)? = null,
 ) {
     val haptics = rememberPrismHaptics()
     // 整行是唯一的开关目标；把按下的交互流共享给右侧指示器，按下时滑块也会跟着放大。
     val interaction = remember { MutableInteractionSource() }
-    Row(
+    val titleColor = if (enabled) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        // M3：禁用文字用 onSurface 38%，不再保留正常对比度。
+        MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Disabled)
+    }
+    val subtitleColor = if (enabled) {
+        prismTextMuted()
+    } else {
+        MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Disabled)
+    }
+    Layout(
+        content = {
+            if (leading != null) leading()
+            Column {
+                Text(
+                    title,
+                    style = bodyStyle(),
+                    color = titleColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        subtitle,
+                        style = footnoteStyle(),
+                        color = subtitleColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (inlineAction != null) inlineAction()
+            PrismSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                enabled = enabled,
+                interactive = false,
+                interactionSource = interaction,
+            )
+        },
         modifier = modifier
             .fillMaxWidth()
             .toggleable(
@@ -657,45 +710,84 @@ fun PrismToggleRow(
                 horizontal = PrismSpace.RowHorizontal,
                 vertical = if (inlineAction != null) 4.dp else 8.dp,
             ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (leading != null) leading()
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = bodyStyle(),
-                color = if (enabled) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    // M3：禁用文字用 onSurface 38%，不再保留正常对比度。
-                    MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Disabled)
-                },
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+    ) { measurables, constraints ->
+        val gap = ToggleRowGap.roundToPx()
+        val stackGap = ToggleRowStackGap.roundToPx()
+        val unbounded = Constraints()
+        val rowWidth = constraints.maxWidth
+
+        // 子项顺序：leading? → 标题列 → 数值动作? → 开关（永远排最后）。
+        // 动作通常被 AnimatedVisibility 包住，收起期间它不发出 measurable，子项数量会
+        // 少一个，所以下标从「开关在最后」倒推，不能假设动作一定在列表里。
+        val switchIndex = measurables.lastIndex
+        val withoutAction = if (leading != null) 3 else 2
+        val actionIndex = if (inlineAction != null && measurables.size > withoutAction) {
+            switchIndex - 1
+        } else {
+            -1
+        }
+        val titleIndex = switchIndex - if (actionIndex >= 0) 2 else 1
+        val leadingIndex = if (leading != null && titleIndex > 0) 0 else -1
+
+        val leadingPlaceable = if (leadingIndex >= 0) measurables[leadingIndex].measure(unbounded) else null
+        val switchPlaceable = measurables[switchIndex].measure(unbounded)
+        val actionPlaceable = if (actionIndex >= 0) measurables[actionIndex].measure(unbounded) else null
+
+        val leadingWidth = leadingPlaceable?.width ?: 0
+        val switchWidth = switchPlaceable.width
+        val actionWidth = actionPlaceable?.width ?: 0
+        val titleStart = if (leadingWidth > 0) leadingWidth + gap else 0
+
+        // 标题最多能拿到多少宽度（上下排布时开关仍占行尾）。
+        val stackedTitleWidth = (rowWidth - titleStart - switchWidth - gap).coerceAtLeast(0)
+        // 动作只在有宽度时占预算：展开动画起点宽度为 0，此时先按行内排布。
+        val inlineTitleWidth = (stackedTitleWidth - if (actionWidth > 0) actionWidth + gap else 0)
+            .coerceAtLeast(0)
+
+        // 只量一次：按「上下排布」的宽度量，量出来的宽度就是标题真实需要的宽度。
+        // 装得进行内预算就说明不会换行、不会被截断，直接用这份测量结果摆放。
+        val titlePlaceable = measurables[titleIndex].measure(Constraints(maxWidth = stackedTitleWidth))
+        val inline = titlePlaceable.width <= inlineTitleWidth
+
+        if (inline) {
+            val contentHeight = maxOf(
+                titlePlaceable.height,
+                switchPlaceable.height,
+                actionPlaceable?.height ?: 0,
+                leadingPlaceable?.height ?: 0,
             )
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    subtitle,
-                    style = footnoteStyle(),
-                    color = if (enabled) {
-                        prismTextMuted()
-                    } else {
-                        MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Disabled)
-                    },
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+            val height = maxOf(contentHeight, constraints.minHeight).coerceAtMost(constraints.maxHeight)
+            layout(rowWidth, height) {
+                leadingPlaceable?.placeRelative(0, (height - leadingPlaceable.height) / 2)
+                titlePlaceable.placeRelative(titleStart, (height - titlePlaceable.height) / 2)
+                val switchX = rowWidth - switchWidth
+                actionPlaceable?.let {
+                    it.placeRelative(switchX - gap - it.width, (height - it.height) / 2)
+                }
+                switchPlaceable.placeRelative(switchX, (height - switchPlaceable.height) / 2)
+            }
+        } else {
+            // 空间不足：标题说明独立一行，数值动作落到标题下方并左对齐，
+            // 开关仍留在第一行行尾，归属关系不变。
+            val lineHeight = maxOf(
+                titlePlaceable.height,
+                switchPlaceable.height,
+                leadingPlaceable?.height ?: 0,
+            )
+            val actionHeight = actionPlaceable?.height ?: 0
+            val contentHeight = lineHeight + if (actionPlaceable != null) stackGap + actionHeight else 0
+            val height = maxOf(contentHeight, constraints.minHeight).coerceAtMost(constraints.maxHeight)
+            val top = (height - contentHeight) / 2
+            layout(rowWidth, height) {
+                leadingPlaceable?.placeRelative(0, top + (lineHeight - leadingPlaceable.height) / 2)
+                titlePlaceable.placeRelative(titleStart, top + (lineHeight - titlePlaceable.height) / 2)
+                switchPlaceable.placeRelative(
+                    rowWidth - switchWidth,
+                    top + (lineHeight - switchPlaceable.height) / 2,
                 )
+                actionPlaceable?.placeRelative(titleStart, top + lineHeight + stackGap)
             }
         }
-        if (inlineAction != null) inlineAction()
-        PrismSwitch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled,
-            interactive = false,
-            interactionSource = interaction,
-        )
     }
 }
 
