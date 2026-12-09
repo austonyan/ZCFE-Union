@@ -290,6 +290,9 @@ private val HomeworkTitleMinWidth = 96.dp
 /** Hero 文案与倒计时并排时，文案至少还要留出的可读宽度。 */
 private val HomeworkHeroMinTitleWidth = 132.dp
 
+/** Hero 文案与倒计时之间的间距：并排宽度判断必须把它算进去，否则标题比下限还窄。 */
+private val HomeworkHeroTrailingGap = 12.dp
+
 /** 徽标最小边长与水平内边距：宽度由文案决定，2.0 字号下不再裁切。 */
 private val DeadlineBadgeMinSize = 44.dp
 private val DeadlineBadgeHorizontalPadding = 8.dp
@@ -376,7 +379,12 @@ private fun HomeworkHero(
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             // 大字号下倒计时与日期会吃掉标题宽度：放不下时改成上下布局。
-            val trailingWidth = if (hero != null) heroTrailingWidth(hero.deadlineAt, now) else 0.dp
+            // 间距也算进尾栏占用，否则标题只剩「下限 − 12dp」的可读宽度。
+            val trailingWidth = if (hero != null) {
+                heroTrailingWidth(hero.deadlineAt, now) + HomeworkHeroTrailingGap
+            } else {
+                0.dp
+            }
             val sideBySide = hero != null && maxWidth - trailingWidth >= HomeworkHeroMinTitleWidth
             val summary: @Composable () -> Unit = {
                 HomeworkHeroSummary(
@@ -391,7 +399,7 @@ private fun HomeworkHero(
             if (sideBySide) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { summary() }
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(HomeworkHeroTrailingGap))
                     Column(horizontalAlignment = Alignment.End) {
                         HomeworkHeroDeadline(hero!!.deadlineAt, now, content)
                     }
@@ -564,7 +572,8 @@ private fun homeworkBucketId(item: XxtHomework, now: Long): String {
 }
 
 /**
- * 行尾紧凑日期：今天只给时刻，其余给月日。
+ * 行尾紧凑日期：今天只给时刻，其余给月日；跨年必须带年份，
+ * 否则明年 1 月的截止会显示成今年的同一天（TimeText 规则：日期需要带年份）。
  * 完整年月日与时刻留在展开详情里，窄屏和大字号下标题不会被一长串日期挤成零宽。
  */
 internal fun compactDeadline(deadlineAt: Long, now: Long): String {
@@ -572,7 +581,11 @@ internal fun compactDeadline(deadlineAt: Long, now: Long): String {
     val zone = ZoneId.systemDefault()
     val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
     val date = Instant.ofEpochMilli(deadlineAt).atZone(zone).toLocalDate()
-    return if (date == today) TimeText.time(deadlineAt) else TimeText.monthDay(deadlineAt)
+    return when {
+        date == today -> TimeText.time(deadlineAt)
+        date.year != today.year -> TimeText.date(deadlineAt)
+        else -> TimeText.monthDay(deadlineAt)
+    }
 }
 
 @Composable
