@@ -32,6 +32,7 @@ import com.union.campus.ui.prism.color
 import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.rememberPrismMotion
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -60,14 +61,21 @@ internal fun AccountCheck.toUiState(): AccountCheckUi = when (state) {
     AccountCheckState.UNAVAILABLE -> AccountCheckUi.Unavailable
 }
 
-/** 状态徽标文案：绑定状态与体检结论共用一个位置，同一时刻只表达一件事。 */
-internal fun accountStatusLabel(bound: Boolean, state: AccountCheckUi): String = when (state) {
-    AccountCheckUi.Idle -> if (bound) "已保存" else "未绑定"
-    AccountCheckUi.Checking -> "检查中"
-    AccountCheckUi.Ok -> "正常"
-    AccountCheckUi.Unbound -> "未绑定"
-    AccountCheckUi.Expired -> "登录已失效"
-    AccountCheckUi.Unavailable -> "暂不可用"
+/**
+ * 状态徽标文案：绑定状态与体检结论共用一个位置，同一时刻只表达一件事。
+ *
+ * 未绑定是本地事实，优先于任何体检结论：退出后即便还留着旧的「正常 / 登录已失效」，
+ * 也只显示「未绑定」，不会用上一条体检结论误导用户。
+ */
+internal fun accountStatusLabel(bound: Boolean, state: AccountCheckUi): String = when {
+    !bound -> "未绑定"
+    state == AccountCheckUi.Idle -> "已保存"
+    state == AccountCheckUi.Checking -> "检查中"
+    state == AccountCheckUi.Ok -> "正常"
+    state == AccountCheckUi.Unbound -> "未绑定"
+    state == AccountCheckUi.Expired -> "登录已失效"
+    state == AccountCheckUi.Unavailable -> "暂不可用"
+    else -> "已保存"
 }
 
 /** 体检提示文案：默认只列失败项，全部正常时给一句结论。 */
@@ -127,6 +135,14 @@ internal class AccountHealthController {
     var checked by mutableStateOf(false)
         private set
 
+    /**
+     * 凭证修订号：登录 / 退出 / 补绑导致凭证变化时 +1。
+     * 每次体检捕获起步修订号，写完结论前核对，凭证变过就丢弃这次旧结论，
+     * 避免退出后旧请求把「正常」写回，覆盖「未绑定」。
+     */
+    private var revision = 0
+    private var job: Job? = null
+
     fun stateOf(platform: AccountPlatform): AccountCheckUi =
         states[platform] ?: AccountCheckUi.Idle
 
@@ -137,13 +153,30 @@ internal class AccountHealthController {
         if (checking) return
         checking = true
         states = AccountPlatform.All.associateWith { AccountCheckUi.Checking }
-        scope.launch {
-            val results = checkAllAccounts()
-            states = results.associate { (platform, check) -> platform to check.toUiState() }
-            checking = false
-            checked = true
-            onResult(results)
+        val startRevision = revision
+        job = scope.launch {
+            try {
+                val results = checkAllAccounts()
+                // 凭证在检查期间发生变化：废弃这次旧结论，结论区随退出同步失效。
+                if (startRevision != revision) return@launch
+                states = results.associate { (platform, check) -> platform to check.toUiState() }
+                checked = true
+                onResult(results)
+            } finally {
+                // 凭证已变更时由 onCredentialsChanged 负责收尾，这里不覆盖它。
+                if (startRevision == revision) checking = false
+            }
         }
+    }
+
+    /** 凭证发生变化（登录 / 退出 / 补绑）：作废在途旧请求并清空结论。 */
+    fun onCredentialsChanged() {
+        revision++
+        job?.cancel()
+        job = null
+        checking = false
+        checked = false
+        states = emptyMap()
     }
 }
 
@@ -162,7 +195,12 @@ internal fun AccountStatusPill(
 ) {
     val container: Color
     val content: Color
-    when (state) {
+    // 未绑定是本地事实：即便还留着旧的体检结论，也只显示中性「未绑定」，
+    // 不用成功 / 警告 / 错误色暗示一个已经不存在的账号状态。
+    if (!bound) {
+        container = MaterialTheme.colorScheme.surfaceContainerHigh
+        content = PrismTextRole.Secondary.color()
+    } else when (state) {
         AccountCheckUi.Ok -> {
             container = PrismStatus.successContainer()
             content = PrismStatus.onSuccessContainer()
@@ -176,13 +214,8 @@ internal fun AccountStatusPill(
             content = PrismStatus.onWarningContainer()
         }
         else -> {
-            if (bound) {
-                container = MaterialTheme.colorScheme.secondaryContainer
-                content = prismTextMuted(MaterialTheme.colorScheme.onSecondaryContainer)
-            } else {
-                container = MaterialTheme.colorScheme.surfaceContainerHigh
-                content = PrismTextRole.Secondary.color()
-            }
+            container = MaterialTheme.colorScheme.secondaryContainer
+            content = prismTextMuted(MaterialTheme.colorScheme.onSecondaryContainer)
         }
     }
     val motion = rememberPrismMotion()

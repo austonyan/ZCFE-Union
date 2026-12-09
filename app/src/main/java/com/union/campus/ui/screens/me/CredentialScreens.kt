@@ -6,6 +6,8 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -43,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.maskedAccountOrNull
 import com.union.campus.core.userFacingMessage
@@ -105,6 +109,8 @@ fun CredentialsCenterScreen(
     val (cred, refreshCred) = rememberCredentialSnapshot(ServiceLocator.credentials)
     var confirmLogout by remember { mutableStateOf(false) }
     var logoutTarget by remember { mutableStateOf<AccountPlatform?>(null) }
+    // 凭证变化即作废旧体检结论；退出后徽标与结论区同步回到「未绑定」，不再留着「正常」。
+    LaunchedEffect(cred) { health.onCredentialsChanged() }
 
     if (confirmLogout) {
         PrismAlertDialog(
@@ -306,7 +312,11 @@ fun CredentialsCenterScreen(
                         Column {
                             Spacer(Modifier.height(4.dp))
                             AccountPlatform.All.forEach { platform ->
-                                CheckResultRow(platform, health.stateOf(platform))
+                                CheckResultRow(
+                                    platform = platform,
+                                    bound = bound.getValue(platform),
+                                    state = health.stateOf(platform),
+                                )
                             }
                         }
                     }
@@ -393,28 +403,54 @@ private fun PlatformCard(
     }
 }
 
-/** 体检结论行：只在本页展示逐平台结论，正常/失效/不可用各自的图标与语义色。 */
+/**
+ * 体检结论行：只在本页展示逐平台结论，正常/失效/不可用各自的图标与语义色。
+ *
+ * 平台名保留自然宽度，结论用剩余空间并换行，长「网络或服务暂不可用」不再把平台名挤没；
+ * 窄屏或大字号下改为「平台在上、原因在下」，整行合并成一条朗读语义。
+ */
 @Composable
-private fun CheckResultRow(platform: AccountPlatform, state: AccountCheckUi) {
+private fun CheckResultRow(platform: AccountPlatform, bound: Boolean, state: AccountCheckUi) {
     val motion = rememberPrismMotion()
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(platform.label, style = bodyStyle(), modifier = Modifier.weight(1f))
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        val stacked = maxWidth < 240.dp || fontScale >= 1.5f
         // 结论从「检查中」落到正常/失效/不可用时淡入替换，不做硬切。
-        Crossfade(
-            targetState = state,
-            animationSpec = motion.tween(PrismMotion.Fast),
-            label = "check-result-state",
-        ) { current ->
-            CheckResultTrailing(current)
+        val trailing: @Composable () -> Unit = {
+            Crossfade(
+                targetState = state,
+                animationSpec = motion.tween(PrismMotion.Fast),
+                label = "check-result-state",
+            ) { current ->
+                CheckResultTrailing(current, bound)
+            }
+        }
+        if (stacked) {
+            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                Text(platform.label, style = bodyStyle())
+                Spacer(Modifier.height(2.dp))
+                trailing()
+            }
+        } else {
+            Row(
+                Modifier.semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(platform.label, style = bodyStyle())
+                Spacer(Modifier.width(12.dp))
+                Box(Modifier.weight(1f)) { trailing() }
+            }
         }
     }
 }
 
 @Composable
-private fun CheckResultTrailing(state: AccountCheckUi) {
+private fun CheckResultTrailing(state: AccountCheckUi, bound: Boolean) {
+    // 未绑定优先：退出后旧结论不再显示，避免「正常 / 登录已失效」误导。
+    if (!bound) {
+        Text("未绑定", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
     when (state) {
         AccountCheckUi.Idle -> Text("未检查", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
         AccountCheckUi.Checking -> Text("检查中", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)

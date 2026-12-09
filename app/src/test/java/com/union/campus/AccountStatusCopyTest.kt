@@ -46,6 +46,15 @@ class AccountStatusCopyTest {
     }
 
     @Test
+    fun unboundOverridesStaleCheckConclusion() {
+        // 退出后即便还留着上一条体检结论，也只显示「未绑定」，不被旧「正常 / 失效」误导。
+        assertEquals("未绑定", accountStatusLabel(bound = false, state = AccountCheckUi.Ok))
+        assertEquals("未绑定", accountStatusLabel(bound = false, state = AccountCheckUi.Expired))
+        assertEquals("未绑定", accountStatusLabel(bound = false, state = AccountCheckUi.Unavailable))
+        assertEquals("未绑定", accountStatusLabel(bound = false, state = AccountCheckUi.Checking))
+    }
+
+    @Test
     fun accountCheckMapsToOneUiState() {
         assertEquals(AccountCheckUi.Ok, AccountCheck(AccountCheckState.OK).toUiState())
         assertEquals(AccountCheckUi.Unbound, AccountCheck(AccountCheckState.UNBOUND).toUiState())

@@ -60,8 +60,20 @@ class CredentialStore(private val context: Context) {
     @Volatile
     private var corruptionDetected = false
 
+    /**
+     * 最近一帧凭证快照：界面首帧直接用它，省掉组合主线程的同步解密。
+     *
+     * 它随 [load] / [save] / [clear] 一起更新，所以「退出 / 清除数据 / 换账号」之后
+     * 这里不会残留已经失效的凭证；进程重启后为空，界面回落到空凭证再异步补齐。
+     */
+    @Volatile
+    private var cached: Credentials? = null
+
+    /** 最近一次读取或写入的凭证；从未读过时为 null。 */
+    fun lastSnapshot(): Credentials? = cached
+
     fun load(): Credentials {
-        if (!file.exists()) return Credentials()
+        if (!file.exists()) return Credentials().also { cached = it }
         return try {
             val raw = file.readBytes()
             val ivLen = raw[0].toInt()
@@ -71,12 +83,13 @@ class CredentialStore(private val context: Context) {
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
             val plain = cipher.doFinal(data)
             json.decodeFromString(Credentials.serializer(), String(plain, Charsets.UTF_8))
+                .also { cached = it }
         } catch (e: Exception) {
             // 文件存在却解不开：删掉损坏文件避免每次读取都失败，并记一次标记，
             // 由界面启动时提示用户重新登录，而不是静默当成「未绑定」。
             corruptionDetected = true
             runCatching { file.delete() }
-            Credentials()
+            Credentials().also { cached = it }
         }
     }
 
@@ -99,10 +112,12 @@ class CredentialStore(private val context: Context) {
         iv.copyInto(out, 1)
         data.copyInto(out, 1 + iv.size)
         file.writeBytes(out)
+        cached = credentials
     }
 
     /** 全部退出：清除凭证文件与缓存。 */
     fun clear() {
         file.delete()
+        cached = Credentials()
     }
 }

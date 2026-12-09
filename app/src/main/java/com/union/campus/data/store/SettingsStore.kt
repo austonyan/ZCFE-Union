@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.union.campus.domain.ElectricLowState
 import com.union.campus.domain.ShowerLastBooking
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -128,6 +129,20 @@ class SettingsStore(private val context: Context) {
     suspend fun setRemindShowerQueue(v: Boolean) = context.dataStore.edit { it[K.remindShowerQueue] = v }
     suspend fun setRemindXxtHomework(v: Boolean) = context.dataStore.edit { it[K.remindXxtHomework] = v }
     suspend fun setRemindXxtNotice(v: Boolean) = context.dataStore.edit { it[K.remindXxtNotice] = v }
+
+    /** 恢复提醒默认值：一次性写入，成功后界面才提示，避免逐项异步写造成半恢复状态。 */
+    suspend fun restoreReminderDefaults() = context.dataStore.edit {
+        it[K.remindEnabled] = true
+        it[K.remindClass] = true
+        it[K.remindClassLead] = 10
+        it[K.remindExam] = true
+        it[K.remindLowElectric] = true
+        it[K.lowElectricThreshold] = ElectricLowState.DefaultThreshold
+        it[K.remindEvaluation] = true
+        it[K.remindXxtHomework] = true
+        it[K.remindXxtNotice] = true
+        it[K.remindShowerQueue] = true
+    }
     suspend fun setBiometricUnlock(v: Boolean) = context.dataStore.edit { it[K.biometricUnlock] = v }
     suspend fun setAutoLock(v: Boolean) = context.dataStore.edit { it[K.autoLock] = v }
     suspend fun setAutoLockMinutes(v: Int) = context.dataStore.edit { it[K.autoLockMinutes] = v }
