@@ -110,7 +110,9 @@ import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.withAlpha
+import com.union.campus.ui.screens.study.displayLocation
 import com.union.campus.widget.UnionWidgetRefreshWorker
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -195,6 +197,9 @@ fun TodayScreen(
             LoadOutcome.Success
         }
         return result.getOrElse {
+            // 协程取消不是“更新失败”：照常向上传播，否则进后台/换周重载时会把
+            // 「已取消」写成一次真实的失败状态留在页面上。
+            if (it is CancellationException) throw it
             timetable = timetable.copy(status = TodaySourceStatus.Failed, error = it.userFacingMessage())
             LoadOutcome.Failure
         }
@@ -233,6 +238,7 @@ fun TodayScreen(
             LoadOutcome.Success
         }
         return result.getOrElse {
+            if (it is CancellationException) throw it
             electricBalance = electricBalance.copy(
                 status = TodaySourceStatus.Failed,
                 error = it.userFacingMessage(),
@@ -257,6 +263,7 @@ fun TodayScreen(
             LoadOutcome.Success
         }
         return result.getOrElse {
+            if (it is CancellationException) throw it
             showerArea = showerArea.copy(status = TodaySourceStatus.Failed, error = it.userFacingMessage())
             LoadOutcome.Failure
         }
@@ -281,6 +288,7 @@ fun TodayScreen(
             )
         }
         result.exceptionOrNull()?.let {
+            if (it is CancellationException) throw it
             xxtSource = xxtSource.copy(status = TodaySourceStatus.Failed, error = it.userFacingMessage())
         }
     }
@@ -294,6 +302,7 @@ fun TodayScreen(
             }
         }
         todos = result.getOrElse { error ->
+            if (error is CancellationException) throw error
             todos.copy(
                 loading = false,
                 failed = maxOf(1, todos.failed),
@@ -354,9 +363,6 @@ fun TodayScreen(
                 record(loadTimetable(force = true), timetable.error)
                 record(loadElectric(force = true), electricBalance.error)
                 record(loadShower(force = true), showerArea.error)
-                // 学习通入口状态只重读缓存，联网同步已经算在待办聚合（Homework 来源）里，
-                // 不重复计入 attempted，避免「一次请求记两次」。
-                loadXxt()
                 // 2) 再用同一批最新数据派生待办：考试/学习通按各自声明的策略刷新，
                 //    电费直接读刚写入的缓存，避免「余额已变但低电量待办还是旧的」。
                 val todoResult = runCatching {
@@ -379,6 +385,9 @@ fun TodayScreen(
                         firstError = todoResult.exceptionOrNull()?.userFacingMessage()
                     }
                 }
+                // 学习通入口状态只重读缓存（刚同步完就读，数量才不会落后于待办卡）；
+                // 联网同步已经算在待办聚合（Homework 来源）里，不重复计入 attempted。
+                loadXxt()
                 // 通知订阅方（今天页以外的监听者）缓存已变化；自身不重复聚合。
                 todoRepository.notifySourcesChanged()
                 // 触觉统一交给 PrismSnackbarHost：这里只发消息，不自己再响一次。
@@ -441,7 +450,9 @@ fun TodayScreen(
     val nextInfo = next?.let { scheduleOf[it.id] }
     val hasOngoingClass = current != null
     // Hero 的秒级进度：只有正在上课时才用秒级时钟，其余一律用分钟级。
-    val heroNow = if (hasOngoingClass) heroTick else nowTick
+    // 秒级时钟只在「正在上课」期间推进，刚开课或刚回到前台时它可能比 nowTick 旧一截，
+    // 取较新的那个，避免首帧把倒计时/进度画成上一次上课的残留值。
+    val heroNow = if (hasOngoingClass) maxOf(heroTick, nowTick) else nowTick
 
     val classReminder = if (remindEnabled && remindClass) {
         nextInfo?.let { info ->
@@ -1212,8 +1223,10 @@ private fun TodayLifeSection(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val balance = electricBalance.data
-    val area = showerArea.data
+    // 未绑定 / 已换账号时不展示上一个账号（或上一个区域）的数值：大数值、低电量强调色
+    // 与下方「未绑定」脚注必须一致，否则卡片会一边说未绑定一边显示旧余额。
+    val balance = electricBalance.data.takeIf { electricBalance.status != TodaySourceStatus.Unbound }
+    val area = showerArea.data.takeIf { showerArea.status != TodaySourceStatus.Unbound }
     val low = ElectricLowState.isLow(balance, lowElectricThreshold)
     // 卡片保持中性底，所以低电量强调色用「中性底上可读」的 warning() 前景色，
     // 而不是只适合配 warningContainer 底色的 onWarningContainer()。
@@ -1431,7 +1444,8 @@ private fun TodayTodoSection(
                     if (hiddenCount > 0 || expanded) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = if (expanded) "收起" else "还有 $hiddenCount 项",
+                                // 展开态由右侧按钮表达“收起”，这里不要重复同一个词。
+                                text = if (expanded) "共 ${rows.size} 项" else "还有 $hiddenCount 项",
                                 style = footnoteStyle(),
                                 color = prismTextMuted(),
                                 modifier = Modifier.weight(1f),
@@ -1469,14 +1483,17 @@ private fun TodayTodoSection(
                     RowDivider(horizontal = 16.dp)
                 }
                 else -> {
-                    // 只有全部来源都成功且确实没有待办，才是真空态。
-                    Text(
-                        text = "暂无待办",
-                        style = footnoteStyle(),
-                        color = prismTextMuted(),
-                        modifier = Modifier.padding(16.dp),
-                    )
-                    RowDivider(horizontal = 16.dp)
+                    // 只有确实没有待办才是真空态：待办只剩学习通作业时它已经并进下面的
+                    // 常驻入口，此时 rows 为空但绝对不能写“暂无待办”。
+                    if (visibleTodos.isEmpty()) {
+                        Text(
+                            text = "暂无待办",
+                            style = footnoteStyle(),
+                            color = prismTextMuted(),
+                            modifier = Modifier.padding(16.dp),
+                        )
+                        RowDivider(horizontal = 16.dp)
+                    }
                 }
             }
             // 部分成功：内容照常展示，但标明不完整，避免误以为已经是最新结果。
