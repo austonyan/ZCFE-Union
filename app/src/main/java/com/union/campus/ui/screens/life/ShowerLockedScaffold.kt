@@ -173,15 +173,16 @@ internal fun LockedMetricCard(
         corner = 28f,
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val boxWidth = maxWidth
             val ringMin = maxOf(MetricRingMinSize, textWidth + MetricRingTextInset)
-            if (ringMin <= maxWidth) {
+            if (ringMin <= boxWidth) {
                 MetricRing(
                     size = ringMin,
                     sweep = sweep,
                     accent = accent,
                     trackColor = trackColor,
                     modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
+                        .align(Alignment.Center)
                         .clearAndSetSemantics { contentDescription = spoken },
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -202,7 +203,7 @@ internal fun LockedMetricCard(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     MetricRing(
-                        size = minOf(MetricRingStackedSize, maxWidth),
+                        size = minOf(MetricRingStackedSize, boxWidth),
                         sweep = sweep,
                         accent = accent,
                         trackColor = trackColor,
