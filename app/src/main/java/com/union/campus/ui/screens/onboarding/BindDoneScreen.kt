@@ -70,7 +70,8 @@ fun BindDoneScreen(
     var remindOn by remember { mutableStateOf(true) }
     var shown by remember { mutableStateOf(false) }
     // 凭证含 Keystore 解密与 JSON 解析，统一放到 IO 读一次；组合主线程不再同步读盘。
-    var cred by remember { mutableStateOf(CredentialStore.Credentials()) }
+    // 首帧用最近一次的凭证快照，避免读到真实账号前先闪一句「0 个平台账号」。
+    var cred by remember { mutableStateOf(credentials.lastSnapshot() ?: CredentialStore.Credentials()) }
 
     LaunchedEffect(Unit) {
         remindOn = settings.remindEnabled.first()
