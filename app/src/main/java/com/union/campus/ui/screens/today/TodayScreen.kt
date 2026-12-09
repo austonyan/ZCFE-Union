@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,7 +29,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.WaterDrop
@@ -47,18 +49,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.union.campus.core.AppError
+import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
+import com.union.campus.data.repo.TodoSnapshot
+import com.union.campus.data.repo.TodoSourceError
+import com.union.campus.data.repo.isTodoExpired
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.BuildingGroup
 import com.union.campus.domain.CourseCell
+import com.union.campus.domain.CourseScheduleInfo
 import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.ElectricLowState
 import com.union.campus.domain.MorningSlot
@@ -68,6 +82,8 @@ import com.union.campus.domain.TimetableData
 import com.union.campus.domain.TimetableSchedule
 import com.union.campus.domain.TimetableScheduleConfig
 import com.union.campus.domain.TodoItem
+import com.union.campus.domain.XxtHomeworkRules
+import com.union.campus.domain.XxtHomeworkSnapshot
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.IconBadge
@@ -80,6 +96,8 @@ import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismStatus
+import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.metricSmallStyle
@@ -88,26 +106,35 @@ import com.union.campus.ui.prism.prismCourseOnContainer
 import com.union.campus.ui.prism.prismPressScale
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.prismTextMuted
-import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.withAlpha
-import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.screens.study.displayLocation
 import com.union.campus.widget.UnionWidgetRefreshWorker
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.time.LocalDate
 
-/** 今天页：今日课程概览、按上下午/晚上分组的课程、生活速览、待办。 */
+/**
+ * 今天页：今日课程概览、按上下午/晚上分组的课程、紧急待办摘要 + 学习通入口、生活速览。
+ *
+ * 首屏与刷新遵循三条规则：
+ * 1. **缓存即展示**：每个来源（课表 / 电费 / 洗浴 / 学习通 / 待办）各自维护
+ *    Unbound / Loading / Ready / Failed + 数据 + 最近成功时间；任一块就绪就先渲染，
+ *    不再等三块并发全部结束才解除整页骨架。
+ * 2. **失败保留内容**：来源失败只把自己的状态标成“更新失败 + 原因 + 最近成功时间”，
+ *    已经展示过的内容不清空。
+ * 3. **先刷新来源、再派生待办**：下拉刷新按顺序刷新明确纳入范围的来源，然后用同一批
+ *    最新数据重新聚合待办，实际发起的请求计入 attempted/failed。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(
@@ -122,80 +149,195 @@ fun TodayScreen(
     onOpenHomework: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val entities = ServiceLocator.entities
     val jw = ServiceLocator.jwRepository
     val electric = ServiceLocator.electricRepository
     val shower = ServiceLocator.showerRepository
+    val xxt = ServiceLocator.xxtRepository
+    val todoRepository = ServiceLocator.todoRepository
     val settings = ServiceLocator.settings
-    val haptics = rememberPrismHaptics()
     val messenger = LocalPrismMessenger.current
     val motion = rememberPrismMotion()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    var timetable by remember { mutableStateOf<TimetableData?>(null) }
-    var todos by remember { mutableStateOf<List<TodoItem>>(emptyList()) }
-    var electricBalance by remember { mutableStateOf<ElectricBalance?>(null) }
-    var showerArea by remember { mutableStateOf<ShowerArea?>(null) }
+    // ---- 每个来源独立的状态：未绑定 / 加载中 / 就绪 / 失败 + 数据 + 最近成功时间 + 原因 ----
+    var timetable by remember { mutableStateOf(TodaySource<TimetableData>()) }
+    var electricBalance by remember { mutableStateOf(TodaySource<ElectricBalance>()) }
+    var showerArea by remember { mutableStateOf(TodaySource<ShowerArea>()) }
+    var xxtSource by remember { mutableStateOf(TodaySource<XxtHomeworkSnapshot>()) }
+    // 初值显式标 loading：未加载时不能显示成“暂无待办”。
+    var todos by remember { mutableStateOf(TodoSnapshot(loading = true)) }
+
     var refreshing by remember { mutableStateOf(false) }
-    var initialLoading by remember { mutableStateOf(true) }
+    var semesterDm by remember { mutableStateOf("") }
+    // 分钟级时钟：页头、课程行、current/next 与待办文案都只依赖它（不随秒跳动）。
     var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // 秒级时钟：只喂 Hero 的进度条与“距下课”秒数，范围限制在 Hero 一张卡内。
+    var heroTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var resumedBefore by remember { mutableStateOf(false) }
+
+    /**
+     * 课表来源：命中的周缓存立即上屏，没有缓存才联网；[force] 为 true 时强制刷新。
+     *
+     * 返回 [LoadOutcome] 让刷新统计只把“真正发了请求”的分支算进去。
+     */
+    suspend fun loadTimetable(force: Boolean): LoadOutcome {
+        if (timetable.data == null) timetable = timetable.copy(status = TodaySourceStatus.Loading)
+        val result = runCatching {
+            val sem = withContext(Dispatchers.IO) { jw.currentSemesterDm() }
+            val weekStart = withContext(Dispatchers.IO) { settings.firstWeekStart.first() }
+            val week = SemesterCalc.currentWeek(sem, weekStart)
+            semesterDm = sem
+            if (!withContext(Dispatchers.IO) { jw.isBound() }) {
+                timetable = timetable.copy(status = TodaySourceStatus.Unbound, error = "")
+                return@runCatching LoadOutcome.NotAttempted
+            }
+            val data = jw.timetable(sem, week, forceRefresh = force)
+            timetable = TodaySource(TodaySourceStatus.Ready, data, data.fetchedAt)
+            LoadOutcome.Success
+        }
+        return result.getOrElse {
+            // 协程取消不是“更新失败”：照常向上传播，否则进后台/换周重载时会把
+            // 「已取消」写成一次真实的失败状态留在页面上。
+            if (it is CancellationException) throw it
+            timetable = timetable.copy(status = TodaySourceStatus.Failed, error = it.userFacingMessage())
+            LoadOutcome.Failure
+        }
+    }
+
+    /**
+     * 电费来源：房间与余额同一来源；失败保留上一次余额并标“更新失败”。
+     *
+     * 开屏先用落盘余额顶上去（即使已过 TTL，也带“最近成功时间”展示），再按 TTL 决定要不要联网。
+     */
+    suspend fun loadElectric(force: Boolean): LoadOutcome {
+        if (!force && electricBalance.data == null) {
+            val cached = withContext(Dispatchers.IO) {
+                electric.cachedFirstRoom()?.let { room -> electric.cachedBalance(room.roomVerify) }
+            }
+            if (cached != null) {
+                electricBalance = TodaySource(TodaySourceStatus.Ready, cached, cached.fetchedAt)
+            }
+        }
+        if (electricBalance.data == null) {
+            electricBalance = electricBalance.copy(status = TodaySourceStatus.Loading)
+        }
+        val result = runCatching {
+            if (!withContext(Dispatchers.IO) { electric.isBound() }) {
+                electricBalance = electricBalance.copy(status = TodaySourceStatus.Unbound, error = "")
+                return@runCatching LoadOutcome.NotAttempted
+            }
+            // 与电费页、用量明细共用同一条选房规则：优先有效的 lastElectricRoom，失效才回退第一间。
+            val room = electric.resolveRoom(forceRefresh = force)
+            if (room == null) {
+                electricBalance = electricBalance.copy(status = TodaySourceStatus.Unbound, error = "")
+                return@runCatching LoadOutcome.NotAttempted
+            }
+            val balance = electric.balance(room.roomVerify, forceRefresh = force)
+                ?: throw AppError.Upstream(userMessage = "电费余额未返回，稍后重试")
+            electricBalance = TodaySource(TodaySourceStatus.Ready, balance, System.currentTimeMillis())
+            LoadOutcome.Success
+        }
+        return result.getOrElse {
+            if (it is CancellationException) throw it
+            electricBalance = electricBalance.copy(
+                status = TodaySourceStatus.Failed,
+                error = it.userFacingMessage(),
+            )
+            LoadOutcome.Failure
+        }
+    }
+
+    /** 洗浴来源：没选过区域算“未绑定”，失败只标自己的状态。 */
+    suspend fun loadShower(force: Boolean): LoadOutcome {
+        if (showerArea.data == null) showerArea = showerArea.copy(status = TodaySourceStatus.Loading)
+        val result = runCatching {
+            val orgArea = withContext(Dispatchers.IO) { settings.lastShowerOrgArea.first() }
+            val areaId = withContext(Dispatchers.IO) { settings.lastShowerAreaId.first() }
+            if (orgArea.isBlank()) {
+                showerArea = showerArea.copy(status = TodaySourceStatus.Unbound, error = "")
+                return@runCatching LoadOutcome.NotAttempted
+            }
+            val list = shower.areasWithState(orgArea, forceRefresh = force)
+            val area = list.firstOrNull { it.id == areaId } ?: list.firstOrNull()
+            showerArea = TodaySource(TodaySourceStatus.Ready, area, System.currentTimeMillis())
+            LoadOutcome.Success
+        }
+        return result.getOrElse {
+            if (it is CancellationException) throw it
+            showerArea = showerArea.copy(status = TodaySourceStatus.Failed, error = it.userFacingMessage())
+            LoadOutcome.Failure
+        }
+    }
+
+    /**
+     * 学习通入口状态：只读缓存（联网同步由待办聚合的 Homework 来源策略负责，
+     * 避免这里再打一次请求），未绑定/未同步/失败都不隐藏入口。
+     */
+    suspend fun loadXxt() {
+        if (xxtSource.data == null) xxtSource = xxtSource.copy(status = TodaySourceStatus.Loading)
+        val result = runCatching {
+            if (!withContext(Dispatchers.IO) { xxt.isBound() }) {
+                xxtSource = xxtSource.copy(status = TodaySourceStatus.Unbound, error = "")
+                return@runCatching
+            }
+            val cached = withContext(Dispatchers.IO) { xxt.cached() }
+            xxtSource = TodaySource(
+                TodaySourceStatus.Ready,
+                cached,
+                cached?.syncedAt ?: 0L,
+            )
+        }
+        result.exceptionOrNull()?.let {
+            if (it is CancellationException) throw it
+            xxtSource = xxtSource.copy(status = TodaySourceStatus.Failed, error = it.userFacingMessage())
+        }
+    }
+
+    /** 待办：仓库返回项 + 加载状态 + 来源错误；失败时保留上一份快照。 */
+    suspend fun loadTodos(refresh: Boolean) {
+        if (todos.items.isEmpty()) todos = todos.copy(loading = true)
+        val result = runCatching {
+            withContext(Dispatchers.IO) {
+                todoRepository.localTodos(refresh = refresh, now = System.currentTimeMillis())
+            }
+        }
+        todos = result.getOrElse { error ->
+            if (error is CancellationException) throw error
+            todos.copy(
+                loading = false,
+                failed = maxOf(1, todos.failed),
+                errors = listOf(TodoSourceError(null, error.userFacingMessage())),
+            )
+        }
+    }
+
+    suspend fun reloadCachesOnResume() {
+        // 跨周或序号对不上时先重读本周缓存（缓存命中不联网）。
+        val loadedWeek = timetable.data?.week ?: 0
+        val weekNow = if (semesterDm.isBlank()) 0 else {
+            SemesterCalc.currentWeek(
+                semesterDm,
+                runCatching { settings.firstWeekStart.first() }.getOrDefault(0L),
+                nowTick,
+            )
+        }
+        if (loadedWeek == 0 || (weekNow > 0 && loadedWeek != weekNow)) loadTimetable(force = false)
+        loadTodos(refresh = false)
+        loadXxt()
+    }
 
     LaunchedEffect(Unit) {
-        try {
-            // currentSemesterDm 里也可能解密凭证/读设置，先在 IO 上取。
-            val semesterDm = withContext(Dispatchers.IO) { jw.currentSemesterDm() }
-            val cachedWeek = SemesterCalc.currentWeek(semesterDm, settings.firstWeekStart.first())
-            // 首屏缓存是磁盘 IO：放 IO 线程读，主线程只接收结果。
-            // 缓存命中仍然一帧出内容；命中不了才继续保持 initialLoading 骨架，
-            // 不把网络骨架提前当最终态。凭证解密（isBound）同样在 IO 上做。
-            withContext(Dispatchers.IO) {
-                entities.read("jw.timetable.$semesterDm.w$cachedWeek", TimetableData.serializer())
-            }?.let {
-                timetable = it.data
-            }
-            val (jwReady, electricReady) = withContext(Dispatchers.IO) {
-                jw.isBound() to electric.isBound()
-            }
-            // 课表 / 电费 / 洗浴三块并发拉取：首屏耗时取决于最慢的单个请求，而不是三者相加。
-            // 每块各自 runCatching 独立降级，任一接口失败不影响其它区块。
-            val results = coroutineScope {
-                listOf(
-                    async {
-                        runCatching {
-                            if (jwReady) timetable = jw.timetable(semesterDm, 0)
-                        }
-                    },
-                    async {
-                        runCatching {
-                            if (!electricReady) return@runCatching
-                            // 与电费页、用量明细共用同一条选房规则：优先有效的 lastElectricRoom，
-                            // 失效才回退第一间，并把解析结果写回设置——首页指标、低电量聚合
-                            // 和点进去的详情页看的是同一间房。
-                            electric.resolveRoom()?.let { electricBalance = electric.balance(it.roomVerify) }
-                        }
-                    },
-                    async {
-                        runCatching {
-                            val orgArea = settings.lastShowerOrgArea.first()
-                            val areaId = settings.lastShowerAreaId.first()
-                            if (orgArea.isNotBlank()) {
-                                val list = shower.areasWithState(orgArea)
-                                showerArea = list.firstOrNull { it.id == areaId } ?: list.firstOrNull()
-                            }
-                        }
-                    },
-                ).awaitAll()
-            }
-            // 首屏各块已独立降级：任一失败只提醒一次「部分数据未加载」，不把整页打成错误态。
-            if (results.any { it.isFailure }) {
-                messenger.warning("部分数据未加载，下拉重试")
-            }
-        } finally {
-            initialLoading = false
-            // 今天页拉完缓存（课表/电费/待办来源都可能变了），顺手让桌面小组件重建一次。
-            // requestRefresh 内部去重合并；无已放置实例时是无害 no-op。
-            UnionWidgetRefreshWorker.requestRefresh(context)
+        // 三块来源各自独立完成：谁先就绪谁先上屏，不互相等待。
+        coroutineScope {
+            launch { loadTimetable(force = false) }
+            launch { loadElectric(force = false) }
+            launch { loadShower(force = false) }
+            launch { loadXxt() }
+            launch { loadTodos(refresh = false) }
         }
+        // 今天页数据落定后，顺手让桌面小组件重建一次（内部去重合并）。
+        UnionWidgetRefreshWorker.requestRefresh(context)
     }
 
     fun refresh() {
@@ -205,66 +347,59 @@ fun TodayScreen(
             var attempted = 0
             var succeeded = 0
             var failed = 0
-            var firstError: Throwable? = null
-            // attempted 只统计真正发起了请求的分支：未绑定的教务/电费、没有洗浴区域时都不算，
-            // 这样「一个数据源都没刷新」才能和「全部失败」区分开。
-            fun record(result: Result<*>) {
+            var firstError: String? = null
+            fun record(outcome: LoadOutcome, error: String) {
+                if (outcome == LoadOutcome.NotAttempted) return
                 attempted++
-                val error = result.exceptionOrNull()
-                if (error == null) {
+                if (outcome == LoadOutcome.Success) {
                     succeeded++
                 } else {
                     failed++
-                    if (firstError == null) firstError = error
+                    if (firstError.isNullOrBlank()) firstError = error.ifBlank { "请稍后重试" }
                 }
             }
             try {
-                val semesterDm = withContext(Dispatchers.IO) { jw.currentSemesterDm() }
-                // 凭证解密是磁盘 IO：主线程只拿结果，不在刷新路径上碰磁盘。
-                val (jwReady, electricReady) = withContext(Dispatchers.IO) {
-                    jw.isBound() to electric.isBound()
-                }
-                if (jwReady) {
-                    record(runCatching { timetable = jw.timetable(semesterDm, 0, forceRefresh = true) })
-                }
-                // 本地待办读取始终容错，不参与网络刷新成败统计。
-                // 它要查多个落盘缓存，同样放 IO，不在主线程读文件。
-                todos = runCatching {
-                    withContext(Dispatchers.IO) { ServiceLocator.todoRepository.localTodos() }
-                }.getOrDefault(emptyList())
-                if (electricReady) record(runCatching {
-                    // 刷新走同一个选房入口，房间归属与首页/明细保持一致。
-                    electric.resolveRoom(forceRefresh = true)?.let {
-                        electricBalance = electric.balance(it.roomVerify, forceRefresh = true)
+                // 1) 先刷新声明纳入范围的来源。未绑定 / 未配置的来源返回 NotAttempted，
+                //    这样「一次都没发请求」和「全部失败」才能区分开。
+                record(loadTimetable(force = true), timetable.error)
+                record(loadElectric(force = true), electricBalance.error)
+                record(loadShower(force = true), showerArea.error)
+                // 2) 再用同一批最新数据派生待办：考试/学习通按各自声明的策略刷新，
+                //    电费直接读刚写入的缓存，避免「余额已变但低电量待办还是旧的」。
+                val todoResult = runCatching {
+                    withContext(Dispatchers.IO) {
+                        todoRepository.localTodos(refresh = true, now = System.currentTimeMillis())
                     }
-                })
-                val orgArea = runCatching { settings.lastShowerOrgArea.first() }.getOrDefault("")
-                val areaId = runCatching { settings.lastShowerAreaId.first() }.getOrDefault("")
-                if (orgArea.isNotBlank()) record(runCatching {
-                    val list = shower.areasWithState(orgArea, forceRefresh = true)
-                    showerArea = list.firstOrNull { it.id == areaId } ?: list.firstOrNull()
-                })
-                // 真实结果反馈：没有任何数据源被真正刷新 / 全成功 / 部分失败 / 全失败。
+                }
+                val snapshot = todoResult.getOrNull()
+                if (snapshot != null) {
+                    todos = snapshot
+                    attempted += snapshot.attempted
+                    failed += snapshot.failed
+                    succeeded += (snapshot.attempted - snapshot.failed).coerceAtLeast(0)
+                    if (snapshot.failed > 0 && firstError.isNullOrBlank()) {
+                        firstError = snapshot.errors.firstOrNull()?.message
+                    }
+                } else {
+                    failed++
+                    if (firstError.isNullOrBlank()) {
+                        firstError = todoResult.exceptionOrNull()?.userFacingMessage()
+                    }
+                }
+                // 学习通入口状态只重读缓存（刚同步完就读，数量才不会落后于待办卡）；
+                // 联网同步已经算在待办聚合（Homework 来源）里，不重复计入 attempted。
+                loadXxt()
+                // 通知订阅方（今天页以外的监听者）缓存已变化；自身不重复聚合。
+                todoRepository.notifySourcesChanged()
+                // 触觉统一交给 PrismSnackbarHost：这里只发消息，不自己再响一次。
                 when {
-                    // 教务未绑定、电费未绑定、洗浴区域为空：一次请求都没发出去，不能说「已刷新」。
-                    attempted == 0 -> messenger.info("请先绑定账号")
-                    failed == 0 -> {
-                        haptics.success()
-                        messenger.success("已刷新")
-                    }
-                    succeeded > 0 -> {
-                        haptics.warning()
-                        messenger.warning("部分数据未更新")
-                    }
-                    else -> {
-                        haptics.error()
-                        messenger.error("刷新失败：${firstError?.userFacingMessage() ?: "请稍后重试"}")
-                    }
+                    attempted == 0 -> messenger.info("没有可刷新的数据源，先绑定账号")
+                    failed == 0 -> messenger.success("已刷新")
+                    succeeded > 0 -> messenger.warning("部分数据未更新")
+                    else -> messenger.error("刷新失败：${firstError ?: "请稍后重试"}")
                 }
             } finally {
                 refreshing = false
-                initialLoading = false
-                // 手动刷新落了缓存，小组件跟着重建（与首次加载同一套去重排期）。
                 UnionWidgetRefreshWorker.requestRefresh(context)
             }
         }
@@ -279,60 +414,124 @@ fun TodayScreen(
     val remindExam by settings.remindExam.collectAsState(initial = true)
     val remindEvaluation by settings.remindEvaluation.collectAsState(initial = true)
     val remindLowElectric by settings.remindLowElectric.collectAsState(initial = true)
+    val remindXxtHomework by settings.remindXxtHomework.collectAsState(initial = true)
+    val firstWeekStartMs by settings.firstWeekStart.collectAsState(initial = 0L)
     val scheduleConfig = remember(jLate, fallbackValue) {
         TimetableScheduleConfig(
             j1ToJ6Slot = if (jLate) MorningSlot.Late else MorningSlot.Early,
             fallbackGroup = if (fallbackValue == 2) BuildingGroup.S1ToS6AndJ7 else BuildingGroup.J1ToJ6,
         )
     }
+
+    // ---- 课表覆盖校验：学期 + 周次都要对上，才允许按「今天」取课 ----
+    val weekNow = if (semesterDm.isBlank()) 0 else {
+        SemesterCalc.currentWeek(semesterDm, firstWeekStartMs, nowTick)
+    }
+    val data = timetable.data
+    val weekCovered = data != null && data.semesterDm == semesterDm &&
+        (data.week <= 0 || weekNow <= 0 || data.week == weekNow)
+    val staleWeek = data != null && weekNow > 0 && !weekCovered
     val today = SemesterCalc.dayOfWeek(nowTick)
-    val todayCells = timetable?.days?.firstOrNull { it.day == today }?.cells.orEmpty()
-    val (current, next) = remember(todayCells, scheduleConfig, nowTick) {
-        computeCurrentNext(todayCells, scheduleConfig, nowTick)
+    val todayCells = if (weekCovered) {
+        data?.days?.firstOrNull { it.day == today }?.cells.orEmpty()
+    } else {
+        emptyList()
     }
-    val courseGroups = remember(todayCells, scheduleConfig) {
-        groupTodayCells(todayCells, scheduleConfig)
+    // 作息解析按 cell + config 缓存一次，不在每次重组/每秒 tick 里重解析。
+    val scheduleOf = remember(todayCells, scheduleConfig) {
+        todayCells.associate { it.id to TimetableSchedule.courseSchedule(it, scheduleConfig) }
     }
-    // 平时 30s 刷新即可（与课表页一致），只有正在上课时才 1s 刷新，
-    // 保证剩余分钟与进度条平滑准确，又不会在空闲时每秒全屏重组。
+    val (current, next) = remember(todayCells, scheduleOf, nowTick) {
+        computeCurrentNext(todayCells, scheduleOf, nowTick)
+    }
+    val courseGroups = remember(todayCells, scheduleOf) {
+        groupTodayCells(todayCells, scheduleOf)
+    }
+    val currentInfo = current?.let { scheduleOf[it.id] }
+    val nextInfo = next?.let { scheduleOf[it.id] }
     val hasOngoingClass = current != null
-    LaunchedEffect(hasOngoingClass) {
-        while (true) {
-            nowTick = System.currentTimeMillis()
-            delay(if (hasOngoingClass) 1_000L else 30_000L)
-        }
-    }
+    // Hero 的秒级进度：只有正在上课时才用秒级时钟，其余一律用分钟级。
+    // 秒级时钟只在「正在上课」期间推进，刚开课或刚回到前台时它可能比 nowTick 旧一截，
+    // 取较新的那个，避免首帧把倒计时/进度画成上一次上课的残留值。
+    val heroNow = if (hasOngoingClass) maxOf(heroTick, nowTick) else nowTick
+
     val classReminder = if (remindEnabled && remindClass) {
-        next?.let { cell ->
-            val start = TimetableSchedule.courseSchedule(cell, scheduleConfig)?.start
-            val startMs = start?.let { SemesterCalc.timeToMillisToday(it, nowTick) }
+        nextInfo?.let { info ->
+            val startMs = SemesterCalc.timeToMillisToday(info.start, nowTick)
             val minutes = startMs?.let { ((it - nowTick) / 60_000L).toInt() }
-            if (minutes != null && minutes in 0..classLead) cell to minutes else null
+            if (next != null && minutes != null && minutes in 0..classLead) next to minutes else null
         }
     } else {
         null
     }
 
-    LaunchedEffect(remindEnabled, remindExam, remindEvaluation, remindLowElectric, lowElectricThreshold) {
-        todos = runCatching {
-            withContext(Dispatchers.IO) { ServiceLocator.todoRepository.localTodos() }
-        }.getOrDefault(emptyList())
+    // ---- 时钟：受生命周期约束（后台不再推进），分钟级 + Hero 内秒级 ----
+    val boundaryMs = remember(current?.id, next?.id, scheduleOf, nowTick) {
+        nextClassBoundaryMs(currentInfo, nextInfo, nowTick)
+    }
+    LaunchedEffect(lifecycleOwner, boundaryMs) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val now = System.currentTimeMillis()
+                nowTick = now
+                val minuteDelay = 60_000L - now % 60_000L
+                val boundaryDelay = boundaryMs?.let { (it - now + 1).coerceAtLeast(1_000L) }
+                delay(minOf(minuteDelay, boundaryDelay ?: minuteDelay))
+            }
+        }
+    }
+    LaunchedEffect(lifecycleOwner, hasOngoingClass) {
+        if (!hasOngoingClass) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                heroTick = System.currentTimeMillis()
+                delay(1_000L)
+            }
+        }
+    }
+    // 回到前台：重读缓存（不联网），分钟时钟上面已经重启。
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (resumedBefore) {
+                nowTick = System.currentTimeMillis()
+                reloadCachesOnResume()
+            }
+            resumedBefore = true
+            awaitCancellation()
+        }
+    }
+    // 提醒开关 / 阈值变化：只重读缓存重新聚合待办，不联网。
+    LaunchedEffect(
+        remindEnabled,
+        remindExam,
+        remindEvaluation,
+        remindLowElectric,
+        remindXxtHomework,
+        lowElectricThreshold,
+    ) {
+        if (!resumedBefore) return@LaunchedEffect
+        loadTodos(refresh = false)
+    }
+    // 来源缓存变化（Flow）：重算待办文案与过期过滤。
+    LaunchedEffect(Unit) {
+        todoRepository.changes.collect {
+            if (!refreshing) loadTodos(refresh = false)
+        }
+    }
+    // 跨周：缓存不是本周时重读该周缓存（命中立即上屏，未命中才联网）。
+    LaunchedEffect(weekNow, semesterDm) {
+        if (weekNow <= 0) return@LaunchedEffect
+        val loadedWeek = timetable.data?.week ?: 0
+        if (loadedWeek in 1 until weekNow || loadedWeek > weekNow) {
+            loadTimetable(force = false)
+        }
     }
 
-    if (initialLoading) {
-        Column(
-            Modifier
-                .pageWidth()
-                .fillMaxSize()
-                .padding(top = 8.dp),
-        ) {
-            PrismSkeletonList(
-                modifier = Modifier.fillMaxWidth(),
-                rows = 5,
-            )
-        }
-        return
+    val todayDate = remember(nowTick) { LocalDate.now() }
+    val visibleTodos = remember(todos.items, todayDate) {
+        todos.items.filterNot { isTodoExpired(it, todayDate) }
     }
+    val timetableLoading = timetable.status == TodaySourceStatus.Loading && timetable.data == null
 
     PullToRefreshBox(
         isRefreshing = refreshing,
@@ -378,15 +577,77 @@ fun TodayScreen(
                     )
                 }
             }
-            item(key = "hero") {
-                NextClassHero(
-                    current = current,
-                    next = next,
-                    hasTimetable = timetable != null,
-                    hasClassesToday = todayCells.isNotEmpty(),
-                    config = scheduleConfig,
-                    nowTick = nowTick,
-                    onClick = onOpenTimetable,
+            // 来源状态就地给绑定 / 重试入口，而不是只在整页刷新里兜底。
+            if (!timetableLoading && timetable.status == TodaySourceStatus.Unbound) {
+                item(key = "timetableUnbound") {
+                    PrismNoticeBanner(
+                        title = "未绑定教务",
+                        message = "绑定后显示今日课程、上课提醒与考试倒计时",
+                        tone = PrismNoticeTone.Info,
+                        actionLabel = "去绑定",
+                        onAction = onOpenTimetable,
+                    )
+                }
+            } else if (!timetableLoading && timetable.status == TodaySourceStatus.Failed) {
+                item(key = "timetableFailed") {
+                    PrismNoticeBanner(
+                        title = "课表更新失败",
+                        message = timetable.error.ifBlank { "请检查网络后重试" },
+                        tone = PrismNoticeTone.Warning,
+                        actionLabel = "重试",
+                        onAction = { refresh() },
+                    )
+                }
+            }
+            if (timetableLoading) {
+                // 只有课表主区还没就绪时才显示骨架；电费/洗浴/待办各自补齐，不拖住课表。
+                item(key = "timetableSkeleton") {
+                    PrismSkeletonList(modifier = Modifier.fillMaxWidth(), rows = 4)
+                }
+            } else {
+                item(key = "hero") {
+                    NextClassHero(
+                        current = current,
+                        next = next,
+                        currentInfo = currentInfo,
+                        nextInfo = nextInfo,
+                        hasTimetable = weekCovered,
+                        hasClassesToday = todayCells.isNotEmpty(),
+                        timetableStale = staleWeek,
+                        now = heroNow,
+                        onClick = onOpenTimetable,
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = motion.tween(PrismMotion.Quick),
+                            placementSpec = motion.springSmooth(),
+                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                        ),
+                    )
+                }
+            }
+            if (staleWeek) {
+                item(key = "staleWeek") {
+                    PrismNoticeBanner(
+                        title = "课表不是本周的",
+                        message = "当前显示第 ${data?.week} 周 · 现在第 $weekNow 周，重新打开或下拉刷新即可同步",
+                        tone = PrismNoticeTone.Warning,
+                        actionLabel = "刷新",
+                        onAction = { refresh() },
+                    )
+                }
+            }
+
+            // Hero 之后先放紧急待办摘要与常驻学习通入口，课程与生活速览随后。
+            item(key = "todos") {
+                TodayTodoSection(
+                    todos = todos,
+                    visibleTodos = visibleTodos,
+                    xxt = xxtSource,
+                    now = nowTick,
+                    onOpenEvaluation = onOpenEvaluation,
+                    onOpenExams = onOpenExams,
+                    onOpenElectric = onOpenElectric,
+                    onOpenHomework = onOpenHomework,
+                    onRetry = { refresh() },
                     modifier = Modifier.animateItem(
                         fadeInSpec = motion.tween(PrismMotion.Quick),
                         placementSpec = motion.springSmooth(),
@@ -394,6 +655,7 @@ fun TodayScreen(
                     ),
                 )
             }
+
             if (courseGroups.isNotEmpty()) item(key = "todayCourses") {
                 Column(
                     modifier = Modifier
@@ -409,7 +671,7 @@ fun TodayScreen(
                         TodayCourseGroup(
                             label = label,
                             cells = cells,
-                            config = scheduleConfig,
+                            scheduleOf = scheduleOf,
                             current = current,
                             nowTick = nowTick,
                             onOpenCourse = onOpenCourse,
@@ -425,22 +687,7 @@ fun TodayScreen(
                     showerArea = showerArea,
                     onOpenElectric = onOpenElectric,
                     onOpenShower = onOpenShower,
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = motion.tween(PrismMotion.Quick),
-                        placementSpec = motion.springSmooth(),
-                        fadeOutSpec = motion.tween(PrismMotion.Fast),
-                    ),
-                )
-            }
-
-            // 待办常驻：没有待办时也保留一块柔和空态，「今天该做什么」不随时有时无。
-            item(key = "todos") {
-                TodayTodoSection(
-                    todos = todos,
-                    onOpenEvaluation = onOpenEvaluation,
-                    onOpenExams = onOpenExams,
-                    onOpenElectric = onOpenElectric,
-                    onOpenHomework = onOpenHomework,
+                    onRetry = { refresh() },
                     modifier = Modifier.animateItem(
                         fadeInSpec = motion.tween(PrismMotion.Quick),
                         placementSpec = motion.springSmooth(),
@@ -451,6 +698,39 @@ fun TodayScreen(
         }
     }
 }
+
+// ---------------- 来源状态 ----------------
+
+/** 每个来源独立的状态。 */
+private enum class TodaySourceStatus { Unbound, Loading, Ready, Failed }
+
+/**
+ * 一个来源的状态 + 数据 + 最近成功时间 + 失败原因。
+ *
+ * [data] 非空而 [status] 为 Failed 时表示“有旧缓存但这次更新失败”：内容照常展示，
+ * 只在区块脚注提示失败原因与最近成功时间。
+ */
+private data class TodaySource<T>(
+    val status: TodaySourceStatus = TodaySourceStatus.Loading,
+    val data: T? = null,
+    val updatedAt: Long = 0L,
+    val error: String = "",
+) {
+    val hasData: Boolean get() = data != null
+
+    /** 需要就地提示的问题：未绑定 / 更新失败（带最近成功时间）；正常加载与就绪返回空串。 */
+    fun problemNote(): String = when (status) {
+        TodaySourceStatus.Unbound -> "未绑定"
+        TodaySourceStatus.Failed -> listOfNotNull(
+            "更新失败",
+            if (hasData && updatedAt > 0) "最近成功 ${TimeText.time(updatedAt)}" else null,
+        ).joinToString(" · ")
+        TodaySourceStatus.Loading, TodaySourceStatus.Ready -> ""
+    }
+}
+
+/** 单个来源一次加载的结果：只有 Success/Failure 才计入刷新的 attempted。 */
+private enum class LoadOutcome { NotAttempted, Success, Failure }
 
 // ---------------- 顶部标题（居中 + 右侧圆形 tonal 按钮） ----------------
 
@@ -483,22 +763,27 @@ private fun TodayPageHeader(
     }
 }
 
-// ---------------- Hero 卡：上课态 / 无课态，两套固定高度 ----------------
+// ---------------- Hero 卡：上课态 / 无课态 ----------------
 
-/** 有课态固定高度（正在上课或还有下一节，内容容器高度，不随内容增减跳变）。 */
+/** 有课态的最小高度（内容容器高度下限；大字号下可以长高，不裁内容）。 */
 private val inClassHeight = 150.dp
 
-/** 无课态固定高度。 */
+/** 无课态的最小高度。 */
 private val idleHeight = 104.dp
+
+/** 字号大到 1.3 倍以上时，把“状态 / 倒计时”拆成上下两行，避免互相挤压。 */
+private const val HERO_STACK_FONT_SCALE = 1.3f
 
 @Composable
 private fun NextClassHero(
     current: CourseCell?,
     next: CourseCell?,
+    currentInfo: CourseScheduleInfo?,
+    nextInfo: CourseScheduleInfo?,
     hasTimetable: Boolean,
     hasClassesToday: Boolean,
-    config: TimetableScheduleConfig,
-    nowTick: Long,
+    timetableStale: Boolean,
+    now: Long,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -506,6 +791,7 @@ private fun NextClassHero(
     val containerColor = if (current != null) prismCourseContainer(current.name) else surfaceColorOf(SurfaceLevel.Card)
     val onContainer = if (current != null) prismCourseOnContainer(current.name) else MaterialTheme.colorScheme.onSurface
     val railShape = prismShape(PrismCorner.Sm)
+    val stacked = LocalDensity.current.fontScale >= HERO_STACK_FONT_SCALE
 
     PrismCard(
         modifier = modifier.fillMaxWidth(),
@@ -514,149 +800,117 @@ private fun NextClassHero(
         corner = PrismCorner.Xxl,
         contentPadding = PaddingValues(20.dp),
     ) {
-        // 两套固定高度：内容容器高度只由「正在上课 / 还有下一节」决定（inClassHeight / idleHeight），
-        // 与内容多少无关；秒级刷新时高度恒定，不随秒数/文案增减跳变。
-        Column(
+        // heightIn(min) 而不是固定高度：2.0 字号下课程名/地点可以换行把卡片撑高，
+        // 常规字号下仍保持 150/104dp 的稳定高度，秒级刷新不跳变。
+        // 进度轨用 Box 的 BottomStart 对齐，不依赖 weight（LazyColumn 里高度无上限，
+        // weight 拿不到剩余空间，进度条会被挤到文案下面）。
+        Box(
             Modifier
                 .fillMaxWidth()
-                .height(if (hasCourse) inClassHeight else idleHeight),
-            verticalArrangement = if (hasCourse) Arrangement.Top else Arrangement.Center,
+                .heightIn(min = if (hasCourse) inClassHeight else idleHeight),
         ) {
             if (current != null) {
-                // 顶行：左「正在上课」｜右「距下课 X 分钟」
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "正在上课",
-                        style = footnoteStyle(),
-                        fontWeight = FontWeight.Bold,
-                        color = onContainer,
-                        maxLines = 1,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        text = currentRemainingText(current, config, nowTick) ?: "时间未知",
-                        style = footnoteStyle().copy(fontFeatureSettings = "tnum"),
-                        color = onContainer,
-                        maxLines = 1,
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = current.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = onContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val subtitle = listOfNotNull(
-                    displayLocation(current.location).takeIf { it.isNotBlank() },
-                    current.teacher.takeIf { it.isNotBlank() },
-                ).joinToString(" · ")
-                if (subtitle.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = subtitle,
-                        style = subheadlineStyle(),
-                        color = prismTextMuted(onContainer),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                // weight 占满剩余空间，把进度条压到固定高度底部（内容再多也不改卡高）。
-                Spacer(Modifier.weight(1f))
-                val progress = classProgress(current, true, config, nowTick).coerceIn(0f, 1f)
-                Box(
+                Column(
                     Modifier
                         .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(railShape)
-                        .background(onContainer.withAlpha(PrismAlpha.Track)),
+                        .align(Alignment.TopStart)
+                        .padding(bottom = 16.dp),
                 ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(progress)
-                            .fillMaxHeight()
-                            .clip(railShape)
-                            .background(onContainer),
+                HeroHeadline(
+                        status = "正在上课",
+                        countdown = currentRemainingText(currentInfo, now) ?: "时间未知",
+                        stacked = stacked,
+                        color = onContainer,
                     )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = current.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = onContainer,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val subtitle = listOfNotNull(
+                        displayLocation(current.location).takeIf { it.isNotBlank() },
+                        current.teacher.takeIf { it.isNotBlank() },
+                    ).joinToString(" · ")
+                    if (subtitle.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = subtitle,
+                            style = subheadlineStyle(),
+                            color = prismTextMuted(onContainer),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+                HeroProgress(classProgress(currentInfo, true, now), onContainer, railShape)
             } else if (next != null) {
                 // 当前没有未结束的课，但今天还有下一节：Hero 直接展示下一节与倒计时。
-                val nextInfo = TimetableSchedule.courseSchedule(next, config)
-                // 顶行：左「下一节课程」｜右「距上课 X 分钟」
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "下一节",
-                        style = footnoteStyle(),
-                        fontWeight = FontWeight.Bold,
-                        color = onContainer,
-                        maxLines = 1,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        text = countdownText(next, config, nowTick) ?: "时间未知",
-                        style = footnoteStyle().copy(fontFeatureSettings = "tnum"),
-                        color = onContainer,
-                        maxLines = 1,
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = next.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = onContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val subtitle = listOfNotNull(
-                    nextInfo?.let { "${it.start} - ${it.end}" },
-                    displayLocation(next.location).takeIf { it.isNotBlank() },
-                    next.teacher.takeIf { it.isNotBlank() },
-                ).joinToString(" · ")
-                if (subtitle.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = subtitle,
-                        style = subheadlineStyle(),
-                        color = prismTextMuted(onContainer),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                // 与上课态一致：weight 把倒计时进度条压到固定高度底部。
-                Spacer(Modifier.weight(1f))
-                val progress = classProgress(next, false, config, nowTick).coerceIn(0f, 1f)
-                Box(
+                Column(
                     Modifier
                         .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(railShape)
-                        .background(onContainer.withAlpha(PrismAlpha.Track)),
+                        .align(Alignment.TopStart)
+                        .padding(bottom = 16.dp),
                 ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(progress)
-                            .fillMaxHeight()
-                            .clip(railShape)
-                            .background(onContainer),
+                HeroHeadline(
+                        status = "下一节",
+                        countdown = countdownText(nextInfo, now) ?: "时间未知",
+                        stacked = stacked,
+                        color = onContainer,
                     )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = next.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = onContainer,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val subtitle = listOfNotNull(
+                        nextInfo?.let { "${it.start} - ${it.end}" },
+                        displayLocation(next.location).takeIf { it.isNotBlank() },
+                        next.teacher.takeIf { it.isNotBlank() },
+                    ).joinToString(" · ")
+                    if (subtitle.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = subtitle,
+                            style = subheadlineStyle(),
+                            color = prismTextMuted(onContainer),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+                HeroProgress(classProgress(nextInfo, false, now), onContainer, railShape)
             } else {
-                // 只有确实没有下一节课时才落到空态。
+                // 只有确实没有下一节课时才落到空态；旧周数据单独说明，避免看起来像“今天没课”。
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.CenterStart),
+                ) {
                 val title = when {
+                    timetableStale -> "课表不是本周的"
                     hasClassesToday -> "今日课程已结束"
                     !hasTimetable -> "课表未同步"
                     else -> "今天没有课"
                 }
-                val subtitle = if (!hasTimetable) "查看本周课表" else null
+                val subtitle = when {
+                    timetableStale -> "下拉刷新获取本周课程"
+                    !hasTimetable -> "查看本周课表"
+                    else -> null
+                }
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = onContainer,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (subtitle != null) {
@@ -669,7 +923,73 @@ private fun NextClassHero(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                }
             }
+        }
+    }
+}
+
+/** Hero 进度轨：底对齐铺满卡片宽度，tone 与容器前景一致。 */
+@Composable
+private fun BoxScope.HeroProgress(progress: Float, onContainer: Color, railShape: Shape) {
+    Box(
+        Modifier
+            .align(Alignment.BottomStart)
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(railShape)
+            .background(onContainer.withAlpha(PrismAlpha.Track)),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .fillMaxHeight()
+                .clip(railShape)
+                .background(onContainer),
+        )
+    }
+}
+
+/** Hero 顶行：常规字号左右排布，大字号上下拆开；倒计时始终等宽数字。 */
+@Composable
+private fun HeroHeadline(
+    status: String,
+    countdown: String,
+    stacked: Boolean,
+    color: Color,
+) {
+    if (stacked) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(
+                text = status,
+                style = footnoteStyle(),
+                fontWeight = FontWeight.Bold,
+                color = color,
+                maxLines = 1,
+            )
+            Text(
+                text = countdown,
+                style = footnoteStyle().copy(fontFeatureSettings = "tnum"),
+                color = color,
+                maxLines = 1,
+            )
+        }
+    } else {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = status,
+                style = footnoteStyle(),
+                fontWeight = FontWeight.Bold,
+                color = color,
+                maxLines = 1,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = countdown,
+                style = footnoteStyle().copy(fontFeatureSettings = "tnum"),
+                color = color,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -680,7 +1000,7 @@ private fun NextClassHero(
 private fun TodayCourseGroup(
     label: String,
     cells: List<CourseCell>,
-    config: TimetableScheduleConfig,
+    scheduleOf: Map<String, CourseScheduleInfo?>,
     current: CourseCell?,
     nowTick: Long,
     onOpenCourse: (CourseCell) -> Unit,
@@ -697,34 +1017,37 @@ private fun TodayCourseGroup(
             cells.forEachIndexed { index, cell ->
                 TodayCourseRow(
                     cell = cell,
-                    config = config,
+                    info = scheduleOf[cell.id],
                     isCurrent = current?.id == cell.id,
                     nowTick = nowTick,
                     onClick = { onOpenCourse(cell) },
                 )
                 if (index < cells.lastIndex) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp)
-                            .height(1.dp)
-                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                    )
+                    RowDivider(horizontal = 14.dp)
                 }
             }
         }
     }
 }
 
+/** 窄于 [COMPACT_ROW_WIDTH] 或字号大于 [COMPACT_ROW_FONT_SCALE] 时改成多行排布。 */
+private val COMPACT_ROW_WIDTH = 300.dp
+private const val COMPACT_ROW_FONT_SCALE = 1.15f
+
+/**
+ * 课程行：课程名优先拿宽度。
+ *
+ * - 常规宽度/常规字号：课程名独占剩余宽度，第二行「节次·地点·教师 + 状态」，时段右对齐；
+ * - 窄屏或大字号：课程名独立一行（最多两行），第二行时间 + 状态，第三行地点至少两行。
+ */
 @Composable
 private fun TodayCourseRow(
     cell: CourseCell,
-    config: TimetableScheduleConfig,
+    info: CourseScheduleInfo?,
     isCurrent: Boolean,
     nowTick: Long,
     onClick: () -> Unit,
 ) {
-    val info = TimetableSchedule.courseSchedule(cell, config)
     val startMs = info?.start?.let { SemesterCalc.timeToMillisToday(it, nowTick) }
     val endMs = info?.end?.let { SemesterCalc.timeToMillisToday(it, nowTick) }
     val statusText = when {
@@ -741,6 +1064,7 @@ private fun TodayCourseRow(
     ).joinToString(" · ")
     val timeText = info?.let { "${it.start} - ${it.end}" }.orEmpty()
     val interaction = remember { MutableInteractionSource() }
+    val fontScale = LocalDensity.current.fontScale
 
     Column(
         Modifier
@@ -754,47 +1078,101 @@ private fun TodayCourseRow(
             )
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = cell.name,
-                style = bodyStyle(),
-                fontWeight = FontWeight(600),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (timeText.isNotEmpty()) {
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = timeText,
-                    style = footnoteStyle().copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                )
-            }
-        }
-        if (detail.isNotEmpty() || statusText.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = detail,
-                    style = footnoteStyle(),
-                    color = prismTextMuted(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (statusText.isNotEmpty()) {
-                    Spacer(Modifier.width(8.dp))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val compact = maxWidth >= COMPACT_ROW_WIDTH && fontScale < COMPACT_ROW_FONT_SCALE
+            // 两种排布都要纵向堆叠：Box 的槽位是叠加的，所以统一放一层 Column。
+            Column(Modifier.fillMaxWidth()) {
+            if (compact) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = statusText,
-                        style = footnoteStyle(),
+                        text = cell.name,
+                        style = bodyStyle(),
                         fontWeight = FontWeight(600),
-                        color = statusColor,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (timeText.isNotEmpty()) {
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = timeText,
+                            style = footnoteStyle().copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                if (detail.isNotEmpty() || statusText.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = detail,
+                            style = footnoteStyle(),
+                            color = prismTextMuted(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (statusText.isNotEmpty()) {
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = statusText,
+                                style = footnoteStyle(),
+                                fontWeight = FontWeight(600),
+                                color = statusColor,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            } else {
+                // 课程名独立一行，最多两行；时间与状态下一行；地点/教师至少两行可用。
+                Text(
+                    text = cell.name,
+                    style = bodyStyle(),
+                    fontWeight = FontWeight(600),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (timeText.isNotEmpty() || statusText.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (timeText.isNotEmpty()) {
+                            Text(
+                                text = timeText,
+                                style = footnoteStyle().copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+                        if (statusText.isNotEmpty()) {
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = statusText,
+                                style = footnoteStyle(),
+                                fontWeight = FontWeight(600),
+                                color = statusColor,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                if (detail.isNotEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = detail,
+                        style = footnoteStyle(),
+                        color = prismTextMuted(),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
             }
         }
     }
@@ -824,20 +1202,38 @@ private fun TodaySectionLabel(text: String, modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+private fun RowDivider(horizontal: Dp = 0.dp) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = horizontal)
+            .height(1.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+    )
+}
+
 /** 生活速览：一张卡里左右两格（电费 / 洗浴），中间一条 1dp 竖分隔线。 */
 @Composable
 private fun TodayLifeSection(
-    electricBalance: ElectricBalance?,
+    electricBalance: TodaySource<ElectricBalance>,
     lowElectricThreshold: Int,
-    showerArea: ShowerArea?,
+    showerArea: TodaySource<ShowerArea>,
     onOpenElectric: () -> Unit,
     onOpenShower: () -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val low = ElectricLowState.isLow(electricBalance, lowElectricThreshold)
+    // 未绑定 / 已换账号时不展示上一个账号（或上一个区域）的数值：大数值、低电量强调色
+    // 与下方「未绑定」脚注必须一致，否则卡片会一边说未绑定一边显示旧余额。
+    val balance = electricBalance.data.takeIf { electricBalance.status != TodaySourceStatus.Unbound }
+    val area = showerArea.data.takeIf { showerArea.status != TodaySourceStatus.Unbound }
+    val low = ElectricLowState.isLow(balance, lowElectricThreshold)
     // 卡片保持中性底，所以低电量强调色用「中性底上可读」的 warning() 前景色，
     // 而不是只适合配 warningContainer 底色的 onWarningContainer()。
     val warn = PrismStatus.warning()
+    val electricNote = electricBalance.problemNote()
+    val showerNote = showerArea.problemNote()
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TodaySectionLabel("生活速览")
         PrismCard(
@@ -852,15 +1248,24 @@ private fun TodayLifeSection(
                     icon = Icons.Rounded.Bolt,
                     label = if (low) "电费 · 余量偏低" else "电费",
                     accent = if (low) warn else MaterialTheme.colorScheme.onSurfaceVariant,
-                    value = electricBalance?.let { "${it.kwh} 度" } ?: "—",
+                    value = balance?.let { "${it.kwh} 度" } ?: "—",
                     valueColor = if (low) warn else MaterialTheme.colorScheme.onSurface,
-                    // 数字要说明属于哪间房：与「查看用量」点进去的明细是同一间，
-                    // 读屏把这段副标题和数值一起播报，不会只听到一个无归属的度数。
-                    subtitle = electricBalance?.let { b ->
-                        val room = b.fullName.ifBlank { "当前房间" }
-                        val today = if (b.todayUse.isBlank()) "今日用量未知" else "今日 ${b.todayUse} 度"
-                        "$room · $today"
-                    } ?: "查看余额与用量",
+                    subtitle = lifeSubtitle(
+                        source = electricBalance,
+                        unbound = "未绑定 · 点此绑定",
+                        fallback = "查看余额与用量",
+                    ) {
+                        val value = balance
+                        when {
+                            value == null -> "查看余额与用量"
+                            else -> {
+                                // 数字要说明属于哪间房：与「查看用量」点进去的明细是同一间。
+                                val room = value.fullName.ifBlank { "当前房间" }
+                                val today = if (value.todayUse.isBlank()) "今日用量未知" else "今日 ${value.todayUse} 度"
+                                "$room · $today"
+                            }
+                        }
+                    },
                     onClick = onOpenElectric,
                 )
                 Box(
@@ -874,15 +1279,56 @@ private fun TodayLifeSection(
                     icon = Icons.Rounded.WaterDrop,
                     label = "洗浴",
                     accent = MaterialTheme.colorScheme.onSurfaceVariant,
-                    value = showerArea?.let { "${it.idleNum} / ${it.totalNum}" } ?: "—",
-                    subtitle = showerArea?.let {
-                        if (it.queueNum > 0) "空闲 · 排队 ${it.queueNum} 人" else "空闲"
-                    } ?: "查看空闲设备与排队",
+                    value = area?.let { "${it.idleNum} / ${it.totalNum}" } ?: "—",
+                    subtitle = lifeSubtitle(
+                        source = showerArea,
+                        unbound = "未绑定 · 点此选择区域",
+                        fallback = "查看空闲设备与排队",
+                    ) {
+                        val value = area
+                        when {
+                            value == null -> "查看空闲设备与排队"
+                            value.queueNum > 0 -> "空闲 · 排队 ${value.queueNum} 人"
+                            else -> "空闲"
+                        }
+                    },
                     onClick = onOpenShower,
                 )
             }
         }
+        // 任一来源失败/未绑定时，就地给一次重试（不用等整页下拉）。
+        if (electricNote.isNotEmpty() || showerNote.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = listOfNotNull(
+                        electricNote.takeIf { it.isNotEmpty() }?.let { "电费$it" },
+                        showerNote.takeIf { it.isNotEmpty() }?.let { "洗浴$it" },
+                    ).joinToString(" · "),
+                    style = footnoteStyle(),
+                    color = prismTextMuted(),
+                    modifier = Modifier.weight(1f),
+                )
+                PrismTextButton(onClick = onRetry) { Text("重试") }
+            }
+        }
     }
+}
+
+/**
+ * 生活格副标题：有缓存就展示用量（失败时由下面的脚注说明更新失败），
+ * 没缓存时说明未绑定 / 正在加载 / 读取失败，而不是统一显示破折号。
+ */
+private fun <T> lifeSubtitle(
+    source: TodaySource<T>,
+    unbound: String,
+    fallback: String,
+    content: () -> String,
+): String = when {
+    source.status == TodaySourceStatus.Unbound -> unbound
+    source.hasData -> runCatching { content() }.getOrDefault(fallback)
+    source.status == TodaySourceStatus.Failed -> "读取失败 · 点此重试"
+    source.status == TodaySourceStatus.Loading -> "正在加载"
+    else -> fallback
 }
 
 /** 生活速览单格：顶行图标 + 标签、大数值、脚注说明；整格可点、带按压缩放。 */
@@ -945,54 +1391,213 @@ private fun TodayLifeCell(
     }
 }
 
-/** 今日待办：常驻一张卡；空态柔和一行，有待办则逐条行 + 细分隔线。 */
+/** 待办预览条数：首屏只露最紧急的几条，其余点“查看全部”就地展开。 */
+private const val TODO_PREVIEW_LIMIT = 3
+
+/**
+ * 今日待办：常驻一张卡。
+ *
+ * - 有项：优先展示最紧急的几条（学习通作业合并进下面的常驻入口，避免两个入口指向同一页）；
+ * - 失败：保留旧结果并标注“部分来源未更新”，只有确定空且无错误才显示“暂无待办”；
+ * - 学习通入口常驻：未绑定 / 未同步 / 失败都不隐藏，数量取缓存。
+ */
 @Composable
 private fun TodayTodoSection(
-    todos: List<TodoItem>,
+    todos: TodoSnapshot,
+    visibleTodos: List<TodoItem>,
+    xxt: TodaySource<XxtHomeworkSnapshot>,
+    now: Long,
     onOpenEvaluation: () -> Unit,
     onOpenExams: () -> Unit,
     onOpenElectric: () -> Unit,
     onOpenHomework: () -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var expanded by remember { mutableStateOf(false) }
+    val homeworkTodo = visibleTodos.firstOrNull { it.deepLink == "homework" }
+    // 学习通作业待办合并进常驻入口：同一条信息不在卡里出现两次、点两次都跳同一个页面。
+    val rows = visibleTodos.filterNot { it.deepLink == "homework" }
+    val shown = if (expanded) rows else rows.take(TODO_PREVIEW_LIMIT)
+    val hiddenCount = rows.size - shown.size
+    val errorText = todos.errors.joinToString("；") { it.message }.takeIf { it.isNotBlank() }
+
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        TodaySectionLabel(if (todos.isEmpty()) "今日待办" else "今日待办 · ${todos.size}")
+        TodaySectionLabel(
+            if (visibleTodos.isEmpty()) "今日待办" else "今日待办 · ${visibleTodos.size}",
+        )
         PrismCard(
             modifier = Modifier.fillMaxWidth(),
             containerColor = surfaceColorOf(SurfaceLevel.Card),
             contentPadding = PaddingValues(0.dp),
         ) {
-            if (todos.isEmpty()) {
-                Text(
-                    text = "暂无待办",
-                    style = footnoteStyle(),
-                    color = prismTextMuted(),
-                    modifier = Modifier.padding(16.dp),
-                )
-            } else {
-                todos.forEachIndexed { index, todo ->
-                    TodayTodoRow(
-                        todo = todo,
-                        onClick = when (todo.deepLink) {
-                            "evaluation" -> onOpenEvaluation
-                            "exams" -> onOpenExams
-                            "electric" -> onOpenElectric
-                            "homework" -> onOpenHomework
-                            else -> null
-                        },
-                    )
-                    if (index < todos.lastIndex) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                                .height(1.dp)
-                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+            when {
+                shown.isNotEmpty() -> {
+                    shown.forEachIndexed { index, todo ->
+                        TodayTodoRow(
+                            todo = todo,
+                            now = now,
+                            onClick = when (todo.deepLink) {
+                                "evaluation" -> onOpenEvaluation
+                                "exams" -> onOpenExams
+                                "electric" -> onOpenElectric
+                                else -> null
+                            },
                         )
+                        RowDivider(horizontal = 16.dp)
+                    }
+                    if (hiddenCount > 0 || expanded) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                // 展开态由右侧按钮表达“收起”，这里不要重复同一个词。
+                                text = if (expanded) "共 ${rows.size} 项" else "还有 $hiddenCount 项",
+                                style = footnoteStyle(),
+                                color = prismTextMuted(),
+                                modifier = Modifier.weight(1f),
+                            )
+                            PrismTextButton(onClick = { expanded = !expanded }) {
+                                Text(if (expanded) "收起" else "查看全部")
+                            }
+                        }
+                        RowDivider(horizontal = 16.dp)
+                    }
+                }
+                todos.loading -> {
+                    Text(
+                        text = "正在读取待办…",
+                        style = footnoteStyle(),
+                        color = prismTextMuted(),
+                        modifier = Modifier.padding(16.dp),
+                    )
+                    RowDivider(horizontal = 16.dp)
+                }
+                errorText != null -> {
+                    // 加载失败 ≠ 没有待办：说明原因并就地重试。
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "待办未加载：$errorText",
+                            style = footnoteStyle(),
+                            color = prismTextMuted(),
+                            modifier = Modifier.weight(1f),
+                        )
+                        PrismTextButton(onClick = onRetry) { Text("重试") }
+                    }
+                    RowDivider(horizontal = 16.dp)
+                }
+                else -> {
+                    // 只有确实没有待办才是真空态：待办只剩学习通作业时它已经并进下面的
+                    // 常驻入口，此时 rows 为空但绝对不能写“暂无待办”。
+                    if (visibleTodos.isEmpty()) {
+                        Text(
+                            text = "暂无待办",
+                            style = footnoteStyle(),
+                            color = prismTextMuted(),
+                            modifier = Modifier.padding(16.dp),
+                        )
+                        RowDivider(horizontal = 16.dp)
                     }
                 }
             }
+            // 部分成功：内容照常展示，但标明不完整，避免误以为已经是最新结果。
+            if (shown.isNotEmpty() && errorText != null) {
+                Text(
+                    text = "部分来源未更新：$errorText",
+                    style = footnoteStyle(),
+                    color = PrismStatus.warning(),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                RowDivider(horizontal = 16.dp)
+            }
+            TodayStudyTongRow(
+                xxt = xxt,
+                homeworkTodo = homeworkTodo,
+                now = now,
+                onClick = onOpenHomework,
+            )
         }
+    }
+}
+
+/** 常驻学习通入口：单一入口，显示缓存里的未读通知数与状态，复用 [onOpenHomework]。 */
+@Composable
+private fun TodayStudyTongRow(
+    xxt: TodaySource<XxtHomeworkSnapshot>,
+    homeworkTodo: TodoItem?,
+    now: Long,
+    onClick: () -> Unit,
+) {
+    val snapshot = xxt.data
+    val unread = snapshot?.unreadNotices?.size ?: 0
+    val pending = snapshot?.pendingCount ?: 0
+    val subtitle = when {
+        xxt.status == TodaySourceStatus.Unbound -> "未绑定 · 点此绑定并查看通知"
+        xxt.status == TodaySourceStatus.Loading && !xxt.hasData -> "正在读取缓存"
+        xxt.status == TodaySourceStatus.Failed -> listOfNotNull(
+            "通知读取失败",
+            xxt.error.takeIf { it.isNotBlank() },
+            if (xxt.hasData) "显示上次同步 ${TimeText.time(xxt.updatedAt)}" else null,
+        ).joinToString(" · ")
+        snapshot == null -> "通知未同步 · 点此查看"
+        else -> buildString {
+            append("未读通知 $unread")
+            if (pending > 0) append(" · 作业 $pending 项待交")
+            if (xxt.updatedAt > 0) append(" · 同步于 ${TimeText.time(xxt.updatedAt)}")
+        }
+    }
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .prismPressScale(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconBadge(Icons.AutoMirrored.Rounded.Assignment)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = homeworkTodo?.title ?: "学习通",
+                style = bodyStyle(),
+                fontWeight = FontWeight(600),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = footnoteStyle(),
+                color = prismTextMuted(),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            homeworkTodo?.let { todo ->
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = todoSubtitle(todo, now),
+                    style = footnoteStyle(),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            Icons.AutoMirrored.Rounded.ArrowForward,
+            contentDescription = null,
+            tint = prismTextMuted(),
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 
@@ -1000,6 +1605,7 @@ private fun TodayTodoSection(
 @Composable
 private fun TodayTodoRow(
     todo: TodoItem,
+    now: Long,
     onClick: (() -> Unit)?,
 ) {
     val icon = when (todo.type) {
@@ -1040,13 +1646,14 @@ private fun TodayTodoRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (todo.subtitle.isNotBlank()) {
+            val subtitle = todoSubtitle(todo, now)
+            if (subtitle.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = todo.subtitle,
+                    text = subtitle,
                     style = footnoteStyle(),
                     color = prismTextMuted(),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -1063,6 +1670,17 @@ private fun TodayTodoRow(
     }
 }
 
+/**
+ * 待办副标题：仓库只保留原始 [TodoItem.deadlineAt]，倒计时在渲染时按当前分钟重算，
+ * 所以页面停留跨过截止时刻、缓存变化或日期变化时都会跟着更新。
+ */
+private fun todoSubtitle(todo: TodoItem, now: Long): String {
+    val parts = mutableListOf<String>()
+    if (todo.subtitle.isNotBlank()) parts += todo.subtitle
+    if (todo.deadlineAt > 0) parts += XxtHomeworkRules.countdownText(todo.deadlineAt, now)
+    return parts.joinToString(" · ")
+}
+
 // ---------------- 文案 / 分组辅助 ----------------
 
 private fun todayWeekLabel(day: Int): String {
@@ -1070,18 +1688,17 @@ private fun todayWeekLabel(day: Int): String {
     return "今天是周" + chars[(day - 1).coerceIn(0, 6)]
 }
 
-private fun todayDateLine(now: Long): String =
-    com.union.campus.core.TimeText.date(now)
+private fun todayDateLine(now: Long): String = TimeText.date(now)
 
 /** 把今日课程按上课时间段分到上午（<12）/ 下午（12..<18）/ 晚上（>=18）。 */
 private fun groupTodayCells(
     cells: List<CourseCell>,
-    config: TimetableScheduleConfig,
+    scheduleOf: Map<String, CourseScheduleInfo?>,
 ): List<Pair<String, List<CourseCell>>> {
     if (cells.isEmpty()) return emptyList()
     val buckets = List(3) { mutableListOf<CourseCell>() }
     cells.forEach { cell ->
-        val startHour = TimetableSchedule.courseSchedule(cell, config)?.start
+        val startHour = scheduleOf[cell.id]?.start
             ?.substringBefore(":")?.toIntOrNull()
         val index = when {
             startHour != null -> when {
@@ -1101,21 +1718,26 @@ private fun groupTodayCells(
         .filter { it.second.isNotEmpty() }
 }
 
-// ---------------- 计算逻辑（保持不变） ----------------
+// ---------------- 计算逻辑 ----------------
 
-/** 计算正在上的课与下一节课；每门课按地点楼号自动选择作息。 */
+/**
+ * 计算正在上的课与下一节课。
+ *
+ * 作息解析结果由调用方按 cell/config 缓存（[scheduleOf]），这里只做时间比较，
+ * 不在每次 tick 里重新解析楼号与节次时间。
+ */
 private fun computeCurrentNext(
     cells: List<CourseCell>,
-    config: TimetableScheduleConfig,
+    scheduleOf: Map<String, CourseScheduleInfo?>,
     now: Long,
 ): Pair<CourseCell?, CourseCell?> {
     if (cells.isEmpty()) return null to null
     fun startOf(cell: CourseCell): Long? {
-        val start = TimetableSchedule.courseSchedule(cell, config)?.start ?: return null
+        val start = scheduleOf[cell.id]?.start ?: return null
         return SemesterCalc.timeToMillisToday(start, now)
     }
     fun endOf(cell: CourseCell): Long? {
-        val end = TimetableSchedule.courseSchedule(cell, config)?.end ?: return null
+        val end = scheduleOf[cell.id]?.end ?: return null
         return SemesterCalc.timeToMillisToday(end, now)
     }
     val current = cells.firstOrNull { c ->
@@ -1130,39 +1752,37 @@ private fun computeCurrentNext(
     return current to next
 }
 
-/** 距下一节课开始的文案：分钟向下取整，超过一小时也照常显示分钟数。 */
-private fun countdownText(
-    cell: CourseCell,
-    config: TimetableScheduleConfig,
+/** 下一个“状态会变”的时刻（这节课下课 / 下节课上课），让分钟时钟在边界上也能及时更新。 */
+private fun nextClassBoundaryMs(
+    currentInfo: CourseScheduleInfo?,
+    nextInfo: CourseScheduleInfo?,
     now: Long,
-): String? {
-    val start = TimetableSchedule.courseSchedule(cell, config)?.start ?: return null
-    val startMs = SemesterCalc.timeToMillisToday(start, now) ?: return null
+): Long? = listOfNotNull(
+    currentInfo?.end?.let { SemesterCalc.timeToMillisToday(it, now) },
+    nextInfo?.start?.let { SemesterCalc.timeToMillisToday(it, now) },
+).filter { it > now }.minOrNull()
+
+/** 距下一节课开始的文案：分钟向下取整，超过一小时也照常显示分钟数。 */
+private fun countdownText(info: CourseScheduleInfo?, now: Long): String? {
+    val startMs = info?.start?.let { SemesterCalc.timeToMillisToday(it, now) } ?: return null
     val minutes = ((startMs - now) / 60_000L).toInt().coerceAtLeast(0)
     return if (minutes > 0) "距上课 $minutes 分钟" else "即将上课"
 }
 
-private fun currentRemainingText(
-    cell: CourseCell,
-    config: TimetableScheduleConfig,
-    now: Long,
-): String? {
-    val end = TimetableSchedule.courseSchedule(cell, config)?.end ?: return null
-    val endMs = SemesterCalc.timeToMillisToday(end, now) ?: return null
+private fun currentRemainingText(info: CourseScheduleInfo?, now: Long): String? {
+    val endMs = info?.end?.let { SemesterCalc.timeToMillisToday(it, now) } ?: return null
     val totalSec = ((endMs - now) / 1000).coerceAtLeast(0)
     val minutes = totalSec / 60
     return if (minutes > 0) "距下课 %d 分钟".format(minutes) else "距下课不足 1 分钟"
 }
 
 private fun classProgress(
-    cell: CourseCell,
+    info: CourseScheduleInfo?,
     isCurrent: Boolean,
-    config: TimetableScheduleConfig,
     now: Long,
 ): Float {
-    val info = TimetableSchedule.courseSchedule(cell, config) ?: return 0.2f
-    val startMs = SemesterCalc.timeToMillisToday(info.start, now) ?: return 0.2f
-    val endMs = SemesterCalc.timeToMillisToday(info.end, now) ?: return 0.2f
+    val startMs = info?.start?.let { SemesterCalc.timeToMillisToday(it, now) } ?: return 0.2f
+    val endMs = info?.end?.let { SemesterCalc.timeToMillisToday(it, now) } ?: return 0.2f
     return if (isCurrent) {
         if (endMs <= startMs) 0.2f else ((now - startMs).toFloat() / (endMs - startMs)).coerceIn(0f, 1f)
     } else {

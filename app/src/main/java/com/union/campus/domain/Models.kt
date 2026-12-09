@@ -401,6 +401,13 @@ data class TodoItem(
     val subtitle: String,
     val dueText: String = "",
     val deepLink: String,
+    /**
+     * 原始截止时刻（毫秒）；0 表示这条待办没有可解析的截止时间。
+     *
+     * 待办不在仓库里烤成“还有 X 小时”的静态文案：页面按分钟用 [deadlineAt] 重算倒计时与
+     * 过期过滤，缓存变化或跨过截止时刻时无需重新联网也能更新。
+     */
+    val deadlineAt: Long = 0L,
 )
 
 @Serializable
