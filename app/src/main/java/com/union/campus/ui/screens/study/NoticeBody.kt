@@ -19,6 +19,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -53,7 +55,10 @@ fun NoticeBody(
                     text = block.spans.toNoticeAnnotatedString(),
                     style = if (block.level <= 2) headlineStyle() else bodyStyle().copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(top = 6.dp),
+                    // 与 C14 的标题约定一致：TalkBack 可按正文标题跳转分区。
+                    modifier = Modifier
+                        .padding(top = 6.dp)
+                        .semantics { heading() },
                 )
                 is NoticeBlock.Paragraph -> Text(
                     text = block.spans.toNoticeAnnotatedString(),
@@ -77,6 +82,9 @@ private fun NoticeBulletLine(block: NoticeBlock.Bullet) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            // 编号与正文是分离节点，读屏会把「1.」和内容分开朗读；
+            // 合并成一个节点后整条朗读，链接操作仍由正文里的链接注解保留。
+            .semantics(mergeDescendants = true) {}
             .padding(start = (block.depth * 16).dp),
     ) {
         Text(
