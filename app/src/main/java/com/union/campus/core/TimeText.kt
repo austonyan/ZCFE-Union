@@ -81,4 +81,21 @@ object TimeText {
             match.groupValues[3].padStart(2, '0'),
         )
     }
+
+    /** 服务器月份文本里的月-日（可缺年份）：09-30 / 9/30 / 9月30日。 */
+    private val MONTH_DAY_SOURCE = Regex("""(?<!\d)(\d{1,2})\s*[-/.月]\s*(\d{1,2})日?(?!\d)""")
+
+    /**
+     * 尽量把服务器日期文本清洗成 `MM.dd`：有年份走 [monthDayFromServerDate]；
+     * 缺年份的 `MM-dd` / `M/d` / `9月30日` 也统一成 `MM.dd`；都拿不准再原样返回。
+     * 图表横轴这类只显示月日的地方统一用它，避免一部分日期还带着原始分隔符。
+     */
+    fun monthDayFlexible(raw: String): String {
+        val text = normalize(raw)
+        monthDayFromServerDate(text)?.let { return it }
+        val md = MONTH_DAY_SOURCE.find(text) ?: return text
+        val month = md.groupValues[1].toIntOrNull()?.takeIf { it in 1..12 } ?: return text
+        val day = md.groupValues[2].toIntOrNull()?.takeIf { it in 1..31 } ?: return text
+        return "%02d.%02d".format(month, day)
+    }
 }

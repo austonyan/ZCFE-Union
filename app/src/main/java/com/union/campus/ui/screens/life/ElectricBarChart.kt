@@ -429,19 +429,19 @@ private fun AxisLabelRow(
             layout(constraints.maxWidth, constraints.maxHeight) {
                 if (placeables.isEmpty()) return@layout
                 val totalWidth = constraints.maxWidth
+                val count = bars.size
                 if (placeables.size == 1) {
                     val only = placeables.first()
                     only.place(((totalWidth - only.width) / 2).coerceAtLeast(0), 0)
                     return@layout
                 }
-                // 首尾标签贴住左右边界，中间按剩余空间等分。这样日期从第一根
-                // 柱子铺到最后一根，左右留白相同，也不会在右侧被裁半截。
-                val firstCenter = placeables.first().width / 2f
-                val lastCenter = totalWidth - placeables.last().width / 2f
+                // 与柱子同一坐标系：柱子按 weight(1f) 均分槽位，第 tick 根柱子的
+                // 中心 = (tick + 0.5) / count × 宽度。标签就压在这个中心上，
+                // 7 天全标时也逐根对齐，不再整体偏移对不齐。
                 var lastRight = Int.MIN_VALUE
                 placeables.forEachIndexed { i, placeable ->
-                    val center = firstCenter +
-                        (lastCenter - firstCenter) * i / (placeables.size - 1)
+                    val tick = ticks.getOrElse(i) { i }
+                    val center = (tick + 0.5f) / count * totalWidth
                     val x = (center - placeable.width / 2f).roundToInt()
                         .coerceIn(0, (totalWidth - placeable.width).coerceAtLeast(0))
                     // 理论间距已由 maxFit 保证；这里只兜底极端字体缩放下的压字。

@@ -95,7 +95,6 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCorner
-import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
@@ -566,11 +565,6 @@ fun TodayScreen(
                             contentDescription = "刷新",
                             onClick = { refresh() },
                         )
-                        PrismIconButton(
-                            icon = Icons.Rounded.Notifications,
-                            contentDescription = "提醒设置",
-                            onClick = onOpenReminders,
-                        )
                     },
                     modifier = Modifier.animateItem(
                         fadeInSpec = motion.tween(PrismMotion.Quick),
@@ -658,26 +652,6 @@ fun TodayScreen(
                 }
             }
 
-            // Hero 之后先放紧急待办摘要与常驻学习通入口，课程与生活速览随后。
-            item(key = "todos") {
-                TodayTodoSection(
-                    todos = todos,
-                    visibleTodos = visibleTodos,
-                    xxt = xxtSource,
-                    now = nowTick,
-                    onOpenEvaluation = onOpenEvaluation,
-                    onOpenExams = onOpenExams,
-                    onOpenElectric = onOpenElectric,
-                    onOpenHomework = onOpenHomework,
-                    onRetry = { refresh() },
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = motion.tween(PrismMotion.Quick),
-                        placementSpec = motion.springSmooth(),
-                        fadeOutSpec = motion.tween(PrismMotion.Fast),
-                    ),
-                )
-            }
-
             if (courseGroups.isNotEmpty()) item(key = "todayCourses") {
                 Column(
                     modifier = Modifier
@@ -709,6 +683,26 @@ fun TodayScreen(
                     showerArea = showerArea,
                     onOpenElectric = onOpenElectric,
                     onOpenShower = onOpenShower,
+                    onRetry = { refresh() },
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = motion.tween(PrismMotion.Quick),
+                        placementSpec = motion.springSmooth(),
+                        fadeOutSpec = motion.tween(PrismMotion.Fast),
+                    ),
+                )
+            }
+
+            // 待办常驻在最后：没有待办时也保留一块柔和空态。
+            item(key = "todos") {
+                TodayTodoSection(
+                    todos = todos,
+                    visibleTodos = visibleTodos,
+                    xxt = xxtSource,
+                    now = nowTick,
+                    onOpenEvaluation = onOpenEvaluation,
+                    onOpenExams = onOpenExams,
+                    onOpenElectric = onOpenElectric,
+                    onOpenHomework = onOpenHomework,
                     onRetry = { refresh() },
                     modifier = Modifier.animateItem(
                         fadeInSpec = motion.tween(PrismMotion.Quick),
@@ -1287,22 +1281,9 @@ private fun TodayLifeSection(
                     accent = if (low) warn else MaterialTheme.colorScheme.onSurfaceVariant,
                     value = balance?.let { "${it.kwh} 度" } ?: "—",
                     valueColor = if (low) warn else MaterialTheme.colorScheme.onSurface,
-                    subtitle = lifeSubtitle(
-                        source = electricBalance,
-                        unbound = "未绑定 · 点此绑定",
-                        fallback = "查看余额与用量",
-                    ) {
-                        val value = balance
-                        when {
-                            value == null -> "查看余额与用量"
-                            else -> {
-                                // 数字要说明属于哪间房：与「查看用量」点进去的明细是同一间。
-                                val room = value.fullName.ifBlank { "当前房间" }
-                                val today = if (value.todayUse.isBlank()) "今日用量未知" else "今日 ${value.todayUse} 度"
-                                "$room · $today"
-                            }
-                        }
-                    },
+                    subtitle = balance?.let {
+                        if (it.todayUse.isBlank()) "今日用量未知" else "今日 ${it.todayUse} 度"
+                    } ?: "查看余额与用量",
                     onClick = onOpenElectric,
                 )
                 Box(
@@ -1320,18 +1301,9 @@ private fun TodayLifeSection(
                     label = "洗浴",
                     accent = MaterialTheme.colorScheme.onSurfaceVariant,
                     value = area?.let { "${it.idleNum} / ${it.totalNum}" } ?: "—",
-                    subtitle = lifeSubtitle(
-                        source = showerArea,
-                        unbound = "未绑定 · 点此选择区域",
-                        fallback = "查看空闲设备与排队",
-                    ) {
-                        val value = area
-                        when {
-                            value == null -> "查看空闲设备与排队"
-                            value.queueNum > 0 -> "空闲 · 排队 ${value.queueNum} 人"
-                            else -> "空闲"
-                        }
-                    },
+                    subtitle = area?.let {
+                        if (it.queueNum > 0) "空闲 · 排队 ${it.queueNum} 人" else "空闲"
+                    } ?: "查看空闲设备与排队",
                     onClick = onOpenShower,
                 )
             }
@@ -1352,23 +1324,6 @@ private fun TodayLifeSection(
             }
         }
     }
-}
-
-/**
- * 生活格副标题：有缓存就展示用量（失败时由下面的脚注说明更新失败），
- * 没缓存时说明未绑定 / 正在加载 / 读取失败，而不是统一显示破折号。
- */
-private fun <T> lifeSubtitle(
-    source: TodaySource<T>,
-    unbound: String,
-    fallback: String,
-    content: () -> String,
-): String = when {
-    source.status == TodaySourceStatus.Unbound -> unbound
-    source.hasData -> runCatching { content() }.getOrDefault(fallback)
-    source.status == TodaySourceStatus.Failed -> "读取失败 · 点此重试"
-    source.status == TodaySourceStatus.Loading -> "正在加载"
-    else -> fallback
 }
 
 /** 生活速览单格：顶行图标 + 标签、大数值、脚注说明；整格可点、带按压缩放。 */

@@ -227,8 +227,8 @@ fun WalletScreen(
     }
 }
 
-/** 图表横轴与明细里的日期：`2026-09-30` → `09.30`；格式不明时原样显示。 */
-private fun monthDayLabel(raw: String): String = TimeText.monthDayFromServerDate(raw) ?: raw
+/** 图表横轴与明细里的日期：统一走 TimeText 清洗成 `MM.dd`（兼容缺年份的 MM-dd/M月d日）。 */
+private fun monthDayLabel(raw: String): String = TimeText.monthDayFlexible(raw)
 
 /** 全部洗浴订单：分页加载，展示所有消费记录。 */
 @Composable
