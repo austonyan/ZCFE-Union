@@ -42,6 +42,10 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,10 +85,46 @@ private object ClassroomCellStyle {
     val Gap: Dp = 2.dp
     val Corner: Dp = 2.dp
     val BorderWidth: Dp = 1.dp
+
+    /** 占用/未知的对比描边：10dp 方块本身太小，靠描边补到 3:1。 */
+    val ContrastBorderWidth: Dp = 1.5.dp
     const val OccupiedAlpha = 0.28f
 }
 
 private enum class ClassroomCellState { Free, Occupied, Mine, Unknown }
+
+/** 读屏用的状态名：状态色含义不变，只把颜色翻成文字。 */
+private fun ClassroomCellState.label(): String = when (this) {
+    ClassroomCellState.Free -> "空闲"
+    ClassroomCellState.Occupied -> "有课"
+    ClassroomCellState.Mine -> "我的课"
+    ClassroomCellState.Unknown -> "未知"
+}
+
+private fun sectionState(sections: List<Boolean?>, mySections: Set<Int>, section: Int): ClassroomCellState {
+    val free = sections.getOrNull(section - 1) ?: return ClassroomCellState.Unknown
+    return when {
+        section in mySections -> ClassroomCellState.Mine
+        free -> ClassroomCellState.Free
+        else -> ClassroomCellState.Occupied
+    }
+}
+
+/** 整条节次的状态摘要：每节的状态由下面的逐节操作展开。 */
+private fun sectionSummary(sections: List<Boolean?>, mySections: Set<Int>): String {
+    val states = (1..ClassroomColumns).map { sectionState(sections, mySections, it) }
+    val free = states.count { it == ClassroomCellState.Free }
+    val occupied = states.count { it == ClassroomCellState.Occupied }
+    val mine = states.count { it == ClassroomCellState.Mine }
+    val unknown = states.count { it == ClassroomCellState.Unknown }
+    return buildList {
+        add("共 $ClassroomColumns 节")
+        add("空闲 $free 节")
+        if (occupied > 0) add("有课 $occupied 节")
+        if (mine > 0) add("我的课 $mine 节")
+        if (unknown > 0) add("未知 $unknown 节")
+    }.joinToString("，")
+}
 
 @Composable
 internal fun ClassroomLegend(
@@ -159,8 +199,6 @@ internal fun ClassroomList(
     filtered: Boolean,
     filterLabel: String,
     mySections: Set<Int>,
-    failureCount: Int,
-    onRetryFailures: () -> Unit,
     onCellClick: (FreeClassroom, Int) -> Unit,
 ) {
     val motion = rememberPrismMotion()
@@ -223,19 +261,6 @@ internal fun ClassroomList(
                         if (index < sorted.lastIndex) RoomDivider()
                     }
                 }
-            }
-        }
-        if (failureCount > 0) {
-            item(key = "failures") {
-                FailureRow(
-                    count = failureCount,
-                    onRetry = onRetryFailures,
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = motion.tween(PrismMotion.Quick),
-                        placementSpec = motion.springSmooth(),
-                        fadeOutSpec = motion.tween(PrismMotion.Fast),
-                    ),
-                )
             }
         }
     }
@@ -336,7 +361,7 @@ private fun ClassroomRow(
 internal fun seatText(room: FreeClassroom): String =
     room.capacity.trim().takeIf { it.isNotBlank() }?.let { "$it 座" } ?: ""
 
-/** 10 个节次方块；整条可点，按横坐标定位节次（9dp 单块不适合做触控目标）。 */
+/** 10 个节次方块；整条可点，按横坐标定位节次（10dp 单块不适合做触控目标）。 */
 @Composable
 private fun SectionCells(
     sections: List<Boolean?>,
@@ -355,7 +380,8 @@ private fun SectionCells(
     Box(
         modifier = modifier
             .width(cellsWidth)
-            .height(40.dp)
+            // 整条 48dp 命中区：触屏按横坐标定位节次，非触屏用下面的 customActions 逐节操作。
+            .height(48.dp)
             .pointerInput(ClassroomColumns) {
                 detectTapGestures(
                     onPress = { offset ->
@@ -371,18 +397,24 @@ private fun SectionCells(
                         }
                     },
                 )
+            }
+            .semantics(mergeDescendants = true) {
+                // 读屏拿不到横坐标手势，用状态摘要 + 逐节具名操作提供相同信息与动作。
+                contentDescription = sectionSummary(sections, mySections)
+                customActions = (1..ClassroomColumns).map { section ->
+                    CustomAccessibilityAction(
+                        "第 $section 节，${sectionState(sections, mySections, section).label()}",
+                    ) {
+                        currentClick(section)
+                        true
+                    }
+                }
             },
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(ClassroomCellStyle.Gap)) {
             for (section in 1..ClassroomColumns) {
-                val free = sections.getOrNull(section - 1)
-                val state = when {
-                    free == null -> ClassroomCellState.Unknown
-                    free && section in mySections -> ClassroomCellState.Mine
-                    free -> ClassroomCellState.Free
-                    else -> ClassroomCellState.Occupied
-                }
+                val state = sectionState(sections, mySections, section)
                 val scale by animateFloatAsState(
                     targetValue = if (pressedSection == section) 0.98f else 1f,
                     animationSpec = motion.springSnappy(),
@@ -400,19 +432,29 @@ private fun ClassroomCell(state: ClassroomCellState, modifier: Modifier = Modifi
     val base = Modifier
         .size(ClassroomCellStyle.Size)
         .then(modifier)
-    val outline = MaterialTheme.colorScheme.outlineVariant
+    // 状态色含义不变：空闲=白底描边、有课=灰底、我的课=主色、未知=虚线空心。
+    // 10dp 方块上的占用与未知改为更高对比的描边/纹理，保证非文本图形达到 3:1。
     when (state) {
         ClassroomCellState.Free -> Box(
             base
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .border(ClassroomCellStyle.BorderWidth, outline, shape),
+                .border(
+                    ClassroomCellStyle.BorderWidth,
+                    MaterialTheme.colorScheme.outline,
+                    shape,
+                ),
         )
 
         ClassroomCellState.Occupied -> Box(
             base
                 .clip(shape)
-                .background(MaterialTheme.colorScheme.onSurface.withAlpha(ClassroomCellStyle.OccupiedAlpha)),
+                .background(MaterialTheme.colorScheme.onSurface.withAlpha(ClassroomCellStyle.OccupiedAlpha))
+                .border(
+                    ClassroomCellStyle.ContrastBorderWidth,
+                    MaterialTheme.colorScheme.onSurfaceVariant,
+                    shape,
+                ),
         )
 
         ClassroomCellState.Mine -> Box(
@@ -424,10 +466,10 @@ private fun ClassroomCell(state: ClassroomCellState, modifier: Modifier = Modifi
         ClassroomCellState.Unknown -> Box(
             base.drawBehind {
                 drawRoundRect(
-                    color = outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     cornerRadius = CornerRadius(ClassroomCellStyle.Corner.toPx()),
                     style = Stroke(
-                        width = ClassroomCellStyle.BorderWidth.toPx(),
+                        width = ClassroomCellStyle.ContrastBorderWidth.toPx(),
                         pathEffect = PathEffect.dashPathEffect(
                             floatArrayOf(2.dp.toPx(), 1.5.dp.toPx()),
                         ),
@@ -439,20 +481,35 @@ private fun ClassroomCell(state: ClassroomCellState, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun FailureRow(count: Int, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+internal fun FailureRow(
+    count: Int,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    failedBuildings: List<String> = emptyList(),
+) {
     Row(
         modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            "$count 栋查询失败",
-            style = caption2Style(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        PrismTextButton(onClick = onRetry) { Text("重试") }
+        Column(Modifier.weight(1f)) {
+            Text(
+                "$count 栋查询失败",
+                style = caption2Style(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (failedBuildings.isNotEmpty()) {
+                Text(
+                    failedBuildings.joinToString("、"),
+                    style = caption2Style(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        PrismTextButton(onClick = onRetry) { Text("重试失败楼栋") }
     }
 }
 
@@ -474,8 +531,6 @@ internal fun FilteredEmptyState(onClear: () -> Unit) {
 @Composable
 internal fun NoClassroomsState(
     allBuildings: Boolean,
-    failureCount: Int,
-    onRetry: () -> Unit,
 ) {
     Column(
         Modifier.fillMaxWidth(),
@@ -486,7 +541,6 @@ internal fun NoClassroomsState(
             title = if (allBuildings) "所选教学楼暂无教室数据" else "该教学楼暂无教室数据",
             subtitle = "请更换日期或教学楼",
         )
-        if (failureCount > 0) FailureRow(count = failureCount, onRetry = onRetry)
     }
 }
 

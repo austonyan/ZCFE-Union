@@ -57,6 +57,7 @@ import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.caption2Style
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -214,13 +215,16 @@ fun FreeClassroomsScreen(
 
     // 全部楼栋时按 6 并发分批查询，单栋失败不阻塞整体。
     LaunchedEffect(dateIso, buildingId, buildings, roomReloadTick) {
+        // 查询用启动时的日期快照：切日期/楼栋会取消旧请求，结果与失败都必须落回旧日期键位，
+        // 否则取消后的写入会让新日期的 pending 跳过未完成楼栋。
+        val queryDate = dateIso
         if (buildings.isEmpty()) {
             // 楼栋列表在查询途中被清空（如刷新失败）时，别让 loading 卡在 true。
             loading = false
             return@LaunchedEffect
         }
         val targets = if (buildingId.isBlank()) buildings else buildings.filter { it.dm == buildingId }
-        val pending = targets.filter { (it.dm to dateIso) !in results && (it.dm to dateIso) !in failures }
+        val pending = targets.filter { (it.dm to queryDate) !in results && (it.dm to queryDate) !in failures }
         if (pending.isEmpty()) {
             loading = false
             return@LaunchedEffect
@@ -232,12 +236,15 @@ fun FreeClassroomsScreen(
                 launch {
                     semaphore.withPermit {
                         try {
-                            results[building.dm to dateIso] = jw.freeClassrooms(dateIso, building.dm)
-                            failures.remove(building.dm to dateIso)
+                            results[building.dm to queryDate] = jw.freeClassrooms(queryDate, building.dm)
+                            failures.remove(building.dm to queryDate)
+                        } catch (e: CancellationException) {
+                            // 取消不落失败记录：正常取消不能被当成这栋楼查询失败。
+                            throw e
                         } catch (e: AppError) {
-                            failures[building.dm to dateIso] = e.userMessage
+                            failures[building.dm to queryDate] = e.userMessage
                         } catch (e: Exception) {
-                            failures[building.dm to dateIso] = "教室查询失败：${e.userFacingMessage()}"
+                            failures[building.dm to queryDate] = "教室查询失败：${e.userFacingMessage()}"
                         }
                     }
                 }
@@ -389,6 +396,12 @@ fun FreeClassroomsScreen(
                 val finishedCount = targetBuildings.count { building ->
                     (building.dm to shownDate) in results || (building.dm to shownDate) in failures
                 }
+                val successCount = targetBuildings.count { building ->
+                    (building.dm to shownDate) in results
+                }
+                // 全部楼栋都失败时交给整屏错误态，避免公共失败条与错误态重复占位。
+                val showFailureBanner = shownFailures.isNotEmpty() &&
+                    !(shownRooms.isEmpty() && shownFailures.size == targetBuildings.size)
                 val matchingGroups = shownGroups.map { (building, rooms) ->
                     building to rooms.filter { room ->
                         sectionFilters.isEmpty() || sectionFilters.all { section ->
@@ -416,12 +429,24 @@ fun FreeClassroomsScreen(
                         .fillMaxSize()
                         .animateContentSize(motion.tween(PrismMotion.Quick)),
                 ) {
-                    if (buildingId.isBlank() && buildings.isNotEmpty() && awaiting && loading) {
+                    // 汇总说明成功查询范围：部分失败时仍能看出哪些楼栋已经查过。
+                    if (targetBuildings.isNotEmpty() && (awaiting || shownFailures.isNotEmpty())) {
                         Text(
-                            "已查 $finishedCount/${targetBuildings.size} 栋",
+                            "已查 $finishedCount/${targetBuildings.size} 栋 · 成功 $successCount 栋" +
+                                if (awaiting) "（查询中）" else "",
                             style = caption2Style(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                        )
+                    }
+                    // 失败数量与失败楼栋重试入口放在结果区公共位置：列表、筛选无结果、全部空闲卡片都能看到。
+                    if (showFailureBanner) {
+                        FailureRow(
+                            count = shownFailures.size,
+                            onRetry = retryFailed,
+                            failedBuildings = shownFailures.keys.mapNotNull { key ->
+                                buildings.firstOrNull { it.dm == key.first }?.name
+                            },
                         )
                     }
                     if (matchingRooms.isNotEmpty()) {
@@ -469,18 +494,18 @@ fun FreeClassroomsScreen(
 
                         shownRooms.isEmpty() && shownFailures.isNotEmpty() -> PrismErrorState(
                             message = shownFailures.values.firstOrNull() ?: "",
-                            hint = "部分楼栋查询失败，请稍后重试",
+                            hint = if (shownFailures.size == targetBuildings.size) {
+                                "所有楼栋查询失败，请稍后重试"
+                            } else {
+                                "部分楼栋查询失败，请稍后重试"
+                            },
                             onRetry = retryFailed,
                         )
 
                         matchingRooms.isEmpty() -> if (shownRooms.isNotEmpty()) {
                             FilteredEmptyState(onClear = clearClassroomFilters)
                         } else {
-                            NoClassroomsState(
-                                allBuildings = buildingId.isBlank(),
-                                failureCount = shownFailures.size,
-                                onRetry = retryFailed,
-                            )
+                            NoClassroomsState(allBuildings = buildingId.isBlank())
                         }
 
                         showAllFree -> AllFreeCard(
@@ -498,8 +523,6 @@ fun FreeClassroomsScreen(
                                 filtered = sectionFilters.isNotEmpty(),
                                 filterLabel = filterLabel,
                                 mySections = mySections,
-                                failureCount = shownFailures.size,
-                                onRetryFailures = retryFailed,
                                 onCellClick = { room, section ->
                                     val time = sectionTimes.firstOrNull { it.section == section }
                                     val parts = buildList {
