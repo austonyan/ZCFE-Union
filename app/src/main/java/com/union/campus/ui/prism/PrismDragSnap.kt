@@ -109,7 +109,16 @@ fun Modifier.followDrag(
             orientation = axis,
             state = dragState,
             onDragStarted = { onDragStart() },
-            onDragStopped = { velocity -> settle.set(scope.launch { onSettle(velocity) }) },
+            onDragStopped = { velocity ->
+                settle.set(
+                    scope.launch {
+                        // 与 followDragFloat 同一条规矩：被取消的旧吸附彻底结束前，
+                        // 本次吸附不再开始写同一个动画器。
+                        settle.awaitIdle()
+                        onSettle(velocity)
+                    },
+                )
+            },
         ),
     )
 }

@@ -84,6 +84,7 @@ import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRecordEntry
 import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRefreshButton
+import com.union.campus.ui.prism.prismRecordGroup
 import com.union.campus.ui.prism.prismRecordItems
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
@@ -272,11 +273,19 @@ fun ShowerOrdersScreen(
     UnionScreenScaffold(title = "消费记录", onBack = onBack, modifier = modifier) { padding ->
         // 分页会不断追加记录：整页改由 LazyColumn 承载统计、明细行和尾项，
         // 只组合可见行；不再把整表放进 verticalScroll、也不再对整表做高度动画。
+        // 行是同一集合的成员（原 PrismRecordTable 会自动补集合语义），
+        // 改惰性渲染后要自己挂上，读屏才会按「第 N 项，共 M 项」播报。
+        val recordGroup = if (orders.isEmpty()) {
+            Modifier
+        } else {
+            Modifier.prismRecordGroup(count = orders.size, selectable = false)
+        }
         LazyColumn(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp)
+                .then(recordGroup),
         ) {
             when {
                 orders.isEmpty() && loading -> item {
