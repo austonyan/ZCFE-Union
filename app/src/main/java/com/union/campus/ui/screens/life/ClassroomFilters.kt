@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -36,6 +37,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.TimeText
@@ -193,6 +197,8 @@ internal fun FilterPill(
     modifier: Modifier = Modifier,
     onClear: (() -> Unit)? = null,
     fillWidth: Boolean = false,
+    toggleable: Boolean = false,
+    accessibleLabel: String? = null,
 ) {
     val haptics = rememberPrismHaptics()
     val shape = remember { PrismShape(Float.MAX_VALUE) }
@@ -220,14 +226,38 @@ internal fun FilterPill(
                     .then(if (fillWidth) Modifier.weight(1f) else Modifier)
                     .heightIn(min = 48.dp)
                     .clip(shape)
-                    .clickable(
-                        interactionSource = pillInteraction,
-                        indication = LocalIndication.current,
-                        role = Role.Button,
-                    ) {
-                        haptics.select()
-                        onClick()
-                    }
+                    .then(
+                        if (toggleable) {
+                            // 节次多选：复选框角色，读屏能播报“已选中/未选中”，名称是“第 N 节”。
+                            Modifier
+                                .toggleable(
+                                    value = selected,
+                                    role = Role.Checkbox,
+                                    interactionSource = pillInteraction,
+                                    indication = LocalIndication.current,
+                                ) {
+                                    haptics.select()
+                                    onClick()
+                                }
+                                .semantics {
+                                    if (accessibleLabel != null) contentDescription = accessibleLabel
+                                }
+                        } else {
+                            // 打开筛选面板的按钮：声明当前是“已筛选”还是“未筛选”。
+                            Modifier
+                                .clickable(
+                                    interactionSource = pillInteraction,
+                                    indication = LocalIndication.current,
+                                    role = Role.Button,
+                                ) {
+                                    haptics.select()
+                                    onClick()
+                                }
+                                .semantics {
+                                    stateDescription = if (selected) "已筛选" else "未筛选"
+                                }
+                        },
+                    )
                     .prismPressScale(pillInteraction)
                     .padding(
                         start = 14.dp,
@@ -302,6 +332,7 @@ internal fun SectionFilterSheet(
                             selected = draft == sections,
                             onClick = { draft = if (draft == sections) emptySet() else sections },
                             fillWidth = true,
+                            toggleable = true,
                         )
                     }
                 }
@@ -320,6 +351,8 @@ internal fun SectionFilterSheet(
                                     draft = if (section in draft) draft - section else draft + section
                                 },
                                 fillWidth = true,
+                                toggleable = true,
+                                accessibleLabel = "第 $section 节",
                             )
                         }
                     }
