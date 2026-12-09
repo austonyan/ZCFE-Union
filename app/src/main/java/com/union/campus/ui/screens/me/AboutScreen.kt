@@ -81,14 +81,37 @@ import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 
 private sealed interface UpdateDownloadState {
     data object Idle : UpdateDownloadState
     data class Downloading(val downloaded: Long, val total: Long) : UpdateDownloadState
+
+    /** 取消中：已请求取消，等旧任务真正结束后才回到 Idle，期间禁止重试。 */
+    data object Cancelling : UpdateDownloadState
+
+    /** 下载失败：网络或 IO 问题，保留下载句柄以便原地重试。 */
+    data class DownloadFailed(val reason: String) : UpdateDownloadState
+
+    /** 缺少安装权限：需要用户先允许「安装未知应用」。 */
+    data class InstallPermissionRequired(val reason: String) : UpdateDownloadState
+
+    /** 安装器启动失败：下载已成功，但拉起系统安装器失败。 */
+    data class InstallStartupFailed(val reason: String) : UpdateDownloadState
 }
+
+/** 面板内失败反馈：把下载错误、安装权限、安装启动失败统一读成「原因」文案。 */
+private val UpdateDownloadState.failureReason: String?
+    get() = when (this) {
+        is UpdateDownloadState.DownloadFailed -> reason
+        is UpdateDownloadState.InstallPermissionRequired -> reason
+        is UpdateDownloadState.InstallStartupFailed -> reason
+        else -> null
+    }
 
 /** 关于：版本与检查更新、外部链接、作者版权、数据来源与开源许可入口。 */
 @Composable
@@ -105,6 +128,8 @@ fun AboutScreen(
     var downloadState by remember { mutableStateOf<UpdateDownloadState>(UpdateDownloadState.Idle) }
     // 保存下载协程：面板里的「取消下载」据此真正取消下载，而不是只能干等。
     var downloadJob by remember { mutableStateOf<Job?>(null) }
+    // 保存底层 Call：取消下载时据此 call.cancel()，让阻塞的 execute/读流立即返回。
+    var downloadCall by remember { mutableStateOf<Call?>(null) }
 
     // 品牌卡外圈扫光：主题色沿 conic 渐变绕卡旋转；卡内保持纯色。
     // 默认 Teal 主题的 primary/secondary/tertiary 色相与明度都太接近，整圈扫光会读成
@@ -171,54 +196,94 @@ fun AboutScreen(
     }
 
     fun downloadAndInstall(release: AppRelease) {
-        if (downloadState is UpdateDownloadState.Downloading) return
+        // 取消/下载中都不允许再次发起：等待旧任务真正结束（Cancelling → Idle）后再开放重试。
+        if (downloadState is UpdateDownloadState.Downloading ||
+            downloadState is UpdateDownloadState.Cancelling
+        ) {
+            return
+        }
         if (!AppUpdateInstaller.canInstallPackages(context)) {
             val opened = AppUpdateInstaller.openInstallPermissionSettings(context)
-            if (opened) {
-                messenger.info("请允许本应用安装未知应用，然后再次点击「下载并安装」")
-            } else {
-                messenger.error("无法打开安装权限设置，请在系统设置中允许本应用安装未知应用")
-            }
+            downloadState = UpdateDownloadState.InstallPermissionRequired(
+                if (opened) {
+                    "请允许本应用安装未知应用，然后再次点击「下载并安装」"
+                } else {
+                    "无法打开安装权限设置，请在系统设置中允许本应用安装未知应用"
+                },
+            )
             return
         }
         downloadState = UpdateDownloadState.Downloading(downloaded = 0L, total = -1L)
         downloadJob = scope.launch {
             try {
                 val apk = withContext(Dispatchers.IO) {
-                    AppUpdateInstaller.downloadApk(context, release) { downloaded, total ->
+                    AppUpdateInstaller.downloadApk(
+                        context = context,
+                        release = release,
+                        onCall = { call -> downloadCall = call },
+                    ) { downloaded, total ->
                         withContext(Dispatchers.Main.immediate) {
-                            downloadState = UpdateDownloadState.Downloading(downloaded, total)
+                            // 已请求取消时，迟到的进度回调不再把状态拉回 Downloading。
+                            if (downloadState !is UpdateDownloadState.Cancelling) {
+                                downloadState = UpdateDownloadState.Downloading(downloaded, total)
+                            }
                         }
                     }
                 }
-                latestRelease = null
-                downloadState = UpdateDownloadState.Idle
-                AppUpdateInstaller.install(context, apk)
+                // 下载成功后先尝试启动安装；只有真正拉起安装器才关闭面板，失败则留在面板内反馈。
+                try {
+                    AppUpdateInstaller.install(context, apk)
+                    latestRelease = null
+                    downloadState = UpdateDownloadState.Idle
+                } catch (e: Exception) {
+                    downloadState = UpdateDownloadState.InstallStartupFailed(
+                        "安装启动失败：${e.message ?: "请稍后重试"}",
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                downloadState = UpdateDownloadState.Idle
-                messenger.error("更新下载失败，请稍后重试")
+                // 取消驱动也会抛出 IOException，此时不要误报为下载失败。
+                if (downloadState !is UpdateDownloadState.Cancelling) {
+                    downloadState = UpdateDownloadState.DownloadFailed(
+                        "更新下载失败：${e.message ?: "请稍后重试"}",
+                    )
+                }
             } finally {
                 // 只清理自己这一个任务：取消后立刻重新下载时，不能把新任务的句柄一起清掉。
                 if (downloadJob === currentCoroutineContext()[Job]) downloadJob = null
+                downloadCall = null
             }
         }
     }
 
-    /** 取消下载：协程取消后下载循环在下一个进度回调处终止，面板回到可关闭的正常态。 */
+    /** 取消下载：先取消底层 Call 让阻塞读立即返回，等旧任务真正结束后再开放重试。 */
     fun cancelDownload() {
-        downloadJob?.cancel()
-        downloadJob = null
-        downloadState = UpdateDownloadState.Idle
+        val job = downloadJob ?: return
+        if (downloadState is UpdateDownloadState.Cancelling) return
+        downloadState = UpdateDownloadState.Cancelling
+        // 先取消 Call：阻塞的 execute/读流会立即抛 IOException 退出，旧任务不再继续写临时文件。
+        downloadCall?.cancel()
+        job.cancel()
+        // 等待旧任务真正结束（cancelAndJoin）后再回到 Idle，避免新旧下载竞争同一临时文件。
+        scope.launch {
+            job.cancelAndJoin()
+            if (downloadJob === job) downloadJob = null
+            downloadCall = null
+            downloadState = UpdateDownloadState.Idle
+        }
     }
 
     latestRelease?.let { release ->
         PrismSnapSheet(
             visible = true,
             onDismiss = {
-                if (downloadState !is UpdateDownloadState.Downloading) {
+                // 下载/取消中不允许关闭面板，避免状态还在跑却丢失句柄。
+                if (downloadState !is UpdateDownloadState.Downloading &&
+                    downloadState !is UpdateDownloadState.Cancelling
+                ) {
                     latestRelease = null
+                    downloadState = UpdateDownloadState.Idle
                 }
             },
             paneTitle = "发现新版本 v${release.version}",
@@ -453,19 +518,26 @@ private fun UpdateReleaseSheet(
     // maxValue 为 Int.MAX_VALUE 表示还没量过内容，先不显示，避免入场时闪一下。
     val notesCanScroll = notesScroll.maxValue != Int.MAX_VALUE && notesScroll.canScrollForward
     val downloading = downloadState is UpdateDownloadState.Downloading
+    val cancelling = downloadState is UpdateDownloadState.Cancelling
     val downloaded = (downloadState as? UpdateDownloadState.Downloading)?.downloaded ?: 0L
     val total = (downloadState as? UpdateDownloadState.Downloading)?.total ?: -1L
     // total > 0 时才有确定进度可画；服务器没给文件大小时退回不定进度，文案保留「正在下载…」。
     val knownProgress = total > 0L
+    // 面板内失败反馈：下载错误 / 安装权限 / 安装启动失败的原因，直接显示在按钮附近。
+    val failureReason = downloadState.failureReason
+    val busy = downloading || cancelling
     val progressText = when {
         downloadState is UpdateDownloadState.Downloading && knownProgress ->
             "正在下载 ${((downloaded * 100) / total).toInt().coerceIn(0, 100)}%"
         downloading -> "正在下载…"
+        cancelling -> "正在取消…"
         else -> null
     }
     val buttonText = when {
         release.apkUrl.isNullOrBlank() -> "暂无安装包"
         downloading -> "正在下载"
+        cancelling -> "正在取消…"
+        failureReason != null -> "重试"
         else -> "下载并安装"
     }
 
@@ -538,9 +610,17 @@ private fun UpdateReleaseSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        // 失败原因留在面板内、按钮上方：用户不用退出模态去全局找报错。
+        if (failureReason != null) {
+            Text(
+                failureReason,
+                style = footnoteStyle(),
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         PrismButton(
             onClick = onDownloadAndInstall,
-            enabled = !downloading && !release.apkUrl.isNullOrBlank(),
+            enabled = !busy && !release.apkUrl.isNullOrBlank(),
             loading = downloading,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -548,9 +628,13 @@ private fun UpdateReleaseSheet(
             Text(buttonText)
         }
         // 下载中必须留一个取消出口：否则面板被下载状态锁住，用户只能杀进程。
-        if (downloading) {
-            PrismTextButton(onClick = onCancelDownload, modifier = Modifier.fillMaxWidth()) {
-                Text("取消下载")
+        if (downloading || cancelling) {
+            PrismTextButton(
+                onClick = onCancelDownload,
+                enabled = downloading,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (cancelling) "正在取消…" else "取消下载")
             }
         }
     }

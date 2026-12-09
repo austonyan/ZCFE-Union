@@ -6,10 +6,12 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.union.campus.data.remote.HttpBase
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /** 下载并交给系统 Package Installer 安装应用更新。 */
@@ -41,11 +43,15 @@ object AppUpdateInstaller {
 
     /**
      * 下载 Release APK 到缓存目录。临时文件下载完成后才改名，避免安装半包文件。
+     * [onCall] 把本次下载的底层 [Call] 暴露给调用方：取消下载时据此 `call.cancel()`，
+     * 让阻塞的 `execute()`/读流立即抛出 IOException 退出，而不是干等。每个任务使用独立
+     * 临时文件名，取消后立即重试也不会和旧任务写进同一个 `.apk.part`。
      * [onProgress] 在主线程回调，total 为 -1 时表示服务器没有返回文件大小。
      */
     suspend fun downloadApk(
         context: Context,
         release: AppRelease,
+        onCall: (Call) -> Unit = {},
         onProgress: suspend (downloaded: Long, total: Long) -> Unit = { _, _ -> },
     ): File {
         val url = release.apkUrl?.takeIf { it.isNotBlank() }
@@ -53,45 +59,51 @@ object AppUpdateInstaller {
         val directory = File(context.cacheDir, UpdatesDirectory).apply { mkdirs() }
         val target = File(directory, "union-${release.version}.apk")
         if (target.isFile && target.length() > 0L) return target
-        val temporary = File(directory, "union-${release.version}.apk.part")
-        temporary.delete()
+        // 每个下载任务隔离临时文件：按任务唯一名生成，旧任务尚未结束时新任务不会复写同一份。
+        val temporary = File(directory, "union-${release.version}-${UUID.randomUUID()}.apk.part")
 
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/octet-stream")
             .header("User-Agent", "ZCFE-Union (Android)")
             .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("下载失败：HTTP ${response.code}")
-            val body = response.body
-            val total = body.contentLength()
-            var downloaded = 0L
-            var reported = 0L
-            body.byteStream().use { input ->
-                temporary.outputStream().buffered().use { output ->
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                        downloaded += count
-                        if (downloaded == total || downloaded - reported >= ProgressStep) {
-                            reported = downloaded
-                            onProgress(downloaded, total)
+        val call = client.newCall(request)
+        onCall(call)
+        try {
+            call.execute().use { response ->
+                if (!response.isSuccessful) throw IOException("下载失败：HTTP ${response.code}")
+                val body = response.body
+                val total = body.contentLength()
+                var downloaded = 0L
+                var reported = 0L
+                body.byteStream().use { input ->
+                    temporary.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            downloaded += count
+                            if (downloaded == total || downloaded - reported >= ProgressStep) {
+                                reported = downloaded
+                                onProgress(downloaded, total)
+                            }
                         }
                     }
                 }
             }
-        }
-        if (!temporary.isFile || temporary.length() <= 0L) {
+            if (!temporary.isFile || temporary.length() <= 0L) {
+                throw IOException("下载文件为空")
+            }
+            if (!temporary.renameTo(target)) {
+                throw IOException("下载文件保存失败")
+            }
+            return target
+        } catch (e: Exception) {
+            // 失败或取消都清理本任务的临时文件，避免残留与下一次下载竞争。
             temporary.delete()
-            throw IOException("下载文件为空")
+            throw e
         }
-        if (!temporary.renameTo(target)) {
-            temporary.delete()
-            throw IOException("下载文件保存失败")
-        }
-        return target
     }
 
     /** 使用 FileProvider 将缓存 APK 交给系统安装器。 */
