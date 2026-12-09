@@ -182,6 +182,14 @@ fun UnionApp(modifier: Modifier = Modifier) {
     LaunchedEffect(lockedPage, currentScreen?.route, startRoute.value) {
         val page = lockedPage ?: return@LaunchedEffect
         if (startRoute.value.isEmpty()) return@LaunchedEffect
+        // 预约锁定页有两个承载页：洗浴页与设备详情页都自带同一套全屏预约锁定页
+        // （服务端倒计时、到期处理与跨设备启动，见 ShowerDeviceScreens）。
+        // 已经停在其中一页时不再改写当前页，否则在设备详情页预约会立刻被顶回洗浴页，
+        // 用户正在看的详情与其自带的锁定流程一起丢失。
+        val hostRoute = currentScreen?.route
+        if (page == Screen.Shower && hostRoute != null && hostRoute in ReservationLockHosts) {
+            return@LaunchedEffect
+        }
         navigateToLocked(navController, page)
     }
 
@@ -782,6 +790,17 @@ private val OnboardingRoutes = setOf(
     Screen.BindElectric.route,
     Screen.BindElectricAdd.route,
     Screen.BindDone.route,
+)
+
+/**
+ * 自带全屏预约锁定页的路由：洗浴页与设备详情页。
+ *
+ * 两页都渲染 ShowerReservationScreen，各自靠「页面在组合里」维持倒计时与到期处理；
+ * 锁定期间已经停在其中一页时，不必（也不应该）再导航到另一个承载页。
+ */
+private val ReservationLockHosts = setOf(
+    Screen.Shower.route,
+    Screen.DeviceDetail.route,
 )
 
 /**
