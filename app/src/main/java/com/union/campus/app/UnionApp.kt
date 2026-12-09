@@ -124,11 +124,27 @@ fun UnionApp(modifier: Modifier = Modifier) {
         AppState.contentReady = true
     })
 
+    // 应用级锁定页：洗浴进行中落唯一的会话全屏页，存在预约落洗浴页承载的预约锁定页。
+    // 这两页都靠「页面在组合里」维持服务端剩余时间、倒计时与到期处理，所以任何入口
+    // （通知深链、进程恢复、普通导航）在锁定时都必须回到对应锁定页，不能停在别的页面上。
+    val lockedPage = when {
+        activeSession != null -> Screen.ShowerSession
+        reservation != null -> Screen.Shower
+        else -> null
+    }
+
     // 点系统通知进入时按 deepLink 落到对应页面。未完成引导时先保留、不丢弃；
     // 引导完成（起始页已是今天页，或本次会话里已离开引导流程）后，无论用户当前停在
     // 哪一页都消费一次——不再要求当前路由必须是今天页，否则从生活/教务页点通知会静默没反应。
+    // 锁定期间（预约/洗浴中）不消费：链接原样留着，先统一落到锁定页，解除后再消费。
     val pendingDeepLink = AppState.deepLink
-    LaunchedEffect(pendingDeepLink, currentScreen?.route, startRoute.value) {
+    LaunchedEffect(
+        pendingDeepLink,
+        currentScreen?.route,
+        startRoute.value,
+        activeSession,
+        reservation,
+    ) {
         val link = pendingDeepLink ?: return@LaunchedEffect
         // 返回栈还没就绪（起始页判定中或 NavHost 尚未挂载）时不动，避免在没设图的控制器上导航。
         val screen = currentScreen ?: return@LaunchedEffect
@@ -136,6 +152,9 @@ fun UnionApp(modifier: Modifier = Modifier) {
             screen.route !in OnboardingRoutes
         // 仍在引导/绑定流程里：继续暂存，等进入主界面后再消费。
         if (!onboardingDone) return@LaunchedEffect
+        // 预约/会话锁定中：先让锁定页接住，深链留在 AppState 里等解锁后再消费。
+        // 否则预约全屏页会被深链顶掉，倒计时与到期处理失去承载。
+        if (lockedPage != null) return@LaunchedEffect
         AppState.deepLink = null
         val target = when (link) {
             "electric" -> Screen.Electric
@@ -143,21 +162,27 @@ fun UnionApp(modifier: Modifier = Modifier) {
             "timetable" -> Screen.Timetable
             "exams" -> Screen.Exams
             "evaluation" -> Screen.Evaluation
+            // 生活小组件洗浴卡发的 today：之前没有映射，清空后静默忽略，应用停在原页。
+            "today" -> Screen.Today
             else -> null
         }
-        // 已经在目标页就不重复导航，避免同一个页面被叠两层。
-        if (target != null && screen.route != target.route) {
-            navController.navigate(target.route) { launchSingleTop = true }
+        when {
+            // 无法识别的链接已清空，不再挂着等下一次。
+            target == null -> return@LaunchedEffect
+            // tab 目标走统一入口：已在目标页不重复、返回栈里有就退回、否则按去重+恢复状态导航。
+            target in Screen.Tabs -> navigateToTab(navController, target)
+            // 已经在目标页就不重复导航，避免同一个页面被叠两层。
+            screen.route == target.route -> return@LaunchedEffect
+            else -> navController.navigate(target.route) { launchSingleTop = true }
         }
     }
 
-    // 洗浴进行中始终回到唯一全屏页：任何入口/进程恢复都落到 ShowerSession。
-    // 当前已是该路由时不重复导航，避免 LaunchedEffect 与页面回退互相拉扯。
-    LaunchedEffect(activeSession, currentScreen?.route, startRoute.value) {
-        if (activeSession == null) return@LaunchedEffect
+    // 洗浴进行中 / 预约锁定期间始终回到唯一锁定页：通知、进程恢复和普通导航一并覆盖。
+    // Effect 依赖纳入 reservation 与 activeSession：锁定出现时接管当前页，解除后不再把用户拖回该页。
+    LaunchedEffect(lockedPage, currentScreen?.route, startRoute.value) {
+        val page = lockedPage ?: return@LaunchedEffect
         if (startRoute.value.isEmpty()) return@LaunchedEffect
-        if (currentScreen?.route == Screen.ShowerSession.route) return@LaunchedEffect
-        navController.navigate(Screen.ShowerSession.route) { launchSingleTop = true }
+        navigateToLocked(navController, page)
     }
 
     PrismNavigationScaffold(
@@ -166,6 +191,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
         current = currentScreen,
         onSelect = { tab ->
             // 预约/洗浴锁定期间忽略 tab 选择，避免从底部导航绕开全屏页。
+            // 即便这里被漏过，上面的应用级守卫也会把用户带回对应锁定页。
             when {
                 activeSession != null -> messenger.warning("洗浴中，请先结束")
                 reservation != null -> messenger.warning("已预约，请先启动设备或取消预约")
@@ -757,6 +783,16 @@ private val OnboardingRoutes = setOf(
     Screen.BindElectricAdd.route,
     Screen.BindDone.route,
 )
+
+/**
+ * 锁定页导航：已在目标页不动；返回栈里已有该页就退回它（把被详情/深链顶掉的锁定页
+ * 重新接上），否则新起一页。这样同一锁定页不会被叠成两层，也不依赖调用方的当前路由。
+ */
+private fun navigateToLocked(navController: NavHostController, target: Screen) {
+    if (navController.currentDestination?.route == target.route) return
+    if (navController.popBackStack(target.route, inclusive = false)) return
+    navController.navigate(target.route) { launchSingleTop = true }
+}
 
 private fun navigateToTab(navController: NavHostController, tab: Screen) {
     if (navController.currentDestination?.route == tab.route) return

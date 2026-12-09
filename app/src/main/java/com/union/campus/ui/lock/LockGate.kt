@@ -5,9 +5,14 @@ import android.content.SharedPreferences
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Text
@@ -21,6 +26,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,6 +136,14 @@ fun LockGate(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     AutoLockContent(cfg, modifier, content)
 }
 
+/**
+ * 业务子树的固定保存键。
+ *
+ * 锁定/解锁是同一段业务子树，只是锁屏期间停止渲染：用固定 key 而不是每次锁定生成新
+ * key，才能让解锁时按同一槽位把返回栈与各页输入取回来。
+ */
+private const val BusinessStateKey = "union.business"
+
 @Composable
 private fun AutoLockContent(
     config: AutoLockConfig,
@@ -140,6 +154,11 @@ private fun AutoLockContent(
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val current by rememberUpdatedState(config)
+
+    // 门控外持有业务子树的保存态：上锁时业务内容离开组合，若不留这一层，
+    // 解锁会重建整个导航树，回到起始页并丢掉详情、筛选、表单等可保存输入。
+    // holder 自身走 rememberSaveable，Activity 因配置变更重建时同样保留。
+    val businessStateHolder = rememberSaveableStateHolder()
 
     // 首次判定：冷启动时按落盘的离开时间，而不是 pausedAtMs 初值 0。
     // LockSession 用来抵抗配置变更（旋转等）导致的 Activity 重建。
@@ -249,7 +268,8 @@ private fun AutoLockContent(
         )
         return
     }
-    content()
+    // 锁定期间仍然不渲染业务内容（不给绕过的机会），只是把它的可保存状态留在 holder 里。
+    businessStateHolder.SaveableStateProvider(BusinessStateKey) { content() }
 }
 
 /** 等到下次 RESUMED（已经处于该状态则立刻返回）。 */
@@ -278,26 +298,38 @@ private fun LockedScreen(
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
+    // 短窗口 + 大字号时图标、标题、长验证错误和两个出口会超过一屏：整页可滚动，
+    // 内容不足一屏时仍居中，超出时从顶部排布，两个出口始终能滚到（也才能被聚焦到达）。
+    BoxWithConstraints(
         modifier
             .fillMaxSize()
             .background(surfaceColorOf(SurfaceLevel.Page))
             .systemBarsPadding(),
-        contentAlignment = Alignment.Center,
     ) {
-        NullStatus(
-            icon = Icons.Outlined.Lock,
-            title = "应用已锁定",
-            subtitle = hint ?: "离开超过 $minutes 分钟，需验证身份。",
-            action = {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    PrismButton(onClick = onUnlock, loading = prompting) { Text("验证身份") }
-                    PrismTextButton(onClick = onExit, enabled = !prompting) { Text("退出应用") }
-                }
-            },
-        )
+        val viewportHeight = maxHeight
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                // 至少占满一屏：内容短时仍按居中排布，长时按内容自然高度从顶部开始。
+                .heightIn(min = viewportHeight),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            NullStatus(
+                icon = Icons.Outlined.Lock,
+                title = "应用已锁定",
+                subtitle = hint ?: "离开超过 $minutes 分钟，需验证身份。",
+                action = {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        PrismButton(onClick = onUnlock, loading = prompting) { Text("验证身份") }
+                        PrismTextButton(onClick = onExit, enabled = !prompting) { Text("退出应用") }
+                    }
+                },
+            )
+        }
     }
 }
