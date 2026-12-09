@@ -159,6 +159,9 @@ fun PrismSnapSheet(
      * 拖动阶段只改状态、不启动动画，松手后由 [settle] 统一吸附。
      */
     fun dragBy(deltaPx: Float): Float {
+        // 退场期间冻结高度：面板已经在按 progress 下滑，此时任何拖动/惯性都不该再改 fraction，
+        // 否则就是注释里要避免的「吸附与下滑叠加」。
+        if (!visible) return 0f
         val current = fraction.floatValue * rootHeight
         val target = (current + deltaPx).coerceIn(minPx, maxPx)
         val consumed = target - current
@@ -173,6 +176,8 @@ fun PrismSnapSheet(
 
     /** 吸附到档位：拖动期间的即时高度先落地，再统一动画过去。 */
     fun settle(target: Float) {
+        // 退场已经在跑：退出路径只取消了旧弹簧，这里再拦一次，避免退场途中又启动新的吸附。
+        if (!visible) return
         val destination = target.coerceIn(SnapSheetDefaults.Half, SnapSheetDefaults.Full)
         settleJob?.cancel()
         settleJob = null
@@ -203,7 +208,9 @@ fun PrismSnapSheet(
         )
     }
 
-    val scrollConnection = remember(rootHeight, minPx, maxPx, motion.enabled) {
+    // visible / detentBiasPx 也在键里：连接对象会被 remember 住，若不重建，闭包里的
+    // 「是否已退场」和松手偏置会一直是首次组合时的旧值。
+    val scrollConnection = remember(rootHeight, minPx, maxPx, motion.enabled, visible, detentBiasPx) {
         object : NestedScrollConnection {
             // 上滑：面板未到最高档时先撑满面板，剩下的才交给内容滚动。
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {

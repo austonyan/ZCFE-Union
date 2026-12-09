@@ -195,9 +195,10 @@ fun AboutScreen(
                         }
                     }
                 }
-                // 交给系统安装器后收起面板：只关显示，退出动画期间仍保留发布信息。
+                // 交给系统安装器后收起面板：只关显示，退出动画期间仍保留发布信息与「下载完成」
+                // 状态。若此刻就把 downloadState 复位，面板退场途中会重新露出可点击的
+                // 「下载并安装」，用户还能再点一次、重复下载安装同一个包；清状态留到 onHidden。
                 updateSheetVisible = false
-                downloadState = UpdateDownloadState.Idle
                 AppUpdateInstaller.install(context, apk)
             } catch (e: CancellationException) {
                 throw e
@@ -231,7 +232,12 @@ fun AboutScreen(
             paneTitle = "发现新版本 v${release.version}",
             // 更新说明可能很长：默认直接展开整页，避免半屏里只露出前几条、还要先上滑。
             startAt = SnapSheetDefaults.Full,
-            onHidden = { shownRelease = null },
+            // 退场播完才清发布信息与下载状态：退场途中继续用「下载完成」渲染，
+            // 面板真正离开组合后再回到可重新下载的初始态。
+            onHidden = {
+                shownRelease = null
+                downloadState = UpdateDownloadState.Idle
+            },
         ) {
             UpdateReleaseSheet(
                 release = release,
