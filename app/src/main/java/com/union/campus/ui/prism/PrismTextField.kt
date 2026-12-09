@@ -26,7 +26,10 @@ fun PrismTextField(
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
+    /** 正常状态下的说明（例如「验证码已发送」）；出错时不显示，避免把状态说明当错误播报。 */
     supportingText: String? = null,
+    /** 校验/请求失败时真正的修正原因；只有它在错误态展示并作为 semantics.error 播报。 */
+    errorText: String? = null,
     isError: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     /** 键盘动作回调；默认由 Compose 自己处理（如默认隐藏键盘）。 */
@@ -42,6 +45,8 @@ fun PrismTextField(
 ) {
     val shape = prismShape(PrismShapeRole.Field)
     val container = surfaceColorOf(SurfaceLevel.Card)
+    // 错误态只说修正原因，正常态才说字段说明：两者混用会把「验证码已发送」播报成错误。
+    val helper = if (isError) errorText ?: supportingText else supportingText
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -51,14 +56,14 @@ fun PrismTextField(
             .then(if (contentType != null) Modifier.contentType(contentType) else Modifier)
             // 让 TalkBack 读出「错在哪」，而不只是通用 Invalid input。
             .semantics {
-                if (isError) supportingText?.let { this.error(it) }
+                if (isError) helper?.let { this.error(it) }
             },
         label = { Text(label) },
         leadingIcon = leadingIcon?.let { icon ->
             { Icon(icon, contentDescription = null) }
         },
         trailingIcon = trailingIcon,
-        supportingText = supportingText?.let { text ->
+        supportingText = helper?.let { text ->
             {
                 Text(
                     text = text,

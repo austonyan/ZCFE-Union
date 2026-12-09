@@ -89,4 +89,16 @@ class AppErrorCopyTest {
         assertEquals(reason, error.userMessage)
         assertEquals(null, error.debugDetail)
     }
+
+    /** 验证码错误不能借用「账号或密码不正确」，否则用户会去改本来正确的密码。 */
+    @Test
+    fun invalidCaptchaHasItsOwnActionableCopy() {
+        val raw = "<div id=\"msg\">验证码错误</div>"
+        val error = AppError.InvalidCaptcha(AppError.Module.JW, raw)
+        assertEquals("教务图形验证码不正确，请重新输入", error.userFacingMessage())
+        assertFalse(error.userMessage == AppError.BadCredentials(AppError.Module.JW).userMessage)
+        // 服务端原文只留在 debugDetail（进日志），不上屏。
+        assertEquals(raw, error.debugDetail)
+        assertFalse(error.userFacingMessage().contains("<"))
+    }
 }

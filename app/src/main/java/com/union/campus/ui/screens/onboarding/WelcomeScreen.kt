@@ -1,12 +1,14 @@
 package com.union.campus.ui.screens.onboarding
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +28,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.PrismButton
@@ -67,30 +72,14 @@ fun WelcomeScreen(
             description = "可全部跳过，之后在凭证中心补绑。",
             icon = Icons.Rounded.School,
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PlatformBadges(
             listOf(
                 Icons.Rounded.School to "教务",
                 Icons.AutoMirrored.Rounded.Assignment to "学习通",
                 Icons.Rounded.Shower to "洗浴",
                 Icons.Rounded.Bolt to "电费",
-            ).forEach { (icon, label) ->
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ) {
-                    Column(
-                        Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(icon, null, Modifier.size(20.dp))
-                        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                    }
-                }
-            }
-        }
+            ),
+        )
 
         PrismButton(
             onClick = onStartBinding,
@@ -103,13 +92,74 @@ fun WelcomeScreen(
 
         PrismTextButton(
             onClick = onExplore,
+            // 大字号下标签会变高：48dp 只作为下限，实际高度由内容决定。
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp),
+                .heightIn(min = 48.dp),
         ) {
             Icon(Icons.Rounded.Explore, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text("暂不绑定")
+        }
+    }
+}
+
+/**
+ * 四个平台标签：按可用宽度和标签实测宽度选四列 / 两列 / 单列，
+ * 320dp 窗口、2.0 倍字号下标签不会被压成省略号。
+ */
+@Composable
+private fun PlatformBadges(
+    labels: List<Pair<ImageVector, String>>,
+    modifier: Modifier = Modifier,
+) {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val labelStyle = MaterialTheme.typography.labelLarge
+    val cellPadding = 8.dp
+    val spacing = 8.dp
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val widestLabel = labels.maxOf { (_, label) ->
+            measurer.measure(
+                text = label,
+                style = labelStyle,
+                maxLines = 1,
+                softWrap = false,
+            ).size.width
+        }
+        val cellWidth = with(density) { widestLabel.toDp() }.coerceAtLeast(20.dp) + cellPadding * 2
+        val columns = when {
+            (maxWidth - spacing * 3) / 4 >= cellWidth -> 4
+            (maxWidth - spacing) / 2 >= cellWidth -> 2
+            else -> 1
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+            labels.chunked(columns).forEach { row ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    row.forEach { (icon, label) ->
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ) {
+                            Column(
+                                Modifier.padding(horizontal = cellPadding, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Icon(icon, null, Modifier.size(20.dp))
+                                Text(label, style = labelStyle, maxLines = 1)
+                            }
+                        }
+                    }
+                    // 末行不足列数时补等宽占位，保持每格宽度与上一行一致。
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
         }
     }
 }

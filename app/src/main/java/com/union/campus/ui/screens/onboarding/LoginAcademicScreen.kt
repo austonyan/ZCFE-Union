@@ -3,6 +3,7 @@ package com.union.campus.ui.screens.onboarding
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,6 +43,7 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -96,6 +98,10 @@ fun LoginAcademicScreen(
     var captcha by rememberSaveable { mutableStateOf("") }
     var needCaptcha by rememberSaveable { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
+    // 字段校验原因与请求级错误分开：编辑字段时只清掉本字段的旧原因，不需要再提交一次。
+    var studentError by rememberSaveable { mutableStateOf<String?>(null) }
+    var passwordError by rememberSaveable { mutableStateOf<String?>(null) }
+    var captchaError by rememberSaveable { mutableStateOf<String?>(null) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var passwordVisible by remember { mutableStateOf(false) }
     var helpVisible by rememberSaveable { mutableStateOf(false) }
@@ -132,11 +138,17 @@ fun LoginAcademicScreen(
         }
     }
 
+    /** 校验并定位到首个错误字段；原因写到字段自己的 errorText 上。 */
     fun validate(): Boolean {
-        if (studentNo.isBlank()) { error = "请输入学号"; studentFocus.requestFocus(); return false }
-        if (password.isBlank()) { error = "请输入教务密码"; passwordFocus.requestFocus(); return false }
-        if (needCaptcha && captcha.isBlank()) { error = "请输入图形验证码"; captchaFocus.requestFocus(); return false }
-        return true
+        studentError = if (studentNo.isBlank()) "请输入学号" else null
+        passwordError = if (password.isBlank()) "请输入教务密码" else null
+        captchaError = if (needCaptcha && captcha.isBlank()) "请输入图形验证码" else null
+        return when {
+            studentError != null -> { studentFocus.requestFocus(); false }
+            passwordError != null -> { passwordFocus.requestFocus(); false }
+            captchaError != null -> { captchaFocus.requestFocus(); false }
+            else -> true
+        }
     }
 
     fun doLogin() {
@@ -152,17 +164,33 @@ fun LoginAcademicScreen(
                 onNext()
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: AppError) {
+            } catch (e: AppError.InvalidCaptcha) {
+                haptics.error()
+                // 原始服务端文案只进日志；提示固定为可读原因，并清空旧答案后换一张图。
+                e.logDebugDetail("LoginAcademic")
+                error = e.userMessage
+                needCaptcha = true
+                captcha = ""
+                captchaError = null
+                // 先解除 loading，refreshCaptcha 在请求进行中会拒绝刷新。
                 loading = false
+                refreshCaptcha()
+            } catch (e: AppError.Validation) {
+                haptics.error()
+                e.logDebugDetail("LoginAcademic")
+                error = e.userMessage
+                if (e.reason.contains("验证码")) {
+                    needCaptcha = true
+                    captcha = ""
+                    captchaError = null
+                    loading = false
+                    refreshCaptcha()
+                }
+            } catch (e: AppError) {
                 haptics.error()
                 // 原始异常细节只进日志；登录提示只展示可读原因，不拼 debugDetail。
                 e.logDebugDetail("LoginAcademic")
                 error = e.userMessage
-                if (e is AppError.Validation && e.reason.contains("验证码")) {
-                    needCaptcha = true
-                    captcha = ""
-                    refreshCaptcha()
-                }
             } catch (e: Exception) {
                 haptics.error()
                 error = "登录失败：${e.userFacingMessage()}"
@@ -224,6 +252,7 @@ fun LoginAcademicScreen(
                 value = studentNo,
                 onValueChange = {
                     studentNo = it
+                    studentError = null
                     needCaptcha = false
                     captcha = ""
                     captchaBitmap = null
@@ -232,7 +261,8 @@ fun LoginAcademicScreen(
                 label = "学号",
                 contentType = ContentType.Username,
                 modifier = Modifier.focusRequester(studentFocus),
-                isError = error != null && studentNo.isBlank(),
+                isError = studentError != null,
+                errorText = studentError,
                 leadingIcon = Icons.Rounded.Person,
                 enabled = !loading && !captchaLoading,
                 keyboardOptions = KeyboardOptions(
@@ -242,12 +272,17 @@ fun LoginAcademicScreen(
             )
             PrismTextField(
                 value = password,
-                onValueChange = { password = it },
+                onValueChange = {
+                    password = it
+                    passwordError = null
+                    error = null
+                },
                 label = "密码",
                 contentType = ContentType.Password,
                 modifier = Modifier.focusRequester(passwordFocus),
                 enabled = !loading,
-                isError = error != null && password.isBlank(),
+                isError = passwordError != null,
+                errorText = passwordError,
                 leadingIcon = Icons.Rounded.Lock,
                 visualTransformation = if (passwordVisible) {
                     VisualTransformation.None
@@ -273,42 +308,76 @@ fun LoginAcademicScreen(
                 ),
             )
             if (needCaptcha) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
+                // 窄屏或大字号时状态文字与刷新按钮上下排列，恢复动作不会被长文案挤出屏幕。
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    // 这里比较的是「去掉页面 16dp 边距后的内容宽度」，不是窗口宽度：
+                    // 横排实际需要 120dp 图片 + 12dp 间距 + 「刷新验证码」按钮 ≈ 230dp（1.0 字号），
+                    // 用 360dp 判定会让最常见的 360dp 宽手机永远走上下排列。
+                    val stacked = maxWidth < 260.dp || LocalDensity.current.fontScale >= 1.3f
                     // 图片取回来后交叉淡入替换"加载中"提示，不再闪一下。
-                    Crossfade(
-                        targetState = captchaBitmap,
-                        animationSpec = motion.tween(PrismMotion.Fast),
-                        label = "captcha-image",
-                    ) { bmp ->
-                        if (bmp != null) {
-                            Image(
-                                bitmap = bmp.asImageBitmap(),
-                                contentDescription = "图形验证码",
-                                modifier = Modifier.height(48.dp).width(120.dp),
-                            )
-                        } else {
-                            PrismAnimatedText(
-                                text = if (captchaLoading) "图形验证码加载中…" else "图形验证码加载失败，可刷新",
-                                style = footnoteStyle(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                    val captchaImage: @Composable (Modifier) -> Unit = { imageModifier ->
+                        Crossfade(
+                            targetState = captchaBitmap,
+                            modifier = imageModifier,
+                            animationSpec = motion.tween(PrismMotion.Fast),
+                            label = "captcha-image",
+                        ) { bmp ->
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = "图形验证码",
+                                    modifier = Modifier.height(48.dp).width(120.dp),
+                                )
+                            } else {
+                                PrismAnimatedText(
+                                    text = if (captchaLoading) "图形验证码加载中…" else "图形验证码加载失败，可刷新",
+                                    style = footnoteStyle(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
-                    PrismTextButton(onClick = { refreshCaptcha() }, enabled = !captchaLoading && !loading) {
-                        Text("刷新验证码")
+                    val refreshButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                        PrismTextButton(
+                            onClick = { refreshCaptcha() },
+                            modifier = buttonModifier,
+                            enabled = !captchaLoading && !loading,
+                        ) {
+                            Text("刷新验证码", maxLines = 1)
+                        }
+                    }
+                    if (stacked) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            captchaImage(Modifier.fillMaxWidth())
+                            refreshButton(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            captchaImage(Modifier.weight(1f))
+                            refreshButton(Modifier)
+                        }
                     }
                 }
                 PrismTextField(
                     value = captcha,
-                    onValueChange = { captcha = it },
+                    onValueChange = {
+                        captcha = it
+                        captchaError = null
+                        error = null
+                    },
                     label = "验证码",
                     modifier = Modifier.focusRequester(captchaFocus),
                     enabled = !loading && !captchaLoading,
-                    isError = error != null && captcha.isBlank(),
+                    isError = captchaError != null,
+                    errorText = captchaError,
+                    supportingText = if (captchaError == null) "按右侧图片输入，看不清可刷新" else null,
                     leadingIcon = Icons.Rounded.VerifiedUser,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(

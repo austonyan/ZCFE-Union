@@ -136,7 +136,8 @@ class JwClient(
 
     /**
      * 步骤③④：提交登录并建立教务会话。
-     * @throws AppError.BadCredentials 密码错误（errormessages 解析）
+     * @throws AppError.InvalidCaptcha 图形验证码错误（errormessages 文案判定）
+     * @throws AppError.BadCredentials 账号或密码错误（errormessages 解析）
      * @throws AppError.AuthExpired / Upstream 其它异常
      */
     suspend fun login(username: String, password: String, captcha: String = "") = withContext(Dispatchers.IO) {
@@ -185,7 +186,12 @@ class JwClient(
                 .find(body)?.groupValues?.get(1)
                 ?: Regex("\"errormessages\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.get(1)
             if (errMsg != null && errMsg.isNotBlank() && !errMsg.contains("成功")) {
-                throw AppError.BadCredentials(AppError.Module.JW, errMsg)
+                // 验证码错和密码错是两回事：前者要清答案刷新图片，后者才让用户改密码。
+                throw if (isCaptchaErrorMessage(errMsg)) {
+                    AppError.InvalidCaptcha(AppError.Module.JW, errMsg)
+                } else {
+                    AppError.BadCredentials(AppError.Module.JW, errMsg)
+                }
             }
             // CAS 盐过期会返回新的登录页且无错误文案
             if (body.contains("pwdEncryptSalt") && errMsg == null) {
@@ -457,5 +463,28 @@ class UnionCookieJar : CookieJar {
 
 /** 便捷扩展：JsonObject 取字符串。 */
 fun JsonObject.str(key: String): String = this[key]?.toString()?.removeSurrounding("\"") ?: ""
+
+/**
+ * CAS 的 errormessages 是不是在说「图形验证码」。
+ *
+ * 学校 CAS 定制主题对验证码错与密码错都用同一段 errormessages 返回，
+ * 旧实现一律转成 BadCredentials，页面就引导用户去改本来正确的密码。
+ * 只按文案明确提到验证码/校验码时才判为验证码错误；其余保持账号密码错误。
+ */
+internal fun isCaptchaErrorMessage(message: String): Boolean {
+    val text = message.lowercase()
+    return CAPTCHA_HINTS.any { text.contains(it) }
+}
+
+private val CAPTCHA_HINTS = listOf(
+    "验证码",
+    "验证碼",
+    "校验码",
+    "动态码",
+    "captcha",
+    "checkcode",
+    "verifycode",
+    "verification code",
+)
 
 internal inline fun <T> Response.useBody(block: (Response) -> T): T = use(block)

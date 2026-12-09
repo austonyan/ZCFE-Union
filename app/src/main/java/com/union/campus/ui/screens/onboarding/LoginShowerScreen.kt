@@ -87,6 +87,9 @@ fun LoginShowerScreen(
     var smsSentMobile by rememberSaveable { mutableStateOf("") }
     var smsSentAt by rememberSaveable { mutableLongStateOf(0L) }
     var resendSeconds by remember { mutableIntStateOf(0) }
+    // 字段校验原因与请求级错误分开：编辑字段时只清本字段的旧原因。
+    var mobileError by rememberSaveable { mutableStateOf<String?>(null) }
+    var secretError by rememberSaveable { mutableStateOf<String?>(null) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var passwordVisible by remember { mutableStateOf(false) }
     val busy = loading || sendingSms
@@ -112,9 +115,10 @@ fun LoginShowerScreen(
     fun sendSms() {
         if (loading || sendingSms) return
         val phone = mobile.trim()
-        if (phone.isBlank()) { error = "请输入手机号"; mobileFocus.requestFocus(); return }
+        if (phone.isBlank()) { mobileError = "请输入手机号"; mobileFocus.requestFocus(); return }
         if (phone == smsSentMobile && SystemClock.elapsedRealtime() - smsSentAt in 0L until 60_000L) {
             useSms = true
+            secretError = null
             error = null
             return
         }
@@ -127,6 +131,7 @@ fun LoginShowerScreen(
                 smsSentMobile = phone
                 smsSentAt = SystemClock.elapsedRealtime()
                 smsCode = ""
+                secretError = null
                 useSms = true
             } catch (e: CancellationException) {
                 throw e
@@ -142,10 +147,15 @@ fun LoginShowerScreen(
 
     fun doLogin() {
         if (loading || sendingSms) return
+        mobileError = if (mobile.isBlank()) "请输入手机号" else null
+        secretError = when {
+            !useSms && password.isBlank() -> "请输入密码"
+            useSms && smsCode.isBlank() -> "请输入验证码"
+            else -> null
+        }
         when {
-            mobile.isBlank() -> { error = "请输入手机号"; mobileFocus.requestFocus(); return }
-            !useSms && password.isBlank() -> { error = "请输入密码"; secretFocus.requestFocus(); return }
-            useSms && smsCode.isBlank() -> { error = "请输入验证码"; secretFocus.requestFocus(); return }
+            mobileError != null -> { mobileFocus.requestFocus(); return }
+            secretError != null -> { secretFocus.requestFocus(); return }
         }
         loading = true
         error = null
@@ -205,12 +215,18 @@ fun LoginShowerScreen(
             )
             PrismTextField(
                 value = mobile,
-                onValueChange = { mobile = it; smsCode = ""; error = null },
+                onValueChange = {
+                    mobile = it
+                    smsCode = ""
+                    mobileError = null
+                    error = null
+                },
                 label = "手机号",
                 contentType = ContentType.Username,
                 modifier = Modifier.focusRequester(mobileFocus),
                 enabled = !busy,
-                isError = error != null && mobile.isBlank(),
+                isError = mobileError != null,
+                errorText = mobileError,
                 leadingIcon = Icons.Rounded.Phone,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Phone,
@@ -220,12 +236,17 @@ fun LoginShowerScreen(
             if (!useSms) {
                 PrismTextField(
                     value = password,
-                    onValueChange = { password = it },
+                    onValueChange = {
+                        password = it
+                        secretError = null
+                        error = null
+                    },
                     label = "密码",
                     contentType = ContentType.Password,
                     modifier = Modifier.focusRequester(secretFocus),
                     enabled = !busy,
-                    isError = error != null && password.isBlank(),
+                    isError = secretError != null,
+                    errorText = secretError,
                     leadingIcon = Icons.Rounded.Lock,
                     visualTransformation = if (passwordVisible) {
                         VisualTransformation.None
@@ -253,11 +274,16 @@ fun LoginShowerScreen(
             } else {
                 PrismTextField(
                     value = smsCode,
-                    onValueChange = { smsCode = it },
+                    onValueChange = {
+                        smsCode = it
+                        secretError = null
+                        error = null
+                    },
                     label = "短信验证码",
                     modifier = Modifier.focusRequester(secretFocus),
                     enabled = !busy,
-                    isError = error != null && smsCode.isBlank(),
+                    isError = secretError != null,
+                    errorText = secretError,
                     leadingIcon = Icons.Rounded.Sms,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
@@ -292,6 +318,7 @@ fun LoginShowerScreen(
                     } else {
                         focusManager.clearFocus()
                         useSms = false
+                        secretError = null
                         error = null
                     }
                 },
