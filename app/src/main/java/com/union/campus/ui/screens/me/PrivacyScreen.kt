@@ -253,8 +253,11 @@ fun PrivacyScreen(
         value = autoLockMinutes,
         onConfirm = { minutes ->
             autoLockSheet = false
-            launchUi { settings.setAutoLockMinutes(minutes) }
-            messenger.success("自动锁定已设为离开 $minutes 分钟")
+            // 成功提示放到持久化成功之后：写入失败时不再先报成功再报错。
+            launchUi {
+                settings.setAutoLockMinutes(minutes)
+                messenger.success("自动锁定已设为离开 $minutes 分钟")
+            }
         },
         onDismiss = { autoLockSheet = false },
     )

@@ -119,8 +119,17 @@ fun RemindersCenterScreen(
 
     var classLeadSheet by rememberSaveable { mutableStateOf(false) }
     var thresholdSheet by rememberSaveable { mutableStateOf(false) }
+    // 恢复默认值是一次批量写入，保存期间禁用入口，避免半恢复状态下重复提交。
+    var restoring by rememberSaveable { mutableStateOf(false) }
 
-    fun set(block: suspend () -> Unit) = launchUi { block() }
+    /**
+     * 保存动作：成功提示放在持久化成功之后，写入失败时不再先报成功再报错。
+     * [success] 只有 [block] 正常完成才发送。
+     */
+    fun set(success: String? = null, block: suspend () -> Unit) = launchUi {
+        block()
+        if (success != null) messenger.success(success)
+    }
 
     UnionScreenScaffold(
         title = "提醒中心",
@@ -294,20 +303,19 @@ fun RemindersCenterScreen(
 
             PrismTextButton(
                 onClick = {
-                    set {
-                        settings.setRemindEnabled(true)
-                        settings.setRemindClass(true)
-                        settings.setRemindClassLead(10)
-                        settings.setRemindExam(true)
-                        settings.setRemindLowElectric(true)
-                        settings.setLowElectricThreshold(ElectricLowState.DefaultThreshold)
-                        settings.setRemindEvaluation(true)
-                        settings.setRemindXxtHomework(true)
-                        settings.setRemindXxtNotice(true)
-                        settings.setRemindShowerQueue(true)
+                    if (!restoring) {
+                        restoring = true
+                        launchUi {
+                            try {
+                                settings.restoreReminderDefaults()
+                                messenger.success("已恢复默认提醒设置")
+                            } finally {
+                                restoring = false
+                            }
+                        }
                     }
-                    messenger.success("已恢复默认提醒设置")
                 },
+                enabled = !restoring,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("恢复默认提醒设置")
@@ -331,8 +339,7 @@ fun RemindersCenterScreen(
         value = classLead,
         onConfirm = { minutes ->
             classLeadSheet = false
-            set { settings.setRemindClassLead(minutes) }
-            messenger.success("上课提醒已设为课前 $minutes 分钟")
+            set("上课提醒已设为课前 $minutes 分钟") { settings.setRemindClassLead(minutes) }
         },
         onDismiss = { classLeadSheet = false },
     )
@@ -346,8 +353,7 @@ fun RemindersCenterScreen(
         value = lowThreshold,
         onConfirm = { kwh ->
             thresholdSheet = false
-            set { settings.setLowElectricThreshold(kwh) }
-            messenger.success("低电量提醒已设为 $kwh 度")
+            set("低电量提醒已设为 $kwh 度") { settings.setLowElectricThreshold(kwh) }
         },
         onDismiss = { thresholdSheet = false },
     )

@@ -28,8 +28,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -55,10 +57,28 @@ import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.subheadlineStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // ---------------- 我的 ----------------
 
-/** 凭证快照：每次回到页面（ON_RESUME）重新读取，登录/退出后立即刷新。 */
+/**
+ * 进程内的凭证快照缓存：跨页面重建时先用上一次结果，避免短暂的「未绑定」误报。
+ * 真正的凭证仍以 [CredentialStore] 加密文件为准，这里只是内存里的最后一帧。
+ */
+private object CredentialSnapshotCache {
+    @Volatile
+    var last: CredentialStore.Credentials? = null
+}
+
+/**
+ * 凭证快照：每次回到页面（ON_RESUME）重新读取，登录/退出后立即刷新。
+ *
+ * 读取含 Keystore 解密与 JSON 解析，全部放到 IO 调度器执行一次，结果通过
+ * [produceState] 提供内存快照；组合主线程不再做同步磁盘/解密。刷新期间保留上一帧快照
+ * （produceState 换 key 不清空旧值），恢复页面时不会闪一下「未绑定」。
+ * 脱敏由 [maskedAccountOrNull] 等纯函数基于快照字段完成，不再为展示二次读取凭证。
+ */
 @Composable
 internal fun rememberCredentialSnapshot(
     store: CredentialStore,
@@ -72,7 +92,13 @@ internal fun rememberCredentialSnapshot(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val snapshot = remember(revision) { store.load() }
+    val snapshot by produceState(
+        initialValue = CredentialSnapshotCache.last ?: CredentialStore.Credentials(),
+        revision,
+    ) {
+        value = withContext(Dispatchers.IO) { store.load() }
+        CredentialSnapshotCache.last = value
+    }
     return snapshot to { revision++ }
 }
 
@@ -100,6 +126,8 @@ fun ProfileScreen(
         AccountPlatform.Shower to cred.showerToken.isNotBlank(),
         AccountPlatform.Electric to cred.electricAccount.isNotBlank(),
     )
+    // 凭证变化（登录/退出/补绑后回到本页）即作废旧体检结论，避免徽标留着过期的「正常」。
+    LaunchedEffect(cred) { health.onCredentialsChanged() }
 
     fun runCheck() {
         health.check(scope) { results ->

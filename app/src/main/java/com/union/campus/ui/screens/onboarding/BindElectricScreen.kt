@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
+import com.union.campus.core.maskAccount
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.BindWizardNode
@@ -69,7 +70,9 @@ import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.surfaceColorOf
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 绑定电费时当前打开的层级选择。 */
 private enum class BindPick { Zone, Build, Floor, Room }
@@ -84,7 +87,6 @@ fun BindElectricScreen(
     skipLabel: String = "稍后绑定",
 ) {
     val electric = ServiceLocator.electricRepository
-    val jw = ServiceLocator.jwRepository
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
 
@@ -112,11 +114,16 @@ fun BindElectricScreen(
     var pickLevel by remember { mutableStateOf<BindPick?>(null) }
     // 自动带入的学号不算用户输入，返回时不该为它弹「放弃填写？」。
     var prefilledAccount by rememberSaveable { mutableStateOf("") }
+    // 缓存的教务学号：用于「已填入教务学号」提示，避免每次重组都同步读凭证（Keystore 解密）。
+    var jwStudentNo by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
+        // 凭证含 Keystore 解密与 JSON 解析，统一放到 IO 读一次，组合主线程不再同步读盘。
+        val snapshot = withContext(Dispatchers.IO) { ServiceLocator.credentials.load() }
+        jwStudentNo = snapshot.jwStudentNo
         if (account.isBlank()) {
             // 优先用教务学号；纯电费用户则用已保存的电费账号
-            val filled = jw.studentNo().ifBlank { ServiceLocator.credentials.load().electricAccount }
+            val filled = snapshot.jwStudentNo.ifBlank { snapshot.electricAccount }
             account = filled
             prefilledAccount = filled
         }
@@ -426,7 +433,7 @@ fun BindElectricScreen(
                 label = "学号",
                 enabled = !loading,
                 leadingIcon = Icons.Rounded.Person,
-                supportingText = if (jw.isBound() && account.trim() == jw.studentNo()) "已填入教务学号 ${jw.maskedStudentNo()}，请核对" else null,
+                supportingText = if (jwStudentNo.isNotBlank() && account.trim() == jwStudentNo) "已填入教务学号 ${maskAccount(jwStudentNo)}，请核对" else null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
             )
             if (boundLoading) {

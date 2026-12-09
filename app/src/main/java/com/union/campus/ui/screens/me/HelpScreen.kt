@@ -212,7 +212,19 @@ fun HelpScreen(
     ) { mutableStateOf<Set<String>>(emptySet()) }
     var query by rememberSaveable { mutableStateOf("") }
     // 搜索前用户自己展开过的项，清空搜索时还原，避免一次搜索打乱浏览状态。
-    var expandedBeforeSearch by remember { mutableStateOf<Set<String>?>(null) }
+    // 快照与「是否在搜索阶段」一起保存：重建后仍能还原搜索前的浏览展开集，
+    // 不会把重建时读到的搜索结果展开集误当成原浏览状态。null 表示尚未进入搜索。
+    var expandedBeforeSearch by rememberSaveable(
+        stateSaver = listSaver<Set<String>?, String>(
+            save = { set -> if (set == null) listOf("null") else listOf("set") + set },
+            restore = { list ->
+                when (list.firstOrNull()) {
+                    "set" -> list.drop(1).toSet()
+                    else -> null
+                }
+            },
+        ),
+    ) { mutableStateOf<Set<String>?>(null) }
 
     val trimmedQuery = query.trim()
     val totalQuestions = remember { HelpTopics.sumOf { it.items.size } }

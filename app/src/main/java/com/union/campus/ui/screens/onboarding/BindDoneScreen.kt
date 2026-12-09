@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.maskAccount
+import com.union.campus.data.store.CredentialStore
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
@@ -54,7 +55,9 @@ import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.work.UnionNotifications
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 /** 绑定完成：四套账号就绪状态 + 开启提醒 + 进入应用。 */
 @Composable
@@ -66,9 +69,12 @@ fun BindDoneScreen(
     val credentials = ServiceLocator.credentials
     var remindOn by remember { mutableStateOf(true) }
     var shown by remember { mutableStateOf(false) }
+    // 凭证含 Keystore 解密与 JSON 解析，统一放到 IO 读一次；组合主线程不再同步读盘。
+    var cred by remember { mutableStateOf(CredentialStore.Credentials()) }
 
     LaunchedEffect(Unit) {
         remindOn = settings.remindEnabled.first()
+        cred = withContext(Dispatchers.IO) { credentials.load() }
         shown = true
     }
 
@@ -99,7 +105,6 @@ fun BindDoneScreen(
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !UnionNotifications.canPost(context)
 
-    val cred = credentials.load()
     val jwBound = cred.jwStudentNo.isNotBlank()
     val xxtBound = cred.xxtAccount.isNotBlank()
     val showerBound = cred.showerToken.isNotBlank()
@@ -146,17 +151,17 @@ fun BindDoneScreen(
                 PrismGroupedList {
                     StatusRow(
                         title = "教务",
-                        subtitle = if (jwBound) "学号 ${ServiceLocator.jwRepository.maskedStudentNo()}" else "在凭证中心登录",
+                        subtitle = if (jwBound) "学号 ${maskAccount(cred.jwStudentNo)}" else "在凭证中心登录",
                         ok = jwBound, icon = Icons.Rounded.School,
                     )
                     StatusRow(
                         title = "学习通",
-                        subtitle = if (xxtBound) "账号 ${ServiceLocator.xxtRepository.maskedAccount()}" else "在学习通作业页登录",
+                        subtitle = if (xxtBound) "账号 ${maskAccount(cred.xxtAccount)}" else "在学习通作业页登录",
                         ok = xxtBound, icon = Icons.AutoMirrored.Rounded.Assignment,
                     )
                     StatusRow(
                         title = "洗浴",
-                        subtitle = if (showerBound) "手机 ${ServiceLocator.showerRepository.maskedMobile()}" else "可在凭证中心补绑",
+                        subtitle = if (showerBound) "手机 ${maskAccount(cred.showerMobile)}" else "可在凭证中心补绑",
                         ok = showerBound, icon = Icons.Rounded.Shower,
                     )
                     StatusRow(
