@@ -265,6 +265,8 @@ data class ShowerDevice(
     val remainingText: String = "", // 使用中剩余/预约时间
     // 上游 need_reserve=1：先 DeviceApi/reserve 预约，再 DeviceApi/turnOn，否则返回 code 130
     val needReserve: Boolean = false,
+    // 真正的历史使用记录；服务端不给时为空，此时不展示“最近使用”，避免把剩余时间当历史。
+    val lastUsed: String = "",
 )
 
 @Serializable
