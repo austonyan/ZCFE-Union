@@ -399,9 +399,9 @@ fun FreeClassroomsScreen(
                 val successCount = targetBuildings.count { building ->
                     (building.dm to shownDate) in results
                 }
-                // 全部楼栋都失败时交给整屏错误态，避免公共失败条与错误态重复占位。
-                val showFailureBanner = shownFailures.isNotEmpty() &&
-                    !(shownRooms.isEmpty() && shownFailures.size == targetBuildings.size)
+                // 只要还有教室结果，失败条就贴在列表/筛选空态/全部空闲卡片上方；
+                // 完全没有任何教室结果时由整屏错误态接管（含“部分楼栋失败”），两者不能同时出现。
+                val showFailureBanner = shownFailures.isNotEmpty() && shownRooms.isNotEmpty()
                 val matchingGroups = shownGroups.map { (building, rooms) ->
                     building to rooms.filter { room ->
                         sectionFilters.isEmpty() || sectionFilters.all { section ->

@@ -102,9 +102,11 @@ private fun ClassroomCellState.label(): String = when (this) {
 }
 
 private fun sectionState(sections: List<Boolean?>, mySections: Set<Int>, section: Int): ClassroomCellState {
+    // 「我的冲突」只在“这间空着、但我这一节有课”时才算（见 classroom-redesign 4.6、图例 hasMine），
+    // 占用节次仍按「有课」显示，否则整节的所有方块都会变成主色、空闲/占用信息被抹掉。
     val free = sections.getOrNull(section - 1) ?: return ClassroomCellState.Unknown
     return when {
-        section in mySections -> ClassroomCellState.Mine
+        free && section in mySections -> ClassroomCellState.Mine
         free -> ClassroomCellState.Free
         else -> ClassroomCellState.Occupied
     }
@@ -434,6 +436,8 @@ private fun ClassroomCell(state: ClassroomCellState, modifier: Modifier = Modifi
         .then(modifier)
     // 状态色含义不变：空闲=白底描边、有课=灰底、我的课=主色、未知=虚线空心。
     // 10dp 方块上的占用与未知改为更高对比的描边/纹理，保证非文本图形达到 3:1。
+    // 颜色在组合期取好：drawBehind 的 lambda 不是可组合上下文，读不到 MaterialTheme。
+    val strongOutline = MaterialTheme.colorScheme.onSurfaceVariant
     when (state) {
         ClassroomCellState.Free -> Box(
             base
@@ -452,7 +456,7 @@ private fun ClassroomCell(state: ClassroomCellState, modifier: Modifier = Modifi
                 .background(MaterialTheme.colorScheme.onSurface.withAlpha(ClassroomCellStyle.OccupiedAlpha))
                 .border(
                     ClassroomCellStyle.ContrastBorderWidth,
-                    MaterialTheme.colorScheme.onSurfaceVariant,
+                    strongOutline,
                     shape,
                 ),
         )
@@ -466,7 +470,7 @@ private fun ClassroomCell(state: ClassroomCellState, modifier: Modifier = Modifi
         ClassroomCellState.Unknown -> Box(
             base.drawBehind {
                 drawRoundRect(
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = strongOutline,
                     cornerRadius = CornerRadius(ClassroomCellStyle.Corner.toPx()),
                     style = Stroke(
                         width = ClassroomCellStyle.ContrastBorderWidth.toPx(),
