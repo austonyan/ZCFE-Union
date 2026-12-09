@@ -25,6 +25,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -65,6 +71,9 @@ import com.union.campus.ui.prism.withAlpha
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+/** 表单里能承接错误的字段：提交失败时焦点落到第一个出错的字段。 */
+private enum class HomeworkLoginField { Account, Password }
+
 /**
  * 登录学习通：手机号/学号 + 密码。只读说明放在表单上方，
  * 让用户先知道这个入口不会提交作业，再决定是否填密码。
@@ -86,8 +95,25 @@ fun HomeworkLoginScreen(
     var password by rememberSaveable { mutableStateOf("") }
     var rememberPassword by rememberSaveable { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    // 校验错误挂到具体字段上，服务端错误另走表单级提示（没有字段可归因）。
+    var accountError by rememberSaveable { mutableStateOf<String?>(null) }
+    var passwordError by rememberSaveable { mutableStateOf<String?>(null) }
+    var formError by rememberSaveable { mutableStateOf<String?>(null) }
     var passwordVisible by remember { mutableStateOf(false) }
+
+    val accountFocus = remember { FocusRequester() }
+    val passwordFocus = remember { FocusRequester() }
+    // 焦点请求必须发生在出错字段重新组合之后，交给 LaunchedEffect 排队；
+    // 处理完立刻清空，同一个字段再次出错时还能重新定位。
+    var focusTarget by remember { mutableStateOf<HomeworkLoginField?>(null) }
+    LaunchedEffect(focusTarget) {
+        when (focusTarget) {
+            HomeworkLoginField.Account -> runCatching { accountFocus.requestFocus() }
+            HomeworkLoginField.Password -> runCatching { passwordFocus.requestFocus() }
+            null -> Unit
+        }
+        focusTarget = null
+    }
 
     // 返回时若有未提交的输入，先确认放弃；什么都没填则直接返回。
     val guardedBack = rememberDiscardInputGuard(
@@ -98,10 +124,20 @@ fun HomeworkLoginScreen(
     fun submit() {
         if (loading) return
         val name = account.trim()
-        if (name.isBlank()) { error = "输入学习通手机号或学号"; return }
-        if (password.isBlank()) { error = "输入学习通密码"; return }
+        // 字段级校验：错误同时挂到输入框（isError/supportingText）与读屏语义上。
+        accountError = if (name.isBlank()) "输入学习通手机号或学号" else null
+        passwordError = if (password.isBlank()) "输入学习通密码" else null
+        formError = null
+        val firstInvalid = when {
+            accountError != null -> HomeworkLoginField.Account
+            passwordError != null -> HomeworkLoginField.Password
+            else -> null
+        }
+        if (firstInvalid != null) {
+            focusTarget = firstInvalid
+            return
+        }
         loading = true
-        error = null
         scope.launch {
             try {
                 repo.login(name, password, rememberPassword)
@@ -114,10 +150,10 @@ fun HomeworkLoginScreen(
                 haptics.error()
                 // 原始异常细节只进日志，不要拼进提示（否则会把 HTML/类名展示给用户）。
                 e.logDebugDetail("HomeworkLogin")
-                error = e.userMessage
+                formError = e.userMessage
             } catch (e: Exception) {
                 haptics.error()
-                error = "登录失败：${e.userFacingMessage()}"
+                formError = "登录失败：${e.userFacingMessage()}"
             } finally {
                 loading = false
             }
@@ -186,19 +222,25 @@ fun HomeworkLoginScreen(
 
             PrismTextField(
                 value = account,
-                onValueChange = { account = it; error = null },
+                onValueChange = { account = it; accountError = null; formError = null },
                 label = "手机号或学号",
+                modifier = Modifier.focusRequester(accountFocus),
                 contentType = ContentType.Username,
                 leadingIcon = Icons.Outlined.Person,
+                supportingText = accountError,
+                isError = accountError != null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                 enabled = !loading,
             )
             PrismTextField(
                 value = password,
-                onValueChange = { password = it; error = null },
+                onValueChange = { password = it; passwordError = null; formError = null },
                 label = "学习通密码",
+                modifier = Modifier.focusRequester(passwordFocus),
                 contentType = ContentType.Password,
                 leadingIcon = Icons.Outlined.Lock,
+                supportingText = passwordError,
+                isError = passwordError != null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 visualTransformation = if (passwordVisible) VisualTransformation.None
                 else PasswordVisualTransformation(),
@@ -222,13 +264,15 @@ fun HomeworkLoginScreen(
                 onCheckedChange = { rememberPassword = it },
             )
 
-            error?.let {
+            // 服务端错误没有可归因的字段：用 polite live region 播报，不抢焦点。
+            formError?.let { message ->
                 Text(
-                    it,
+                    message,
                     style = footnoteStyle(),
                     color = PrismTextRole.Danger.color(),
-      
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
 
