@@ -159,7 +159,8 @@ internal fun LockedMetricCard(
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     // 实测「计时值 / 说明」一行写完需要多宽，据此决定环形直径。
-    val textWidth = remember(value, label, valueStyle, labelStyle, density) {
+    // measurer 也要进 key：字号 / 字体解析器变化时它会被换掉，否则量出来的还是旧宽度。
+    val textWidth = remember(value, label, valueStyle, labelStyle, density, measurer) {
         val valueWidth = measurer.measure(AnnotatedString(value), valueStyle, maxLines = 1).size.width
         val labelWidth = measurer.measure(AnnotatedString(label), labelStyle, maxLines = 1).size.width
         with(density) { maxOf(valueWidth, labelWidth).toDp() }

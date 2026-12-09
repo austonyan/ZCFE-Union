@@ -662,12 +662,6 @@ fun PrismToggleRow(
     } else {
         MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Disabled)
     }
-    // 子项顺序：leading? → 标题列 → 数值动作? → 开关。
-    val leadingIndex = if (leading != null) 0 else -1
-    val titleIndex = if (leading != null) 1 else 0
-    val actionIndex = if (inlineAction != null) titleIndex + 1 else -1
-    val switchIndex = if (inlineAction != null) actionIndex + 1 else titleIndex + 1
-
     Layout(
         content = {
             if (leading != null) leading()
@@ -721,6 +715,19 @@ fun PrismToggleRow(
         val stackGap = ToggleRowStackGap.roundToPx()
         val unbounded = Constraints()
         val rowWidth = constraints.maxWidth
+
+        // 子项顺序：leading? → 标题列 → 数值动作? → 开关（永远排最后）。
+        // 动作通常被 AnimatedVisibility 包住，收起期间它不发出 measurable，子项数量会
+        // 少一个，所以下标从「开关在最后」倒推，不能假设动作一定在列表里。
+        val switchIndex = measurables.lastIndex
+        val withoutAction = if (leading != null) 3 else 2
+        val actionIndex = if (inlineAction != null && measurables.size > withoutAction) {
+            switchIndex - 1
+        } else {
+            -1
+        }
+        val titleIndex = switchIndex - if (actionIndex >= 0) 2 else 1
+        val leadingIndex = if (leading != null && titleIndex > 0) 0 else -1
 
         val leadingPlaceable = if (leadingIndex >= 0) measurables[leadingIndex].measure(unbounded) else null
         val switchPlaceable = measurables[switchIndex].measure(unbounded)
