@@ -1471,10 +1471,10 @@ private fun TodayTodoSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
-                    if (todos.isEmpty()) {
+                    if (shown.isEmpty()) {
                         Modifier
                     } else {
-                        Modifier.semantics { collectionInfo = CollectionInfo(rowCount = todos.size, columnCount = 1) }
+                        Modifier.semantics { collectionInfo = CollectionInfo(rowCount = shown.size, columnCount = 1) }
                     },
                 ),
             containerColor = surfaceColorOf(SurfaceLevel.Card),

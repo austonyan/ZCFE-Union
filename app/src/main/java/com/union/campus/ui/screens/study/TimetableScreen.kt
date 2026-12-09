@@ -608,34 +608,7 @@ fun TimetableScreen(
             Column(
                 Modifier
                     .fillMaxSize()
-.clipToBounds()
-                    .followDragFloat(
-                        offset = weekOffsetState,
-                        axis = Orientation.Horizontal,
-                        bounds = dragBounds,
-                        onDragStart = {
-                            // 新拖动接管：先取消还在跑的按钮翻周动画，别让旧动画和手指抢位移。
-                            cancelWeekSlide()
-                            // 手指一按下就开始备邻周：多数情况滑到一半数据已经回来了。
-                            launchUi { prefetchNeighbors() }
-                        },
-                        onCommit = { velocity ->
-                            val target = settleTarget(weekOffsetState.floatValue, widthPx, velocity)
-                            val canMove = when (target) {
-                                1 -> hasNext
-                                -1 -> hasPrev
-                                else -> false
-                            }
-                            // 回位/翻页都走同一条弹簧，手感和 NumberWheel 一致。
-                            val settled = animateSlideTo(if (canMove) -target * widthPx else 0f)
-                            if (settled && canMove) {
-                                // 动画正好停在一页边界：这一帧把 week 和位移一起改掉，
-                                // 屏幕上连续，看不出换页。同帧写入是关键。
-                                weekOffsetState.floatValue = 0f
-                                changeWeek(target)
-                            }
-                        },
-                    ),
+                    .verticalScroll(pageScroll)
             ) {
                 Column(
                     Modifier
