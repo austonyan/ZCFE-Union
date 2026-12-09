@@ -61,6 +61,7 @@ import com.union.campus.data.store.EntityStore
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.JwNotice
 import com.union.campus.domain.StudentRecord
+import com.union.campus.ui.common.GoLoginButton
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.formatUpdatedAt
@@ -276,6 +277,8 @@ fun StudentRecordScreen(
                 emptyIcon = Icons.Rounded.Badge,
                 emptyTitle = "还没有学籍信息",
                 emptyAction = { PrismButton(onClick = onOpenCredentials) { Text("去登录") } },
+                // 鉴权失效：与空态分开，直接从错误态跳到凭证中心，不让人只剩重试。
+                authAction = { GoLoginButton(onClick = onOpenCredentials) },
                 onRetry = { load() },
             ) { r ->
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -473,6 +476,8 @@ fun NoticesScreen(
                 emptyIcon = Icons.Rounded.Campaign,
                 emptyTitle = "还没有教务通知",
                 emptyAction = unboundLoginAction,
+                // 鉴权失效：会话过期与未绑定不同，错误态也要能一步登录。
+                authAction = { GoLoginButton(onClick = onOpenCredentials) },
                 onRetry = { load() },
             ) { notices ->
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

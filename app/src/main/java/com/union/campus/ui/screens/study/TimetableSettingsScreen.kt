@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.BuildingGroup
 import com.union.campus.domain.MorningSlot
@@ -46,6 +47,7 @@ import com.union.campus.ui.prism.PrismRecordEntry
 import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSnapSheet
+import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.footnoteStyle
@@ -62,22 +64,49 @@ fun TimetableSettingsScreen(
     val settings = ServiceLocator.settings
     val jw = ServiceLocator.jwRepository
     val savedSemesterDm by settings.timetableSemesterDm.collectAsState(initial = "")
-    var currentSemesterDm by remember { mutableStateOf("") }
-    var semesters by remember { mutableStateOf<List<Semester>>(emptyList()) }
-    var bound by remember { mutableStateOf(false) }
+    // 学期列表单独维护加载状态：加载异常不再被转成空列表，失败保留旧列表并可重试。
+    var semesterListState by remember { mutableStateOf<SemesterListState>(SemesterListState.Loading) }
     var semesterSheetOpen by remember { mutableStateOf(false) }
+    // 已显示的学期列表：加载中/失败时沿用上一次结果，避免列表闪空。
+    val semesters = when (val state = semesterListState) {
+        is SemesterListState.Ready -> state.semesters
+        is SemesterListState.Failed -> state.previous
+        SemesterListState.Loading -> emptyList()
+    }
+    // 教务当前学期只用于「跟随教务」选项，不混用已固定学期。
+    // 失败态也保留已知道的当前学期：否则刷新失败会把「当前」退回「未同步」，
+    // 与保留下来的旧列表（其中有「· 当前学期」标记）自相矛盾。
+    val currentSemesterDm = when (val state = semesterListState) {
+        is SemesterListState.Ready -> state.currentDm
+        is SemesterListState.Failed -> state.currentDm
+        SemesterListState.Loading -> ""
+    }
+    val currentSemesterLabel = semesters.firstOrNull { it.dm == currentSemesterDm }?.name
+        ?: currentSemesterDm.ifBlank { "未同步" }
     val activeSemesterDm = savedSemesterDm.ifBlank { currentSemesterDm }
     val activeSemesterLabel = semesters.firstOrNull { it.dm == activeSemesterDm }?.name
         ?: activeSemesterDm.ifBlank { "未同步" }
-    LaunchedEffect(Unit) {
-        currentSemesterDm = jw.currentSemesterDm()
-        bound = jw.isBound()
-        semesters = if (bound) {
-            runCatching { jw.semesterList() }.getOrDefault(emptyList())
-        } else {
-            emptyList()
+    val semesterListFailure = semesterListState as? SemesterListState.Failed
+
+    /** 读学期列表：绑定状态与列表结果一起提交，失败保留旧列表。 */
+    suspend fun loadSemesters(forceRefresh: Boolean = false) {
+        val previous = semesters
+        if (previous.isEmpty()) semesterListState = SemesterListState.Loading
+        if (!jw.isBound()) {
+            // 未绑定：不拿网络结果冒充学期列表，保留旧列表交给下面的登录引导。
+            semesterListState = SemesterListState.Ready(bound = false, semesters = previous, currentDm = "")
+            return
         }
+        val current = jw.currentSemesterDm()
+        runCatching { jw.semesterList(forceRefresh = forceRefresh) }.fold(
+            onSuccess = { list -> semesterListState = SemesterListState.Ready(true, list, current) },
+            onFailure = { e ->
+                semesterListState = SemesterListState.Failed(e.userFacingMessage(), previous, current)
+            },
+        )
     }
+    LaunchedEffect(Unit) { loadSemesters() }
+
     val jLate by settings.timetableJLate.collectAsState(initial = true)
     val fallbackValue by settings.timetableFallbackGroup.collectAsState(initial = 1)
     val fallbackGroup = if (fallbackValue == 2) BuildingGroup.S1ToS6AndJ7 else BuildingGroup.J1ToJ6
@@ -113,8 +142,16 @@ fun TimetableSettingsScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 ) {
                     Text(
-                        if (bound) "暂未获取到学期列表。当前：$activeSemesterLabel"
-                        else "登录教务后选择学期。当前：$activeSemesterLabel",
+                        when (val state = semesterListState) {
+                            SemesterListState.Loading -> "正在加载学期列表…"
+                            is SemesterListState.Failed -> "暂未获取到学期列表。当前：$activeSemesterLabel"
+                            is SemesterListState.Ready ->
+                                if (state.bound) {
+                                    "暂未获取到学期列表。当前：$activeSemesterLabel"
+                                } else {
+                                    "登录教务后选择学期。当前：$activeSemesterLabel"
+                                }
+                        },
                         style = subheadlineStyle(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -130,6 +167,22 @@ fun TimetableSettingsScreen(
                         leading = { IconBadge(Icons.Rounded.Event) },
                         onClick = { semesterSheetOpen = true },
                     )
+                }
+            }
+            // 失败可重试：保留已显示的学期列表，只在下方给一行明确的失败与重试。
+            semesterListFailure?.let { failure ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = failure.message,
+                        style = footnoteStyle(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PrismTextButton(
+                        onClick = { launchUi { loadSemesters(forceRefresh = true) } },
+                    ) {
+                        Text("重试")
+                    }
                 }
             }
 
@@ -205,12 +258,14 @@ fun TimetableSettingsScreen(
         }
     }
 
-    if (semesters.isNotEmpty()) {
+    // 保留组件调用位置：收起动画期间仍参与组合，不在条件里直接卸载。
+    if (semesterSheetOpen || semesters.isNotEmpty()) {
         val semesterEntries = buildList {
             add(
                 PrismRecordEntry(
                     title = "跟随教务",
-                    detail = "当前：$activeSemesterLabel",
+                    // 只显示教务当前学期，不能混用已固定学期。
+                    detail = "当前：$currentSemesterLabel",
                     selected = savedSemesterDm.isBlank(),
                     key = "",
                 ),
@@ -240,7 +295,11 @@ fun TimetableSettingsScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("跟随教务使用当前学期", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    text = "跟随教务使用当前学期：$currentSemesterLabel",
+                    style = footnoteStyle(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 PrismRecordTable(
                     entries = semesterEntries,
                     leading = Icons.Rounded.Event,
@@ -288,4 +347,24 @@ private fun BreakLine(text: String) {
                 .background(MaterialTheme.colorScheme.outlineVariant),
         )
     }
+}
+
+/**
+ * 学期列表加载状态：加载中 / 就绪（含绑定状态与教务当前学期）/ 失败（保留旧列表与当前学期）。
+ * 绑定状态、列表与当前学期一起提交，避免「已登录」与学期列表、当前学期错位。
+ */
+private sealed interface SemesterListState {
+    object Loading : SemesterListState
+
+    data class Ready(
+        val bound: Boolean,
+        val semesters: List<Semester>,
+        val currentDm: String,
+    ) : SemesterListState
+
+    data class Failed(
+        val message: String,
+        val previous: List<Semester>,
+        val currentDm: String,
+    ) : SemesterListState
 }

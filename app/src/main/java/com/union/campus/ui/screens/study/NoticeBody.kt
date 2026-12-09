@@ -55,7 +55,7 @@ fun NoticeBody(
                     text = block.spans.toNoticeAnnotatedString(),
                     style = if (block.level <= 2) headlineStyle() else bodyStyle().copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
-                    // 正文标题标 heading：长通知里读屏能按小标题逐段跳转。
+// 正文标题标 heading：长通知里读屏能按小标题逐段跳转。
                     modifier = Modifier
                         .padding(top = 6.dp)
                         .semantics { heading() },
@@ -82,7 +82,7 @@ private fun NoticeBulletLine(block: NoticeBlock.Bullet) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = (block.depth * 16).dp)
+.padding(start = (block.depth * 16).dp)
             // 一条列表项合并成一条语义节点：读屏把「标记 + 正文」整句读完。
             // 含链接的条目不能合并：合并会把行内链接的点击动作并进整行，
             // 一条里有两个链接时只剩第一个可达，读屏再也点不到其余链接。
