@@ -18,6 +18,7 @@ import com.union.campus.domain.ElectricUsage
 import com.union.campus.domain.ElectricUsageDay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
 import java.text.SimpleDateFormat
