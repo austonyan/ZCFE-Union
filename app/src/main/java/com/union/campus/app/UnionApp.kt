@@ -349,6 +349,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                         navController.navigate(Screen.CourseDetail.route)
                     },
                     onOpenTimetableSettings = { navController.navigate(Screen.TimetableSettings.route) },
+                    onOpenCredentials = { openCredentials(navController, Screen.Timetable.route) },
                 )
             }
 

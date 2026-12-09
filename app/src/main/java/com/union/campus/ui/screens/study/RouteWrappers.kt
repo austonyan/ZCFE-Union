@@ -18,10 +18,13 @@ import com.union.campus.ui.common.launchUi
 fun TimetableRoute(
     onOpenCourse: (CourseCell) -> Unit,
     onOpenTimetableSettings: () -> Unit,
+    // 课表周页失败且会话失效时的“去登录”：登录回来仍落在课表 Tab。
+    onOpenCredentials: () -> Unit = {},
 ) {
     TimetableScreen(
         onOpenCourse = onOpenCourse,
         onOpenTimetableSettings = onOpenTimetableSettings,
+        onOpenCredentials = onOpenCredentials,
     )
 }
 
