@@ -138,6 +138,8 @@ fun ProfileScreen(
     ) {
         PrismPageHeader(
             title = "我的",
+            // 与今天、生活同一套页头结构：大标题 + 一行稳定说明 + 右侧动作。
+            subtitle = "管理平台账号与应用设置",
             actions = {
                 PrismIconButton(
                     icon = Icons.Outlined.Settings,

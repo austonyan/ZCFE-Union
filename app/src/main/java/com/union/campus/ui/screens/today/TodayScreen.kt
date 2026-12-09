@@ -53,7 +53,11 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CollectionInfo
+import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -91,9 +95,12 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCorner
+import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
+import com.union.campus.ui.prism.PrismPageHeader
+import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
@@ -547,9 +554,24 @@ fun TodayScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "header") {
-                TodayPageHeader(
-                    day = today,
-                    nowTick = nowTick,
+                // 与生活、我的同一套滚动页头：大标题 + 一行说明 + 右侧 48dp 动作，
+                // 刷新和提醒不再只藏在下拉手势里；页头随内容滚动，不另加折叠顶栏。
+                PrismPageHeader(
+                    title = "今天",
+                    subtitle = todaySubtitle(today, nowTick),
+                    actions = {
+                        PrismRefreshButton(
+                            refreshing = refreshing,
+                            // 只给动作标签；「正在刷新」由按钮自己在忙碌时播报，避免读两遍。
+                            contentDescription = "刷新",
+                            onClick = { refresh() },
+                        )
+                        PrismIconButton(
+                            icon = Icons.Rounded.Notifications,
+                            contentDescription = "提醒设置",
+                            onClick = onOpenReminders,
+                        )
+                    },
                     modifier = Modifier.animateItem(
                         fadeInSpec = motion.tween(PrismMotion.Quick),
                         placementSpec = motion.springSmooth(),
@@ -1010,7 +1032,10 @@ private fun TodayCourseGroup(
         TodaySectionLabel(label)
         Spacer(Modifier.height(8.dp))
         PrismCard(
-            modifier = Modifier.fillMaxWidth(),
+            // 分组本身是集合节点：读屏进入时先报「共 N 门课」，每行再报行位置。
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { collectionInfo = CollectionInfo(rowCount = cells.size, columnCount = 1) },
             containerColor = surfaceColorOf(SurfaceLevel.Card),
             contentPadding = PaddingValues(0.dp),
         ) {
@@ -1021,6 +1046,9 @@ private fun TodayCourseGroup(
                     isCurrent = current?.id == cell.id,
                     nowTick = nowTick,
                     onClick = { onOpenCourse(cell) },
+                    modifier = Modifier.semantics {
+                        collectionItemInfo = CollectionItemInfo(index, 1, 0, 1)
+                    },
                 )
                 if (index < cells.lastIndex) {
                     RowDivider(horizontal = 14.dp)
@@ -1047,6 +1075,7 @@ private fun TodayCourseRow(
     isCurrent: Boolean,
     nowTick: Long,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val startMs = info?.start?.let { SemesterCalc.timeToMillisToday(it, nowTick) }
     val endMs = info?.end?.let { SemesterCalc.timeToMillisToday(it, nowTick) }
@@ -1067,7 +1096,7 @@ private fun TodayCourseRow(
     val fontScale = LocalDensity.current.fontScale
 
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .prismPressScale(interaction)
             .clickable(
@@ -1198,6 +1227,8 @@ private fun TodaySectionLabel(text: String, modifier: Modifier = Modifier) {
             style = footnoteStyle(),
             fontWeight = FontWeight(600),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // 小胶囊标题就是这一段的标题：读屏按标题跳「上午课程 / 生活速览 / 今日待办」。
+            modifier = Modifier.semantics { heading() },
         )
     }
 }
@@ -1237,14 +1268,20 @@ private fun TodayLifeSection(
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TodaySectionLabel("生活速览")
         PrismCard(
-            modifier = Modifier.fillMaxWidth(),
+            // 一格两列的固定集合：读屏知道这是「1 行 2 列」的第几个格子。
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { collectionInfo = CollectionInfo(rowCount = 1, columnCount = 2) },
             containerColor = surfaceColorOf(SurfaceLevel.Card),
             contentPadding = PaddingValues(0.dp),
         ) {
             // IntrinsicSize.Min + fillMaxHeight：竖分隔线跟着较高的一格走，两格等高、可点区域也吃满整格。
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                 TodayLifeCell(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .semantics { collectionItemInfo = CollectionItemInfo(0, 1, 0, 1) },
                     icon = Icons.Rounded.Bolt,
                     label = if (low) "电费 · 余量偏低" else "电费",
                     accent = if (low) warn else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1275,7 +1312,10 @@ private fun TodayLifeSection(
                         .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                 )
                 TodayLifeCell(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .semantics { collectionItemInfo = CollectionItemInfo(0, 1, 1, 1) },
                     icon = Icons.Rounded.WaterDrop,
                     label = "洗浴",
                     accent = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1427,11 +1467,20 @@ private fun TodayTodoSection(
             if (visibleTodos.isEmpty()) "今日待办" else "今日待办 · ${visibleTodos.size}",
         )
         PrismCard(
-            modifier = Modifier.fillMaxWidth(),
+            // 空态不是集合：只有真有待办时才报「共 N 条」和行位置。
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (todos.isEmpty()) {
+                        Modifier
+                    } else {
+                        Modifier.semantics { collectionInfo = CollectionInfo(rowCount = todos.size, columnCount = 1) }
+                    },
+                ),
             containerColor = surfaceColorOf(SurfaceLevel.Card),
             contentPadding = PaddingValues(0.dp),
         ) {
-            when {
+when {
                 shown.isNotEmpty() -> {
                     shown.forEachIndexed { index, todo ->
                         TodayTodoRow(
@@ -1442,6 +1491,9 @@ private fun TodayTodoSection(
                                 "exams" -> onOpenExams
                                 "electric" -> onOpenElectric
                                 else -> null
+                            },
+                            modifier = Modifier.semantics {
+                                collectionItemInfo = CollectionItemInfo(index, 1, 0, 1)
                             },
                         )
                         RowDivider(horizontal = 16.dp)
@@ -1607,6 +1659,7 @@ private fun TodayTodoRow(
     todo: TodoItem,
     now: Long,
     onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     val icon = when (todo.type) {
         "evaluation" -> Icons.Rounded.RateReview
@@ -1629,7 +1682,7 @@ private fun TodayTodoRow(
         Modifier
     }
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .then(pressModifier)
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -1685,10 +1738,14 @@ private fun todoSubtitle(todo: TodoItem, now: Long): String {
 
 private fun todayWeekLabel(day: Int): String {
     val chars = listOf("一", "二", "三", "四", "五", "六", "日")
-    return "今天是周" + chars[(day - 1).coerceIn(0, 6)]
+    return "周" + chars[(day - 1).coerceIn(0, 6)]
 }
 
 private fun todayDateLine(now: Long): String = TimeText.date(now)
+
+/** 页头副标题：星期在前、日期在后，两者都用统一时间格式。 */
+private fun todaySubtitle(day: Int, now: Long): String =
+    todayWeekLabel(day) + " · " + com.union.campus.core.TimeText.date(now)
 
 /** 把今日课程按上课时间段分到上午（<12）/ 下午（12..<18）/ 晚上（>=18）。 */
 private fun groupTodayCells(

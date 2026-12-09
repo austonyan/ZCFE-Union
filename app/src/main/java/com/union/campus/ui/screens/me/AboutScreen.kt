@@ -46,8 +46,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.union.campus.BuildConfig
+import com.union.campus.core.TimeText
 import com.union.campus.data.remote.update.AppUpdateInstaller
 import com.union.campus.data.remote.update.AppRelease
 import com.union.campus.data.remote.update.stripHtmlComments
@@ -85,6 +88,8 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneOffset
 import okhttp3.Call
 
 private sealed interface UpdateDownloadState {
@@ -582,8 +587,9 @@ private fun UpdateReleaseSheet(
             Text("发现新版本 v${release.version}", style = pageTitleStyle())
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    release.publishedAt.takeIf { it.length >= 10 }
-                        ?.let { "发布于 ${it.take(10)} · 更新说明" }
+                    // 发布日期走统一时间格式（2026.09.30），缺失或解析不了就退回「更新说明」。
+                    releaseDateText(release.publishedAt)
+                        ?.let { "发布于 $it · 更新说明" }
                         ?: "更新说明",
                     style = footnoteStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -613,6 +619,8 @@ private fun UpdateReleaseSheet(
                         section.title,
                         style = headlineStyle(),
                         color = MaterialTheme.colorScheme.onSurface,
+                        // 小节标题标 heading：读屏可按「新增 / 修复 / 优化」在更新说明里跳转。
+                        modifier = Modifier.semantics { heading() },
                     )
                     Spacer(Modifier.height(6.dp))
                     section.items.forEach { item -> ReleaseNoteBullet(item) }
@@ -667,6 +675,23 @@ private fun UpdateReleaseSheet(
             }
         }
     }
+}
+
+/**
+ * 发布日期：GitHub 返回的是 ISO 时间戳（2026-09-30T14:30:00Z），
+ * 这里统一交给 [TimeText] 输出 `2026.09.30`，不再自己截前十位拼分隔符；
+ * 缺失或解析不了时返回 null，由调用方退回「更新说明」。
+ */
+internal fun releaseDateText(publishedAt: String): String? {
+    val text = publishedAt.trim()
+    if (text.isEmpty()) return null
+    // 发布时间是 UTC：按 UTC 取日期，避免时区把发布日期推到相邻的一天。
+    runCatching { Instant.parse(text).toEpochMilli() }.getOrNull()
+        ?.let { return TimeText.date(it, ZoneOffset.UTC) }
+    // 非标准时间戳：只归一化其中的日期部分，仍拿不到完整年月日就放弃。
+    val datePart = text.substringBefore('T').substringBefore(' ')
+    val normalized = TimeText.normalize(datePart)
+    return normalized.takeIf { Regex("""\d{4}\.\d{2}\.\d{2}""").matches(it) }
 }
 
 /** 更新说明的一条：圆点 + 单行正文；每条独立换行，长条目仍在行内自动折行。 */

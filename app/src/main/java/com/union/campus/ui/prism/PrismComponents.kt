@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -155,6 +156,8 @@ fun CardHeader(title: String, modifier: Modifier = Modifier, icon: ImageVector? 
             title,
             style = headlineStyle(),
             color = MaterialTheme.colorScheme.onSurface,
+            // 卡片头是分区标题：标记 heading 后读屏能按标题在卡片间跳转。
+            modifier = Modifier.semantics { heading() },
         )
     }
 }
@@ -356,7 +359,9 @@ fun SectionHeader(
             title,
             style = headlineStyle().copy(fontWeight = androidx.compose.ui.text.font.FontWeight(500)),
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
+            // 只有标题本身是 heading 节点；右侧动作保持独立节点，
+            // 读屏按标题跳分区时不会把「查看全部」一起读进标题里。
+            modifier = Modifier.weight(1f).semantics { heading() },
         )
         action?.invoke(this)
     }
