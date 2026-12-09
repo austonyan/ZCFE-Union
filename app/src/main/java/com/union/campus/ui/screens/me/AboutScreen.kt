@@ -124,7 +124,10 @@ fun AboutScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var checking by remember { mutableStateOf(false) }
-    var latestRelease by remember { mutableStateOf<AppRelease?>(null) }
+    // 更新面板：数据（shownRelease）与显示（updateSheetVisible）分开。退出动画期间继续用
+    // 最后一份发布信息渲染，onHidden 之后才清空，避免关闭瞬间面板内容先被清掉。
+    var shownRelease by remember { mutableStateOf<AppRelease?>(null) }
+    var updateSheetVisible by remember { mutableStateOf(false) }
     var downloadState by remember { mutableStateOf<UpdateDownloadState>(UpdateDownloadState.Idle) }
     // 保存下载协程：面板里的「取消下载」据此真正取消下载，而不是只能干等。
     var downloadJob by remember { mutableStateOf<Job?>(null) }
@@ -182,7 +185,8 @@ fun AboutScreen(
                         messenger.info("已是最新版本 · v${result.currentVersion}")
                     is UpdateCheckResult.NewerAvailable -> {
                         downloadState = UpdateDownloadState.Idle
-                        latestRelease = result.release
+                        shownRelease = result.release
+                        updateSheetVisible = true
                     }
                 }
             } catch (e: CancellationException) {
@@ -230,11 +234,11 @@ fun AboutScreen(
                         }
                     }
                 }
-                // 下载成功后先尝试启动安装；只有真正拉起安装器才关闭面板，失败则留在面板内反馈。
+// 下载成功后先尝试启动安装；成功则收起面板，退场期间保留发布信息与「下载完成」
+                // 状态，清状态留到 onHidden；失败则留在面板内反馈。
                 try {
                     AppUpdateInstaller.install(context, apk)
-                    latestRelease = null
-                    downloadState = UpdateDownloadState.Idle
+                    updateSheetVisible = false
                 } catch (e: Exception) {
                     downloadState = UpdateDownloadState.InstallStartupFailed(
                         "安装启动失败：${e.message ?: "请稍后重试"}",
@@ -292,21 +296,28 @@ fun AboutScreen(
         }
     }
 
-    latestRelease?.let { release ->
+    // 面板调用位置稳定保留：显示由 updateSheetVisible 控制，关掉只是走共享退场动画，
+    // 退场播完（onHidden）才清发布信息，因此关闭过程中内容不会先消失。
+    shownRelease?.let { release ->
         PrismSnapSheet(
-            visible = true,
+            visible = updateSheetVisible,
             onDismiss = {
-                // 下载/取消中不允许关闭面板，避免状态还在跑却丢失句柄。
+// 下载/取消中不允许关闭面板，避免状态还在跑却丢失句柄；关闭走退场动画，清状态留到 onHidden。
                 if (downloadState !is UpdateDownloadState.Downloading &&
                     downloadState !is UpdateDownloadState.Cancelling
                 ) {
-                    latestRelease = null
-                    downloadState = UpdateDownloadState.Idle
+                    updateSheetVisible = false
                 }
             },
             paneTitle = "发现新版本 v${release.version}",
             // 更新说明可能很长：默认直接展开整页，避免半屏里只露出前几条、还要先上滑。
             startAt = SnapSheetDefaults.Full,
+            // 退场播完才清发布信息与下载状态：退场途中继续用「下载完成」渲染，
+            // 面板真正离开组合后再回到可重新下载的初始态。
+            onHidden = {
+                shownRelease = null
+                downloadState = UpdateDownloadState.Idle
+            },
         ) {
             UpdateReleaseSheet(
                 release = release,

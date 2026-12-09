@@ -110,6 +110,9 @@ fun BindElectricScreen(
     var buildRequest by remember { mutableIntStateOf(0) }
     var floorRequest by remember { mutableIntStateOf(0) }
     var pickLevel by remember { mutableStateOf<BindPick?>(null) }
+    // 选择器显示与数据分开：关掉只是走共享退场动画，退场播完（onHidden）才清 pickLevel，
+    // 这样选中某一级后面板不会直接消失、也不会在退场途中变成空白。
+    var pickerVisible by remember { mutableStateOf(false) }
     // 自动带入的学号不算用户输入，返回时不该为它弹「放弃填写？」。
     var prefilledAccount by rememberSaveable { mutableStateOf("") }
 
@@ -295,6 +298,15 @@ fun BindElectricScreen(
         focusManager.clearFocus()
     }
 
+    fun openPicker(level: BindPick) {
+        pickLevel = level
+        pickerVisible = true
+    }
+
+    fun closePicker() {
+        pickerVisible = false
+    }
+
     // 返回时若有未提交的输入（改过学号或选过房间），先确认放弃；否则直接返回。
     val guardedBack = rememberDiscardInputGuard(
         hasInput = (account.isNotBlank() && account.trim() != prefilledAccount.trim()) ||
@@ -347,7 +359,12 @@ fun BindElectricScreen(
             BindPick.Floor -> "选择楼层"
             BindPick.Room -> "选择房间"
         }
-        PrismSnapSheet(visible = true, onDismiss = { pickLevel = null }, paneTitle = title) {
+        PrismSnapSheet(
+            visible = pickerVisible,
+            onDismiss = { closePicker() },
+            paneTitle = title,
+            onHidden = { pickLevel = null },
+        ) {
             Column(
                 Modifier
                     .fillMaxSize()
@@ -372,8 +389,9 @@ fun BindElectricScreen(
                         leading = icon,
                         modifier = Modifier.fillMaxWidth(),
                         onEntryClick = { entry ->
+                            // 先捕获选中的层级与选项，再关面板；数据留到 onHidden 才清。
                             selectNode(level, entry.key.orEmpty())
-                            pickLevel = null
+                            closePicker()
                         },
                     )
                 }
@@ -487,7 +505,7 @@ fun BindElectricScreen(
                     },
                     icon = Icons.Rounded.LocationOn,
                     enabled = !loading && zones.isNotEmpty(),
-                    onClick = { pickLevel = BindPick.Zone },
+                    onClick = { openPicker(BindPick.Zone) },
                 )
                 BindLevelRow(
                     label = "楼栋",
@@ -495,7 +513,7 @@ fun BindElectricScreen(
                     placeholder = if (zones.isEmpty()) "请先选择园区" else "请选择",
                     icon = Icons.Rounded.Apartment,
                     enabled = !loading && builds.isNotEmpty(),
-                    onClick = { pickLevel = BindPick.Build },
+                    onClick = { openPicker(BindPick.Build) },
                 )
                 BindLevelRow(
                     label = "楼层",
@@ -503,7 +521,7 @@ fun BindElectricScreen(
                     placeholder = if (builds.isEmpty()) "请先选择楼栋" else "请选择",
                     icon = Icons.Rounded.Apartment,
                     enabled = !loading && floors.isNotEmpty(),
-                    onClick = { pickLevel = BindPick.Floor },
+                    onClick = { openPicker(BindPick.Floor) },
                 )
                 BindLevelRow(
                     label = "房间",
@@ -511,7 +529,7 @@ fun BindElectricScreen(
                     placeholder = if (floors.isEmpty()) "请先选择楼层" else "请选择",
                     icon = Icons.Rounded.MeetingRoom,
                     enabled = !loading && rooms.isNotEmpty(),
-                    onClick = { pickLevel = BindPick.Room },
+                    onClick = { openPicker(BindPick.Room) },
                 )
             }
 
