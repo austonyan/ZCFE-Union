@@ -195,9 +195,10 @@ fun GradesScreen(
             applyReady(cached.data, cached.updatedAt, key, warn = f)
             return
         }
-        val result = current.failWith(f)
-        state = result.state
-        failure = result.failure
+        // 走到这里说明屏幕上没有当前查询的可展示成绩（或那份属于别的学期/口径）：
+        // 整页失败，绝不把上一次查询的成绩留在新学期的标题下。
+        state = UiState.Failed(f.message, isAuth = f.isAuth)
+        failure = null
     }
 
     suspend fun loadInner(force: Boolean): GradesLoadSource {

@@ -399,7 +399,8 @@ private fun HomeworkEmpty(
                 if (snapshot.errors.isEmpty()) {
                     "已同步课程，课程内暂无作业。"
                 } else {
-                    "部分课程未同步，结果可能不完整。"
+                    // errors 里同时可能有通知同步错误，不能一律说成「课程未同步」。
+                    "部分内容未同步，结果可能不完整。"
                 },
                 style = footnoteStyle(),
                 color = PrismTextRole.Secondary.color(),
