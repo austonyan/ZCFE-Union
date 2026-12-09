@@ -251,16 +251,29 @@ fun AboutScreen(
                 }
             } finally {
                 // 只清理自己这一个任务：取消后立刻重新下载时，不能把新任务的句柄一起清掉。
-                if (downloadJob === currentCoroutineContext()[Job]) downloadJob = null
-                downloadCall = null
+                // Call 句柄必须跟着同一条判断走：否则旧任务收尾时会把新任务的 Call 清成 null，
+                // 新任务正卡在阻塞读上时「取消下载」就再也调不到 call.cancel()。
+                if (downloadJob === currentCoroutineContext()[Job]) {
+                    downloadJob = null
+                    downloadCall = null
+                }
             }
         }
     }
 
     /** 取消下载：先取消底层 Call 让阻塞读立即返回，等旧任务真正结束后再开放重试。 */
     fun cancelDownload() {
-        val job = downloadJob ?: return
         if (downloadState is UpdateDownloadState.Cancelling) return
+        val job = downloadJob
+        if (job == null) {
+            // 没有可等待的任务（例如任务异常结束、句柄已清空）：面板不再有下载在跑，
+            // 直接回到可重试态，否则下载态既取消不了、也关不掉面板。
+            if (downloadState is UpdateDownloadState.Downloading) {
+                downloadCall = null
+                downloadState = UpdateDownloadState.Idle
+            }
+            return
+        }
         downloadState = UpdateDownloadState.Cancelling
         // 先取消 Call：阻塞的 execute/读流会立即抛 IOException 退出，旧任务不再继续写临时文件。
         downloadCall?.cancel()
@@ -268,9 +281,14 @@ fun AboutScreen(
         // 等待旧任务真正结束（cancelAndJoin）后再回到 Idle，避免新旧下载竞争同一临时文件。
         scope.launch {
             job.cancelAndJoin()
+            // 只收尾自己这一次取消：等待期间若已有新任务接手，句柄和状态都属于新任务，不能清掉。
             if (downloadJob === job) downloadJob = null
-            downloadCall = null
-            downloadState = UpdateDownloadState.Idle
+            if (downloadJob == null) {
+                downloadCall = null
+                if (downloadState is UpdateDownloadState.Cancelling) {
+                    downloadState = UpdateDownloadState.Idle
+                }
+            }
         }
     }
 
