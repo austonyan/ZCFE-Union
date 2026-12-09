@@ -1,6 +1,5 @@
 package com.union.campus.ui.screens.onboarding
 
-import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -32,12 +31,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.union.campus.core.maskAccount
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.UnionScreenScaffold
@@ -49,6 +51,7 @@ import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSpec
+import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismToggleRow
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.rememberPrismMotion
@@ -85,6 +88,16 @@ fun BindDoneScreen(
     )
 
     val context = LocalContext.current
+    // 开关只表示「想不想收提醒」；能不能送达由 UnionNotifications 的三道关卡决定。
+    // 与提醒中心共用同一个判断，两处展示的真实状态不会打架。
+    var delivery by remember { mutableStateOf(UnionNotifications.deliveryStatus(context)) }
+    // 本次停留内是否已经申请过一次：系统不再弹框时，第二次点击直接带去设置页。
+    var askedPermission by rememberSaveable { mutableStateOf(false) }
+
+    // 权限框或系统设置回来后重读；权限结果不需要回调。
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        delivery = UnionNotifications.deliveryStatus(context)
+    }
 
     fun enter() {
         launchUi {
@@ -94,10 +107,40 @@ fun BindDoneScreen(
         }
     }
 
-    // 权限结果不需要回调：进入应用后，「提醒中心」与系统设置都能看到真实状态。
-    fun needsNotificationPermission(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            !UnionNotifications.canPost(context)
+    /** 主动恢复：按缺口分别申请权限或进系统/渠道设置，不改变提醒偏好。 */
+    fun recoverDelivery() {
+        delivery = UnionNotifications.deliveryStatus(context)
+        when (delivery) {
+            UnionNotifications.DeliveryStatus.Allowed -> Unit
+            UnionNotifications.DeliveryStatus.PermissionMissing -> {
+                if (!askedPermission) {
+                    askedPermission = true
+                    // 结果不需要回调：ON_RESUME 会重读 deliveryStatus。
+                    if (UnionNotifications.requestPostNotificationPermission(context)) return
+                }
+                // 已经申请过仍被拒（系统不再弹框）：只能去应用通知设置里授予。
+                UnionNotifications.openAppNotificationSettings(context)
+            }
+            UnionNotifications.DeliveryStatus.AppDisabled ->
+                UnionNotifications.openAppNotificationSettings(context)
+            UnionNotifications.DeliveryStatus.ChannelBlocked ->
+                UnionNotifications.openChannelNotificationSettings(context)
+        }
+    }
+
+    val deliverySubtitle = when (delivery) {
+        UnionNotifications.DeliveryStatus.Allowed -> "提醒可以送达"
+        UnionNotifications.DeliveryStatus.PermissionMissing -> "未授权，提醒无法送达"
+        UnionNotifications.DeliveryStatus.AppDisabled -> "系统通知已关闭，提醒无法送达"
+        UnionNotifications.DeliveryStatus.ChannelBlocked -> "「校园提醒」渠道已关闭，提醒无法送达"
+    }
+    val deliveryAction = when (delivery) {
+        UnionNotifications.DeliveryStatus.Allowed -> null
+        UnionNotifications.DeliveryStatus.PermissionMissing ->
+            if (askedPermission) "去系统设置" else "允许通知"
+        UnionNotifications.DeliveryStatus.AppDisabled -> "去系统设置"
+        UnionNotifications.DeliveryStatus.ChannelBlocked -> "渠道设置"
+    }
 
     val cred = credentials.load()
     val jwBound = cred.jwStudentNo.isNotBlank()
@@ -176,18 +219,41 @@ fun BindDoneScreen(
                         onCheckedChange = { on ->
                             remindOn = on
                             launchUi { settings.setRemindEnabled(on) }
-                            if (on && needsNotificationPermission()) {
+                            // 自动申请只针对「运行时未授权」且全局只弹一次；
+                            // 渠道关闭或总开关关闭要靠下面的系统设置入口。
+                            if (on && delivery == UnionNotifications.DeliveryStatus.PermissionMissing &&
                                 UnionNotifications.requestPostNotificationPermissionOnce(context)
+                            ) {
+                                askedPermission = true
                             }
                         },
                         leading = { Icon(Icons.Rounded.Notifications, null) },
+                    )
+                    PrismRow(
+                        title = "系统通知",
+                        subtitle = deliverySubtitle,
+                        leading = { IconBadge(Icons.Rounded.Notifications) },
+                        trailing = {
+                            if (deliveryAction != null) {
+                                PrismTextButton(onClick = { recoverDelivery() }) {
+                                    Text(deliveryAction, maxLines = 1)
+                                }
+                            } else {
+                                Text(
+                                    "已允许",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        },
                     )
                 }
             }
 
             PrismButton(
                 onClick = {
-                    if (remindOn && needsNotificationPermission()) {
+                    if (remindOn && delivery == UnionNotifications.DeliveryStatus.PermissionMissing) {
                         // 先叫出系统授权框，再进入应用；拒绝也不拦进入。
                         UnionNotifications.requestPostNotificationPermissionOnce(context)
                     }

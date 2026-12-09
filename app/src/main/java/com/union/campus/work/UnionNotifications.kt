@@ -9,7 +9,9 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -43,18 +45,84 @@ object UnionNotifications {
     }
 
     /**
-     * 系统通知是否可用：应用通知总开关 + Android 13 起的运行时授权。
-     * 任一不满足都静默跳过，业务本身不受影响。
+     * 提醒能否真正送达的三道关卡。提醒偏好（`remindEnabled` 等）只说明用户想不想要，
+     * 这里说明系统放不放行——两者必须分开呈现，否则会出现「开关是开的，提醒却一条不来」。
      */
-    fun canPost(context: Context): Boolean {
-        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            return false
+    enum class DeliveryStatus {
+        /** 运行时权限、应用通知总开关、校园提醒渠道都放行。 */
+        Allowed,
+
+        /** Android 13+ 的 POST_NOTIFICATIONS 尚未授权（首次拒绝或被撤销）。 */
+        PermissionMissing,
+
+        /** 应用通知总开关被关闭；Android 13 以下的系统禁用通知也落在这里。 */
+        AppDisabled,
+
+        /** 应用通知已允许，但 union_reminders 渠道被关成 IMPORTANCE_NONE。 */
+        ChannelBlocked,
+    }
+
+    /**
+     * 读取真实投递状态。顺序有意义：Android 13+ 上拒绝 POST_NOTIFICATIONS 会让
+     * `areNotificationsEnabled()` 一并变 false，先查权限才能区分「运行时未授权」与「总开关关闭」。
+     *
+     * 渠道尚未创建时按放行处理——它会在首次投递时以默认 importance 创建。
+     */
+    fun deliveryStatus(context: Context): DeliveryStatus {
+        if (needsRuntimePermission(context)) return DeliveryStatus.PermissionMissing
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+            return DeliveryStatus.AppDisabled
         }
-        return true
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val channel = manager?.getNotificationChannel(CHANNEL_ID)
+        if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) {
+            return DeliveryStatus.ChannelBlocked
+        }
+        return DeliveryStatus.Allowed
+    }
+
+    /** 系统通知是否真正可投递：运行时授权 + 应用通知总开关 + 校园提醒渠道。 */
+    fun canPost(context: Context): Boolean = deliveryStatus(context) == DeliveryStatus.Allowed
+
+    /** Android 13+ 且 POST_NOTIFICATIONS 未授予。 */
+    private fun needsRuntimePermission(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+
+    /**
+     * 打开应用通知设置：对应「运行时未授权且系统不再弹框」和「应用通知总开关关闭」。
+     * 两种情况在这一页都能改到，所以共用同一个恢复入口。
+     *
+     * @return 是否成功拉起设置页
+     */
+    fun openAppNotificationSettings(context: Context): Boolean {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (runCatching { context.startActivity(intent) }.isSuccess) return true
+        // 少数 ROM 没有应用通知设置页，退回到应用详情页。
+        val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", context.packageName, null)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching { context.startActivity(fallback) }.isSuccess
+    }
+
+    /**
+     * 打开「校园提醒」渠道设置：只有渠道被关成 IMPORTANCE_NONE 时才需要。
+     * 此时总开关和运行时权限都已就绪，进渠道页才能一次改到正确的地方。
+     *
+     * @return 是否成功拉起设置页
+     */
+    fun openChannelNotificationSettings(context: Context): Boolean {
+        val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL_ID)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching { context.startActivity(intent) }.isSuccess
     }
 
     /**
@@ -63,13 +131,16 @@ object UnionNotifications {
      * 不用 rememberLauncherForActivityResult：它由 ActivityResultRegistry 自动生成 requestCode，
      * 在当前依赖组合下可能超出 FragmentActivity 限制的低 16 位，点击即崩
      * （`IllegalArgumentException: Can only use lower 16 bits for requestCode`）。
-     * 结果不需要回调——调用方在 ON_RESUME 里重读 [canPost] 即可。
+     * 结果不需要回调——调用方在 ON_RESUME 里重读 [deliveryStatus] 即可。
+     *
+     * 只处理「运行时未授权」这一种情况：渠道被关或总开关关闭时申请权限没有意义，
+     * 调用方应改用 [openChannelNotificationSettings] / [openAppNotificationSettings]。
+     * 用户主动点击时可以反复调用，不受 [requestPostNotificationPermissionOnce] 的一次性限制。
      *
      * @return 是否真的弹出了系统授权框
      */
     fun requestPostNotificationPermission(context: Context, requestCode: Int = POST_PERMISSION_REQUEST_CODE): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
-        if (canPost(context)) return false
+        if (!needsRuntimePermission(context)) return false
         val activity = context.findActivity() ?: return false
         return runCatching {
             ActivityCompat.requestPermissions(
@@ -98,13 +169,12 @@ object UnionNotifications {
     }
 
     /**
-     * 是否满足自动申请通知权限的条件：系统尚未授权，且此前从未自动弹过。
+     * 是否满足自动申请通知权限的条件：运行时权限尚未授予，且此前从未自动弹过。
+     * 只看运行时权限——渠道被关、总开关关闭都不是「申请一次」能解决的问题。
      * 供调用方在弹出前决定是否一并展示“为什么要通知”的文案（被拒后不再重复）。
      */
     fun shouldRequestPostNotificationPermission(context: Context): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            !canPost(context) &&
-            !wasPermissionAsked(context)
+        needsRuntimePermission(context) && !wasPermissionAsked(context)
 
     /**
      * 自动申请通知权限：仅当系统尚未授权、且此前从未自动弹过时才弹一次。
@@ -137,6 +207,7 @@ object UnionNotifications {
         deepLink: String?,
         urgent: Boolean = false,
     ): Boolean {
+        // 三道关卡任一不放行都直接跳过：投递到 IMPORTANCE_NONE 渠道也会被系统丢弃。
         if (!canPost(context)) return false
         ensureChannel(context)
         val intent = Intent(context, MainActivity::class.java).apply {
