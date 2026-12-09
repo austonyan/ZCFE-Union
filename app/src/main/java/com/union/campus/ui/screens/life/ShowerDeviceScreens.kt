@@ -90,10 +90,11 @@ fun DeviceDetailScreen(
     var expiredGuard by remember { mutableStateOf<String?>(null) }
     val activeSession by shower.activeSession.collectAsState(initial = null)
     // 设备状态以最近成功快照为准；释放后按钮随快照同步，失败不清空已显示内容。
-    var deviceState by remember { mutableStateOf(device) }
+    // 快照按 UUID 记忆：同一实例换到另一台设备时不能沿用上一台的快照。
+    var deviceState by remember(device.uuid) { mutableStateOf(device) }
     var refreshing by remember { mutableStateOf(false) }
-    var refreshError by remember { mutableStateOf<String?>(null) }
-    var refreshedAt by remember { mutableStateOf(0L) }
+    var refreshError by remember(device.uuid) { mutableStateOf<String?>(null) }
+    var refreshedAt by remember(device.uuid) { mutableStateOf(0L) }
 
     LaunchedEffect(Unit) {
         buildingName = settings.lastShowerBuilding.first()
@@ -187,11 +188,19 @@ fun DeviceDetailScreen(
     fun reservationExpired() {
         val r = reservation ?: return
         if (expiredGuard == r.deviceUuid) return
+        // 与启动/取消共用同一个操作状态：启动请求在途时不要并发发出取消，
+        // 否则取消先落地会让本次有效启动回落到“请先预约”。
+        if (reservationBusy) return
         expiredGuard = r.deviceUuid
+        reservationBusy = true
         launchUi {
-            runCatching { shower.cancelReserve(r.deviceUuid) }
-            reservation = runCatching { shower.refreshReservation() }.getOrNull()
-            messenger.warning("预约已超时，已尝试取消。请稍后查看预约状态")
+            try {
+                runCatching { shower.cancelReserve(r.deviceUuid) }
+                reservation = runCatching { shower.refreshReservation() }.getOrNull()
+                messenger.warning("预约已超时，已尝试取消。请稍后查看预约状态")
+            } finally {
+                reservationBusy = false
+            }
         }
     }
 

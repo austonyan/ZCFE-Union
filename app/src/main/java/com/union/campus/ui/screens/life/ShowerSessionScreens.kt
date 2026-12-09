@@ -132,7 +132,7 @@ fun ShowerSessionScreen(
                         onBack()
                     }
                     false -> {
-                        result = "核对结果：设备仍在运行。请继续洗浴，在内确认后再结束。"
+                        result = "核对结果：设备仍在运行。请继续洗浴，确认结束后再退出。"
                     }
                     else -> {
                         result = "核对结果不明：请稍后重试，或以账单显示为准。"

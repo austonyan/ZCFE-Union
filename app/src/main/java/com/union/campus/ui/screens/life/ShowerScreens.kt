@@ -756,7 +756,7 @@ fun ShowerScreen(
                     }
                 }
             },
-            onDismiss = { startConfirm = null },
+            onDismiss = { startConfirm = null; startConfirmArea = ""; startConfirmBuilding = "" },
         )
     }
     if (queueConfirm) {
@@ -1052,7 +1052,13 @@ fun ShowerScreen(
                                         } else {
                                             val r = reservation
                                             when {
-                                                r != null && r.deviceUuid == d.uuid -> startConfirm = d
+                                                r != null && r.deviceUuid == d.uuid -> {
+                                                    // 从设备列表启动：位置用当前浏览的区域/楼栋，
+                                                    // 先清掉预约启动留下的位置，避免沿用旧值。
+                                                    startConfirmArea = ""
+                                                    startConfirmBuilding = ""
+                                                    startConfirm = d
+                                                }
                                                 r != null -> result = "请先启动或取消当前预约（${r.deviceName}）"
                                                 d.state == 0 -> if (canReserveNow) {
                                                     reserveTarget = d

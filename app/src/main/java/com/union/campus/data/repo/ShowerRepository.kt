@@ -321,7 +321,11 @@ class ShowerRepository constructor(
      */
     suspend fun deviceStatusByUuid(uuid: String, areaId: String = ""): ShowerDevice? {
         if (uuid.isBlank()) return null
-        val id = areaId.ifBlank {
+        // 按优先级依次尝试：详情页区域 → 启动记录区域 → 最近浏览区域。
+        // 记录的区域只是“上次启动时用户所在的区域”，跨区域启动/从其他区域预约启动时
+        // 可能并不是设备真实所在区域，因此只在命中该设备时才采信，不能一失败就放弃。
+        val candidates = buildList {
+            areaId.takeIf { it.isNotBlank() }?.let(::add)
             val saved = try {
                 settings.lastShowerBooking.first()
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -329,11 +333,20 @@ class ShowerRepository constructor(
             } catch (_: Exception) {
                 null
             }
-            saved?.takeIf { it.deviceUuid == uuid }?.areaId.orEmpty()
-                .ifBlank { settings.lastShowerAreaId.first() }
+            saved?.takeIf { it.deviceUuid == uuid }?.areaId?.takeIf { it.isNotBlank() }?.let(::add)
+            val browsed = try {
+                settings.lastShowerAreaId.first()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                ""
+            }
+            browsed.takeIf { it.isNotBlank() }?.let(::add)
+        }.distinct()
+        for (id in candidates) {
+            devices(id, forceRefresh = true).firstOrNull { it.uuid == uuid }?.let { return it }
         }
-        if (id.isBlank()) return null
-        return devices(id, forceRefresh = true).firstOrNull { it.uuid == uuid }
+        return null
     }
 
     suspend fun devices(deviceAreaId: String, forceRefresh: Boolean = false): List<ShowerDevice> {
