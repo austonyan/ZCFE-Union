@@ -86,7 +86,9 @@ fun ElectricBarChart(
         return
     }
 
-    val maxValue = bars.maxOf { it.value }.takeIf { it > 0.0 } ?: 1.0
+    // L17：真实峰值与绘图分母分开。actualMax 只用于文案/读屏/数据表（全零区间就是 0），
+    // scaleMax 仅用于柱高归一化（全零时回退 1.0，避免除零，也不再让标题凭空显示「峰值 1」）。
+    val (actualMax, scaleMax) = electricChartScale(bars)
     val gridColor = MaterialTheme.colorScheme.outlineVariant.withAlpha(PrismAlpha.Hint)
     // 轴标签/数值标签是文字：不叠二次 alpha；网格线与柱体仍是上面的非文字 alpha。
     val labelColor = prismTextMuted()
@@ -127,7 +129,7 @@ fun ElectricBarChart(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "峰值 ${valueFormat(maxValue)}$valueSuffix",
+                    "峰值 ${valueFormat(actualMax)}$valueSuffix",
                     style = footnoteStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -201,7 +203,7 @@ fun ElectricBarChart(
                                     ),
                                 contentAlignment = Alignment.BottomCenter,
                             ) {
-                                val target = (bar.value / maxValue).toFloat().coerceIn(0f, 1f)
+                                val target = (bar.value / scaleMax).toFloat().coerceIn(0f, 1f)
                                 val animation = remember { Animatable(0f) }
                                 LaunchedEffect(target) {
                                     // 入场逐根生长的手感保留；数据变化时柱子平滑过渡。
@@ -283,6 +285,18 @@ fun ElectricBarChart(
             }
         }
     }
+}
+
+/**
+ * 图表的两个量：真实峰值与绘图分母。
+ *
+ * [Pair.first] 是数据里的真实最大值（负值按 0 处理），标题、读屏汇总和数据表都用它；
+ * [Pair.second] 只用于柱高归一化，全零区间回退 1.0——否则「峰值 1 度/1.00 元」
+ * 会和数据表、读屏里的 0 自相矛盾。
+ */
+internal fun electricChartScale(bars: List<ElectricBar>): Pair<Double, Double> {
+    val actualMax = bars.maxOfOrNull { it.value }?.coerceAtLeast(0.0) ?: 0.0
+    return actualMax to (actualMax.takeIf { it > 0.0 } ?: 1.0)
 }
 
 /**

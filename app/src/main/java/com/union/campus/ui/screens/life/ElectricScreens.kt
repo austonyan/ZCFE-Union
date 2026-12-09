@@ -40,16 +40,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
+import com.union.campus.data.repo.pickElectricRoom
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.ElectricLowState
@@ -97,7 +98,10 @@ import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.surfaceColorOf
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -355,8 +359,18 @@ fun ElectricScreen(
     var rooms by remember { mutableStateOf<List<ElectricRoom>>(emptyList()) }
     var currentRoom by remember { mutableStateOf<ElectricRoom?>(null) }
     var balance by remember { mutableStateOf<ElectricBalance?>(null) }
-    var loading by remember { mutableStateOf(true) }
+    var roomsLoading by remember { mutableStateOf(true) }
+    var balanceLoading by remember { mutableStateOf(false) }
+    // 是否已绑定：凭证解密是磁盘 IO，不在组合里读，由房间查询协程在 IO 上取一次。
+    var bound by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    // 已有内容时刷新失败的原因：保留 Ready，只在页内标注「本次未更新」。
+    var staleNote by remember { mutableStateOf<String?>(null) }
+    // 查询代数：房间列表与余额各自一条。点刷新/解绑后 +1 会让对应的 LaunchedEffect
+    // 以新键重启，旧协程被取消，慢响应无法再写回数据。
+    var roomsTick by remember { mutableIntStateOf(0) }
+    var balanceTick by remember { mutableIntStateOf(0) }
+    val loading = roomsLoading || balanceLoading
     var menuOpen by remember { mutableStateOf(false) }
     var roomMenu by remember { mutableStateOf(false) }
     var unbindConfirm by remember { mutableStateOf(false) }
@@ -367,35 +381,82 @@ fun ElectricScreen(
     // 只有完全没有任何内容（首屏失败）才交给 PrismErrorState。
     fun reportLoadFailure(message: String) {
         if (balance != null) {
+            staleNote = message
             messenger.error(message)
         } else {
             error = message
         }
     }
 
-    fun load(force: Boolean) {
-        loading = true
+    /** 刷新入口：两条查询的代数一起 +1，房间与余额都强制重取。 */
+    fun refresh() {
+        roomsTick += 1
+        balanceTick += 1
+    }
+
+    // L06：房间列表查询以「代数」为不可变键。LaunchedEffect 在键变化时取消旧协程，
+    // 因此快速切房间/连点刷新时，先发的请求不会再写回 rooms 或 currentRoom。
+    LaunchedEffect(roomsTick) {
         error = null
-        launchUi {
-            try {
-                if (!electric.isBound()) {
-                    error = "请先绑定电费房间"
-                } else {
-                    rooms = electric.rooms(force)
-                    val lastRoomVerify = settings.lastElectricRoom.first()
-                    currentRoom = rooms.firstOrNull { it.roomVerify == lastRoomVerify } ?: rooms.firstOrNull()
-                    currentRoom?.let { balance = electric.balance(it.roomVerify, force) }
-                }
-            } catch (e: AppError) {
-                reportLoadFailure(e.userMessage)
-            } catch (e: Exception) {
-                reportLoadFailure("电费加载失败：${e.userFacingMessage()}")
-            } finally {
-                loading = false
+        roomsLoading = true
+        try {
+            bound = withContext(Dispatchers.IO) { electric.isBound() }
+            if (!bound) {
+                rooms = emptyList()
+                currentRoom = null
+                balance = null
+                staleNote = null
+                return@LaunchedEffect
             }
+            val list = electric.rooms(forceRefresh = roomsTick > 0)
+            // 共享选房规则（与今天页、用量明细同一套）：优先有效的 lastElectricRoom，
+            // 失效才回退第一间，并把回退结果写回设置，避免明细页查到另一间房。
+            val lastVerify = settings.lastElectricRoom.first()
+            val selected = pickElectricRoom(list, lastVerify)
+            if (selected != null && selected.roomVerify != lastVerify) {
+                settings.setLastElectricRoom(selected.roomVerify)
+            }
+            rooms = list
+            if (selected?.roomVerify != currentRoom?.roomVerify) {
+                // 房间变了：旧余额不属于新房间，先清空，让余额查询重新走一次
+                // （失败时也只会落到「暂无数据/错误」，不会把上一间的数字挂到新房间名下）。
+                balance = null
+                currentRoom = selected
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AppError) {
+            reportLoadFailure(e.userMessage)
+        } catch (e: Exception) {
+            reportLoadFailure("电费加载失败：${e.userFacingMessage()}")
+        } finally {
+            roomsLoading = false
         }
     }
-    LaunchedEffect(Unit) { load(false) }
+
+    // L06：余额查询键 = 房间 + 代数。捕获不可变的 key，返回时再核对一次当前房间，
+    // 只有仍匹配当前查询的完整结果才提交（取消 + 键校验双保险）。
+    LaunchedEffect(currentRoom?.roomVerify, balanceTick) {
+        val key = currentRoom?.roomVerify ?: return@LaunchedEffect
+        if (!bound) return@LaunchedEffect
+        balanceLoading = true
+        error = null
+        try {
+            val loaded = electric.balance(key, forceRefresh = balanceTick > 0)
+            if (currentRoom?.roomVerify == key) {
+                balance = loaded
+                staleNote = null
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AppError) {
+            if (currentRoom?.roomVerify == key) reportLoadFailure(e.userMessage)
+        } catch (e: Exception) {
+            if (currentRoom?.roomVerify == key) reportLoadFailure("电量加载失败：${e.userFacingMessage()}")
+        } finally {
+            if (currentRoom?.roomVerify == key) balanceLoading = false
+        }
+    }
 
     if (unbindConfirm) {
         PrismAlertDialog(
@@ -417,34 +478,19 @@ fun ElectricScreen(
                     }
 
                     // 解绑已经成功；后续刷新失败不能再报成「解绑失败」。
-                    // 刷新成功时按服务端重建列表，仍剩房间就落到下一间，避免停在“未选择房间”。
-                    val refreshed = runCatching { electric.rooms(true) }.getOrNull()
-                    if (refreshed != null) {
-                        rooms = refreshed
-                        val lastRoomVerify = settings.lastElectricRoom.first()
-                        currentRoom = rooms.firstOrNull { it.roomVerify == lastRoomVerify }
-                            ?: rooms.firstOrNull()
-                        balance = runCatching {
-                            currentRoom?.let { electric.balance(it.roomVerify, true) }
-                        }.getOrNull()
-                        messenger.show(
-                            text = "已解绑房间",
-                            tone = PrismMessageTone.Success,
-                            actionLabel = "重新绑定",
-                            onAction = onOpenBind,
-                        )
-                    } else {
-                        // 至少把这一间从本地列表移除，切换菜单不再显示已解绑房间。
-                        rooms = rooms.filterNot { it.roomVerify == room.roomVerify }
-                        currentRoom = rooms.firstOrNull()
-                        balance = null
-                        messenger.show(
-                            text = "已解绑房间，但房间列表刷新失败",
-                            tone = PrismMessageTone.Warning,
-                            actionLabel = "重新绑定",
-                            onAction = onOpenBind,
-                        )
-                    }
+                    // 本地先摘掉这间（切换菜单立刻不再显示），再让房间查询以新代数重取；
+                    // 剩有房间时按共享规则落到下一间，避免停在“未选择房间”。
+                    rooms = rooms.filterNot { it.roomVerify == room.roomVerify }
+                    currentRoom = null
+                    balance = null
+                    staleNote = null
+                    roomsTick += 1
+                    messenger.show(
+                        text = "已解绑房间",
+                        tone = PrismMessageTone.Success,
+                        actionLabel = "重新绑定",
+                        onAction = onOpenBind,
+                    )
                 }
             },
             onDismiss = { unbindConfirm = false },
@@ -502,24 +548,16 @@ fun ElectricScreen(
                         val room = rooms.firstOrNull { it.roomVerify == entry.key }
                         if (room != null) {
                             roomMenu = false
-                            currentRoom = room
-                            // 旧余额不属于当前选中的房间：先清空，失败时才能如实落回错误态，
-                            // 而不是把上一间的余额挂在新房间名下。
-                            balance = null
-                            loading = true
-                            error = null
-                            launchUi {
-                                try {
-                                    settings.setLastElectricRoom(room.roomVerify)
-                                    balance = electric.balance(room.roomVerify, true)
-                                } catch (e: AppError) {
-                                    error = e.userMessage
-                                } catch (e: Exception) {
-                                    error = "电量加载失败：${e.userFacingMessage()}"
-                                } finally {
-                                    loading = false
-                                }
+                            if (room.roomVerify != currentRoom?.roomVerify) {
+                                // 旧余额不属于当前选中的房间：先清空，再让余额查询以新房间为键重跑；
+                                // 旧房间的响应会随 LaunchedEffect 重启被取消，不会覆盖新房间。
+                                balance = null
+                                staleNote = null
+                                error = null
+                                currentRoom = room
                             }
+                            // 选定房间即写回设置：今天页速览与用量明细据此指向同一间房。
+                            launchUi { settings.setLastElectricRoom(room.roomVerify) }
                         }
                     },
                 )
@@ -535,7 +573,7 @@ fun ElectricScreen(
             PrismRefreshButton(
                 refreshing = loading,
                 contentDescription = "刷新",
-                onClick = { load(true) },
+                onClick = { refresh() },
             )
             PrismIconButton(
                 icon = Icons.Outlined.MoreVert,
@@ -578,10 +616,12 @@ fun ElectricScreen(
             }
 
             val phase: ElectricPhase = when {
-                loading -> ElectricPhase.Loading
+                // L13：只有首屏（还没有任何余额）才铺骨架。已有内容时刷新保持 Ready，
+                // 进度由标题栏的刷新按钮显示，图表、指标切换和滚动位置都不会被卸载。
+                loading && balance == null -> ElectricPhase.Loading
                 // 未绑定时优先引导去绑定（error 里记的是同一件事）。
-                !electric.isBound() -> ElectricPhase.Unbound
-                // 只有「完全没有内容」的错误才切整页错误态；已有余额时错误已在 snackbar 里提示过。
+                !bound -> ElectricPhase.Unbound
+                // 只有「完全没有内容」的错误才切整页错误态；已有余额时错误已在页内标注 + snackbar 提示。
                 error != null && balance == null -> ElectricPhase.Error(error ?: "")
                 balance == null -> ElectricPhase.NoData
                 else -> ElectricPhase.Ready
@@ -599,7 +639,7 @@ fun ElectricScreen(
                 phaseState is ElectricPhase.Loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4)
                 phaseState is ElectricPhase.Error -> PrismErrorState(
                     message = phaseState.message,
-                    onRetry = { load(true) },
+                    onRetry = { refresh() },
                 )
                 phaseState is ElectricPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     NullStatus(Icons.Rounded.Bolt, "电费未绑定", subtitle = "绑定本人宿舍后查看余额与用量")
@@ -659,6 +699,14 @@ fun ElectricScreen(
                             Text("查看用量", maxLines = 1, softWrap = false)
                         }
                     }
+
+                    // L13：刷新失败不清内容，但要说清「这是什么时候的数据」。
+                    Text(
+                        text = staleNote?.let { "本次刷新失败，仍显示 ${TimeText.dateTime(b.fetchedAt)} 的数据" }
+                            ?: "更新于 ${TimeText.dateTime(b.fetchedAt)}",
+                        style = footnoteStyle(),
+                        color = if (staleNote != null) PrismStatus.warning() else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
 
                     if (isLow) {
                         PrismNoticeBanner(
@@ -814,62 +862,107 @@ private fun CostCell(
     }
 }
 
-@Composable
-private fun MetricChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    PrismChip(
-        label = label,
-        selected = selected,
-        onClick = onClick,
-    )
-}
-
 /** 用量明细：本月总量、日均、预计可用天数与近 N 天逐日明细。 */
 @Composable
 fun UsageDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    // L07：当前房间由调用方显式传入（电费首页选定的那一间）。为空时按共享选房规则解析，
+    // 解析不到（未绑定 / 一间房都没有）就给绑定入口，而不是拿空标识去查用量。
+    roomVerify: String? = null,
+    // 绑定入口由调用方接线；没有接线时只给指引，不放一个点了没反应的按钮。
+    onOpenBind: (() -> Unit)? = null,
 ) {
     val electric = ServiceLocator.electricRepository
     val settings = ServiceLocator.settings
     val motion = rememberPrismMotion()
-    var range by rememberSaveable { mutableIntStateOf(7) } // 7 / 30 / 自定义
+    var range by rememberSaveable { mutableIntStateOf(7) } // 7 / 30 / 84
     var metric by rememberSaveable { mutableStateOf("use") }
     var showAll by rememberSaveable { mutableStateOf(false) }
     var usage by remember { mutableStateOf<ElectricUsage?>(null) }
+    // 已提交结果对应的区间：只有区间匹配的完整结果才写进 usage/price，
+    // 旧区间的慢响应一律丢弃（L06）。换区间时也知道「还没有这个区间的数据」。
+    var loadedRange by remember { mutableIntStateOf(0) }
+    var currentRoom by remember { mutableStateOf<ElectricRoom?>(null) }
+    // 未绑定或没有任何绑定房间：不再发用量请求，改给绑定/选择入口（L07）。
+    var unbound by remember { mutableStateOf(false) }
     var price by remember { mutableStateOf<Double?>(null) }
+    var updatedAt by remember { mutableLongStateOf(0L) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    // 刷新代数：重试时 +1，让查询协程以新键重启并取消旧请求。
+    var reloadTick by remember { mutableIntStateOf(0) }
 
-    val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
+    val fmt = remember { SimpleDateFormat("yyyy-MM-dd", Locale.CHINA) }
 
-    fun load() {
+    // 已有内容时刷新失败不清图表：只叠加提示；只有完全没有数据才整页错误。
+    fun reportFailure(message: String) {
+        error = message
+    }
+
+    // L06：查询键 = 房间 + 区间 + 代数。键变化时 LaunchedEffect 取消旧协程，
+    // 返回后再核对一次键，只有仍匹配当前查询的完整结果才提交。
+    LaunchedEffect(roomVerify, range, reloadTick) {
+        val requestedRoom = roomVerify
+        val rangeKey = range
+        val tickKey = reloadTick
         loading = true
         error = null
-        showAll = false
-        launchUi {
-            try {
-                val roomVerify = settings.lastElectricRoom.first()
-                val end = fmt.format(Date())
-                val start = fmt.format(Date(System.currentTimeMillis() - range.toLong() * 24 * 3600_000))
-                usage = electric.usageRange(roomVerify, start, end)
-                price = try {
-                    ElectricStats.unitPrice(electric.balance(roomVerify))
-                } catch (_: Exception) {
-                    null
-                }
-            } catch (e: AppError) {
-                error = e.userMessage
-            } catch (e: Exception) {
-                error = "用量获取失败：${e.userFacingMessage()}"
+        try {
+            val isBound = withContext(Dispatchers.IO) { electric.isBound() }
+            if (!isBound) {
+                unbound = true
+                currentRoom = null
+                usage = null
+                return@LaunchedEffect
             }
-            loading = false
+            // 房间归属：显式参数优先，其次共享选房规则；验证标识必须仍属于现有绑定，
+            // 失效就按「上次选中 → 剩余第一间」重选，并把结果写回设置，
+            // 保证明细与首页指标指向同一间房。
+            val lastVerify = settings.lastElectricRoom.first()
+            val selected = pickElectricRoom(
+                rooms = electric.rooms(),
+                lastVerify = requestedRoom?.takeIf { it.isNotBlank() } ?: lastVerify,
+            )
+            if (selected == null) {
+                unbound = true
+                currentRoom = null
+                usage = null
+                return@LaunchedEffect
+            }
+            if (selected.roomVerify != lastVerify) settings.setLastElectricRoom(selected.roomVerify)
+
+            val end = fmt.format(Date())
+            val start = fmt.format(Date(System.currentTimeMillis() - rangeKey.toLong() * 24 * 3600_000))
+            val loaded = electric.usageRange(selected.roomVerify, start, end)
+            val unitPrice = try {
+                ElectricStats.unitPrice(electric.balance(selected.roomVerify))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            // 键校验：等待期间换了区间或点了刷新，这份结果已经过期，整份丢弃。
+            if (rangeKey != range || tickKey != reloadTick) return@LaunchedEffect
+            if (rangeKey != loadedRange) showAll = false
+            unbound = false
+            currentRoom = selected
+            usage = loaded
+            loadedRange = rangeKey
+            price = unitPrice
+            updatedAt = System.currentTimeMillis()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AppError) {
+            if (rangeKey == range && tickKey == reloadTick) reportFailure(e.userMessage)
+        } catch (e: Exception) {
+            if (rangeKey == range && tickKey == reloadTick) {
+                reportFailure("用量获取失败：${e.userFacingMessage()}")
+            }
+        } finally {
+            if (rangeKey == range && tickKey == reloadTick) loading = false
         }
     }
-    LaunchedEffect(range) { load() }
 
     UnionScreenScaffold(title = "用量明细", onBack = onBack, modifier = modifier) { padding ->
         Column(
@@ -880,6 +973,16 @@ fun UsageDetailScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // L07：明确标出这份用量属于哪间房——与首页指标、明细导航是同一间。
+            currentRoom?.let { room ->
+                Text(
+                    room.fullName.ifBlank { "当前房间" },
+                    style = subheadlineStyle(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                     // chip 是单选组：补分组语义，读屏会播报「第 N 项，共 M 项」。
@@ -894,11 +997,35 @@ fun UsageDetailScreen(
                     )
                 }
             }
+            val hasRangeData = usage != null && loadedRange == range
             when {
-                loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4)
-                error != null -> PrismErrorState(
+                // 未绑定 / 一间房都没有：给绑定入口，不发空标识的用量请求。
+                unbound -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    NullStatus(
+                        Icons.Rounded.Bolt,
+                        "电费未绑定",
+                        subtitle = "绑定本人宿舍后查看每日用量与费用估算",
+                    )
+                    if (onOpenBind != null) {
+                        PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.Link, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("绑定房间")
+                        }
+                    } else {
+                        Text(
+                            "先到「生活 → 电费」绑定房间，再回来看每日用量",
+                            style = footnoteStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                // L13：首屏或换区间（还没有该区间的数据）才铺骨架；
+                // 同区间刷新保持 Ready，图表、指标切换与「展开全部」状态都不会被卸载。
+                loading && !hasRangeData -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4)
+                error != null && !hasRangeData -> PrismErrorState(
                     message = error ?: "",
-                    onRetry = { load() },
+                    onRetry = { reloadTick += 1 },
                 )
                 usage == null || usage!!.days.isEmpty() -> NullStatus(Icons.Rounded.BarChart, "暂无用量数据")
                 else -> {
@@ -909,6 +1036,19 @@ fun UsageDetailScreen(
                     val totalCost = ElectricStats.totalCost(u.days, price)
                     val avgCost = ElectricStats.averageCost(u.days, price)
                     val maxDay = u.days.maxByOrNull { ElectricStats.useValue(it.use) }
+
+                    // L13：刷新失败不清内容，但要说明「这份数据是什么时候的、本次没更新」。
+                    error?.let { failure ->
+                        PrismNoticeBanner(
+                            title = "刷新失败，仍显示上次结果",
+                            message = failure,
+                            tone = PrismNoticeTone.Warning,
+                            icon = Icons.Rounded.WarningAmber,
+                            actionLabel = "重试",
+                            onAction = { reloadTick += 1 },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
 
                     PrismCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -941,20 +1081,31 @@ fun UsageDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        if (updatedAt > 0) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "更新于 ${TimeText.dateTime(updatedAt)}",
+                                style = footnoteStyle(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
 
                     PrismCard(modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                if (effectiveMetric == "cost") "每日费用" else "每日用量",
-                                style = headlineStyle(),
+                        // L18：标题独占一行，切换器另起一行并复用可重排的 PrismSegmented：
+                        // 大字号/窄屏放不下时它自己改成上下两段，不再和标题抢宽度，
+                        // 完整标签与 48dp 触达目标都保留。
+                        Text(
+                            if (effectiveMetric == "cost") "每日费用" else "每日用量",
+                            style = headlineStyle(),
+                        )
+                        if (price != null) {
+                            Spacer(Modifier.height(10.dp))
+                            PrismSegmented(
+                                options = listOf("用量", "费用"),
+                                selectedIndex = if (effectiveMetric == "cost") 1 else 0,
+                                onSelect = { index -> metric = if (index == 0) "use" else "cost" },
                             )
-                            Spacer(Modifier.weight(1f))
-                            if (price != null) {
-                                MetricChip("用量", metric == "use") { metric = "use" }
-                                Spacer(Modifier.width(6.dp))
-                                MetricChip("费用", metric == "cost") { metric = "cost" }
-                            }
                         }
                         Spacer(Modifier.height(6.dp))
                         ElectricBarChart(

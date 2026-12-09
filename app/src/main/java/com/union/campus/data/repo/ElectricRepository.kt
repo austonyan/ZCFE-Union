@@ -111,6 +111,21 @@ class ElectricRepository constructor(
         return list
     }
 
+    /**
+     * 页面共享的选房入口：取房间列表并按 [pickElectricRoom] 解析出「当前房间」。
+     *
+     * 解析结果与设置里的 `lastElectricRoom` 不一致时（例如上次选中的房间已解绑，
+     * 只能回退到剩下的第一间）立刻回写设置：电费首页指标、今天页速览、低电量待办
+     * 和用量明细都靠这一条规则指向同一间房，不会出现「首页看 A、点进去是 B」。
+     */
+    suspend fun resolveRoom(forceRefresh: Boolean = false): ElectricRoom? {
+        val list = rooms(forceRefresh)
+        val last = settings.lastElectricRoom.first()
+        val room = pickElectricRoom(list, last) ?: return null
+        if (room.roomVerify != last) settings.setLastElectricRoom(room.roomVerify)
+        return room
+    }
+
     /** 绑定向导用：先按学号查询该账号已绑定的房间（不写入凭证/不改变客户端账号）。 */
     suspend fun boundRooms(account: String): List<ElectricRoom> {
         val a = account.trim()
@@ -302,8 +317,8 @@ class ElectricRepository constructor(
     suspend fun unbindRooms(roomVerifies: List<String>) {
         client.unbindRooms(roomVerifies)
         store.removeByPrefix("electric.rooms")
-        val last = settings.lastElectricRoom.let { "" }
-        settings.setLastElectricRoom(last)
+        // 选中的房间已经不存在：清掉 lastElectricRoom，下次按共享规则回退到剩余房间。
+        settings.setLastElectricRoom("")
     }
 
     suspend fun clearModuleCache() {
@@ -311,6 +326,21 @@ class ElectricRepository constructor(
     }
 
     private fun fresh(updatedAt: Long, ttl: Long) = System.currentTimeMillis() - updatedAt < ttl
+}
+
+/**
+ * 共享选房规则（纯函数，便于单测）：优先仍然有效的 [lastVerify]（上次选中的房间），
+ * 失效（解绑、换账号、空值）才回退到第一间；一间都没有时返回 null。
+ *
+ * 电费首页、今天页生活速览、低电量聚合与用量明细都调用它，保证同一次浏览里
+ * 「看到的余额」和「点进去查的用量」属于同一间房。
+ */
+internal fun pickElectricRoom(rooms: List<ElectricRoom>, lastVerify: String?): ElectricRoom? {
+    val wanted = lastVerify?.takeIf { it.isNotBlank() }
+    if (wanted != null) {
+        rooms.firstOrNull { it.roomVerify == wanted }?.let { return it }
+    }
+    return rooms.firstOrNull()
 }
 
 /**

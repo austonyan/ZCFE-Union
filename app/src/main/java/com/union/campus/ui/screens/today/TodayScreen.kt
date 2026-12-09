@@ -168,8 +168,10 @@ fun TodayScreen(
                     async {
                         runCatching {
                             if (!electricReady) return@runCatching
-                            val rooms = electric.rooms()
-                            rooms.firstOrNull()?.let { electricBalance = electric.balance(it.roomVerify) }
+                            // 与电费页、用量明细共用同一条选房规则：优先有效的 lastElectricRoom，
+                            // 失效才回退第一间，并把解析结果写回设置——首页指标、低电量聚合
+                            // 和点进去的详情页看的是同一间房。
+                            electric.resolveRoom()?.let { electricBalance = electric.balance(it.roomVerify) }
                         }
                     },
                     async {
@@ -231,7 +233,8 @@ fun TodayScreen(
                     withContext(Dispatchers.IO) { ServiceLocator.todoRepository.localTodos() }
                 }.getOrDefault(emptyList())
                 if (electricReady) record(runCatching {
-                    electric.rooms(forceRefresh = true).firstOrNull()?.let {
+                    // 刷新走同一个选房入口，房间归属与首页/明细保持一致。
+                    electric.resolveRoom(forceRefresh = true)?.let {
                         electricBalance = electric.balance(it.roomVerify, forceRefresh = true)
                     }
                 })
@@ -851,8 +854,12 @@ private fun TodayLifeSection(
                     accent = if (low) warn else MaterialTheme.colorScheme.onSurfaceVariant,
                     value = electricBalance?.let { "${it.kwh} 度" } ?: "—",
                     valueColor = if (low) warn else MaterialTheme.colorScheme.onSurface,
-                    subtitle = electricBalance?.let {
-                        if (it.todayUse.isBlank()) "今日用量未知" else "今日 ${it.todayUse} 度"
+                    // 数字要说明属于哪间房：与「查看用量」点进去的明细是同一间，
+                    // 读屏把这段副标题和数值一起播报，不会只听到一个无归属的度数。
+                    subtitle = electricBalance?.let { b ->
+                        val room = b.fullName.ifBlank { "当前房间" }
+                        val today = if (b.todayUse.isBlank()) "今日用量未知" else "今日 ${b.todayUse} 度"
+                        "$room · $today"
                     } ?: "查看余额与用量",
                     onClick = onOpenElectric,
                 )

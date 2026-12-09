@@ -1,9 +1,12 @@
 package com.union.campus
 
 import com.union.campus.data.repo.parseBoundRooms
+import com.union.campus.data.repo.pickElectricRoom
+import com.union.campus.domain.ElectricRoom
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,4 +51,28 @@ class ElectricBoundRoomsTest {
 
         assertTrue(parseBoundRooms(body).isEmpty())
     }
+
+    @Test
+    fun picksLastSelectedRoomWhenStillBound() {
+        // 共享选房规则：上次选中的房间仍然有效时就用它，
+        // 首页指标、低电量聚合与用量明细因此指向同一间房。
+        val rooms = listOf(room("A", "一号楼_1层_101"), room("B", "二号楼_2层_202"))
+        assertEquals("B", pickElectricRoom(rooms, "B")?.roomVerify)
+    }
+
+    @Test
+    fun fallsBackToFirstRoomWhenSelectionIsGone() {
+        // 上次选中的房间已解绑（或设置被清空）：回退到第一间，而不是拿空标识去查用量。
+        val rooms = listOf(room("A", "一号楼_1层_101"), room("B", "二号楼_2层_202"))
+        assertEquals("A", pickElectricRoom(rooms, "Z")?.roomVerify)
+        assertEquals("A", pickElectricRoom(rooms, "")?.roomVerify)
+        assertEquals("A", pickElectricRoom(rooms, null)?.roomVerify)
+    }
+
+    @Test
+    fun noRoomMeansNothingToPick() {
+        assertNull(pickElectricRoom(emptyList(), "A"))
+    }
+
+    private fun room(verify: String, name: String) = ElectricRoom(roomVerify = verify, fullName = name)
 }
