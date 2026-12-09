@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -94,7 +95,7 @@ fun DeviceDetailScreen(
     var deviceState by remember(device.uuid) { mutableStateOf(device) }
     var refreshing by remember { mutableStateOf(false) }
     var refreshError by remember(device.uuid) { mutableStateOf<String?>(null) }
-    var refreshedAt by remember(device.uuid) { mutableStateOf(0L) }
+    var refreshedAt by remember(device.uuid) { mutableLongStateOf(0L) }
 
     LaunchedEffect(Unit) {
         buildingName = settings.lastShowerBuilding.first()

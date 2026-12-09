@@ -140,7 +140,7 @@ object UnionNotifications {
         return runCatching {
             ActivityCompat.shouldShowRequestPermissionRationale(
                 activity,
-                Manifest.permission.POST_NOTIFICATIONS,
+                "android.permission.POST_NOTIFICATIONS",
             )
         }.getOrDefault(false)
     }
@@ -168,7 +168,7 @@ object UnionNotifications {
         val popped = runCatching {
             ActivityCompat.requestPermissions(
                 activity,
-                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                arrayOf("android.permission.POST_NOTIFICATIONS"),
                 requestCode,
             )
             true
