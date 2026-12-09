@@ -51,6 +51,12 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
+/** 电费：已绑定但没有可用房间。卡片与刷新提示共用一句，两处不能各说各话。 */
+private const val ELECTRIC_NO_ROOM = "没有可用的电费房间，请检查房间绑定"
+
+/** 洗浴：已连接但没有可用区域。 */
+private const val SHOWER_NO_AREA = "没有可用的洗浴区域，请检查区域设置"
+
 /**
  * 生活：只放缴费类校园服务（洗浴、电费）的状态总览，含低余额告警。
  *
@@ -96,7 +102,7 @@ fun LifeScreen(
                 if (balance != null) {
                     SourceState.Ready(balance)
                 } else {
-                    SourceState.Failed("没有可用的电费房间，请检查房间绑定")
+                    SourceState.Failed(ELECTRIC_NO_ROOM)
                 }
             },
             onFailure = { error ->
@@ -104,6 +110,10 @@ fun LifeScreen(
                 previous?.let { SourceState.Ready(it) } ?: SourceState.Failed(error.userFacingMessage())
             },
         )
+        // 卡片已经落到失败态时，刷新结论也要算失败，否则会一边说「读取失败」一边说「已刷新」。
+        if (result.isSuccess && result.getOrNull() == null) {
+            return Result.failure(IllegalStateException(ELECTRIC_NO_ROOM))
+        }
         return result
     }
 
@@ -130,13 +140,17 @@ fun LifeScreen(
                 if (area != null) {
                     SourceState.Ready(area)
                 } else {
-                    SourceState.Failed("没有可用的洗浴区域，请检查区域设置")
+                    SourceState.Failed(SHOWER_NO_AREA)
                 }
             },
             onFailure = { error ->
                 previous?.let { SourceState.Ready(it) } ?: SourceState.Failed(error.userFacingMessage())
             },
         )
+        // 同电费：卡片已是失败态时，刷新结论不能报「已刷新」。
+        if (result.isSuccess && result.getOrNull() == null) {
+            return Result.failure(IllegalStateException(SHOWER_NO_AREA))
+        }
         return result
     }
 
@@ -263,7 +277,8 @@ private fun ElectricServiceCard(
             value = "—",
             detail = state.message,
             icon = Icons.Rounded.Bolt,
-            status = "已绑定，可重试或检查网络",
+            // 失败也可能来自「账号状态读取失败」，此时无法断言已绑定。
+            status = "可重试，或检查网络与账号状态",
             statusIcon = Icons.Rounded.ErrorOutline,
             statusAction = { PrismTextButton(onClick = onRetry) { Text("重试") } },
             onClick = null,
@@ -320,9 +335,10 @@ private fun ShowerServiceCard(
 
         SourceState.Unbound -> LifeServiceCard(
             title = "洗浴",
-            location = "未连接洗浴账号",
+            // 账号已连接但没有选区域也落到这一态：不能断言「未连接账号」。
+            location = "未连接账号或未选区域",
             value = "—",
-            detail = "登录洗浴账号后查看空闲设备与排队",
+            detail = "登录洗浴账号并选择区域后查看空闲设备与排队",
             icon = Icons.Rounded.WaterDrop,
             onClick = onOpen,
         )
@@ -333,7 +349,7 @@ private fun ShowerServiceCard(
             value = "—",
             detail = state.message,
             icon = Icons.Rounded.WaterDrop,
-            status = "已连接，可重试或检查网络",
+            status = "可重试，或检查网络与账号状态",
             statusIcon = Icons.Rounded.ErrorOutline,
             statusAction = { PrismTextButton(onClick = onRetry) { Text("重试") } },
             onClick = null,

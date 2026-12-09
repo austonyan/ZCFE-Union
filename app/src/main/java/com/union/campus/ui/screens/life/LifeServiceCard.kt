@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismShapeRole
@@ -79,7 +80,12 @@ internal fun LifeServiceCard(
             Spacer(Modifier.height(16.dp))
             // 数字与单位拆开：数字用指标字阶，单位降到说明字阶并按基线对齐。
             val (number, unit) = splitMetric(value)
-            Row(Modifier.fillMaxWidth()) {
+            // 数字与单位合并成一条语义节点：读屏一次读出「12.34 度」，不会被拆成两段。
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) {},
+            ) {
                 Text(
                     text = number,
                     style = metricStyle(),
