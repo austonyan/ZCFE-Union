@@ -437,8 +437,14 @@ fun ElectricScreen(
     // L06：余额查询键 = 房间 + 代数。捕获不可变的 key，返回时再核对一次当前房间，
     // 只有仍匹配当前查询的完整结果才提交（取消 + 键校验双保险）。
     LaunchedEffect(currentRoom?.roomVerify, balanceTick) {
-        val key = currentRoom?.roomVerify ?: return@LaunchedEffect
-        if (!bound) return@LaunchedEffect
+        val key = currentRoom?.roomVerify
+        // 没有房间可查或未绑定：这条协程不发请求，但必须把「上一间房留下的加载中」清掉。
+        // 否则 balanceLoading 永远为真，派生出的 loading 让首屏骨架再也退不出去，
+        // Unbound / NoData / Error 都被挡在后面（解绑最后一间房时就是这样）。
+        if (key == null || !bound) {
+            balanceLoading = false
+            return@LaunchedEffect
+        }
         balanceLoading = true
         error = null
         try {
@@ -920,8 +926,11 @@ fun UsageDetailScreen(
             // 失效就按「上次选中 → 剩余第一间」重选，并把结果写回设置，
             // 保证明细与首页指标指向同一间房。
             val lastVerify = settings.lastElectricRoom.first()
+            // 房间列表先读落盘缓存（阻塞文件读），缓存未命中才打网络：与 isBound 一样放 IO 上取，
+            // 不在主线程上读盘。
+            val rooms = withContext(Dispatchers.IO) { electric.rooms() }
             val selected = pickElectricRoom(
-                rooms = electric.rooms(),
+                rooms = rooms,
                 lastVerify = requestedRoom?.takeIf { it.isNotBlank() } ?: lastVerify,
             )
             if (selected == null) {
