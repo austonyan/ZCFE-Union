@@ -126,6 +126,26 @@ object UnionNotifications {
     }
 
     /**
+     * 系统是否还会为 POST_NOTIFICATIONS 弹授权框。
+     *
+     * Android 13 起同一权限只弹两次：弹过之后
+     * [ActivityCompat.shouldShowRequestPermissionRationale] 为 true 表示还能再问一次；
+     * 为 false 则是永久拒绝——此时再调用 requestPermissions 什么都不会弹（也不抛异常），
+     * 只能去系统设置里授予。从未问过时它同样是 false，所以必须先用 [wasPermissionPrompted] 区分。
+     */
+    fun canRequestPostNotificationPermission(context: Context): Boolean {
+        if (!needsRuntimePermission(context)) return false
+        if (!wasPermissionPrompted(context)) return true
+        val activity = context.findActivity() ?: return false
+        return runCatching {
+            ActivityCompat.shouldShowRequestPermissionRationale(
+                activity,
+                Manifest.permission.POST_NOTIFICATIONS,
+            )
+        }.getOrDefault(false)
+    }
+
+    /**
      * 直接向系统申请通知权限。
      *
      * 不用 rememberLauncherForActivityResult：它由 ActivityResultRegistry 自动生成 requestCode，
@@ -133,16 +153,19 @@ object UnionNotifications {
      * （`IllegalArgumentException: Can only use lower 16 bits for requestCode`）。
      * 结果不需要回调——调用方在 ON_RESUME 里重读 [deliveryStatus] 即可。
      *
-     * 只处理「运行时未授权」这一种情况：渠道被关或总开关关闭时申请权限没有意义，
-     * 调用方应改用 [openChannelNotificationSettings] / [openAppNotificationSettings]。
+     * 只处理「运行时未授权且系统还会弹框」这一种情况：渠道被关或总开关关闭时申请权限没有意义，
+     * 已被永久拒绝时申请也不会弹框。两种情况调用方都应改用
+     * [openChannelNotificationSettings] / [openAppNotificationSettings]。
      * 用户主动点击时可以反复调用，不受 [requestPostNotificationPermissionOnce] 的一次性限制。
      *
      * @return 是否真的弹出了系统授权框
      */
     fun requestPostNotificationPermission(context: Context, requestCode: Int = POST_PERMISSION_REQUEST_CODE): Boolean {
+        // 权限判断同样写在调用点：Lint 的 MissingPermission 不跟随多层方法间接。
         if (!needsRuntimePermission(context)) return false
+        if (!canRequestPostNotificationPermission(context)) return false
         val activity = context.findActivity() ?: return false
-        return runCatching {
+        val popped = runCatching {
             ActivityCompat.requestPermissions(
                 activity,
                 arrayOf(Manifest.permission.POST_NOTIFICATIONS),
@@ -150,6 +173,9 @@ object UnionNotifications {
             )
             true
         }.getOrDefault(false)
+        // 记下「已经弹过授权框」：之后系统若不再提示，[canRequestPostNotificationPermission] 就能判定为永久拒绝。
+        if (popped) markPermissionPrompted(context)
+        return popped
     }
 
     /** 系统权限框的固定请求码；必须 < 0x10000。 */
@@ -159,6 +185,9 @@ object UnionNotifications {
     private const val PERMISSION_PREFS = "union_notification_permission"
     private const val KEY_PERMISSION_ASKED = "post_notification_asked"
 
+    /** 是否弹过授权框（自动申请与用户手动点击都算）：用来区分「还没问过」与「系统不再弹框」。 */
+    private const val KEY_PERMISSION_PROMPTED = "post_notification_prompted"
+
     private fun wasPermissionAsked(context: Context): Boolean =
         context.getSharedPreferences(PERMISSION_PREFS, Context.MODE_PRIVATE)
             .getBoolean(KEY_PERMISSION_ASKED, false)
@@ -166,6 +195,15 @@ object UnionNotifications {
     private fun markPermissionAsked(context: Context) {
         context.getSharedPreferences(PERMISSION_PREFS, Context.MODE_PRIVATE)
             .edit { putBoolean(KEY_PERMISSION_ASKED, true) }
+    }
+
+    private fun wasPermissionPrompted(context: Context): Boolean =
+        context.getSharedPreferences(PERMISSION_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_PERMISSION_PROMPTED, false)
+
+    private fun markPermissionPrompted(context: Context) {
+        context.getSharedPreferences(PERMISSION_PREFS, Context.MODE_PRIVATE)
+            .edit { putBoolean(KEY_PERMISSION_PROMPTED, true) }
     }
 
     /**

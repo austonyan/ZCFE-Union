@@ -31,7 +31,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -91,12 +90,15 @@ fun BindDoneScreen(
     // 开关只表示「想不想收提醒」；能不能送达由 UnionNotifications 的三道关卡决定。
     // 与提醒中心共用同一个判断，两处展示的真实状态不会打架。
     var delivery by remember { mutableStateOf(UnionNotifications.deliveryStatus(context)) }
-    // 本次停留内是否已经申请过一次：系统不再弹框时，第二次点击直接带去设置页。
-    var askedPermission by rememberSaveable { mutableStateOf(false) }
+    // 系统是否还会弹授权框：问过且不再提示，就只剩去系统设置这一条路。
+    var canAskPermission by remember {
+        mutableStateOf(UnionNotifications.canRequestPostNotificationPermission(context))
+    }
 
     // 权限框或系统设置回来后重读；权限结果不需要回调。
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         delivery = UnionNotifications.deliveryStatus(context)
+        canAskPermission = UnionNotifications.canRequestPostNotificationPermission(context)
     }
 
     fun enter() {
@@ -113,12 +115,15 @@ fun BindDoneScreen(
         when (delivery) {
             UnionNotifications.DeliveryStatus.Allowed -> Unit
             UnionNotifications.DeliveryStatus.PermissionMissing -> {
-                if (!askedPermission) {
-                    askedPermission = true
+                // Android 13 起同一权限还能再问一次，所以先按系统实际状态判断还能不能弹框；
+                // 只有系统不再弹（永久拒绝）时才只能去应用通知设置里授予。
+                canAskPermission = UnionNotifications.canRequestPostNotificationPermission(context)
+                if (canAskPermission &&
+                    UnionNotifications.requestPostNotificationPermission(context)
+                ) {
                     // 结果不需要回调：ON_RESUME 会重读 deliveryStatus。
-                    if (UnionNotifications.requestPostNotificationPermission(context)) return
+                    return
                 }
-                // 已经申请过仍被拒（系统不再弹框）：只能去应用通知设置里授予。
                 UnionNotifications.openAppNotificationSettings(context)
             }
             UnionNotifications.DeliveryStatus.AppDisabled ->
@@ -137,7 +142,7 @@ fun BindDoneScreen(
     val deliveryAction = when (delivery) {
         UnionNotifications.DeliveryStatus.Allowed -> null
         UnionNotifications.DeliveryStatus.PermissionMissing ->
-            if (askedPermission) "去系统设置" else "允许通知"
+            if (canAskPermission) "允许通知" else "去系统设置"
         UnionNotifications.DeliveryStatus.AppDisabled -> "去系统设置"
         UnionNotifications.DeliveryStatus.ChannelBlocked -> "渠道设置"
     }
@@ -221,10 +226,9 @@ fun BindDoneScreen(
                             launchUi { settings.setRemindEnabled(on) }
                             // 自动申请只针对「运行时未授权」且全局只弹一次；
                             // 渠道关闭或总开关关闭要靠下面的系统设置入口。
-                            if (on && delivery == UnionNotifications.DeliveryStatus.PermissionMissing &&
+                            if (on && delivery == UnionNotifications.DeliveryStatus.PermissionMissing) {
+                                // 结果不需要回调：ON_RESUME 会重读 delivery 与能否再弹框。
                                 UnionNotifications.requestPostNotificationPermissionOnce(context)
-                            ) {
-                                askedPermission = true
                             }
                         },
                         leading = { Icon(Icons.Rounded.Notifications, null) },

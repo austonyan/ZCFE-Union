@@ -78,11 +78,15 @@ fun RemindersCenterScreen(
     val context = LocalContext.current
     // 真实投递状态（权限 / 总开关 / 渠道）与提醒偏好是两件事，这里只放前者。
     var delivery by remember { mutableStateOf(UnionNotifications.deliveryStatus(context)) }
-    var askedNotificationPermission by rememberSaveable { mutableStateOf(false) }
+    // 系统是否还会弹授权框：问过且不再提示，就只剩去系统设置这一条路。
+    var canAskPermission by remember {
+        mutableStateOf(UnionNotifications.canRequestPostNotificationPermission(context))
+    }
 
-    // 从系统设置或权限框回来时重新读一次：三处开关都可能在那边被改动。
+    // 从系统设置、权限框回来时重新读一次：三处开关都可能在那边被改动。
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         delivery = UnionNotifications.deliveryStatus(context)
+        canAskPermission = UnionNotifications.canRequestPostNotificationPermission(context)
     }
 
     fun settingsUnavailable() =
@@ -97,13 +101,15 @@ fun RemindersCenterScreen(
         when (delivery) {
             UnionNotifications.DeliveryStatus.Allowed -> Unit
             UnionNotifications.DeliveryStatus.PermissionMissing -> {
-                // 主动点击时每次都真的叫一次授权框，不受一次性自动申请的标记限制。
-                if (!askedNotificationPermission) {
-                    askedNotificationPermission = true
+                // Android 13 起同一权限还能再问一次，所以先按系统实际状态判断还能不能弹框；
+                // 只有系统不再弹（永久拒绝）时才退到应用通知设置。
+                canAskPermission = UnionNotifications.canRequestPostNotificationPermission(context)
+                if (canAskPermission &&
+                    UnionNotifications.requestPostNotificationPermission(context)
+                ) {
                     // 结果不需要回调：ON_RESUME 会重读 deliveryStatus；这里只负责把授权框叫出来。
-                    if (UnionNotifications.requestPostNotificationPermission(context)) return
+                    return
                 }
-                // 已申请过仍被拒（系统不再弹框）：退到应用通知设置。
                 if (!UnionNotifications.openAppNotificationSettings(context)) settingsUnavailable()
             }
             UnionNotifications.DeliveryStatus.AppDisabled -> {
@@ -154,7 +160,7 @@ fun RemindersCenterScreen(
     val blockedAction = when (delivery) {
         UnionNotifications.DeliveryStatus.Allowed -> null
         UnionNotifications.DeliveryStatus.PermissionMissing ->
-            if (askedNotificationPermission) "去系统设置" else "允许通知"
+            if (canAskPermission) "允许通知" else "去系统设置"
         UnionNotifications.DeliveryStatus.AppDisabled -> "去系统设置"
         UnionNotifications.DeliveryStatus.ChannelBlocked -> "渠道设置"
     }
