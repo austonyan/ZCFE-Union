@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
+import com.union.campus.data.repo.formatShowerEpoch
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ShowerDevice
 import com.union.campus.domain.ShowerReservation
@@ -51,6 +52,7 @@ import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRow
+import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.LocalPrismMessenger
@@ -71,6 +73,7 @@ fun DeviceDetailScreen(
     onBack: () -> Unit,
     onOpenSession: () -> Unit,
     modifier: Modifier = Modifier,
+    areaId: String = "",
 ) {
     val shower = ServiceLocator.showerRepository
     val settings = ServiceLocator.settings
@@ -78,30 +81,81 @@ fun DeviceDetailScreen(
     val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
     var reserveConfirm by remember { mutableStateOf(false) }
+    // 初次预约提交防重：提交前同步置位，整段请求 finally 释放。
+    var reserving by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     var buildingName by remember { mutableStateOf("") }
     var reservation by remember { mutableStateOf<ShowerReservation?>(null) }
     var reservationBusy by remember { mutableStateOf(false) }
     var expiredGuard by remember { mutableStateOf<String?>(null) }
     val activeSession by shower.activeSession.collectAsState(initial = null)
+    // 设备状态以最近成功快照为准；释放后按钮随快照同步，失败不清空已显示内容。
+    var deviceState by remember { mutableStateOf(device) }
+    var refreshing by remember { mutableStateOf(false) }
+    var refreshError by remember { mutableStateOf<String?>(null) }
+    var refreshedAt by remember { mutableStateOf(0L) }
 
     LaunchedEffect(Unit) {
         buildingName = settings.lastShowerBuilding.first()
         reservation = runCatching { shower.refreshReservation() }.getOrNull()
     }
 
+    /** 手动刷新设备状态：失败保留最近成功快照并标示更新时间。 */
+    fun refreshDeviceStatus() {
+        if (refreshing) return
+        refreshing = true
+        launchUi {
+            try {
+                val latest = shower.deviceStatusByUuid(device.uuid, areaId)
+                if (latest != null) {
+                    deviceState = latest
+                    refreshedAt = System.currentTimeMillis()
+                    refreshError = null
+                } else {
+                    refreshError = "设备状态刷新失败，当前显示最近成功快照"
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: AppError) {
+                refreshError = "设备状态刷新失败：${e.userMessage}"
+            } catch (e: Exception) {
+                refreshError = "设备状态刷新失败：${e.userFacingMessage()}"
+            } finally {
+                refreshing = false
+            }
+        }
+    }
+
     // 预约倒计时以服务端 remainTime 为准，定时回读，避免本地时钟/后台停留造成偏差。
     // 轮询只在页面 RESUMED 时跑：切到后台立即停，回到前台先立刻核对一次再按 15s 节奏回读。
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(device.uuid, lifecycleOwner) {
+    LaunchedEffect(device.uuid, areaId, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                val latest = runCatching { shower.refreshReservation() }.getOrNull()
-                if (latest != null) {
-                    reservation = latest
-                } else if ((reservation?.expiresAt ?: 0L) <= System.currentTimeMillis()) {
-                    // 只有本地倒计时也已结束才退出锁定页，避免一次网络抖动把预约页误解锁。
-                    reservation = null
+                // 预约状态：一次网络抖动不误解锁，只有本地倒计时也已结束才退出锁定页。
+                try {
+                    val latest = shower.refreshReservation()
+                    if (latest != null) {
+                        reservation = latest
+                    } else if ((reservation?.expiresAt ?: 0L) <= System.currentTimeMillis()) {
+                        reservation = null
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+                // 设备状态：按 UUID 刷新，失败保留最近成功快照，不做整页失败。
+                try {
+                    val latestDevice = shower.deviceStatusByUuid(device.uuid, areaId)
+                    if (latestDevice != null) {
+                        deviceState = latestDevice
+                        refreshedAt = System.currentTimeMillis()
+                        refreshError = null
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    refreshError = "设备状态刷新失败，显示最近成功快照"
                 }
                 kotlinx.coroutines.delay(15_000)
             }
@@ -189,20 +243,32 @@ fun DeviceDetailScreen(
             body = "设备 ${device.name}。请在倒计时内启动，超时会尝试取消。",
             confirmText = "预约",
             onConfirm = {
-                reserveConfirm = false
-                launchUi {
-                    try {
-                        val r = shower.reserveDevice(device, areaName)
-                        reservation = r
-                        expiredGuard = null
-                        if (r != null) {
-                            haptics.success()
-                            messenger.success("预约成功，请在倒计时内启动设备")
-                        } else {
-                            messenger.info("预约已提交，结果待确认。稍后查看预约状态，勿重复预约。")
+                // 提交前同步检查并置 reserving：请求在途时再次确认会被忽略，
+                // 按钮显示 loading，整段请求结束才 finally 释放。
+                if (!reserving) {
+                    reserveConfirm = false
+                    reserving = true
+                    launchUi {
+                        try {
+                            val r = shower.reserveDevice(device, areaName)
+                            reservation = r
+                            expiredGuard = null
+                            if (r != null) {
+                                haptics.success()
+                                messenger.success("预约成功，请在倒计时内启动设备")
+                            } else {
+                                messenger.info("预约已提交，结果待确认。稍后查看预约状态，勿重复预约。")
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: AppError) {
+                            result = e.userMessage
+                        } catch (e: Exception) {
+                            result = "预约失败：${e.userFacingMessage()}"
+                        } finally {
+                            reserving = false
                         }
-                    } catch (e: AppError) { result = e.userMessage }
-                    catch (e: Exception) { result = "预约失败：${e.userFacingMessage()}" }
+                    }
                 }
             },
             onDismiss = { reserveConfirm = false },
@@ -229,12 +295,22 @@ fun DeviceDetailScreen(
         return
     }
 
-    val reservedHere = reservation?.deviceUuid == device.uuid
+    val reservedHere = reservation?.deviceUuid == deviceState.uuid
 
     UnionScreenScaffold(
         title = "设备详情",
         onBack = onBack,
         modifier = modifier,
+        actions = {
+            if (shower.isBound()) {
+                PrismRefreshButton(
+                    refreshing = refreshing,
+                    contentDescription = if (refreshing) "正在刷新设备状态" else "刷新设备状态",
+                    enabled = !refreshing,
+                    onClick = { refreshDeviceStatus() },
+                )
+            }
+        },
     ) { padding ->
         Column(
             Modifier
@@ -246,7 +322,7 @@ fun DeviceDetailScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val (deviceContainer, deviceOnContainer, deviceIcon) = deviceStatusColors(device.state, reservedHere)
+            val (deviceContainer, deviceOnContainer, deviceIcon) = deviceStatusColors(deviceState.state, reservedHere)
             PrismCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = deviceContainer,
@@ -255,14 +331,14 @@ fun DeviceDetailScreen(
             ) {
                 Icon(deviceIcon, null, tint = deviceOnContainer)
                 Spacer(Modifier.height(12.dp))
-                Text(device.name, style = pageTitleStyle(), color = deviceOnContainer)
+                Text(deviceState.name, style = pageTitleStyle(), color = deviceOnContainer)
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "$areaName · " + when {
                         reservedHere -> "已预约 · 等待启动"
-                        device.state == 0 -> "空闲 · 可预约"
-                        device.state == 1 -> "使用中"
-                        device.state == 2 -> "已预约"
+                        deviceState.state == 0 -> "空闲 · 可预约"
+                        deviceState.state == 1 -> "使用中"
+                        deviceState.state == 2 -> "已预约"
                         else -> "故障/维护"
                     },
                     style = subheadlineStyle(),
@@ -286,28 +362,64 @@ fun DeviceDetailScreen(
                     icon = Icons.Rounded.Schedule,
                 )
             }
+            // 最近一次成功刷新快照的时间；刷新失败时把原因留在页内，不整页替换。
+            if (refreshError != null) {
+                Text(
+                    refreshError ?: "",
+                    style = footnoteStyle(),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            } else if (refreshedAt > 0) {
+                Text(
+                    "设备状态更新于 ${formatShowerEpoch(refreshedAt.toString())}",
+                    style = footnoteStyle(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             SectionHeader("设备状态")
+            // 剩余时间按状态使用正确标签；空闲且无数据时隐藏，避免把剩余时间当历史。
+            val remainingLabel = when {
+                reservedHere || deviceState.state == 2 -> "预约剩余时间"
+                deviceState.state == 1 -> "剩余时间"
+                else -> null
+            }
             PrismGroupedList {
                 PrismRow(title = "当前状态", subtitle = when {
                     reservedHere -> "已预约 · 请在倒计时内启动"
-                    device.state == 0 -> "空闲 · 可预约"
-                    device.state == 1 -> "使用中"
-                    device.state == 2 -> "已预约"
+                    deviceState.state == 0 -> "空闲 · 可预约"
+                    deviceState.state == 1 -> "使用中"
+                    deviceState.state == 2 -> "已预约"
                     else -> "故障"
                 }, leading = { IconBadge(Icons.Rounded.WaterDrop) })
-                PrismRow(title = "最近使用", subtitle = device.remainingText.ifBlank { "—" }, leading = { IconBadge(Icons.Rounded.History) })
-                PrismRow(title = "故障信息", subtitle = if (device.state !in 0..2) "设备异常，请更换设备或联系管理人员" else "暂无故障码", leading = { IconBadge(Icons.Rounded.Info) })
+                if (remainingLabel != null && deviceState.remainingText.isNotBlank()) {
+                    PrismRow(
+                        title = remainingLabel,
+                        subtitle = deviceState.remainingText,
+                        leading = { IconBadge(Icons.Rounded.Schedule) },
+                    )
+                }
+                // 只有服务端给出真正的历史使用记录时才展示“最近使用”。
+                if (deviceState.lastUsed.isNotBlank()) {
+                    PrismRow(
+                        title = "最近使用",
+                        subtitle = deviceState.lastUsed,
+                        leading = { IconBadge(Icons.Rounded.History) },
+                    )
+                }
+                PrismRow(title = "故障信息", subtitle = if (deviceState.state !in 0..2) "设备异常，请更换设备或联系管理人员" else "暂无故障码", leading = { IconBadge(Icons.Rounded.Info) })
             }
             when {
-                device.state == 0 -> PrismButton(
-                    onClick = { reserveConfirm = true },
-                    enabled = activeSession == null && otherReservation == null,
+                deviceState.state == 0 -> PrismButton(
+                    onClick = { if (!reserving) reserveConfirm = true },
+                    enabled = activeSession == null && otherReservation == null && !reserving,
+                    loading = reserving,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Rounded.Schedule, null)
                     Spacer(Modifier.width(8.dp))
                     Text(
                         when {
+                            reserving -> "预约提交中"
                             activeSession != null -> "洗浴中"
                             otherReservation != null -> "先启动或取消其他预约"
                             else -> "预约此设备"
@@ -319,7 +431,7 @@ fun DeviceDetailScreen(
                 else -> {
                     // 设备不可用：保持禁用，并让状态描述说明"为什么不能预约"，
                     // 不能只靠灰色外观表达禁用。
-                    val unavailableReason = when (device.state) {
+                    val unavailableReason = when (deviceState.state) {
                         1 -> "设备使用中，暂不可预约"
                         2 -> "设备已被他人预约，暂不可用"
                         else -> "设备故障或维护中，暂不可用"
@@ -339,7 +451,7 @@ fun DeviceDetailScreen(
                     }
                 }
             }
-            if (!reservedHere && device.state == 0) {
+            if (!reservedHere && deviceState.state == 0) {
                 Text(
                     "预约后，在倒计时内手动启动设备。",
                     style = footnoteStyle(),

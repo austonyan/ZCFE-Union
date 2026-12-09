@@ -18,6 +18,7 @@ import com.union.campus.data.store.SettingsStore
 import com.union.campus.domain.ShowerArea
 import com.union.campus.domain.ShowerBuilding
 import com.union.campus.domain.ShowerDevice
+import com.union.campus.domain.ShowerLastBooking
 import com.union.campus.domain.ShowerLedgerSummary
 import com.union.campus.domain.ShowerOrg
 import com.union.campus.domain.ShowerOrder
@@ -28,6 +29,8 @@ import com.union.campus.domain.ShowerWallet
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonArray
@@ -48,6 +51,12 @@ class ShowerRepository constructor(
     private val settings: SettingsStore,
 ) {
     private val parse = Parse
+
+    /**
+     * 写操作互斥：启动/结束/预约/取消预约并发时只允许一个请求在途，
+     * 避免同一 UUID 被重复提交或交叉写入会话与预约状态。
+     */
+    private val writeMutex = Mutex()
 
     private val _sessionState = MutableStateFlow(SessionState.NOT_BOUND)
     val sessionState: StateFlow<SessionState> = _sessionState
@@ -305,6 +314,28 @@ class ShowerRepository constructor(
 
     private fun fresh(updatedAt: Long, ttl: Long) = System.currentTimeMillis() - updatedAt < ttl
 
+    /**
+     * 设备详情刷新：按 UUID 核对设备状态。
+     * 优先用详情页持有的区域；缺失时回落到最近成功启动/预约记录的区域，
+     * 区域列表只用于浏览，不影响设备定位。
+     */
+    suspend fun deviceStatusByUuid(uuid: String, areaId: String = ""): ShowerDevice? {
+        if (uuid.isBlank()) return null
+        val id = areaId.ifBlank {
+            val saved = try {
+                settings.lastShowerBooking.first()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            saved?.takeIf { it.deviceUuid == uuid }?.areaId.orEmpty()
+                .ifBlank { settings.lastShowerAreaId.first() }
+        }
+        if (id.isBlank()) return null
+        return devices(id, forceRefresh = true).firstOrNull { it.uuid == uuid }
+    }
+
     suspend fun devices(deviceAreaId: String, forceRefresh: Boolean = false): List<ShowerDevice> {
         val cacheKey = "shower.devices.$deviceAreaId"
         if (!forceRefresh) {
@@ -325,7 +356,7 @@ class ShowerRepository constructor(
      * 必须先通过 [reserveDevice] 预约当前设备，并在服务端下发/兜底的等待时间内启动；
      * 不再提供“直接 turnOn”或“预约后立即 turnOn”的路径。
      */
-    suspend fun startShower(device: ShowerDevice, areaName: String, buildingName: String) {
+    suspend fun startShower(device: ShowerDevice, areaName: String, buildingName: String) = writeMutex.withLock {
         if (_activeSession.value != null) {
             throw AppError.Validation("请先结束当前洗浴")
         }
@@ -362,11 +393,35 @@ class ShowerRepository constructor(
         _activeSession.value = session
         store.write(sessionFileKey, ShowerSessionState.serializer(), session)
         _reservation.value = null
+        // 记录本次设备与位置：详情页/恢复预约按 UUID 定位，区域列表只用于浏览。
+        val areaId = try {
+            settings.lastShowerAreaId.first()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            ""
+        }
+        try {
+            settings.setLastShowerBooking(
+                ShowerLastBooking(
+                    deviceUuid = device.uuid,
+                    deviceName = device.name,
+                    areaId = areaId,
+                    areaName = areaName,
+                    buildingName = buildingName,
+                    savedAt = System.currentTimeMillis(),
+                ),
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // 位置记录失败不影响本次启动结果，倒计时与结束流程仍可用。
+        }
     }
 
     /** 结束洗浴（写，不重试）。设备已结束/已关闭时按幂等成功处理。 */
-    suspend fun endShower() {
-        val session = _activeSession.value ?: return
+    suspend fun endShower() = writeMutex.withLock {
+        val session = _activeSession.value ?: return@withLock
         try {
             client.turnOff(session.deviceUuid)
         } catch (e: AppError.Validation) {
@@ -375,6 +430,34 @@ class ShowerRepository constructor(
         }
         _activeSession.value = null
         store.remove(sessionFileKey)
+    }
+
+    /**
+     * 结束结果核对：向服务端确认是否仍有未完成订单。
+     * @return true 已结束 / false 仍在进行 / null 无法核对。
+     */
+    suspend fun verifyEnded(): Boolean? {
+        val data = client.outstandingOrder() ?: return null
+        val raw = data.toString().lowercase(Locale.ROOT)
+        if (!raw.contains("true") && !raw.contains("false")) return null
+        return !raw.contains("true")
+    }
+
+    /** 结束结果待确认：用户核对账单后确认已结束，仅清理本地会话并落盘。 */
+    suspend fun clearActiveSession() = writeMutex.withLock {
+        _activeSession.value = null
+        store.remove(sessionFileKey)
+    }
+
+    /** 账单摘要：结束结果不明时只读核对最近一条消费记录。 */
+    suspend fun latestOrderSummary(): ShowerOrder? = try {
+        orders(0).firstOrNull()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: AppError) {
+        null
+    } catch (_: Exception) {
+        null
     }
 
     /** 会话恢复：查未完成订单。 */
@@ -500,7 +583,7 @@ class ShowerRepository constructor(
      * 读取失败时退回预约响应里的 `maxWaitTime`；仍缺失才使用兜底窗口，
      * 之后的轮询会用服务端 remainTime 覆盖。
      */
-    suspend fun reserveDevice(device: ShowerDevice, areaName: String): ShowerReservation? {
+    suspend fun reserveDevice(device: ShowerDevice, areaName: String): ShowerReservation? = writeMutex.withLock {
         if (_activeSession.value != null) {
             throw AppError.Validation("请先结束当前洗浴")
         }
@@ -553,7 +636,7 @@ class ShowerRepository constructor(
         )
     }
 
-    suspend fun cancelReserve(uuid: String) {
+    suspend fun cancelReserve(uuid: String) = writeMutex.withLock {
         client.cancelReserve(uuid)
         if (_reservation.value?.deviceUuid == uuid) _reservation.value = null
     }
@@ -685,6 +768,8 @@ internal fun parseShowerDevice(d: JsonObject): ShowerDevice {
         state = state,
         remainingText = remainingText,
         needReserve = Parse.str(d, "need_reserve", "needReserve").lowercase() in setOf("1", "true", "yes"),
+        // 只有服务端给出真正的历史使用记录时才展示“最近使用”，缺失时留空。
+        lastUsed = Parse.str(d, "last_use_time", "lastUsed", "last_use", "last_used"),
     )
 }
 

@@ -124,6 +124,9 @@ fun ShowerScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var deviceError by remember { mutableStateOf<String?>(null) }
     var startConfirm by remember { mutableStateOf<ShowerDevice?>(null) }
+    // 启动确认的目标位置：用预约里的区域/楼栋，避免锁定页不能换区域时仍按当前浏览区域文案。
+    var startConfirmArea by remember { mutableStateOf("") }
+    var startConfirmBuilding by remember { mutableStateOf("") }
     var reserveTarget by remember { mutableStateOf<ShowerDevice?>(null) }
     var reserveBusy by remember { mutableStateOf(false) }
     var expiredGuard by remember { mutableStateOf<String?>(null) }
@@ -622,15 +625,20 @@ fun ShowerScreen(
                     return@launchUi
                 }
                 reservation = latest
-                val fresh = runCatching { shower.devices(areaId, forceRefresh = true) }
-                    .getOrDefault(emptyList())
-                if (fresh.isNotEmpty()) devices = fresh
-                val device = fresh.firstOrNull { it.uuid == latest.deviceUuid }
-                if (device != null) {
-                    startConfirm = device
-                } else {
-                    result = "已预约 ${latest.areaName.ifBlank { "其他区域" }}，当前未找到该设备。稍后查看设备状态再启动。"
-                }
+                // 用最新预约的权威 UUID/名称/区域构造启动目标；当前区域列表只用于浏览，
+                // 预约属于其他区域或列表请求失败时也能启动。
+                startConfirm = ShowerDevice(
+                    uuid = latest.deviceUuid,
+                    name = latest.deviceName,
+                    state = 2,
+                )
+                startConfirmArea = latest.areaName.ifBlank { selectedArea?.name ?: "当前区域" }
+                startConfirmBuilding = selectedBuilding?.let { buildingLabel(it.name) } ?: "当前楼栋"
+                // 只在成功时刷新浏览列表，不再用“列表里没有该设备”拦截启动。
+                runCatching { shower.devices(areaId, forceRefresh = true) }
+                    .getOrNull()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { devices = it }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: AppError) {
@@ -671,13 +679,21 @@ fun ShowerScreen(
     fun reservationExpired() {
         val r = reservation ?: repoReservation ?: return
         if (expiredGuard == r.deviceUuid) return
+        if (reservationBusy) return
         expiredGuard = r.deviceUuid
+        // 与启动/取消共用同一个操作状态：整段请求期间按钮保持 loading 并禁用重复提交。
+        reservationBusy = true
         launchUi {
-            runCatching { shower.cancelReserve(r.deviceUuid) }
-            reservation = runCatching { shower.refreshReservation() }.getOrNull()
-            devices = runCatching { shower.devices(areaId, forceRefresh = true) }
-                .getOrDefault(devices)
-            messenger.warning("预约已超时，已尝试取消；取消结果以预约状态为准")
+            try {
+                runCatching { shower.cancelReserve(r.deviceUuid) }
+                reservation = runCatching { shower.refreshReservation() }.getOrNull()
+                runCatching { shower.devices(areaId, forceRefresh = true) }
+                    .getOrNull()
+                    ?.let { devices = it }
+                messenger.warning("预约已超时，已尝试取消；取消结果以预约状态为准")
+            } finally {
+                reservationBusy = false
+            }
         }
     }
 
@@ -698,33 +714,45 @@ fun ShowerScreen(
     }
     if (startConfirm != null) {
         val device = startConfirm!!
-        val areaText = selectedArea?.name ?: "当前区域"
-        val buildingText = selectedBuilding?.let { buildingLabel(it.name) } ?: "当前楼栋"
+        // 确认文案使用预约位置，而不是当前浏览区域。
+        val areaText = startConfirmArea.ifBlank { selectedArea?.name ?: "当前区域" }
+        val buildingText = startConfirmBuilding.ifBlank {
+            selectedBuilding?.let { buildingLabel(it.name) } ?: "当前楼栋"
+        }
         PrismAlertDialog(
             title = "启动设备",
             body = "设备 ${device.name} · $buildingText $areaText\n启动设备将开始计费。",
             confirmText = "启动设备",
             onConfirm = {
-                startConfirm = null
-                launchUi {
-                    try {
-                        shower.startShower(device, areaText, buildingText)
-                        if (queueInfo != null && queueCancelAreaId.isNotBlank()) {
-                            runCatching { shower.cancelQueue(queueCancelAreaId) }
+                // 确认提交时同步置 busy，整段启动请求 finally 才释放；
+                // 请求在途时再次确认会被忽略，不再重复发起 turnOn。
+                if (!reservationBusy) {
+                    startConfirm = null
+                    reservationBusy = true
+                    launchUi {
+                        try {
+                            shower.startShower(device, areaText, buildingText)
+                            if (queueInfo != null && queueCancelAreaId.isNotBlank()) {
+                                runCatching { shower.cancelQueue(queueCancelAreaId) }
+                            }
+                            reservation = null
+                            expiredGuard = null
+                            queueInfo = null
+                            result = null
+                            haptics.success()
+                            onOpenSession()
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: AppError) {
+                            result = e.userMessage
+                            reservation = runCatching { shower.refreshReservation() }.getOrNull()
+                        } catch (e: Exception) {
+                            result = "启动失败：${e.userFacingMessage()}。请确认设备与预约状态后再操作"
+                        } finally {
+                            reservationBusy = false
+                            startConfirmArea = ""
+                            startConfirmBuilding = ""
                         }
-                        reservation = null
-                        expiredGuard = null
-                        queueInfo = null
-                        result = null
-                        haptics.success()
-                        onOpenSession()
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: AppError) {
-                        result = e.userMessage
-                        reservation = runCatching { shower.refreshReservation() }.getOrNull()
-                    } catch (e: Exception) {
-                        result = "启动失败：${e.userFacingMessage()}。请确认设备与预约状态后再操作"
                     }
                 }
             },
