@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismMotion
+import com.union.campus.ui.prism.PrismNoticeBanner
+import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
@@ -103,6 +105,64 @@ fun UnionScreenScaffold(
             }
         }
     }
+}
+
+/**
+ * 一次加载失败的提示。
+ *
+ * 页面已经有可展示的快照时，失败不该把整页换成错误态：内容照旧留着，
+ * 只在内容上方叠一条横幅说明「这是上次的内容」并给出重试/重新登录动作。
+ */
+data class UiFailure(val message: String, val isAuth: Boolean = false) {
+    /** 横幅标题：鉴权失效和普通失败要能一眼区分。 */
+    val bannerTitle: String
+        get() = if (isAuth) "登录已失效，显示上次内容" else "刷新失败，显示上次内容"
+}
+
+/**
+ * 失败落到状态上的结果：新状态 + 需要叠加在内容上的失败提示（为 null 表示已整页失败）。
+ */
+data class UiLoadResult<T>(val state: UiState<T>, val failure: UiFailure? = null)
+
+/**
+ * 刷新失败必须保留已显示内容的统一契约：
+ * 已有快照（[UiState.Ready]）就原样保留，只把失败提示交回页面叠加横幅；
+ * 完全没有快照时才允许整页 [UiState.Failed]。
+ *
+ * 调用方一次赋值即可：`val r = state.failWith(...); state = r.state; failure = r.failure`。
+ */
+fun <T> UiState<T>.failWith(failure: UiFailure): UiLoadResult<T> =
+    if (this is UiState.Ready<T>) {
+        UiLoadResult(this, failure)
+    } else {
+        UiLoadResult(UiState.Failed(failure.message, isAuth = failure.isAuth), null)
+    }
+
+/**
+ * 内容仍在时的失败横幅：一句话说明 + 重试/重新登录动作，不遮住已显示的内容。
+ * 与整页错误态（PrismErrorState）分工：整页错误只用于完全没有快照的首次加载。
+ */
+@Composable
+fun UiFailureBanner(
+    failure: UiFailure,
+    modifier: Modifier = Modifier,
+    onRetry: (() -> Unit)? = null,
+    retryText: String = "重试",
+    onLogin: (() -> Unit)? = null,
+) {
+    val onAction = if (failure.isAuth) onLogin else onRetry
+    PrismNoticeBanner(
+        title = failure.bannerTitle,
+        message = failure.message,
+        tone = PrismNoticeTone.Error,
+        actionLabel = when {
+            onAction == null -> null
+            failure.isAuth -> "重新登录"
+            else -> retryText
+        },
+        onAction = onAction,
+        modifier = modifier,
+    )
 }
 
 /** 列表页通用状态渲染：Loading / Failed / Empty / 内容，切换时淡入淡出。 */
