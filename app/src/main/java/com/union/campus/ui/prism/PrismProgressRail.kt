@@ -55,9 +55,12 @@ fun PrismProgressRail(
     }
     Column(
         modifier.semantics(mergeDescendants = true) {
+            // 百分比要与已填充段数一致：第 step 步即 step/steps 段已完成。
+            // 起点用 0 而不是 1：1..steps 会把第 1 步读成 0%、第 2 步读成 25%，
+            // 与「已填充 1/5、2/5 段」以及上面的「第 N 步，共 M 步」互相矛盾。
             progressBarRangeInfo = ProgressBarRangeInfo(
                 current = current.toFloat(),
-                range = 1f..steps.toFloat(),
+                range = 0f..steps.toFloat(),
             )
             contentDescription = description
         },

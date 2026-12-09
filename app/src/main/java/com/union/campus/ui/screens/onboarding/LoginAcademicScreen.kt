@@ -310,7 +310,10 @@ fun LoginAcademicScreen(
             if (needCaptcha) {
                 // 窄屏或大字号时状态文字与刷新按钮上下排列，恢复动作不会被长文案挤出屏幕。
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val stacked = maxWidth < 360.dp || LocalDensity.current.fontScale >= 1.3f
+                    // 这里比较的是「去掉页面 16dp 边距后的内容宽度」，不是窗口宽度：
+                    // 横排实际需要 120dp 图片 + 12dp 间距 + 「刷新验证码」按钮 ≈ 230dp（1.0 字号），
+                    // 用 360dp 判定会让最常见的 360dp 宽手机永远走上下排列。
+                    val stacked = maxWidth < 260.dp || LocalDensity.current.fontScale >= 1.3f
                     // 图片取回来后交叉淡入替换"加载中"提示，不再闪一下。
                     val captchaImage: @Composable (Modifier) -> Unit = { imageModifier ->
                         Crossfade(

@@ -399,6 +399,8 @@ fun BindElectricScreen(
                 room = node
             }
         }
+        // 用户刚补齐的就是这条提示对应的选择：不清掉的话「请选择园区」会留在已经选好的表单上。
+        error = null
         focusManager.clearFocus()
     }
 
@@ -753,6 +755,9 @@ private fun BindLevelRow(
     onClick: () -> Unit,
 ) {
     val failed = state is BindLevelState.Failed
+    // 失败和「空列表」都要能重取：空列表时抽屉里没有可点的项，园区这一级又没有上一级可重选，
+    // 否则用户只能靠删掉学号再重新输入才会重新请求。
+    val retryable = failed || state is BindLevelState.Empty
     val subtitle = value ?: when (state) {
         BindLevelState.Idle -> prerequisiteText
         BindLevelState.Loading -> loadingText
@@ -761,7 +766,7 @@ private fun BindLevelRow(
         is BindLevelState.Failed -> "加载失败：${state.message}"
     }
     // 失败时整行就是这一级的重试入口（只有一个园区/楼栋时也能恢复）。
-    val retryIcon: (@Composable () -> Unit)? = if (failed) {
+    val retryIcon: (@Composable () -> Unit)? = if (retryable) {
         {
             Icon(
                 Icons.Rounded.Refresh,
@@ -777,7 +782,7 @@ private fun BindLevelRow(
         subtitle = subtitle,
         leading = { IconBadge(icon) },
         onClick = when {
-            failed -> onRetry
+            retryable -> onRetry
             enabled && state is BindLevelState.Ready -> onClick
             else -> null
         },
