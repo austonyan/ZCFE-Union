@@ -351,6 +351,12 @@ class JwRepository constructor(
 
     // ---------------- 评教 ----------------
 
+    /**
+     * 待评列表：**每次调用都会请求教务**（本仓库没有评教的落盘缓存）。
+     *
+     * 聚合待办的调用方不要把它当“读缓存”：只在用户显式刷新今天页时才请求，
+     * 平时用上一次的结果，避免每次重建页面都打一次教务。
+     */
     suspend fun pendingEvaluations(): List<EvaluationItem> =
         parseEvaluationItems(client.h5Call("getJxpj_wjs"))
 

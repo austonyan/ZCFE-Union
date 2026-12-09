@@ -1,19 +1,31 @@
 package com.union.campus.data.repo
 
-import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
+import com.union.campus.core.userFacingMessage
 import com.union.campus.data.store.SettingsStore
-import kotlinx.coroutines.flow.first
+import com.union.campus.domain.ElectricBalance
+import com.union.campus.domain.EvaluationItem
 import com.union.campus.domain.SemesterCalc
 import com.union.campus.domain.TodoItem
-import com.union.campus.domain.XxtHomeworkRules
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.BufferOverflow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 
 /**
- * 待办聚合：评教 / 教材 / 考试倒计时 / 低电费 / 成绩更新，来源各仓库最近一次拉取结果。
+ * 待办聚合：评教 / 考试倒计时 / 低电费 / 学习通作业，来源各仓库最近一次落盘结果。
+ *
+ * 只返回 [TodoSnapshot]：待办项、加载状态和各来源错误分开表达。只有“全部来源都成功且确实
+ * 没有待办”才是真空态；某来源失败时保留上一次成功快照，避免把失败显示成“暂无待办”。
  */
 class TodoRepository constructor(
     private val jw: JwRepository,
@@ -21,20 +33,55 @@ class TodoRepository constructor(
     private val xxt: XxtRepository,
     private val settings: SettingsStore,
 ) {
-    /** 从缓存聚合本地待办（不主动打网络；各屏刷新时更新来源缓存）。 */
-    suspend fun localTodos(): List<TodoItem> {
-        if (!settings.remindEnabled.first()) return emptyList()
-        val todos = mutableListOf<TodoItem>()
-        val today = LocalDate.now()
+    /** 评教没有缓存来源，进程内记住最近一次实时结果，供未刷新的聚合复用。 */
+    private var lastEvaluations: List<EvaluationItem>? = null
 
-        // 评教：待评数（来自评教页最近拉取）
-        if (settings.remindEvaluation.first()) jw.let {
-            val pending = try {
-                it.pendingEvaluations()
-            } catch (_: AppError) {
-                emptyList()
+    /** 进程内最近一次成功快照：刷新失败时回退，避免把已显示的待办清空。 */
+    private var lastGood: TodoSnapshot? = null
+
+    private val _changes = MutableSharedFlow<Unit>(
+        replay = 0,
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    /** 来源缓存变化通知：页面订阅后重算待办文案与过期过滤（不联网）。 */
+    val changes: Flow<Unit> = _changes
+
+    fun notifySourcesChanged() {
+        _changes.tryEmit(Unit)
+    }
+
+    /**
+     * 从缓存聚合待办。
+     *
+     * 各来源刷新策略见 [TodoSource]：
+     * - 评教只有实时接口（无落盘缓存），因此 [refresh] 为 true 时才请求一次；
+     * - 考试与学习通在 [refresh] 为 true 时强制刷新一次，否则只读最近一次缓存；
+     * - 电费只读缓存（余额由今天页刷新后写入同一批数据，待办随即从这批数据派生）。
+     *
+     * [attempted] / [failed] 只统计真正发起的请求，未绑定或只读缓存都不计。
+     */
+    suspend fun localTodos(
+        refresh: Boolean = false,
+        now: Long = System.currentTimeMillis(),
+    ): TodoSnapshot {
+        if (!settings.remindEnabled.first()) {
+            // 提醒总开关关闭：不进入任何来源，空列表是确定的，不是“未加载”。
+            return TodoSnapshot(updatedAt = now)
+        }
+        val agg = TodoAggregation()
+        val todos = mutableListOf<TodoItem>()
+        val today = todayOf(now)
+
+        // 评教：待评数（无缓存，显式刷新时实时请求；未刷新时用进程内最近一次结果）
+        if (settings.remindEvaluation.first()) {
+            val pending = if (refresh && jw.isBound()) {
+                agg.attempt(TodoSource.Evaluation) { jw.pendingEvaluations().also { lastEvaluations = it } }
+            } else {
+                lastEvaluations
             }
-            val pendingCount = pending.count { it.isPending }
+            val pendingCount = pending?.count { it.isPending } ?: 0
             if (pendingCount > 0) {
                 todos += TodoItem(
                     id = "evaluations",
@@ -48,11 +95,15 @@ class TodoRepository constructor(
             }
         }
 
-        // 考试倒计时
-        if (settings.remindExam.first()) runCatching {
-            val sem = jw.currentSemesterDm()
-            if (sem.isNotBlank()) {
-                val exams = jw.exams(sem)
+        // 考试倒计时：缓存优先，显式刷新时强制拉一次
+        if (settings.remindExam.first() && jw.isBound()) {
+            val semesterDm = readSemesterDm()
+            val exams = if (refresh) {
+                agg.attempt(TodoSource.Exam) { jw.exams(semesterDm, forceRefresh = true) }
+            } else {
+                agg.cached { jw.cachedExams(semesterDm) }
+            }
+            if (exams != null) {
                 // 只保留今天及以后的考试；没有日期的保留（无法判断）
                 val upcoming = exams.exams
                     .filter { examDate(it.time)?.isBefore(today) != true }
@@ -70,65 +121,91 @@ class TodoRepository constructor(
             }
         }
 
-        // 低电费
-        if (settings.remindLowElectric.first()) runCatching {
-            val threshold = settings.lowElectricThreshold.first()
-            val rooms = electric.rooms()
-            rooms.firstOrNull()?.let { room ->
-                val balance = electric.balance(room.roomVerify)
-                val kwh = balance?.kwh?.toDoubleOrNull()
-                if (kwh != null && kwh < threshold) {
+        // 低电费：只读缓存（今天页刷新电费后写入，待办从同一批数据派生）
+        if (settings.remindLowElectric.first() && electric.isBound()) {
+            agg.cached {
+                val threshold = settings.lowElectricThreshold.first()
+                val room = electric.cachedFirstRoom()
+                val balance = room?.let { electric.cachedBalance(it.roomVerify) }
+                if (room != null && balance != null) {
+                    val kwh = balance.kwh.toDoubleOrNull()
+                    if (kwh != null && kwh < threshold) {
+                        todos += lowElectricTodo(room.fullName, balance, threshold, now)
+                    }
+                }
+            }
+        }
+
+        // 学习通作业：缓存优先，显式刷新时同步一次（未绑定/失败都保留已有的作业项）
+        if (settings.remindXxtHomework.first()) {
+            val snapshot = if (refresh && xxt.isBound()) {
+                agg.attempt(TodoSource.Homework) { xxt.snapshot(refresh = true) }
+            } else {
+                agg.cached { xxt.cached() }
+            }
+            if (snapshot != null) {
+                // 未交且三天内要交的，折叠成一条待办（明细在作业页）
+                val pending = snapshot.pending.filter { it.deadlineAt > now }
+                val soon = pending.filter { it.deadlineAt <= now + 3 * 24 * 3600_000L }
+                val nearest = (if (soon.isNotEmpty()) soon else pending).minByOrNull { it.deadlineAt }
+                if (nearest != null) {
                     todos += TodoItem(
-                        id = "low_electric",
-                        source = "electric",
-                        type = "lowElectric",
-                        title = "剩余电量低于 $threshold 度",
-                        subtitle = "${room.fullName} · 剩余 ${balance.kwh} 度 · ${TimeText.dateTime(System.currentTimeMillis())}",
-                        deepLink = "electric",
+                        id = "xxt_homework",
+                        source = "xxt",
+                        type = "homework",
+                        title = if (soon.size > 1) "学习通 ${soon.size} 项作业待交"
+                        else "学习通作业：${nearest.title}",
+                        // 倒计时不在仓库里烤死：页面按 deadlineAt 每分钟重算。
+                        subtitle = nearest.courseName,
+                        dueText = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
+                            .format(Date(nearest.deadlineAt)),
+                        deepLink = "homework",
+                        deadlineAt = nearest.deadlineAt,
                     )
                 }
             }
         }
-        // 学习通作业：未交且三天内要交的，折叠成一条待办（明细在作业页）
-        if (settings.remindXxtHomework.first()) runCatching {
-            val now = System.currentTimeMillis()
-            val pending = xxt.pendingHomework().filter { it.deadlineAt > now }
-            val soon = pending.filter { it.deadlineAt <= now + 3 * 24 * 3600_000L }
-            val nearest = (if (soon.isNotEmpty()) soon else pending).minByOrNull { it.deadlineAt }
-            if (nearest != null) {
-                todos += TodoItem(
-                    id = "xxt_homework",
-                    source = "xxt",
-                    type = "homework",
-                    title = if (soon.size > 1) "学习通 ${soon.size} 项作业待交"
-                    else "学习通作业：${nearest.title}",
-                    subtitle = "${nearest.courseName} · ${XxtHomeworkRules.countdownText(nearest.deadlineAt)}",
-                    dueText = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
-                        .format(Date(nearest.deadlineAt)),
-                    deepLink = "homework",
-                )
-            }
+
+        val visible = todos.filterNot { isTodoExpired(it, today) }
+        val snapshot = TodoSnapshot(
+            items = visible,
+            loading = false,
+            attempted = agg.attempted,
+            failed = agg.failed,
+            errors = agg.errors,
+            updatedAt = now,
+        )
+        // 失败但一条待办都没聚合出来时保留上一次成功快照：旧结果不因失败消失。
+        val previous = lastGood
+        return if (visible.isEmpty() && agg.failed > 0 && previous != null && previous.items.isNotEmpty()) {
+            previous.copy(
+                loading = false,
+                attempted = agg.attempted,
+                failed = agg.failed,
+                errors = agg.errors,
+            )
+        } else {
+            if (agg.failed == 0) lastGood = snapshot
+            snapshot
         }
-        return todos.filterNot { isTodoExpired(it, today) }
     }
 
     /**
      * 只读缓存聚合待办（不产生任何网络请求），供桌面小组件渲染。
      *
      * 与 [localTodos] 同一套聚合口径与提醒开关，但数据全部来自各仓库最近一次落盘缓存：
-     * 考试倒计时（jw.exams）、低电费（electric.rooms / electric.balance）、学习通未交作业
-     * （xxt.homework 快照）。评教没有缓存来源（每次实时拉教务），小组件里不出现评教待办。
+     * 考试倒计时（jw.cachedExams）、低电费（electric.cachedFirstRoom / cachedBalance）、
+     * 学习通未交作业（xxt.cached）。评教没有缓存来源（每次实时请求教务），缓存路径不出现评教。
      * 学期代码只看本地设置，解不出来按月份估算，与上课提醒的兜底口径一致。
      */
-    suspend fun cachedTodos(now: Long = System.currentTimeMillis()): List<TodoItem> {
-        if (!settings.remindEnabled.first()) return emptyList()
+    suspend fun cachedTodos(now: Long = System.currentTimeMillis()): TodoSnapshot {
+        if (!settings.remindEnabled.first()) return TodoSnapshot(updatedAt = now)
         val todos = mutableListOf<TodoItem>()
-        val today = LocalDate.now()
+        val today = todayOf(now)
 
-        // 考试倒计时：只保留今天及以后的最近一场
         if (settings.remindExam.first()) runCatching {
-            val sem = settings.currentSemesterDm.first().ifBlank { SemesterCalc.guessSemesterDm() }
-            val exams = jw.cachedExams(sem) ?: return@runCatching
+            val semesterDm = readSemesterDm()
+            val exams = jw.cachedExams(semesterDm) ?: return@runCatching
             val upcoming = exams.exams
                 .filter { examDate(it.time)?.isBefore(today) != true }
                 .minByOrNull { examDate(it.time) ?: LocalDate.MAX }
@@ -144,25 +221,16 @@ class TodoRepository constructor(
             }
         }
 
-        // 低电费：低于阈值才算待办（阈值读设置，与通知口径一致）
         if (settings.remindLowElectric.first()) runCatching {
             val threshold = settings.lowElectricThreshold.first()
             val room = electric.cachedFirstRoom() ?: return@runCatching
             val balance = electric.cachedBalance(room.roomVerify) ?: return@runCatching
             val kwh = balance.kwh.toDoubleOrNull()
             if (kwh != null && kwh < threshold) {
-                todos += TodoItem(
-                    id = "low_electric",
-                    source = "electric",
-                    type = "lowElectric",
-                    title = "剩余电量低于 $threshold 度",
-                    subtitle = "${room.fullName} · 剩余 ${balance.kwh} 度 · ${TimeText.dateTime(now)}",
-                    deepLink = "electric",
-                )
+                todos += lowElectricTodo(room.fullName, balance, threshold, now)
             }
         }
 
-        // 学习通作业：未交且三天内要交的，折叠成一条（明细在作业页）
         if (settings.remindXxtHomework.first()) runCatching {
             val pending = xxt.cached()?.pending.orEmpty().filter { it.deadlineAt > now }
             val soon = pending.filter { it.deadlineAt <= now + 3 * 24 * 3600_000L }
@@ -174,23 +242,132 @@ class TodoRepository constructor(
                     type = "homework",
                     title = if (soon.size > 1) "学习通 ${soon.size} 项作业待交"
                     else "学习通作业：${nearest.title}",
-                    subtitle = "${nearest.courseName} · ${XxtHomeworkRules.countdownText(nearest.deadlineAt)}",
+                    subtitle = nearest.courseName,
                     dueText = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
                         .format(Date(nearest.deadlineAt)),
                     deepLink = "homework",
+                    deadlineAt = nearest.deadlineAt,
                 )
             }
         }
-        return todos.filterNot { isTodoExpired(it, today) }
+
+        return TodoSnapshot(
+            items = todos.filterNot { isTodoExpired(it, today) },
+            updatedAt = now,
+        )
+    }
+
+    private suspend fun readSemesterDm(): String =
+        withContext(Dispatchers.IO) {
+            settings.currentSemesterDm.first().ifBlank { SemesterCalc.guessSemesterDm() }
+        }
+
+    private fun lowElectricTodo(
+        fullName: String,
+        balance: ElectricBalance,
+        threshold: Int,
+        now: Long,
+    ): TodoItem = TodoItem(
+        id = "low_electric",
+        source = "electric",
+        type = "lowElectric",
+        title = "剩余电量低于 $threshold 度",
+        subtitle = "$fullName · 剩余 ${balance.kwh} 度 · ${TimeText.dateTime(now)}",
+        deepLink = "electric",
+    )
+}
+
+/**
+ * 一次聚合的请求统计：只有真正发起的来源才进入 attempted/failed。
+ * 放在独立类里是为了在聚合过程中复用带类型参数的 [attempt]。
+ */
+private class TodoAggregation {
+    var attempted = 0
+        private set
+    var failed = 0
+        private set
+    val errors = mutableListOf<TodoSourceError>()
+
+    /** 发起一次真实请求；异常转成来源错误，不中断其它来源。 */
+    suspend fun <T> attempt(key: TodoSource, block: suspend () -> T?): T? {
+        attempted++
+        return runSource(key, block)
+    }
+
+    /** 只读缓存：失败也不算“请求失败”，因为它本来就没发起请求。 */
+    suspend fun <T> cached(block: suspend () -> T?): T? = runSource(null, block)
+
+    private suspend fun <T> runSource(key: TodoSource?, block: suspend () -> T?): T? = try {
+        block()
+    } catch (t: Throwable) {
+        if (t is CancellationException) throw t
+        if (key != null) {
+            failed++
+            errors += TodoSourceError(key, t.userFacingMessage())
+        }
+        null
     }
 }
 
-/** 待办是否已过期：dueText 或考试日期早于今天。 */
-internal fun isTodoExpired(todo: TodoItem, today: LocalDate = LocalDate.now()): Boolean {
+/** 待办来源；[policy] 声明该来源在聚合时能不能联网。 */
+enum class TodoSource(val label: String, val policy: TodoRefreshPolicy) {
+    Evaluation("评教", TodoRefreshPolicy.NetworkOnly),
+    Exam("考试", TodoRefreshPolicy.CacheThenNetwork),
+    LowElectric("电费", TodoRefreshPolicy.CacheOnly),
+    Homework("学习通", TodoRefreshPolicy.CacheThenNetwork),
+}
+
+/** 来源刷新策略：决定 [TodoRepository.localTodos] 是否发起真实请求。 */
+enum class TodoRefreshPolicy {
+    /** 只有实时接口、没有落盘缓存；仅显式刷新时请求一次。 */
+    NetworkOnly,
+
+    /** 读落盘缓存；显式刷新时强制拉一次。 */
+    CacheThenNetwork,
+
+    /** 只读缓存；刷新由页面自身（今天页/小组件）负责。 */
+    CacheOnly,
+}
+
+/** 单个来源的失败原因；[source] 为 null 表示整个聚合过程抛出的兜底错误。 */
+data class TodoSourceError(val source: TodoSource?, val message: String)
+
+/**
+ * 待办快照。
+ *
+ * [attempted] / [failed] 只统计真正发起的来源请求，用来区分「一个来源都没刷新」和「全部失败」。
+ */
+data class TodoSnapshot(
+    val items: List<TodoItem> = emptyList(),
+    val loading: Boolean = false,
+    val attempted: Int = 0,
+    val failed: Int = 0,
+    val errors: List<TodoSourceError> = emptyList(),
+    val updatedAt: Long = 0L,
+) {
+    /** 只有所有进入范围的来源都成功、且确实没有待办，才是真空态。 */
+    val isEmptyConfirmed: Boolean get() = items.isEmpty() && failed == 0 && !loading
+
+    /** 部分来源成功：内容可显示，但需要标注“不完整”。 */
+    val incomplete: Boolean get() = failed > 0
+}
+
+/**
+ * 待办是否已过期：优先按 [TodoItem.deadlineAt] 的**日期**判断（当天截止的作业在过期后
+ * 仍保留，文案由页面重算成“已截止”）；没有原始截止时间时退回文本日期。
+ */
+internal fun isTodoExpired(
+    todo: TodoItem,
+    today: LocalDate = LocalDate.now(),
+): Boolean {
+    if (todo.deadlineAt > 0L) return todayOf(todo.deadlineAt).isBefore(today)
     val due = parseDate(todo.dueText)
     val exam = if (todo.type == "exam") parseDate(todo.subtitle) else null
     return (due != null && due.isBefore(today)) || (exam != null && exam.isBefore(today))
 }
+
+private fun todayOf(ms: Long): LocalDate =
+    Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
 
 /** 从文本中提取 yyyy-MM-dd；解析不到返回 null（不误删无日期待办）。 */
 private fun parseDate(text: String): LocalDate? {

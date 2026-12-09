@@ -59,6 +59,15 @@ class PrismMessenger {
     internal var current by mutableStateOf<PrismMessage?>(null)
         private set
 
+    /**
+     * 只需要一次触觉、不需要文案的场景（例如轻点切换后的确认感）。
+     *
+     * 结果类触觉统一由 [PrismSnackbarHost] 按 [PrismMessage.tone] 播放：页面不要再自己调
+     * `haptics.success()/warning()/error()`，否则同一次结果会响两遍，体感取决于系统合并行为。
+     */
+    internal var feedbackTone by mutableStateOf<PrismMessageTone?>(null)
+        private set
+
     fun show(
         text: String,
         tone: PrismMessageTone = PrismMessageTone.Info,
@@ -78,6 +87,15 @@ class PrismMessenger {
     fun warning(text: String) = show(text, PrismMessageTone.Warning)
     fun error(text: String) = show(text, PrismMessageTone.Error)
 
+    /** 无消息文案、只要一次触觉时用这个明确接口；由宿主 SnackbarHost 播放并清空。 */
+    fun feedback(tone: PrismMessageTone = PrismMessageTone.Info) {
+        feedbackTone = tone
+    }
+
+    internal fun consumeFeedback() {
+        feedbackTone = null
+    }
+
     fun dismiss(id: Long) {
         if (current?.id == id) current = null
     }
@@ -89,23 +107,42 @@ class PrismMessenger {
 
 val LocalPrismMessenger = staticCompositionLocalOf { PrismMessenger() }
 
+/** 结果类触觉的唯一播放点：SnackbarHost 消费消息与一次性反馈请求，页面不再各自触发。 */
+private fun performFeedback(haptics: PrismHaptics, tone: PrismMessageTone) {
+    when (tone) {
+        PrismMessageTone.Success -> haptics.success()
+        PrismMessageTone.Warning -> haptics.warning()
+        PrismMessageTone.Error -> haptics.error()
+        PrismMessageTone.Info -> Unit
+    }
+}
+
+/**
+ * 全局轻提示宿主。
+ *
+ * 结果触觉（成功/警告/失败）**只在这里**按 tone 播放一次：调用方只负责发消息，
+ * 不要再自己调 `haptics.success()/warning()/error()`。需要“无文案但有触觉”时用
+ * [PrismMessenger.feedback]。
+ */
 @Composable
 fun PrismSnackbarHost(
     messenger: PrismMessenger,
     modifier: Modifier = Modifier,
 ) {
     val message = messenger.current
+    val feedback = messenger.feedbackTone
     val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
     val accessibility = LocalAccessibilityManager.current
+    // 无消息文案、只要一次触觉的场景：走同一条出口，播放后立刻清空（明确一次，不重复）。
+    LaunchedEffect(feedback) {
+        val tone = feedback ?: return@LaunchedEffect
+        performFeedback(haptics, tone)
+        messenger.consumeFeedback()
+    }
     LaunchedEffect(message?.id) {
         val current = message ?: return@LaunchedEffect
-        when (current.tone) {
-            PrismMessageTone.Success -> haptics.success()
-            PrismMessageTone.Warning -> haptics.warning()
-            PrismMessageTone.Error -> haptics.error()
-            PrismMessageTone.Info -> Unit
-        }
+        performFeedback(haptics, current.tone)
         val baseTimeout = if (current.actionLabel != null) 5000L else 3200L
         val timeout = accessibility?.calculateRecommendedTimeoutMillis(
             baseTimeout, containsIcons = true, containsText = true, containsControls = current.actionLabel != null,
