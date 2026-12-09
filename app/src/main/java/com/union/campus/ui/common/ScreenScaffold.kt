@@ -52,11 +52,14 @@ fun UnionScreenScaffold(
     Scaffold(
         modifier = modifier,
         containerColor = surfaceColorOf(SurfaceLevel.Page),
-        // 外层 PrismNavigationScaffold 已消费系统栏 insets；详情页内层不再重复消费，
-        // 否则标题会被双重状态栏内边距下推。
+        // 系统栏 inset 的责任层统一在外层 PrismNavigationScaffold：它给出 padding，
+        // NavHost 已按该 padding 下移。详情页内层两处都不再消费，否则标题会被
+        // 双重状态栏内边距下推，Tab 页与详情页的顶部对不齐。
         contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
+                // TopAppBar 默认自带状态栏 inset，与外层 padding 叠加就是那一份重复留白。
+                windowInsets = WindowInsets(0),
                 title = {
                     Column {
                         Text(title, style = headlineStyle())
@@ -144,6 +147,8 @@ fun <T> StateContent(
                     com.union.campus.ui.prism.PrismErrorState(
                         message = current.message,
                         hint = if (current.isAuth) "登录入口：「我的 → 凭证中心」" else null,
+                        // 调用方指定的重试标签要真正显示，否则各页写「重新加载」等文案全被吞掉。
+                        retryText = retryText,
                         onRetry = onRetry,
                         action = if (current.isAuth) authAction else null,
                     )

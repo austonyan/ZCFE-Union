@@ -19,6 +19,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -53,7 +55,10 @@ fun NoticeBody(
                     text = block.spans.toNoticeAnnotatedString(),
                     style = if (block.level <= 2) headlineStyle() else bodyStyle().copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(top = 6.dp),
+                    // 正文标题标 heading：长通知里读屏能按小标题逐段跳转。
+                    modifier = Modifier
+                        .padding(top = 6.dp)
+                        .semantics { heading() },
                 )
                 is NoticeBlock.Paragraph -> Text(
                     text = block.spans.toNoticeAnnotatedString(),
@@ -77,7 +82,10 @@ private fun NoticeBulletLine(block: NoticeBlock.Bullet) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = (block.depth * 16).dp),
+            .padding(start = (block.depth * 16).dp)
+            // 一条列表项合并成一条语义节点：读屏把「标记 + 正文」整句读完，
+            // 行内链接是独立可聚焦节点，合并后仍保留自己的点击操作。
+            .semantics(mergeDescendants = true) {},
     ) {
         Text(
             text = block.marker,
