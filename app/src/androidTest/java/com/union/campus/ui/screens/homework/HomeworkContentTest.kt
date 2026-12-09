@@ -121,6 +121,34 @@ class HomeworkContentTest {
         compose.onNodeWithText("截止未知").assertExists()
     }
 
+    /** A01：没有作业但有通知时，通知、课程数与同步时间都还在（不再传空快照进空态）。 */
+    @Test
+    fun keepsNoticesWhenThereIsNoHomework() {
+        render(
+            XxtHomeworkSnapshot(
+                items = emptyList(),
+                notices = listOf(
+                    XxtNotice(
+                        noticeId = "n1",
+                        title = "关于期末考试安排的通知",
+                        content = "请于本周五前确认考场",
+                        sender = "教务处",
+                        publishTime = "1795000000000",
+                        read = false,
+                    ),
+                ),
+                syncedAt = now,
+                courseCount = 3,
+            ),
+        )
+
+        // 作业区自己给空态，通知区照旧列出通知。
+        compose.onNodeWithText("课程里还没有作业").assertExists()
+        compose.onNodeWithText("学习通通知 · 1 条未读").assertExists()
+        compose.onNodeWithText("关于期末考试安排的通知").assertExists()
+        compose.onNodeWithText("3 门课程", substring = true).assertExists()
+    }
+
     @Test
     fun rendersUnreadNotices() {
         render(
