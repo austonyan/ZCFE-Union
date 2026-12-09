@@ -639,6 +639,9 @@ fun TimetableScreen(
                         selectedDay = agendaDay,
                         onSelectDay = { agendaDay = it },
                         isCurrentWeek = week == currentWeek,
+                        // 与网格周页同一个判定：未登录且没有本地缓存就没东西可显示，
+                        // 这里也要给登录入口，不能只转圈（A11）。
+                        isUnbound = bound == false && pageOf(week) == null,
                         nowTick = nowTick,
                         onRetry = { retryWeek(week) },
                         onOpenCredentials = onOpenCredentials,
@@ -812,14 +815,20 @@ private fun TimetableUnbound(onOpenCredentials: () -> Unit, modifier: Modifier =
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            NullStatus(
-                icon = Icons.AutoMirrored.Rounded.MenuBook,
-                title = UNBOUND_MESSAGE,
-                subtitle = "到「我的 → 凭证中心」登录教务",
-                action = { GoLoginButton(onClick = onOpenCredentials) },
-            )
+            TimetableUnboundContent(onOpenCredentials)
         }
     }
+}
+
+/** 未登录的正文：网格周页与按天议程共用，两个视图都留登录入口（A11）。 */
+@Composable
+private fun TimetableUnboundContent(onOpenCredentials: () -> Unit) {
+    NullStatus(
+        icon = Icons.AutoMirrored.Rounded.MenuBook,
+        title = UNBOUND_MESSAGE,
+        subtitle = "到「我的 → 凭证中心」登录教务",
+        action = { GoLoginButton(onClick = onOpenCredentials) },
+    )
 }
 
 /** 某周失败页：原因 + 重试，会话失效时再来一个“去登录”；其它已就绪的周不受影响（A11）。 */
@@ -919,6 +928,8 @@ private fun TimetableAgenda(
     selectedDay: Int,
     onSelectDay: (Int) -> Unit,
     isCurrentWeek: Boolean,
+    // 未登录且这一周没有本地缓存：和网格页一样直接给登录入口，而不是永远停在「加载中」（A11）。
+    isUnbound: Boolean,
     nowTick: Long,
     onRetry: () -> Unit,
     onOpenCredentials: () -> Unit,
@@ -954,29 +965,37 @@ private fun TimetableAgenda(
         ?: 1
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // 逐日入口：横排放不下时自己横滚，每个格子都是独立的 ≥48dp 触控目标。
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            (1..dayCount).forEach { d ->
-                val count = data?.days?.firstOrNull { it.day == d }?.cells
-                    ?.count { it.startSection <= TimetableSchedule.MAX_SECTION && it.endSection >= 1 }
-                    ?: 0
-                DayEntryChip(
-                    day = d,
-                    date = dateOf(d),
-                    isToday = d == today,
-                    isSelected = d == day,
-                    courseCount = count,
-                    onClick = { onSelectDay(d) },
-                )
+        // 有数据才出逐日入口：加载中 / 失败 / 未登录时格子后面没有内容，
+        // 出来只会把「不知道」说成「没课」并多一排点了没反应的靶子。
+        if (data != null) {
+            // 逐日入口：横排放不下时自己横滚，每个格子都是独立的 ≥48dp 触控目标。
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                (1..dayCount).forEach { d ->
+                    val count = data.days.firstOrNull { it.day == d }?.cells
+                        ?.count { it.startSection <= TimetableSchedule.MAX_SECTION && it.endSection >= 1 }
+                    DayEntryChip(
+                        day = d,
+                        date = dateOf(d),
+                        isToday = d == today,
+                        isSelected = d == day,
+                        courseCount = count,
+                        onClick = { onSelectDay(d) },
+                    )
+                }
             }
         }
 
         when {
+            // 未登录 + 无本地缓存：与网格周页同一处登录入口（A11）。
+            isUnbound -> PrismCard(Modifier.fillMaxWidth()) {
+                TimetableUnboundContent(onOpenCredentials)
+            }
+
             page == null || page is WeekPage.Loading -> PrismCard(Modifier.fillMaxWidth()) {
                 PrismLoadingBlock(label = "第 $week 周课表加载中")
             }
@@ -1044,7 +1063,8 @@ private fun DayEntryChip(
     date: LocalDate?,
     isToday: Boolean,
     isSelected: Boolean,
-    courseCount: Int,
+    // null = 这一周的数据还没到（加载中 / 失败），此时不显示“没课”。
+    courseCount: Int?,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -1079,12 +1099,14 @@ private fun DayEntryChip(
         date?.let {
             Text(TimeText.monthDay(it), style = caption2Style(), color = content, maxLines = 1)
         }
-        Text(
-            if (courseCount > 0) "$courseCount 门" else "没课",
-            style = caption2Style(),
-            color = content,
-            maxLines = 1,
-        )
+        courseCount?.let { count ->
+            Text(
+                if (count > 0) "$count 门" else "没课",
+                style = caption2Style(),
+                color = content,
+                maxLines = 1,
+            )
+        }
     }
 }
 
