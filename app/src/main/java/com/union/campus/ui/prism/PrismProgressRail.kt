@@ -38,7 +38,7 @@ fun PrismProgressRail(
 ) {
     val density = LocalDensity.current
     val shape = remember(density.density) { PrismShape(2f * density.density) }
-    val steps = total.coerceAtLeast(1)
+val steps = total.coerceAtLeast(1)
     val current = step.coerceIn(1, steps)
     val currentLabel = labels.getOrNull(current - 1)
     // 段与标签只是装饰：整条轨合并成一个进度节点，读屏才知道「第几步 / 共几步」。
@@ -53,6 +53,8 @@ fun PrismProgressRail(
             append(currentLabel)
         }
     }
+    // 减少动效时 spec 退化为：段落颜色直接切换，不再逐段淡变。
+    val motion = rememberPrismMotion()
     Column(
         modifier.semantics(mergeDescendants = true) {
             // 百分比要与已填充段数一致：第 step 步即 step/steps 段已完成。
@@ -65,6 +67,8 @@ fun PrismProgressRail(
             contentDescription = description
         },
     ) {
+    // 减少动效时 spec 退化为 snap：段落颜色直接切换，不再逐段淡变。
+    
         Row(
             Modifier.fillMaxWidth().clearAndSetSemantics {},
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -74,7 +78,7 @@ fun PrismProgressRail(
                 val color by animateColorAsState(
                     targetValue = if (active) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.surfaceContainerHighest,
-                    animationSpec = PrismMotion.tween(PrismMotion.Standard),
+                    animationSpec = motion.tween(PrismMotion.Standard),
                     label = "progress-segment",
                 )
                 Box(
@@ -110,9 +114,10 @@ fun PrismProgressRail(
 fun PrismStepBar(step: Int, total: Int, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val shape = remember(density.density) { PrismShape(2f * density.density) }
+    val motion = rememberPrismMotion()
     val progress by animateFloatAsState(
         targetValue = step.toFloat() / total.coerceAtLeast(1) + 0.0001f,
-        animationSpec = PrismMotion.tween(PrismMotion.Emphasized),
+        animationSpec = motion.tween(PrismMotion.Emphasized),
         label = "step-progress",
     )
     Box(

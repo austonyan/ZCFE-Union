@@ -24,6 +24,7 @@ import com.union.campus.ui.prism.LocalPressLook
 import com.union.campus.ui.prism.LocalSurfaceLevel
 import com.union.campus.ui.prism.PressLook
 import com.union.campus.ui.prism.PrismMessenger
+import com.union.campus.ui.prism.PrismMotionProvider
 import com.union.campus.ui.prism.PrismPressIndication
 import com.union.campus.ui.prism.PrismMaterialShapes
 import com.union.campus.ui.prism.SurfaceLevel
@@ -98,12 +99,16 @@ fun UnionTheme(
         LocalPressLook provides PressLook.Ink,
         LocalPrismMessenger provides messenger,
     ) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = UnionTypography,
-            shapes = PrismMaterialShapes,
-            motionScheme = MotionScheme.expressive(),
-            content = content,
-        )
+        // 系统动效开关在这里观察一次，经 CompositionLocal 下发：
+        // 控件、按压指示与骨架读同一份配置，不再每个组件各注册一遍 ContentObserver。
+        PrismMotionProvider {
+            MaterialTheme(
+                colorScheme = colorScheme,
+                typography = UnionTypography,
+                shapes = PrismMaterialShapes,
+                motionScheme = MotionScheme.expressive(),
+                content = content,
+            )
+        }
     }
 }

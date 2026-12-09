@@ -2,7 +2,6 @@ package com.union.campus.ui.screens.study
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -101,9 +100,13 @@ import com.union.campus.ui.prism.prismCoursePalette
 import com.union.campus.ui.prism.prismTextFaint
 import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.rememberPrismHaptics
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.settleTarget
 import com.union.campus.ui.prism.withAlpha
 import com.union.campus.ui.theme.PrismFontScale
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -148,6 +151,11 @@ fun TimetableScreen(
     val weekOffsetState = remember { mutableFloatStateOf(0f) }
     // 回位 / 翻页用的弹簧动画器，每帧把值同步进 weekOffsetState。
     val weekSlide = remember { Animatable(0f) }
+    // 按钮翻周的动画任务槽：普通字段，任务起停不触发整屏重组。
+    // 新手势一按下就取消它，旧动画不会继续写位移或提交换周（拖动/吸附互斥）。
+    val weekSlideJob = remember { WeekSlideSlot() }
+    // 松手吸附、按钮翻周都从这里取弹簧规格：减少动效时位移直接落位。
+    val motion = rememberPrismMotion()
     var pageWidthPx by remember { mutableIntStateOf(0) }
     // 动画必须跑在带 MonotonicFrameClock 的组合作用域里；launchUi 是普通作用域，
     // Animatable.animateTo 在里面会抛「A MonotonicFrameClock is not available」。
@@ -293,23 +301,36 @@ fun TimetableScreen(
      * 把位移从当前位置弹簧滑到 [dest]，每帧同步进 weekOffsetState。
      * 位移才是屏幕上真正动的东西，weekOffsetState 只是它的可读镜像。
      *
+     * 弹簧规格取自 [rememberPrismMotion]：系统关闭过渡动画时不再播弹簧，位移直接落到目标。
+     *
      * @return true 滑到位；false 说明被新的手势/按钮动画打断（此时不应提交换页）。
      *   动画器是共用的，后来者会 cancel 前者，这里把取消当成「让位」而不是异常。
      */
     suspend fun animateSlideTo(dest: Float, stiffness: Float = Spring.StiffnessMediumLow): Boolean {
+        if (!motion.enabled) {
+            // 减少动效：停掉可能还在跑的旧动画，位移与页号直接落位。
+            weekSlide.stop()
+            weekOffsetState.floatValue = dest
+            return true
+        }
         return try {
             weekSlide.snapTo(weekOffsetState.floatValue)
-            weekSlide.animateTo(
-                dest,
-                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = stiffness),
-            ) {
+            weekSlide.animateTo(dest, motion.springSmooth(stiffness)) {
                 weekOffsetState.floatValue = value
             }
+            // 动画跑完但本次任务已被取消（新手势/按钮接管）：不能再把这一页当成它的结果提交。
+            currentCoroutineContext().ensureActive()
             weekOffsetState.floatValue = dest
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
             false
         }
+    }
+
+    /** 取消还在跑的按钮翻周动画：新手势接管、回到本周时都要先停手，免得两套写入互相覆盖。 */
+    fun cancelWeekSlide() {
+        weekSlideJob.job?.cancel()
+        weekSlideJob.job = null
     }
 
     /**
@@ -324,7 +345,9 @@ fun TimetableScreen(
             return
         }
         val direction = dest - week
-        uiScope.launch {
+        // 同一时刻只允许一个翻周动画：后一次操作取消前一次，避免两套动画交替写位移。
+        cancelWeekSlide()
+        weekSlideJob.job = uiScope.launch {
             if (animateSlideTo(-direction * pageWidthPx.toFloat())) {
                 // 和拖动一样：滑到位后同一帧换页 + 归零。
                 weekOffsetState.floatValue = 0f
@@ -383,6 +406,10 @@ fun TimetableScreen(
 
     fun goThisWeek() {
         haptics.select()
+        // 归位立即生效：先停掉按钮动画，再停掉同一个动画器上的松手吸附，
+        // 否则它们会在下一帧把位移写回去、甚至替用户提交一次翻周。
+        cancelWeekSlide()
+        uiScope.launch { weekSlide.stop() }
         weekOffsetState.floatValue = 0f
         launchUi {
             runCatching { jw.timetable(semesterDm, 0, forceRefresh = true) }
@@ -504,8 +531,12 @@ fun TimetableScreen(
                         offset = weekOffsetState,
                         axis = Orientation.Horizontal,
                         bounds = dragBounds,
-                        // 手指一按下就开始备邻周：多数情况滑到一半数据已经回来了。
-                        onDragStart = { launchUi { prefetchNeighbors() } },
+                        onDragStart = {
+                            // 新拖动接管：先取消还在跑的按钮翻周动画，别让旧动画和手指抢位移。
+                            cancelWeekSlide()
+                            // 手指一按下就开始备邻周：多数情况滑到一半数据已经回来了。
+                            launchUi { prefetchNeighbors() }
+                        },
                         onCommit = { velocity ->
                             val target = settleTarget(weekOffsetState.floatValue, widthPx, velocity)
                             val canMove = when (target) {
@@ -1149,4 +1180,13 @@ private fun parseMinutesOfDay(text: String): Int? {
     val hour = parts[0].toIntOrNull() ?: return null
     val minute = parts[1].toIntOrNull() ?: return null
     return hour * 60 + minute
+}
+
+/**
+ * 按钮翻周动画的任务槽。
+ *
+ * 用普通字段而不是 snapshot state：任务起停属于手势内部事件，不该让整屏课表跟着重组。
+ */
+private class WeekSlideSlot {
+    var job: Job? = null
 }

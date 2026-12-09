@@ -2,7 +2,6 @@ package com.union.campus.ui.prism
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
@@ -235,6 +234,8 @@ private fun NumberWheel(
 ) {
     val haptics = rememberPrismHaptics()
     val density = LocalDensity.current
+    // 松手吸附的弹簧规格也走统一动效配置：减少动效时直接落位到整格。
+    val motion = rememberPrismMotion()
     val itemPx = with(density) { itemHeight.toPx() }
     val lastIndex = range.last - range.first
     val maxOffset = lastIndex * itemPx
@@ -305,14 +306,14 @@ private fun NumberWheel(
                 dragSign = -1f,
             ) { velocity ->
                 // 甩动时按速度多走一点，落点仍然吸附到整格。
-                val target = wheelSnapIndex(offset.value, velocity, itemPx, lastIndex)
-                offset.animateTo(
-                    target * itemPx,
-                    spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
-                )
+                val target = wheelSnapIndex(offset.value, velocity, itemPx, lastIndex) * itemPx
+                if (motion.enabled) {
+                    offset.animateTo(target, motion.springSmooth(Spring.StiffnessMediumLow))
+                } else {
+                    // 减少动效：停掉可能还在跑的旧吸附，直接落到目标格。
+                    offset.stop()
+                    offset.snapTo(target)
+                }
             },
     ) {
         // 实测视口高度：面板剩余空间不足时（短窗口、2.0 倍字号）可能小于「行数 × 行高」。
