@@ -7,9 +7,56 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+
+/**
+ * 松手吸附任务的持有者：手势内部只有一个「当前吸附」，新拖动把它取消。
+ *
+ * 用普通字段而不是 snapshot state：任务起停是手势内部事件，不该让调用方重组。
+ *
+ * 拖动与吸附互斥：新拖动开始先 [cancelNow] 取消旧吸附（拖动热路径不能挂起），
+ * 被取消的任务记进 pending；新的吸附任务启动时先 [awaitIdle] 等它真正结束，
+ * 才允许提交与收尾。已取消的任务在下一个挂起点就会退出，`ensureActive` 再挡住
+ * 收尾写入，所以它不可能在新手势之后改写位移或替用户翻页。
+ */
+private class PrismSettleSlot {
+    private var current: Job? = null
+    private var pending: Job? = null
+
+    /** 同步取消旧吸附：立刻停手，等它收尾的事交给 [awaitIdle]。 */
+    fun cancelNow() {
+        val running = current
+        current = null
+        if (running != null) {
+            running.cancel()
+            pending = running
+        }
+    }
+
+    /** 取消并等待旧吸附真正结束（已经在协程里的调用方用这个版本）。 */
+    suspend fun cancelAndAwait() {
+        cancelNow()
+        awaitIdle()
+    }
+
+    /** 等被取消的旧任务完全结束，之后再开始新的吸附。 */
+    suspend fun awaitIdle() {
+        val waiting = pending ?: return
+        pending = null
+        waiting.cancelAndJoin()
+    }
+
+    /** 登记新的吸附任务。 */
+    fun set(job: Job) {
+        current = job
+    }
+}
 
 /**
  * 从 NumberWheel 抽出的「跟手拖动 + 松手吸附」核心，供数值滚轮与课表周切换共用。
@@ -33,6 +80,10 @@ import kotlinx.coroutines.launch
  * 两个工厂都定义为 Modifier 扩展（Compose 规范：modifier 工厂必须是扩展函数、
  * 必须消费 receiver），内部 remember 的手势状态在组合期创建，语义与原
  * remember* 函数完全一致，只是调用姿势变成了链式追加。
+ *
+ * 拖动态与吸附态是互斥的两个阶段：松手任务保存在 [PrismSettleSlot] 里，新一次拖动
+ * 先取消并等它结束（同时停掉动画器），旧吸附就不会再和手指抢位移，也不会替用户
+ * 把上一次的手势提交成一次翻页。
  */
 @Composable
 fun Modifier.followDrag(
@@ -44,15 +95,21 @@ fun Modifier.followDrag(
     onSettle: suspend (velocityPxPerSecond: Float) -> Unit,
 ): Modifier {
     val scope = rememberCoroutineScope()
+    val settle = remember { PrismSettleSlot() }
     val dragState = rememberDraggableState { delta ->
-        scope.launch { offset.snapTo((offset.value + dragSign * delta).coerceIn(bounds)) }
+        scope.launch {
+            // 拖动优先：取消上一次吸附并等它结束，再停掉动画器，最后才跟手写位移。
+            settle.cancelAndAwait()
+            offset.stop()
+            offset.snapTo((offset.value + dragSign * delta).coerceIn(bounds))
+        }
     }
     return this.then(
         Modifier.draggable(
             orientation = axis,
             state = dragState,
             onDragStarted = { onDragStart() },
-            onDragStopped = { velocity -> scope.launch { onSettle(velocity) } },
+            onDragStopped = { velocity -> settle.set(scope.launch { onSettle(velocity) }) },
         ),
     )
 }
@@ -63,6 +120,9 @@ fun Modifier.followDrag(
  * 课表需要它，因为翻页提交要「位移滑满一页」和「换页号」在同一帧完成——
  * Animatable.snapTo 是挂起函数，归零那一帧会露出旧页，视觉上闪一下。
  * 回调顺序固定为：先 [onCommit]（同时改位移与页号），再 [onSettle] 收尾。
+ *
+ * 跟手写位移是同步的（不引入一帧延迟）；新拖动开始时同步取消旧吸附，
+ * 本次吸附在旧任务真正结束前不会提交，连续拖周因此不会被上一次的动画覆盖。
  *
  * @param offset 跟着手指走的像素位移
  * @param onCommit 松手后决定落点的地方，可以在这里 animate 调用方自己的 Animatable
@@ -79,7 +139,10 @@ fun Modifier.followDragFloat(
     onSettle: suspend () -> Unit = {},
 ): Modifier {
     val scope = rememberCoroutineScope()
+    val settle = remember { PrismSettleSlot() }
     val dragState = rememberDraggableState { delta ->
+        // 跟手是同步热路径，不能挂起：先取消旧吸附（取消后它不会再写位移），再写位移。
+        settle.cancelNow()
         offset.value = (offset.value + dragSign * delta).coerceIn(bounds)
     }
     return this.then(
@@ -88,10 +151,18 @@ fun Modifier.followDragFloat(
             state = dragState,
             onDragStarted = { onDragStart() },
             onDragStopped = { velocity ->
-                scope.launch {
-                    onCommit(velocity)
-                    onSettle()
-                }
+                settle.set(
+                    scope.launch {
+                        // 旧吸附彻底结束后才开始本次提交：两者不会同时写同一份位移。
+                        settle.awaitIdle()
+                        // 提交（换页）由调用方负责，并自行在动画被打断时不提交。
+                        onCommit(velocity)
+                        // 收尾写入（预取等）只在本次手势仍是当前任务时执行：
+                        // 新手势已经接管时这里已被取消，ensureActive 直接退出。
+                        ensureActive()
+                        onSettle()
+                    },
+                )
             },
         ),
     )

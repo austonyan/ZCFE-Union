@@ -33,6 +33,8 @@ fun PrismProgressRail(
 ) {
     val density = LocalDensity.current
     val shape = remember(density.density) { PrismShape(2f * density.density) }
+    // 减少动效时 spec 退化为 snap：段落颜色直接切换，不再逐段淡变。
+    val motion = rememberPrismMotion()
     Column(modifier) {
         Row(
             Modifier.fillMaxWidth(),
@@ -43,7 +45,7 @@ fun PrismProgressRail(
                 val color by animateColorAsState(
                     targetValue = if (active) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.surfaceContainerHighest,
-                    animationSpec = PrismMotion.tween(PrismMotion.Standard),
+                    animationSpec = motion.tween(PrismMotion.Standard),
                     label = "progress-segment",
                 )
                 Box(
@@ -79,9 +81,10 @@ fun PrismProgressRail(
 fun PrismStepBar(step: Int, total: Int, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val shape = remember(density.density) { PrismShape(2f * density.density) }
+    val motion = rememberPrismMotion()
     val progress by animateFloatAsState(
         targetValue = step.toFloat() / total.coerceAtLeast(1) + 0.0001f,
-        animationSpec = PrismMotion.tween(PrismMotion.Emphasized),
+        animationSpec = motion.tween(PrismMotion.Emphasized),
         label = "step-progress",
     )
     Box(

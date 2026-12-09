@@ -6,28 +6,64 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.MaterialTheme
+
+/** 扫光带宽度与整程位移（px）：与改造前的观感一致——600px 渐变带扫过 1200px。 */
+private const val ShimmerBandPx = 600f
+private const val ShimmerTravelPx = 1200f
+
+/**
+ * 列表级共享的扫光进度。
+ *
+ * null 表示没有列表容器提供（单独使用一个骨架），块内再自建一条进度；
+ * 有列表时整组骨架共用同一条 InfiniteTransition，不再每块各建一条。
+ */
+private val LocalPrismShimmerProgress = compositionLocalOf<State<Float>?> { null }
+
+/**
+ * 取扫光进度：关闭动效时固定在中点（退化为静态灰块）；列表里复用共享进度；
+ * 单独使用时才自建。进度本身只在绘制期读取，不进入组合。
+ */
+@Composable
+private fun rememberShimmerProgress(enabled: Boolean): State<Float> {
+    val shared = LocalPrismShimmerProgress.current
+    if (!enabled) return remember { mutableFloatStateOf(0.5f) }
+    if (shared != null) return shared
+    val transition = rememberInfiniteTransition(label = "prism-skeleton")
+    return transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(PrismMotion.Shimmer, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "prism-shimmer",
+    )
+}
 
 /** 轻量骨架块：默认 1500ms 线性扫光，系统关闭动画时退化为静态灰块。 */
 @Composable
@@ -38,33 +74,34 @@ fun PrismSkeleton(
     val density = LocalDensity.current
     val shape = remember(density.density, corner) { PrismShape(corner * density.density) }
     val enabled = rememberPrismMotion().enabled
-    val transition = rememberInfiniteTransition(label = "prism-skeleton")
-    val shimmerState = if (enabled) {
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(PrismMotion.Shimmer, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "prism-shimmer",
-        )
-    } else {
-        remember { mutableFloatStateOf(0.5f) }
-    }
-    val shimmer = shimmerState.value
+    val shimmer = rememberShimmerProgress(enabled)
     val base = MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Skeleton)
     val highlight = MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.SkeletonHighlight)
-    val brush: Brush = if (enabled) {
-        Brush.linearGradient(
-            colors = listOf(base, highlight, base),
-            start = Offset(shimmer * 1200f - 600f, 0f),
-            end = Offset(shimmer * 1200f, 0f),
-        )
-    } else {
-        SolidColor(base)
-    }
-    androidx.compose.foundation.layout.Box(modifier.clip(shape).background(brush))
+    Box(
+        modifier
+            .clip(shape)
+            // 绘制资源（配色与渐变画刷）在 drawWithCache 里只建一次；
+            // 每帧变化只走到 onDrawBehind 里读进度 + 平移，不重组、不新建 Brush。
+            .drawWithCache {
+                if (!enabled) {
+                    onDrawBehind { drawRect(base) }
+                } else {
+                    // 画刷几何固定在「进度 0」处，逐帧只把画布平移到当前进度。
+                    val brush = Brush.linearGradient(
+                        colors = listOf(base, highlight, base),
+                        start = Offset(-ShimmerBandPx, 0f),
+                        end = Offset(0f, 0f),
+                    )
+                    onDrawBehind {
+                        val dx = shimmer.value * ShimmerTravelPx
+                        translate(left = dx) {
+                            // 反向补偿平移，让被绘制的矩形仍然铺满整块。
+                            drawRect(brush, topLeft = Offset(-dx, 0f), size = size)
+                        }
+                    }
+                }
+            }
+    )
 }
 
 /**
@@ -80,39 +117,44 @@ fun PrismSkeletonList(
     showHero: Boolean = true,
     showMetricRow: Boolean = true,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            // 骨架是加载态：暴露不确定进度，读屏不会把加载误当成空页面。
-            .semantics(mergeDescendants = true) {
-                progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
-            },
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (showHero) {
-            PrismSkeleton(
-                modifier = Modifier.fillMaxWidth().height(132.dp),
-                corner = PrismShapeRole.Hero,
-            )
-        }
-        if (showMetricRow) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    // 整组骨架共用一条扫光进度：默认七块不再各自建 InfiniteTransition、各自逐帧重组。
+    val enabled = rememberPrismMotion().enabled
+    val shimmer = rememberShimmerProgress(enabled)
+    CompositionLocalProvider(LocalPrismShimmerProgress provides shimmer) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                // 骨架是加载态：暴露不确定进度，读屏不会把加载误当成空页面。
+                .semantics(mergeDescendants = true) {
+                    progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                },
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (showHero) {
                 PrismSkeleton(
-                    modifier = Modifier.weight(1f).height(96.dp),
-                    corner = PrismShapeRole.Card,
+                    modifier = Modifier.fillMaxWidth().height(132.dp),
+                    corner = PrismShapeRole.Hero,
                 )
+            }
+            if (showMetricRow) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PrismSkeleton(
+                        modifier = Modifier.weight(1f).height(96.dp),
+                        corner = PrismShapeRole.Card,
+                    )
+                    PrismSkeleton(
+                        modifier = Modifier.weight(1f).height(96.dp),
+                        corner = PrismShapeRole.Card,
+                    )
+                }
+            }
+            repeat(rows.coerceAtLeast(1)) {
                 PrismSkeleton(
-                    modifier = Modifier.weight(1f).height(96.dp),
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
                     corner = PrismShapeRole.Card,
                 )
             }
-        }
-        repeat(rows.coerceAtLeast(1)) {
-            PrismSkeleton(
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                corner = PrismShapeRole.Card,
-            )
         }
     }
 }

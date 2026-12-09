@@ -1,7 +1,6 @@
 package com.union.campus.ui.screens.onboarding
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -56,8 +56,6 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismProgressRail
-import com.union.campus.ui.prism.PrismRecordEntry
-import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismTextField
@@ -67,6 +65,8 @@ import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.SurfaceLevel
+import com.union.campus.ui.prism.prismRecordGroup
+import com.union.campus.ui.prism.prismRecordItems
 import com.union.campus.ui.prism.surfaceColorOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -355,24 +355,22 @@ fun BindElectricScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(title, style = pageTitleStyle())
-                Box(
+                // 选项可能上百条（楼栋/房间）：交给 LazyColumn 逐项组合，
+                // 不再一次 map 成整表、也不外套 verticalScroll。
+                LazyColumn(
                     Modifier
                         .weight(1f)
-                        .verticalScroll(rememberScrollState()),
+                        .fillMaxWidth()
+                        .prismRecordGroup(count = options.size, selectable = true),
                 ) {
-                    PrismRecordTable(
-                        entries = options.map { node ->
-                            PrismRecordEntry(
-                                title = node.name,
-                                detail = "",
-                                selected = node.id == selectedId,
-                                key = node.id,
-                            )
-                        },
+                    prismRecordItems(
+                        items = options,
                         leading = icon,
-                        modifier = Modifier.fillMaxWidth(),
-                        onEntryClick = { entry ->
-                            selectNode(level, entry.key.orEmpty())
+                        title = { it.name },
+                        selected = { it.id == selectedId },
+                        key = { it.id },
+                        onItemClick = { node ->
+                            selectNode(level, node.id)
                             pickLevel = null
                         },
                     )

@@ -21,7 +21,6 @@ import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.currentValueOf
-import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 
 /**
@@ -60,11 +59,8 @@ private class PressNode(private val interactionSource: InteractionSource) :
     private val focus = Animatable(0f)
 
     private suspend fun updateState(state: Animatable<Float, *>, target: Float, duration: Int) {
-        if (PrismMotion.animationsEnabled(currentValueOf(LocalContext))) {
-            state.animateTo(target, PrismMotion.tween(duration))
-        } else {
-            state.snapTo(target)
-        }
+        // 与控件共用根部下发的那份动效配置：关闭动效时 tween 退化为 snap，直接落位。
+        state.animateTo(target, currentPrismMotion().tween(duration))
     }
 
     override fun onAttach() {

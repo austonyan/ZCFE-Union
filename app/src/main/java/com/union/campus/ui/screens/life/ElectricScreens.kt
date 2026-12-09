@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -83,6 +84,7 @@ import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRecordEntry
 import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRefreshButton
+import com.union.campus.ui.prism.prismRecordItems
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSnapSheet
@@ -230,7 +232,6 @@ fun ShowerOrdersScreen(
     modifier: Modifier = Modifier,
 ) {
     val shower = ServiceLocator.showerRepository
-    val motion = rememberPrismMotion()
     var orders by remember { mutableStateOf<List<ShowerOrder>>(emptyList()) }
     // 分页序号用 rememberSaveable：从详情返回后继续从已加载到的页码往后翻。
     var page by rememberSaveable { mutableIntStateOf(0) }
@@ -269,60 +270,78 @@ fun ShowerOrdersScreen(
     }
 
     UnionScreenScaffold(title = "消费记录", onBack = onBack, modifier = modifier) { padding ->
-        Column(
+        // 分页会不断追加记录：整页改由 LazyColumn 承载统计、明细行和尾项，
+        // 只组合可见行；不再把整表放进 verticalScroll、也不再对整表做高度动画。
+        LazyColumn(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when {
-                orders.isEmpty() && loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 6)
-                orders.isEmpty() && error != null -> PrismErrorState(
-                    message = error ?: "",
-                    hint = "账号未绑定或登录已失效时，到「我的 → 凭证中心」登录大白U帮",
-                    onRetry = { loadNext() },
-                )
-                orders.isEmpty() -> NullStatus(Icons.AutoMirrored.Rounded.ReceiptLong, "暂无消费记录", subtitle = "洗浴结束后显示账单")
+                orders.isEmpty() && loading -> item {
+                    PrismSkeletonList(Modifier.fillMaxWidth(), rows = 6)
+                }
+                orders.isEmpty() && error != null -> item {
+                    PrismErrorState(
+                        message = error ?: "",
+                        hint = "账号未绑定或登录已失效时，到「我的 → 凭证中心」登录大白U帮",
+                        onRetry = { loadNext() },
+                    )
+                }
+                orders.isEmpty() -> item {
+                    NullStatus(
+                        Icons.AutoMirrored.Rounded.ReceiptLong,
+                        "暂无消费记录",
+                        subtitle = "洗浴结束后显示账单",
+                    )
+                }
                 else -> {
-                    Text(
-                        "已加载 ${orders.size} 条消费记录",
-                        style = footnoteStyle(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    PrismRecordTable(
-                        entries = orders.map { o ->
-                            PrismRecordEntry(
-                                title = o.time,
-                                detail = "${o.deviceName} · ${o.durationText.ifBlank { "时长 —" }}",
-                                amount = "¥ ${o.amount}",
-                            )
-                        },
-                        leading = Icons.AutoMirrored.Rounded.ReceiptLong,
-                        modifier = Modifier.animateContentSize(motion.tween(PrismMotion.Quick)),
-                    )
-                    if (!isLast) {
-                        PrismButton(
-                            onClick = { loadNext() },
-                            loading = loading,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("加载更多")
-                        }
-                    } else {
+                    item {
                         Text(
-                            "已显示全部消费记录",
+                            "已加载 ${orders.size} 条消费记录",
                             style = footnoteStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 12.dp),
                         )
                     }
-                    error?.let {
-                        Text(it, color = MaterialTheme.colorScheme.error, style = subheadlineStyle())
+                    prismRecordItems(
+                        items = orders,
+                        leading = Icons.AutoMirrored.Rounded.ReceiptLong,
+                        title = { it.time },
+                        detail = { "${it.deviceName} · ${it.durationText.ifBlank { "时长 —" }}" },
+                        amount = { "¥ ${it.amount}" },
+                        // 订单号 + 时间才是唯一标识：同一订单可能有多条记录，追加后不能按位置重排。
+                        key = { "${it.orderSn}·${it.time}" },
+                    )
+                    item {
+                        Column(
+                            Modifier.padding(top = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            if (!isLast) {
+                                PrismButton(
+                                    onClick = { loadNext() },
+                                    loading = loading,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("加载更多")
+                                }
+                            } else {
+                                Text(
+                                    "已显示全部消费记录",
+                                    style = footnoteStyle(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            error?.let {
+                                Text(it, color = MaterialTheme.colorScheme.error, style = subheadlineStyle())
+                            }
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            item { Spacer(Modifier.height(12.dp)) }
         }
     }
 }

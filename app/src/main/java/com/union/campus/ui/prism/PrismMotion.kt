@@ -23,12 +23,16 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.LocalContext
 
 /** 统一动效 token：时长、缓动与弹簧。 */
@@ -137,11 +141,13 @@ object PrismSpec {
 /**
  * 组合内动效配置：系统关闭动画时，所有 spec 统一退化为 [snap]。
  *
- * 方案说明：`PrismMotion.tween/spring*` 是普通函数，读系统设置需要 Context，无法直接感知开关；
- * 把开关写进全局 `MutableState` 又会把可变状态塞进 Theme（且 Theme.kt 不在本次改动范围）。
- * 因此由组件在组合内调用 [rememberPrismMotion] 显式取得配置，再把 spec 交给动画 API——
- * [prismAnimationsEnabled] 通过 ContentObserver 监听设置变化，开关切换后随重组自动生效，
- * 也不引入任何新依赖。
+ * 方案说明：`PrismMotion.tween/spring*` 是普通函数，读系统设置需要 Context，无法直接感知开关。
+ * 因此由 [PrismMotionProvider] 在应用根部观察一次系统设置，把配置经 [LocalPrismMotionConfig]
+ * 下发；组件统一调用 [rememberPrismMotion] 取同一份配置，再把 spec 交给动画 API。
+ * [prismAnimationsEnabled] 通过 ContentObserver 监听设置变化，开关切换后随重组自动生效。
+ *
+ * 根部只观察一次的好处：同屏几十个卡片/按钮/指示不再各自读两次系统设置、各注册两个
+ * ContentObserver，额外读取与注册数量不再随组件数增长。
  */
 @Immutable
 class PrismMotionConfig internal constructor(
@@ -165,12 +171,40 @@ class PrismMotionConfig internal constructor(
         if (enabled) PrismMotion.springSnappy(stiffness) else snap()
 }
 
+/**
+ * 根部下发的共享动效配置。null 表示当前没有根部提供者（组件被单独组合、预览或测试），
+ * 读取方此时退回自己观察系统设置，行为与改造前一致。
+ */
+val LocalPrismMotionConfig = compositionLocalOf<PrismMotionConfig?> { null }
+
+/**
+ * 在应用根部安装唯一一次系统动效观察，子树共用同一份 [PrismMotionConfig]。
+ * 设置变化时只让读取该配置的组件重组，仍然即时生效。
+ */
+@Composable
+fun PrismMotionProvider(content: @Composable () -> Unit) {
+    val enabled = prismAnimationsEnabled()
+    val config = remember(enabled) { PrismMotionConfig(enabled) }
+    CompositionLocalProvider(LocalPrismMotionConfig provides config, content = content)
+}
+
 /** 组件内统一入口：取得系统动画开关对应的 spec 工厂，装饰动效与状态过渡都从这里取。 */
 @Composable
 fun rememberPrismMotion(): PrismMotionConfig {
+    // 根部已观察过系统设置：这里只读同一份配置，不再重复读设置/注册观察者。
+    val shared = LocalPrismMotionConfig.current
+    if (shared != null) return shared
     val enabled = prismAnimationsEnabled()
     return remember(enabled) { PrismMotionConfig(enabled) }
 }
+
+/**
+ * 非组合入口（`Modifier.Node` / `IndicationNodeFactory`）：优先读根部下发的配置，
+ * 让按压指示与控件读同一份开关；没有提供者时退回读系统设置。
+ */
+internal fun CompositionLocalConsumerModifierNode.currentPrismMotion(): PrismMotionConfig =
+    currentValueOf(LocalPrismMotionConfig)
+        ?: PrismMotionConfig(PrismMotion.animationsEnabled(currentValueOf(LocalContext)))
 
 /**
  * 系统关闭动画时，骨架/呼吸点等装饰动效应停下。

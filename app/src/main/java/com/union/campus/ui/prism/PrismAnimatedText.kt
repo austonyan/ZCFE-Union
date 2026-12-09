@@ -17,6 +17,9 @@ import androidx.compose.ui.text.TextStyle
 /**
  * 数字/短文本变化：上滑淡入，配合等宽数字避免宽度跳动。
  * 不用于每秒计时器，避免持续动画。
+ *
+ * 动效统一从 [rememberPrismMotion] 取：系统关闭过渡动画（含无障碍「移除动画」）时
+ * 不再滑入淡入，也不建 AnimatedContent——新旧文本直接换掉，连尺寸转场一起取消。
  */
 @Composable
 fun PrismAnimatedText(
@@ -26,11 +29,22 @@ fun PrismAnimatedText(
     color: Color = Color.Unspecified,
     contentAlignment: Alignment = Alignment.CenterStart,
 ) {
+    val motion = rememberPrismMotion()
+    if (!motion.enabled) {
+        // 减少动效：直接渲染当前文本（等宽数字保留），不进入任何转场。
+        Text(
+            text = text,
+            modifier = modifier,
+            style = style.copy(fontFeatureSettings = "tnum"),
+            color = color,
+        )
+        return
+    }
     AnimatedContent(
         targetState = text,
         transitionSpec = {
-            (slideInVertically { it / 3 } + fadeIn(PrismMotion.tween(160))) togetherWith
-                (slideOutVertically { -it / 3 } + fadeOut(PrismMotion.tween(160)))
+            (slideInVertically { it / 3 } + fadeIn(motion.tween(160))) togetherWith
+                (slideOutVertically { -it / 3 } + fadeOut(motion.tween(160)))
         },
         contentAlignment = contentAlignment,
         label = "prism-animated-text",
