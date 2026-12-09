@@ -32,7 +32,20 @@ fun launchUi(block: suspend () -> Unit): Job = UiScope.launch {
 /** 屏幕级 UI 状态：Loading / Ready(带更新时间) / Empty / Failed。 */
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
-    data class Ready<T>(val data: T, val updatedAt: Long = 0L) : UiState<T>
+
+    /**
+     * 已就绪内容。[failedMessage] 非空表示“刷新失败但保留了上次成功快照”，
+     * 此时仍展示 [data]，由页面在内容上方叠加失败横幅，而不是整页替换为 Failed。
+     * [failedAuth] 记录那次失败是不是登录失效：会话过期后 `isBound()` 仍为真，
+     * 横幅要据此给出「登录」而不是注定失败的「重试」。
+     */
+    data class Ready<T>(
+        val data: T,
+        val updatedAt: Long = 0L,
+        val failedMessage: String? = null,
+        val failedAuth: Boolean = false,
+    ) : UiState<T>
+
     data class Empty(val hint: String = "") : UiState<Nothing>
     data class Failed(val message: String, val isAuth: Boolean = false) : UiState<Nothing>
 }

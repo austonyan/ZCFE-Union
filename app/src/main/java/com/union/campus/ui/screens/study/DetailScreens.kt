@@ -72,6 +72,8 @@ import com.union.campus.ui.prism.prismCourseOnContainer
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
+import java.time.LocalDate
+import java.time.ZoneId
 
 // ---------------- 课程详情 ----------------
 
@@ -237,6 +239,44 @@ fun addToCalendar(title: String, detail: String): Boolean {
     return runCatching { ctx.startActivity(intent) }.isSuccess
 }
 
+/** 单场考试日历插入的结果。 */
+private sealed interface ExamCalendarResult {
+    data object Success : ExamCalendarResult
+    data object NoCalendarApp : ExamCalendarResult
+    data class NeedsTime(val hint: String) : ExamCalendarResult
+}
+
+/**
+ * A22：把考试日程按结构化时间与地点写入日历编辑器，避免落库默认日期。
+ * 可解析时传 EXTRA_EVENT_BEGIN_TIME / EXTRA_EVENT_END_TIME 与 EVENT_LOCATION；
+ * 时间无法解析时明确提示补填，不静默保存到默认日期。
+ * 地点只是可选项：未公布考场（「以教务通知为准」）不该挡住整条日程，缺了就留空由用户补。
+ */
+private fun addExamToCalendar(exam: Exam): ExamCalendarResult {
+    val ctx = UnionApplicationHolder.appContext ?: return ExamCalendarResult.NoCalendarApp
+    val range = parseExamTimeRange(exam.time)
+    if (range == null) return ExamCalendarResult.NeedsTime("请补填考试时间后重试")
+    val location = exam.location.takeIf { it.isNotBlank() && it != "以教务通知为准" }
+    val detail = "${exam.time} ${exam.location}" +
+        (if (exam.seatNo.isNotBlank()) " · 座位 ${exam.seatNo}" else "")
+    val intent = Intent(Intent.ACTION_INSERT).apply {
+        data = android.provider.CalendarContract.Events.CONTENT_URI
+        putExtra(android.provider.CalendarContract.Events.TITLE, exam.courseName)
+        putExtra(android.provider.CalendarContract.Events.DESCRIPTION, detail)
+        putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, range.startMs)
+        putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, range.endMs)
+        if (location != null) {
+            putExtra(android.provider.CalendarContract.Events.EVENT_LOCATION, location)
+        }
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return if (runCatching { ctx.startActivity(intent) }.isSuccess) {
+        ExamCalendarResult.Success
+    } else {
+        ExamCalendarResult.NoCalendarApp
+    }
+}
+
 // ---------------- 成绩详情 ----------------
 
 /** 成绩详情：单门成绩与绩点解释。 */
@@ -332,20 +372,18 @@ fun ExamsScreen(
     modifier: Modifier = Modifier,
     refreshing: Boolean = false,
 ) {
-    val messenger = LocalPrismMessenger.current
     UnionScreenScaffold(
         title = "考试",
         onBack = onBack,
         modifier = modifier,
         actions = {
-            if (exams.isNotEmpty()) {
-                PrismRefreshButton(
-                    refreshing = refreshing,
-                    contentDescription = "刷新考试安排",
-                    enabled = !loading,
-                    onClick = onRetry,
-                )
-            }
+            // A19/C24：顶栏常驻刷新入口，加载/刷新期间禁用重复触发。
+            PrismRefreshButton(
+                refreshing = refreshing,
+                contentDescription = "刷新考试安排",
+                enabled = !loading && !refreshing,
+                onClick = onRetry,
+            )
         },
     ) { padding ->
         Column(
@@ -363,6 +401,13 @@ fun ExamsScreen(
                     message = "$conflict 请与教务确认",
                     tone = PrismNoticeTone.Warning,
                 )
+            } else if (hasUnknownExamTime(exams)) {
+                // A21：时间待定或无法解析的时段跳过自动核对，明确说明无法自动判断。
+                PrismNoticeBanner(
+                    title = "部分考试时间待定",
+                    message = "无法自动核对冲突，请以教务通知为准",
+                    tone = PrismNoticeTone.Info,
+                )
             }
 
             when {
@@ -376,6 +421,14 @@ fun ExamsScreen(
                 exams.isEmpty() -> com.union.campus.ui.prism.NullStatus(
                     icon = Icons.Rounded.Event,
                     title = "暂无考试安排",
+                    // A19：正常空态也暴露刷新入口，加载期间禁用重复触发。
+                    action = {
+                        PrismButton(
+                            onClick = onRetry,
+                            enabled = !loading && !refreshing,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("刷新考试安排") }
+                    },
                 )
                 else -> {
                     if (error != null) {
@@ -413,24 +466,7 @@ fun ExamsScreen(
                             }
                         }
                     }
-                    PrismButton(
-                        onClick = {
-                            val opened = exams.count {
-                                addToCalendar(it.courseName, "${it.time} ${it.location} ${it.seatNo}")
-                            }
-                            when {
-                                opened == 0 -> messenger.error("未找到可用的日历应用，无法创建日程")
-                                opened < exams.size ->
-                                    messenger.warning("已打开 $opened/${exams.size} 个考试日程，其余未打开")
-                                else -> messenger.success("已打开 ${exams.size} 个考试日程，确认后保存")
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Rounded.CalendarMonth, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("在日历中创建")
-                    }
+                    // A20：批量创建不再连续拉起日历编辑器；日程创建收敛到单场考试详情页。
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -438,11 +474,61 @@ fun ExamsScreen(
     }
 }
 
-/** 检测同日时间重叠的考试。 */
+/** 考试时间段：[startMs, endMs) 的绝对毫秒区间。 */
+private data class ExamTimeRange(val startMs: Long, val endMs: Long)
+
+private val examDateRegex = Regex("""(\d{4})\D{1,3}(\d{1,2})\D{1,3}(\d{1,2})""")
+private val examClockRegex = Regex("""(\d{1,2}):(\d{2})""")
+
+/**
+ * A21：解析考试时间文本为同日区间。文本里取日期 + 起止时刻（HH:mm），
+ * 无法解析或缺起止时刻时返回 null（视为未知时段，跳过自动核对）。
+ */
+private fun parseExamTimeRange(raw: String): ExamTimeRange? {
+    if (raw.isBlank() || raw.contains("待定")) return null
+    val date = examDateRegex.find(raw)?.let { match ->
+        runCatching {
+            LocalDate.of(
+                match.groupValues[1].toInt(),
+                match.groupValues[2].toInt(),
+                match.groupValues[3].toInt(),
+            )
+        }.getOrNull()
+    } ?: return null
+    val clocks = examClockRegex.findAll(raw).map { it.destructured }.toList()
+    if (clocks.size < 2) return null
+    fun toMinute(parts: MatchResult.Destructured): Int? {
+        val hour = parts.component1().toIntOrNull() ?: return null
+        val minute = parts.component2().toIntOrNull() ?: return null
+        if (hour !in 0..23 || minute !in 0..59) return null
+        return hour * 60 + minute
+    }
+    val startMinute = toMinute(clocks[0]) ?: return null
+    val endMinute = toMinute(clocks[1]) ?: return null
+    if (endMinute <= startMinute) return null
+    val base = date.atStartOfDay(ZoneId.systemDefault())
+    return ExamTimeRange(
+        base.plusMinutes(startMinute.toLong()).toInstant().toEpochMilli(),
+        base.plusMinutes(endMinute.toLong()).toInstant().toEpochMilli(),
+    )
+}
+
+/** 存在无法解析的时段（时间待定/缺起止），自动核对会跳过这些考试。 */
+fun hasUnknownExamTime(exams: List<Exam>): Boolean =
+    exams.any { parseExamTimeRange(it.time) == null }
+
+/**
+ * A21：检测同日时间区间相交的考试。只比较解析出的起止时刻，重叠但文本不同的时段也能报出；
+ * 无法解析的考试跳过，不参与误报。
+ */
 fun findExamConflict(exams: List<Exam>): String? {
+    val ranges = exams.map { parseExamTimeRange(it.time) }
     for (i in exams.indices) for (j in i + 1 until exams.size) {
-        val a = exams[i]; val b = exams[j]
-        if (a.time == b.time && a.time.isNotBlank()) return "「${a.courseName}」与「${b.courseName}」时间相同，"
+        val a = ranges[i] ?: continue
+        val b = ranges[j] ?: continue
+        if (a.startMs < b.endMs && b.startMs < a.endMs) {
+            return "「${exams[i].courseName}」与「${exams[j].courseName}」时间冲突，"
+        }
     }
     return null
 }
@@ -498,10 +584,11 @@ fun ExamDetailScreen(
             }
             PrismButton(
                 onClick = {
-                    if (addToCalendar(exam.courseName, "${exam.time} ${exam.location} ${exam.seatNo}")) {
-                        messenger.success("已打开日历，确认后保存日程")
-                    } else {
-                        messenger.error("未找到可用的日历应用，无法创建日程")
+                    // A22：单场详情按结构化时间与地点写入日历编辑器；无法解析时提示补填。
+                    when (val result = addExamToCalendar(exam)) {
+                        ExamCalendarResult.Success -> messenger.success("已打开日历，确认后保存日程")
+                        is ExamCalendarResult.NeedsTime -> messenger.warning(result.hint)
+                        ExamCalendarResult.NoCalendarApp -> messenger.error("未找到可用的日历应用，无法创建日程")
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),

@@ -63,6 +63,9 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismLoadingBlock
+import com.union.campus.ui.prism.PrismNoticeBanner
+import com.union.campus.ui.prism.PrismNoticeTone
+import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismTextButton
@@ -88,6 +91,8 @@ fun EvaluationScreen(
     val scope = rememberCoroutineScope()
     var courses by remember { mutableStateOf<List<EvaluationItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    // C24：单独的请求守卫，避免初始 loading=true 挡住首次加载、又保证加载期间不重复触发。
+    var requestingCourses by remember { mutableStateOf(false) }
     var listError by remember { mutableStateOf<String?>(null) }
     var currentCourse by remember { mutableStateOf<EvaluationItem?>(null) }
     var form by remember { mutableStateOf<EvaluationForm?>(null) }
@@ -101,6 +106,9 @@ fun EvaluationScreen(
     var submitResult by remember { mutableStateOf<String?>(null) }
 
     fun refreshCourses() {
+        // C24：加载期间禁用重复触发，避免并发请求互相覆盖。
+        if (requestingCourses) return
+        requestingCourses = true
         loading = true
         listError = null
         scope.launch {
@@ -120,6 +128,7 @@ fun EvaluationScreen(
                 listError = "评教列表加载失败：${e.userFacingMessage()}"
             } finally {
                 loading = false
+                requestingCourses = false
             }
         }
     }
@@ -244,6 +253,15 @@ fun EvaluationScreen(
         title = "教学评价",
         onBack = ::goBack,
         modifier = modifier,
+        actions = {
+            // A23/C24：顶栏常驻刷新入口，加载期间禁用重复触发。
+            PrismRefreshButton(
+                refreshing = loading,
+                contentDescription = "刷新评教列表",
+                enabled = !loading,
+                onClick = ::refreshCourses,
+            )
+        },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Column(
@@ -257,13 +275,35 @@ fun EvaluationScreen(
                 val item = currentCourse
                 if (item == null) {
                     when {
-                        loading -> PrismLoadingBlock(label = "评教列表加载中")
-                        listError != null -> {
-                            PrismErrorState(message = listError ?: "评教列表加载失败")
-                            PrismButton(onClick = ::refreshCourses, modifier = Modifier.fillMaxWidth()) { Text("重新加载") }
-                        }
-                        courses.isEmpty() -> NullStatus(Icons.Rounded.Star, "暂无评教课程")
+                        // 已有内容时刷新走顶栏转圈，不把列表换成骨架。
+                        loading && courses.isEmpty() -> PrismLoadingBlock(label = "评教列表加载中")
+                        // A23/C24：失败保留已有列表，仅无内容时才整页报错。
+                        listError != null && courses.isEmpty() -> PrismErrorState(
+                            message = listError ?: "评教列表加载失败",
+                            retryText = "重新加载",
+                            onRetry = ::refreshCourses,
+                        )
+                        courses.isEmpty() -> NullStatus(
+                            icon = Icons.Rounded.Star,
+                            title = "暂无评教课程",
+                            action = {
+                                PrismButton(
+                                    onClick = ::refreshCourses,
+                                    enabled = !loading,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("刷新评教列表") }
+                            },
+                        )
                         else -> {
+                            if (listError != null) {
+                                PrismNoticeBanner(
+                                    title = "刷新失败，显示上次列表",
+                                    message = listError,
+                                    tone = PrismNoticeTone.Warning,
+                                    actionLabel = "重试",
+                                    onAction = ::refreshCourses,
+                                )
+                            }
                             Text(
                                 "待评 ${courses.count { it.isPending }} 门 · 共 ${courses.size} 门",
                                 style = subheadlineStyle(),

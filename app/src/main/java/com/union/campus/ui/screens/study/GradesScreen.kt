@@ -66,12 +66,9 @@ import com.union.campus.domain.computeGpa
 import com.union.campus.domain.gradeBandOf
 import com.union.campus.ui.common.GoLoginButton
 import com.union.campus.ui.common.StateContent
-import com.union.campus.ui.common.UiFailure
-import com.union.campus.ui.common.UiFailureBanner
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.dataOrNull
-import com.union.campus.ui.common.failWith
 import com.union.campus.ui.common.formatUpdatedAt
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.LocalPrismMessenger
@@ -84,6 +81,8 @@ import com.union.campus.ui.prism.PrismGpaRuler
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismMotion
+import com.union.campus.ui.prism.PrismNoticeBanner
+import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRecordEntry
 import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRefreshButton
@@ -103,6 +102,7 @@ import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.withAlpha
+import kotlinx.coroutines.Job
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -134,16 +134,13 @@ fun GradesScreen(
     // 用户手动选过学期后，不再自动跳到"最近一个有成绩的学期"。
     var userPicked by rememberSaveable { mutableStateOf(false) }
     var state by remember { mutableStateOf<UiState<GradesData>>(UiState.Loading) }
-    // 已显示成绩的查询键（学期 + 口径）：只有同一次查询失败才允许保留旧内容，
-    // 换学期/换口径失败时旧成绩不会冒充新学期（C23）。
-    var shownKey by remember { mutableStateOf("") }
-    // 内容仍在时的刷新失败提示：叠在 Ready 上，不把已经读到的成绩整页清掉。
-    var failure by remember { mutableStateOf<UiFailure?>(null) }
     // 补考标记：只读原始成绩缓存里不及格的课程代码，不额外发网络请求。
     var rawFailCodes by remember { mutableStateOf<Set<String>>(emptySet()) }
     // 已显示内容时，刷新只在顶栏图标转圈，不把整页换成骨架屏。
     val messenger = LocalPrismMessenger.current
     var refreshing by remember { mutableStateOf(false) }
+    // A18：页面持有可取消 Job；切换学期/口径时取消旧请求，提交前再校验响应键。
+    var loadJob by remember { mutableStateOf<Job?>(null) }
 
     // 补考标记：每次进入/切换学期都向上游要一次原始成绩，用户不必先手动点「原始成绩」。
     LaunchedEffect(semesterDm, effective) {
@@ -165,87 +162,73 @@ fun GradesScreen(
             .orEmpty()
     }
 
-    fun gradesKey(dm: String = semesterDm, eff: Boolean = effective) =
-        "jw.grades.$dm.${if (eff) 1 else 0}"
-
-    /** 成功拿到一份成绩：记住它属于哪次查询，失败提示随之清空。 */
-    fun applyReady(data: GradesData, updatedAt: Long, key: String, warn: UiFailure? = null) {
-        state = UiState.Ready(data, updatedAt)
-        shownKey = key
-        failure = warn
-    }
-
     /**
-     * 失败落到状态上（C23 契约，与学籍/电费同一套）：
-     * 同一次查询已显示过成绩就保留 Ready 只叠横幅；没有内容时退到上次落盘的缓存；
-     * 连缓存都没有才整页 Failed。
+     * C23：失败时优先保留上次成功快照。有快照时在 Ready 上叠加失败横幅（failedMessage），
+     * 只有“无快照的首次加载”才进入整页 Failed；提交前用 [requestKey] 校验响应仍属于当前选择。
      */
-    suspend fun applyFailure(f: UiFailure) {
-        val current = state
-        if (current is UiState.Ready && shownKey == gradesKey()) {
-            val result = current.failWith(f)
-            state = result.state
-            failure = result.failure
-            return
+    fun commitFailure(requestKey: String, message: String, isAuth: Boolean, cached: GradesData?, cachedAt: Long) {
+        if ("$semesterDm/${effective}" != requestKey) return
+        val snapshot = cached ?: state.dataOrNull()
+        val snapshotAt = if (cached != null) cachedAt else (state as? UiState.Ready)?.updatedAt ?: 0L
+        state = if (snapshot != null) {
+            UiState.Ready(snapshot, snapshotAt, failedMessage = message, failedAuth = isAuth)
+        } else {
+            UiState.Failed(message, isAuth = isAuth)
         }
-        val key = gradesKey()
-        val cached = entities.read(key, GradesData.serializer())
-        if (cached != null) {
-            // 断网/会话过期但缓存还在：先把上次的成绩显示出来，横幅说明这是旧数据。
-            applyReady(cached.data, cached.updatedAt, key, warn = f)
-            return
-        }
-        // 走到这里说明屏幕上没有当前查询的可展示成绩（或那份属于别的学期/口径）：
-        // 整页失败，绝不把上一次查询的成绩留在新学期的标题下。
-        state = UiState.Failed(f.message, isAuth = f.isAuth)
-        failure = null
     }
 
-    suspend fun loadInner(force: Boolean): GradesLoadSource {
-        val key = gradesKey()
+    /** 按学期与口径键读取一次成绩；提交前由调用方用 requestKey 校验请求是否仍旧是当前选择。 */
+    suspend fun loadInner(force: Boolean, requestKey: String): GradesLoadSource {
+        val semDm = semesterDm
+        val eff = effective
+        val cacheKey = "jw.grades.$semDm.${if (eff) 1 else 0}"
         if (!jw.isBound()) {
-            val cached = entities.read(key, GradesData.serializer())
-            if (cached != null) {
-                applyReady(cached.data, cached.updatedAt, key)
-            } else {
-                state = UiState.Empty("到「我的 → 凭证中心」登录教务")
-                shownKey = ""
-                failure = null
+            val cached = entities.read(cacheKey, GradesData.serializer())
+            if ("$semesterDm/${effective}" == requestKey) {
+                state = cached?.let { UiState.Ready(it.data, it.updatedAt) }
+                    ?: UiState.Empty("到「我的 → 凭证中心」登录教务")
             }
             return if (cached != null) GradesLoadSource.Cache else GradesLoadSource.None
         }
         return try {
-            applyReady(jw.grades(semesterDm, effective, forceRefresh = force), 0L, key)
+            val data = jw.grades(semDm, eff, forceRefresh = force)
+            if ("$semesterDm/${effective}" == requestKey) {
+                state = UiState.Ready(data, data.fetchedAt)
+            }
             GradesLoadSource.Network
         } catch (e: AppError.AuthExpired) {
-            // 会话过期：有内容就留着（横幅带「重新登录」），没内容才整页失败。
-            applyFailure(UiFailure(e.userMessage, isAuth = true))
-            GradesLoadSource.None
+            val cached = entities.read(cacheKey, GradesData.serializer())
+            commitFailure(requestKey, e.userMessage, isAuth = true, cached = cached?.data, cachedAt = cached?.updatedAt ?: 0L)
+            if (cached != null) GradesLoadSource.Cache else GradesLoadSource.None
         } catch (e: AppError) {
-            applyFailure(UiFailure(e.userMessage))
+            commitFailure(requestKey, e.userMessage, isAuth = false, cached = null, cachedAt = 0L)
             GradesLoadSource.None
         }
     }
 
     fun load(force: Boolean = false) {
+        val requestKey = "$semesterDm/${effective}"
+        // 切换学期/口径或重试是新的查询：整页进入 Loading，避免旧学期数据挂在新标题下。
         state = UiState.Loading
-        failure = null
-        launchUi {
-            loadInner(force)
+        // A18：取消上一个还在飞的请求，避免慢响应覆盖当前选择。
+        loadJob?.cancel()
+        loadJob = launchUi {
+            loadInner(force, requestKey)
+            if ("$semesterDm/${effective}" != requestKey) return@launchUi
             // 当前学期还没有成绩时，自动退到最近一个有成绩的学期（只在用户没手动选过时）。
             if (!userPicked && state.dataOrNull()?.grades.isNullOrEmpty() && semesters.size > 1) {
                 val from = semesters.indexOfFirst { it.dm == semesterDm }.coerceAtLeast(0)
                 var networkTries = 0
                 for (candidate in semesters.drop(from + 1)) {
-                    val key = gradesKey(candidate.dm, effective)
+                    val key = "jw.grades.${candidate.dm}.${if (effective) 1 else 0}"
                     val cached = entities.read(key, GradesData.serializer())
                     if (!cached?.data?.grades.isNullOrEmpty()) {
                         semesterDm = candidate.dm
-                        applyReady(cached.data, cached.updatedAt, key)
+                        state = UiState.Ready(cached.data, cached.updatedAt)
                         // 走到回退学期时如果是用户触发的，同样走一次上游。
                         if (force && jw.isBound()) {
                             runCatching { jw.grades(candidate.dm, effective, forceRefresh = true) }
-                                .getOrNull()?.let { applyReady(it, 0L, key) }
+                                .getOrNull()?.let { state = UiState.Ready(it, it.fetchedAt) }
                         }
                         return@launchUi
                     }
@@ -254,7 +237,7 @@ fun GradesScreen(
                         val fetched = runCatching { jw.grades(candidate.dm, effective) }.getOrNull()
                         if (!fetched?.grades.isNullOrEmpty()) {
                             semesterDm = candidate.dm
-                            applyReady(fetched, 0L, key)
+                            state = UiState.Ready(fetched, fetched.fetchedAt)
                             return@launchUi
                         }
                     }
@@ -263,24 +246,31 @@ fun GradesScreen(
         }
     }
 
-    /** 顶栏刷新：保留已显示的成绩，只向上游要一次最新数据。 */
+    /** 顶栏刷新：保留已显示的成绩，只向上游要一次最新数据（C23）。 */
     fun refresh() {
         if (refreshing || state is UiState.Loading) return
         refreshing = true
-        launchUi {
+        val requestKey = "$semesterDm/${effective}"
+        val snapshot = state.dataOrNull()
+        val snapshotAt = (state as? UiState.Ready)?.updatedAt ?: 0L
+        state = if (snapshot == null) UiState.Loading else UiState.Ready(snapshot, snapshotAt)
+        loadJob?.cancel()
+        loadJob = launchUi {
             try {
-                val source = loadInner(force = true)
-                val failed = failure
+                val source = loadInner(force = true, requestKey = requestKey)
+                if ("$semesterDm/${effective}" != requestKey) return@launchUi
                 when {
-                    // 保留旧内容时的失败提示：内容还在，但别冒充“已刷新”。
-                    failed != null && failed.isAuth ->
-                        messenger.warning("登录已失效，显示上次成绩。重新登录后更新。")
-                    failed != null -> messenger.error(failed.message)
                     // 未登录但有缓存：不冒充“已刷新”。
-                    source == GradesLoadSource.Cache -> messenger.info("登录教务后才能同步成绩")
+                    source == GradesLoadSource.Cache && !jw.isBound() ->
+                        messenger.info("登录教务后才能同步成绩")
+                    // 已登录但会话过期时回退到缓存：说清楚看到的是旧数据。
+                    source == GradesLoadSource.Cache ->
+                        messenger.warning("登录已失效，显示上次成绩。重新登录后更新。")
                     else -> when (val current = state) {
                         is UiState.Failed -> messenger.error(current.message)
-                        is UiState.Ready -> messenger.success("成绩已刷新")
+                        is UiState.Ready ->
+                            if (current.failedMessage != null) messenger.warning(current.failedMessage)
+                            else messenger.success("成绩已刷新")
                         // 空态也要有反馈：未登录说清楚原因，已登录说明这门课还没出分。
                         is UiState.Empty -> messenger.info(
                             if (jw.isBound()) "已刷新，暂无成绩" else "登录教务后才能同步成绩",
@@ -334,11 +324,8 @@ fun GradesScreen(
     val semesterName = semesters.firstOrNull { it.dm == semesterDm }?.name
         ?: semesterDm.ifBlank { "本学期" }
 
-    // 缓存回读时带 entry 的 updatedAt；直接取上游时用数据自带的 fetchedAt。
-    // 两者都没有就不写“xx 更新”，不拿当前时间冒充同步时间。
-    val updatedAt = (state as? UiState.Ready)?.updatedAt?.takeIf { it > 0 }
-        ?: data?.fetchedAt
-        ?: 0L
+    // 缓存回读时才带更新时间；直接取上游时没有可信时间戳，就不写“xx 更新”。
+    val updatedAt = (state as? UiState.Ready)?.updatedAt ?: 0L
 
     UnionScreenScaffold(
         title = "成绩",
@@ -377,19 +364,6 @@ fun GradesScreen(
                 onToggleMode = { effective = !effective },
             )
 
-            // 刷新失败但成绩还在：横幅叠在学期行下方，已读到的成绩一条都不丢（C23）。
-            val activeFailure = failure
-            if (activeFailure != null && state is UiState.Ready) {
-                UiFailureBanner(
-                    failure = activeFailure,
-                    onRetry = { refresh() },
-                    onLogin = onOpenCredentials,
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .fillMaxWidth(),
-                )
-            }
-
             // 列表非空才给搜索/筛选入口，避免成绩还没出就摆一排无用控件。
             if (allGrades.isNotEmpty()) {
                 GradesFilterBar(
@@ -410,6 +384,20 @@ fun GradesScreen(
                 onRetry = { load() },
             ) { current ->
                 Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
+                    // C23：刷新失败但保留了上次成绩时，在内容上方叠加失败横幅，不整页替换。
+                    val drift = (state as? UiState.Ready)?.failedMessage
+                    // 会话过期后 isBound() 仍为真，登录失效要看那次失败的类型，不能看当前绑定状态。
+                    val driftAuth = (state as? UiState.Ready)?.failedAuth == true
+                    if (drift != null) {
+                        PrismNoticeBanner(
+                            title = "刷新失败，显示上次成绩",
+                            message = drift,
+                            tone = PrismNoticeTone.Warning,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            actionLabel = if (driftAuth) "登录" else "重试",
+                            onAction = { if (driftAuth) onOpenCredentials() else refresh() },
+                        )
+                    }
                     if (current.grades.isEmpty()) {
                         NullStatus(
                             icon = Icons.Rounded.Grade,
