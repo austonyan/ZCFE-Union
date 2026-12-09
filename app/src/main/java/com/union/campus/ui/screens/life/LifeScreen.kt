@@ -112,7 +112,7 @@ fun LifeScreen(
         )
         // 卡片已经落到失败态时，刷新结论也要算失败，否则会一边说「读取失败」一边说「已刷新」。
         if (result.isSuccess && result.getOrNull() == null) {
-            return Result.failure(IllegalStateException(ELECTRIC_NO_ROOM))
+            return Result.failure<Any?>(IllegalStateException(ELECTRIC_NO_ROOM))
         }
         return result
     }
@@ -149,7 +149,7 @@ fun LifeScreen(
         )
         // 同电费：卡片已是失败态时，刷新结论不能报「已刷新」。
         if (result.isSuccess && result.getOrNull() == null) {
-            return Result.failure(IllegalStateException(SHOWER_NO_AREA))
+            return Result.failure<Any?>(IllegalStateException(SHOWER_NO_AREA))
         }
         return result
     }
