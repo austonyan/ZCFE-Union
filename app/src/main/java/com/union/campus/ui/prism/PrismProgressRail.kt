@@ -21,6 +21,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /** 引导流程进度轨：段数即步骤数，已完成段填充主色。 */
@@ -33,12 +38,35 @@ fun PrismProgressRail(
 ) {
     val density = LocalDensity.current
     val shape = remember(density.density) { PrismShape(2f * density.density) }
-    Column(modifier) {
+    val steps = total.coerceAtLeast(1)
+    val current = step.coerceIn(1, steps)
+    val currentLabel = labels.getOrNull(current - 1)
+    // 段与标签只是装饰：整条轨合并成一个进度节点，读屏才知道「第几步 / 共几步」。
+    val description = buildString {
+        append("第 ")
+        append(current)
+        append(" 步，共 ")
+        append(steps)
+        append(" 步")
+        if (!currentLabel.isNullOrBlank()) {
+            append("，当前为")
+            append(currentLabel)
+        }
+    }
+    Column(
+        modifier.semantics(mergeDescendants = true) {
+            progressBarRangeInfo = ProgressBarRangeInfo(
+                current = current.toFloat(),
+                range = 1f..steps.toFloat(),
+            )
+            contentDescription = description
+        },
+    ) {
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().clearAndSetSemantics {},
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            repeat(total.coerceAtLeast(1)) { index ->
+            repeat(steps) { index ->
                 val active = index < step
                 val color by animateColorAsState(
                     targetValue = if (active) MaterialTheme.colorScheme.primary
@@ -57,7 +85,7 @@ fun PrismProgressRail(
         }
         if (labels.isNotEmpty()) {
             Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp),
+                Modifier.fillMaxWidth().padding(top = 8.dp).clearAndSetSemantics {},
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 labels.forEachIndexed { index, label ->

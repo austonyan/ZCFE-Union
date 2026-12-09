@@ -1,5 +1,6 @@
 package com.union.campus
 
+import com.union.campus.data.remote.jw.isCaptchaErrorMessage
 import com.union.campus.data.remote.jw.parseCheckNeedCaptcha
 import com.union.campus.data.remote.jw.parseLegacyNeedCaptcha
 import org.junit.Assert.assertEquals
@@ -49,5 +50,21 @@ class CasCaptchaTest {
         assertTrue(parseLegacyNeedCaptcha("TRUE\n"))
         assertFalse(parseLegacyNeedCaptcha("false"))
         assertFalse(parseLegacyNeedCaptcha(""))
+    }
+
+    /**
+     * CAS 对验证码错和密码错返回同一段 errormessages：
+     * 只有明确提到验证码时才算验证码错误，否则仍按账号密码错误处理。
+     */
+    @Test
+    fun captchaFailureIsSeparatedFromPasswordFailure() {
+        assertTrue(isCaptchaErrorMessage("验证码错误"))
+        assertTrue(isCaptchaErrorMessage("请输入动态码"))
+        assertTrue(isCaptchaErrorMessage("Invalid CAPTCHA"))
+        assertTrue(isCaptchaErrorMessage("checkcode is wrong"))
+
+        assertFalse(isCaptchaErrorMessage("用户名或密码错误"))
+        assertFalse(isCaptchaErrorMessage("账号不存在或已冻结"))
+        assertFalse(isCaptchaErrorMessage(""))
     }
 }

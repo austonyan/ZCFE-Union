@@ -13,6 +13,13 @@ sealed class AppError(val userMessage: String, val debugDetail: String? = null) 
     class BadCredentials(val module: Module, detail: String? = null) :
         AppError("${module.label}账号或密码不正确", detail)
 
+    /**
+     * 图形验证码错误：账号密码可能完全正确，页面要清空旧答案并刷新图片，
+     * 不能引导用户去改密码。服务端原文只进 [debugDetail]。
+     */
+    class InvalidCaptcha(val module: Module, detail: String? = null) :
+        AppError("${module.label}图形验证码不正确，请重新输入", detail)
+
     /** 上游返回了无法理解的响应（协议变更等） */
     class Upstream(detail: String? = null, userMessage: String = "服务响应异常，稍后重试") : AppError(userMessage, detail)
 
