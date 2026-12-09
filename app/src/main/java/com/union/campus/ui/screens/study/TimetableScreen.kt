@@ -271,6 +271,13 @@ fun TimetableScreen(
         }
     }
 
+    /** 预取当前周两侧的邻周：拖到一半时邻页已经有课，不用等松手。 */
+    suspend fun prefetchNeighbors() {
+        listOf(week - 1, week + 1)
+            .filter { it in 1..maxWeek && weekPages[it] !is WeekPage.Ready }
+            .forEach { fetchWeek(it) }
+    }
+
     /** 失败页的“重试”：只重取这一周，不影响其它已就绪的周。 */
     fun retryWeek(w: Int) {
         if (bound != true) {
@@ -281,13 +288,6 @@ fun TimetableScreen(
             fetchWeek(w, forceRefresh = true)
             prefetchNeighbors()
         }
-    }
-
-    /** 预取当前周两侧的邻周：拖到一半时邻页已经有课，不用等松手。 */
-    suspend fun prefetchNeighbors() {
-        listOf(week - 1, week + 1)
-            .filter { it in 1..maxWeek && weekPages[it] !is WeekPage.Ready }
-            .forEach { fetchWeek(it) }
     }
 
     /**
