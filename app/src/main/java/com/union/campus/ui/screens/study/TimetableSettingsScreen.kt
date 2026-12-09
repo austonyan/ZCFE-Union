@@ -74,7 +74,13 @@ fun TimetableSettingsScreen(
         SemesterListState.Loading -> emptyList()
     }
     // 教务当前学期只用于「跟随教务」选项，不混用已固定学期。
-    val currentSemesterDm = (semesterListState as? SemesterListState.Ready)?.currentDm.orEmpty()
+    // 失败态也保留已知道的当前学期：否则刷新失败会把「当前」退回「未同步」，
+    // 与保留下来的旧列表（其中有「· 当前学期」标记）自相矛盾。
+    val currentSemesterDm = when (val state = semesterListState) {
+        is SemesterListState.Ready -> state.currentDm
+        is SemesterListState.Failed -> state.currentDm
+        SemesterListState.Loading -> ""
+    }
     val currentSemesterLabel = semesters.firstOrNull { it.dm == currentSemesterDm }?.name
         ?: currentSemesterDm.ifBlank { "未同步" }
     val activeSemesterDm = savedSemesterDm.ifBlank { currentSemesterDm }
@@ -94,7 +100,9 @@ fun TimetableSettingsScreen(
         val current = jw.currentSemesterDm()
         runCatching { jw.semesterList(forceRefresh = forceRefresh) }.fold(
             onSuccess = { list -> semesterListState = SemesterListState.Ready(true, list, current) },
-            onFailure = { e -> semesterListState = SemesterListState.Failed(e.userFacingMessage(), previous) },
+            onFailure = { e ->
+                semesterListState = SemesterListState.Failed(e.userFacingMessage(), previous, current)
+            },
         )
     }
     LaunchedEffect(Unit) { loadSemesters() }
@@ -342,8 +350,8 @@ private fun BreakLine(text: String) {
 }
 
 /**
- * 学期列表加载状态：加载中 / 就绪（含绑定状态与教务当前学期）/ 失败（保留旧列表）。
- * 绑定状态与列表结果一起提交，避免「已登录」与学期列表错位。
+ * 学期列表加载状态：加载中 / 就绪（含绑定状态与教务当前学期）/ 失败（保留旧列表与当前学期）。
+ * 绑定状态、列表与当前学期一起提交，避免「已登录」与学期列表、当前学期错位。
  */
 private sealed interface SemesterListState {
     object Loading : SemesterListState
@@ -357,5 +365,6 @@ private sealed interface SemesterListState {
     data class Failed(
         val message: String,
         val previous: List<Semester>,
+        val currentDm: String,
     ) : SemesterListState
 }
