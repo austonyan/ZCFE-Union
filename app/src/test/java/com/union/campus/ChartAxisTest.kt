@@ -3,6 +3,7 @@ package com.union.campus
 import com.union.campus.ui.screens.life.ElectricBar
 import com.union.campus.ui.screens.life.axisLabelStep
 import com.union.campus.ui.screens.life.axisTickIndices
+import com.union.campus.ui.screens.life.electricChartScale
 import com.union.campus.ui.screens.life.electricChartSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -100,5 +101,36 @@ class ChartAxisTest {
     @Test
     fun chartSummaryHandlesEmptyInput() {
         assertEquals("柱状图，暂无数据", electricChartSummary(emptyList(), "度", { it.toString() }))
+    }
+
+    @Test
+    fun allZeroRangeKeepsRealPeakZero() {
+        // 全零区间：绘图分母回退 1.0，但标题/读屏用的真实峰值必须是 0，
+        // 不能凭空显示「峰值 1 度」而数据表和读屏都念 0。
+        val bars = listOf(ElectricBar("07-01", 0.0), ElectricBar("07-02", 0.0))
+        val (actualMax, scaleMax) = electricChartScale(bars)
+        assertEquals(0.0, actualMax, 0.0)
+        assertEquals(1.0, scaleMax, 0.0)
+        // 读屏与数据表本来就读 0，标题必须一致（同值时峰谷同一根，只念一次峰值）。
+        assertEquals(
+            "柱状图，共 2 项，峰值 0.0度（07-01）",
+            electricChartSummary(bars, "度", { it.toString() }),
+        )
+    }
+
+    @Test
+    fun nonZeroRangeUsesRealPeakForBoth() {
+        val bars = listOf(ElectricBar("07-01", 3.1), ElectricBar("07-02", 12.3))
+        val (actualMax, scaleMax) = electricChartScale(bars)
+        assertEquals(12.3, actualMax, 0.0)
+        assertEquals(12.3, scaleMax, 0.0)
+    }
+
+    @Test
+    fun negativeValuesNeverProduceNegativePeak() {
+        val bars = listOf(ElectricBar("07-01", -2.0))
+        val (actualMax, scaleMax) = electricChartScale(bars)
+        assertEquals(0.0, actualMax, 0.0)
+        assertEquals(1.0, scaleMax, 0.0)
     }
 }
