@@ -101,7 +101,10 @@ fun AboutScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var checking by remember { mutableStateOf(false) }
-    var latestRelease by remember { mutableStateOf<AppRelease?>(null) }
+    // 更新面板：数据（shownRelease）与显示（updateSheetVisible）分开。退出动画期间继续用
+    // 最后一份发布信息渲染，onHidden 之后才清空，避免关闭瞬间面板内容先被清掉。
+    var shownRelease by remember { mutableStateOf<AppRelease?>(null) }
+    var updateSheetVisible by remember { mutableStateOf(false) }
     var downloadState by remember { mutableStateOf<UpdateDownloadState>(UpdateDownloadState.Idle) }
     // 保存下载协程：面板里的「取消下载」据此真正取消下载，而不是只能干等。
     var downloadJob by remember { mutableStateOf<Job?>(null) }
@@ -157,7 +160,8 @@ fun AboutScreen(
                         messenger.info("已是最新版本 · v${result.currentVersion}")
                     is UpdateCheckResult.NewerAvailable -> {
                         downloadState = UpdateDownloadState.Idle
-                        latestRelease = result.release
+                        shownRelease = result.release
+                        updateSheetVisible = true
                     }
                 }
             } catch (e: CancellationException) {
@@ -191,7 +195,8 @@ fun AboutScreen(
                         }
                     }
                 }
-                latestRelease = null
+                // 交给系统安装器后收起面板：只关显示，退出动画期间仍保留发布信息。
+                updateSheetVisible = false
                 downloadState = UpdateDownloadState.Idle
                 AppUpdateInstaller.install(context, apk)
             } catch (e: CancellationException) {
@@ -213,17 +218,20 @@ fun AboutScreen(
         downloadState = UpdateDownloadState.Idle
     }
 
-    latestRelease?.let { release ->
+    // 面板调用位置稳定保留：显示由 updateSheetVisible 控制，关掉只是走共享退场动画，
+    // 退场播完（onHidden）才清发布信息，因此关闭过程中内容不会先消失。
+    shownRelease?.let { release ->
         PrismSnapSheet(
-            visible = true,
+            visible = updateSheetVisible,
             onDismiss = {
                 if (downloadState !is UpdateDownloadState.Downloading) {
-                    latestRelease = null
+                    updateSheetVisible = false
                 }
             },
             paneTitle = "发现新版本 v${release.version}",
             // 更新说明可能很长：默认直接展开整页，避免半屏里只露出前几条、还要先上滑。
             startAt = SnapSheetDefaults.Full,
+            onHidden = { shownRelease = null },
         ) {
             UpdateReleaseSheet(
                 release = release,
