@@ -243,25 +243,20 @@ fun addToCalendar(title: String, detail: String): Boolean {
 private sealed interface ExamCalendarResult {
     data object Success : ExamCalendarResult
     data object NoCalendarApp : ExamCalendarResult
-    data class NeedsTimeOrLocation(val hint: String) : ExamCalendarResult
+    data class NeedsTime(val hint: String) : ExamCalendarResult
 }
 
 /**
  * A22：把考试日程按结构化时间与地点写入日历编辑器，避免落库默认日期。
  * 可解析时传 EXTRA_EVENT_BEGIN_TIME / EXTRA_EVENT_END_TIME 与 EVENT_LOCATION；
- * 时间或地点无法解析时明确提示补填，不静默保存到默认日期。
+ * 时间无法解析时明确提示补填，不静默保存到默认日期。
+ * 地点只是可选项：未公布考场（「以教务通知为准」）不该挡住整条日程，缺了就留空由用户补。
  */
 private fun addExamToCalendar(exam: Exam): ExamCalendarResult {
     val ctx = UnionApplicationHolder.appContext ?: return ExamCalendarResult.NoCalendarApp
     val range = parseExamTimeRange(exam.time)
+    if (range == null) return ExamCalendarResult.NeedsTime("请补填考试时间后重试")
     val location = exam.location.takeIf { it.isNotBlank() && it != "以教务通知为准" }
-    if (range == null || location == null) {
-        val missing = buildList {
-            if (range == null) add("时间")
-            if (location == null) add("地点")
-        }.joinToString("与")
-        return ExamCalendarResult.NeedsTimeOrLocation("请补填考试${missing}后重试")
-    }
     val detail = "${exam.time} ${exam.location}" +
         (if (exam.seatNo.isNotBlank()) " · 座位 ${exam.seatNo}" else "")
     val intent = Intent(Intent.ACTION_INSERT).apply {
@@ -270,7 +265,9 @@ private fun addExamToCalendar(exam: Exam): ExamCalendarResult {
         putExtra(android.provider.CalendarContract.Events.DESCRIPTION, detail)
         putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, range.startMs)
         putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, range.endMs)
-        putExtra(android.provider.CalendarContract.Events.EVENT_LOCATION, location)
+        if (location != null) {
+            putExtra(android.provider.CalendarContract.Events.EVENT_LOCATION, location)
+        }
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     return if (runCatching { ctx.startActivity(intent) }.isSuccess) {
@@ -384,7 +381,7 @@ fun ExamsScreen(
             PrismRefreshButton(
                 refreshing = refreshing,
                 contentDescription = "刷新考试安排",
-                enabled = !loading,
+                enabled = !loading && !refreshing,
                 onClick = onRetry,
             )
         },
@@ -590,7 +587,7 @@ fun ExamDetailScreen(
                     // A22：单场详情按结构化时间与地点写入日历编辑器；无法解析时提示补填。
                     when (val result = addExamToCalendar(exam)) {
                         ExamCalendarResult.Success -> messenger.success("已打开日历，确认后保存日程")
-                        is ExamCalendarResult.NeedsTimeOrLocation -> messenger.warning(result.hint)
+                        is ExamCalendarResult.NeedsTime -> messenger.warning(result.hint)
                         ExamCalendarResult.NoCalendarApp -> messenger.error("未找到可用的日历应用，无法创建日程")
                     }
                 },

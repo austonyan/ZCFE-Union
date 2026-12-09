@@ -171,7 +171,7 @@ fun GradesScreen(
         val snapshot = cached ?: state.dataOrNull()
         val snapshotAt = if (cached != null) cachedAt else (state as? UiState.Ready)?.updatedAt ?: 0L
         state = if (snapshot != null) {
-            UiState.Ready(snapshot, snapshotAt, failedMessage = message)
+            UiState.Ready(snapshot, snapshotAt, failedMessage = message, failedAuth = isAuth)
         } else {
             UiState.Failed(message, isAuth = isAuth)
         }
@@ -386,14 +386,16 @@ fun GradesScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     // C23：刷新失败但保留了上次成绩时，在内容上方叠加失败横幅，不整页替换。
                     val drift = (state as? UiState.Ready)?.failedMessage
+                    // 会话过期后 isBound() 仍为真，登录失效要看那次失败的类型，不能看当前绑定状态。
+                    val driftAuth = (state as? UiState.Ready)?.failedAuth == true
                     if (drift != null) {
                         PrismNoticeBanner(
                             title = "刷新失败，显示上次成绩",
                             message = drift,
                             tone = PrismNoticeTone.Warning,
                             modifier = Modifier.padding(horizontal = 16.dp),
-                            actionLabel = if (jw.isBound()) "重试" else "登录",
-                            onAction = { if (jw.isBound()) refresh() else onOpenCredentials() },
+                            actionLabel = if (driftAuth) "登录" else "重试",
+                            onAction = { if (driftAuth) onOpenCredentials() else refresh() },
                         )
                     }
                     if (current.grades.isEmpty()) {

@@ -278,13 +278,11 @@ fun EvaluationScreen(
                         // 已有内容时刷新走顶栏转圈，不把列表换成骨架。
                         loading && courses.isEmpty() -> PrismLoadingBlock(label = "评教列表加载中")
                         // A23/C24：失败保留已有列表，仅无内容时才整页报错。
-                        listError != null && courses.isEmpty() -> {
-                            PrismErrorState(
-                                message = listError ?: "评教列表加载失败",
-                                onRetry = ::refreshCourses,
-                            )
-                            PrismButton(onClick = ::refreshCourses, modifier = Modifier.fillMaxWidth()) { Text("重新加载") }
-                        }
+                        listError != null && courses.isEmpty() -> PrismErrorState(
+                            message = listError ?: "评教列表加载失败",
+                            retryText = "重新加载",
+                            onRetry = ::refreshCourses,
+                        )
                         courses.isEmpty() -> NullStatus(
                             icon = Icons.Rounded.Star,
                             title = "暂无评教课程",
