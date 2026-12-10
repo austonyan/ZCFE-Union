@@ -119,7 +119,7 @@ fun PrivacyScreen(
             title = "清除全部数据",
             body = "删除四个平台的凭证、本机业务缓存和设置，并回到欢迎页，不可撤销。" +
                 "当天已发过的上课提醒记录仍保留；不会停止洗浴，也不会取消预约或排队。",
-            confirmText = "清除全部", destructive = true,
+            confirmText = "清除全部数据", destructive = true,
             onConfirm = {
                 confirmWipe = false
                 launchUi {

@@ -42,7 +42,6 @@ import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SurfaceLevel
-import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.surfaceColorOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -72,7 +71,6 @@ fun LifeScreen(
     val electric = ServiceLocator.electricRepository
     val shower = ServiceLocator.showerRepository
     val settings = ServiceLocator.settings
-    val haptics = rememberPrismHaptics()
     val messenger = LocalPrismMessenger.current
     val lowThreshold by settings.lowElectricThreshold.collectAsState(initial = ElectricLowState.DefaultThreshold)
 
@@ -180,15 +178,12 @@ fun LifeScreen(
                     // 电费未绑定、洗浴未连接：一次请求都没发出去，不能说「已刷新」。
                     outcome.attempted == 0 -> messenger.info("请先绑定账号")
                     outcome.failed == 0 -> {
-                        haptics.success()
                         messenger.success("已刷新")
                     }
                     outcome.succeeded > 0 -> {
-                        haptics.warning()
                         messenger.warning("部分数据未更新")
                     }
                     else -> {
-                        haptics.error()
                         messenger.error("刷新失败：${outcome.firstError?.userFacingMessage() ?: "请稍后重试"}")
                     }
                 }

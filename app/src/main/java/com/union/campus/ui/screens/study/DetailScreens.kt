@@ -47,6 +47,11 @@ import com.union.campus.domain.CourseCell
 import com.union.campus.domain.Exam
 import com.union.campus.domain.Grade
 import com.union.campus.domain.assessmentText
+import com.union.campus.ui.common.GoLoginButton
+import com.union.campus.ui.common.StateContent
+import com.union.campus.ui.common.UiFailure
+import com.union.campus.ui.common.UiFailureBanner
+import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.prism.CardHeader
 import com.union.campus.ui.prism.IconBadge
@@ -54,10 +59,8 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCorner
-import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
-import com.union.campus.ui.prism.PrismLoadingBlock
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNoticeBanner
@@ -371,6 +374,7 @@ fun ExamsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     refreshing: Boolean = false,
+    onOpenCredentials: (() -> Unit)? = null,
 ) {
     UnionScreenScaffold(
         title = "考试",
@@ -410,37 +414,42 @@ fun ExamsScreen(
                 )
             }
 
-            when {
-                loading -> PrismLoadingBlock(label = "考试安排加载中")
-                // 只有真的没有数据时才整页报错；刷新失败保留上次结果并说明。
-                error != null && exams.isEmpty() -> PrismErrorState(
-                    message = error,
-                    hint = if (isAuth) "到「我的 → 凭证中心」登录教务" else null,
-                    onRetry = onRetry,
-                )
-                exams.isEmpty() -> com.union.campus.ui.prism.NullStatus(
-                    icon = Icons.Rounded.Event,
-                    title = "暂无考试安排",
-                    // A19：正常空态也暴露刷新入口，加载期间禁用重复触发。
-                    action = {
-                        PrismButton(
-                            onClick = onRetry,
-                            enabled = !loading && !refreshing,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("刷新考试安排") }
-                    },
-                )
-                else -> {
-                    if (error != null) {
-                        PrismNoticeBanner(
-                            title = "刷新失败，显示的是上次结果",
-                            message = error,
-                            tone = PrismNoticeTone.Warning,
-                            actionLabel = "重试",
-                            onAction = onRetry,
+            // 加载/失败/空白/内容统一走 StateContent：骨架与内容按状态类交叉淡化（进 Quick / 退 Fast）。
+            // 只有真的没有数据时才整页报错；刷新失败保留上次结果并说明。
+            val currentError = error
+            val examsState: UiState<List<Exam>> = when {
+                loading -> UiState.Loading
+                currentError != null && exams.isEmpty() ->
+                    UiState.Failed(currentError, isAuth = isAuth)
+                exams.isEmpty() -> UiState.Empty()
+                else -> UiState.Ready(exams)
+            }
+            val loginAction: (@Composable () -> Unit)? =
+                onOpenCredentials?.let { login -> ({ GoLoginButton(onClick = login) }) }
+            StateContent(
+                state = examsState,
+                emptyIcon = Icons.Rounded.Event,
+                emptyTitle = "暂无考试安排",
+                // A19：正常空态也暴露刷新入口，加载期间禁用重复触发。
+                emptyAction = {
+                    PrismButton(
+                        onClick = onRetry,
+                        enabled = !loading && !refreshing,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("刷新考试安排") }
+                },
+                authAction = loginAction,
+                onRetry = onRetry,
+            ) { currentExams ->
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (currentError != null) {
+                        UiFailureBanner(
+                            failure = UiFailure(message = currentError, isAuth = isAuth),
+                            onRetry = onRetry,
+                            onLogin = onOpenCredentials,
                         )
                     }
-                    val first = exams.first()
+                    val first = currentExams.first()
                     PrismCard(
                         modifier = Modifier.fillMaxWidth(),
                         containerColor = MaterialTheme.colorScheme.primaryContainer,

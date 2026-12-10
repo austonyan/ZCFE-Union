@@ -88,6 +88,7 @@ import com.union.campus.domain.TimetableScheduleConfig
 import com.union.campus.domain.TodoItem
 import com.union.campus.domain.XxtHomeworkRules
 import com.union.campus.domain.XxtHomeworkSnapshot
+import com.union.campus.ui.common.formatUpdatedAt
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.IconBadge
@@ -95,6 +96,7 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCorner
+import com.union.campus.ui.prism.PrismLoadingBlock
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
@@ -254,7 +256,7 @@ fun TodayScreen(
         }
     }
 
-    /** 洗浴来源：没选过区域算“未绑定”，失败只标自己的状态。 */
+    /** 洗浴来源：没选过区域算未选区域（账号状态未知），失败只标自己的状态。 */
     suspend fun loadShower(force: Boolean): LoadOutcome {
         if (showerArea.data == null) showerArea = showerArea.copy(status = TodaySourceStatus.Loading)
         val result = runCatching {
@@ -598,9 +600,9 @@ fun TodayScreen(
                 item(key = "timetableUnbound") {
                     PrismNoticeBanner(
                         title = "未绑定教务",
-                        message = "绑定后显示今日课程、上课提醒与考试倒计时",
+                        message = "登录教务后查看今日课程、上课提醒与考试倒计时",
                         tone = PrismNoticeTone.Info,
-                        actionLabel = "去绑定",
+                        actionLabel = "去登录",
                         onAction = onOpenTimetable,
                     )
                 }
@@ -608,7 +610,10 @@ fun TodayScreen(
                 item(key = "timetableFailed") {
                     PrismNoticeBanner(
                         title = "课表更新失败",
-                        message = timetable.error.ifBlank { "请检查网络后重试" },
+                        message = listOfNotNull(
+                            timetable.error.ifBlank { "请稍后重试" },
+                            formatUpdatedAt(timetable.updatedAt).takeIf { it.isNotBlank() },
+                        ).joinToString(" · "),
                         tone = PrismNoticeTone.Warning,
                         actionLabel = "重试",
                         onAction = { refresh() },
@@ -734,12 +739,16 @@ private data class TodaySource<T>(
 ) {
     val hasData: Boolean get() = data != null
 
-    /** 需要就地提示的问题：未绑定 / 更新失败（带最近成功时间）；正常加载与就绪返回空串。 */
-    fun problemNote(): String = when (status) {
-        TodaySourceStatus.Unbound -> "未绑定"
+    /**
+     * 需要就地提示的问题：按来源区分的未绑定文案 / 更新失败（〈对象〉更新失败 · 原因 · HH:mm 更新）；
+     * 正常加载与就绪返回空串。
+     */
+    fun problemNote(unboundText: String, failedObject: String): String = when (status) {
+        TodaySourceStatus.Unbound -> unboundText
         TodaySourceStatus.Failed -> listOfNotNull(
-            "更新失败",
-            if (hasData && updatedAt > 0) "最近成功 ${TimeText.time(updatedAt)}" else null,
+            "${failedObject}更新失败",
+            error.ifBlank { "请稍后重试" },
+            formatUpdatedAt(updatedAt).takeIf { it.isNotBlank() },
         ).joinToString(" · ")
         TodaySourceStatus.Loading, TodaySourceStatus.Ready -> ""
     }
@@ -1257,8 +1266,10 @@ private fun TodayLifeSection(
     // 卡片保持中性底，所以低电量强调色用「中性底上可读」的 warning() 前景色，
     // 而不是只适合配 warningContainer 底色的 onWarningContainer()。
     val warn = PrismStatus.warning()
-    val electricNote = electricBalance.problemNote()
-    val showerNote = showerArea.problemNote()
+    val electricLoading = electricBalance.status == TodaySourceStatus.Loading && electricBalance.data == null
+    val showerLoading = showerArea.status == TodaySourceStatus.Loading && showerArea.data == null
+    val electricNote = electricBalance.problemNote(unboundText = "未绑定房间", failedObject = "电费")
+    val showerNote = showerArea.problemNote(unboundText = "未连接账号或未选区域", failedObject = "洗浴")
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TodaySectionLabel("生活速览")
         PrismCard(
@@ -1281,10 +1292,14 @@ private fun TodayLifeSection(
                     accent = if (low) warn else MaterialTheme.colorScheme.onSurfaceVariant,
                     value = balance?.let { "${it.kwh} 度" } ?: "—",
                     valueColor = if (low) warn else MaterialTheme.colorScheme.onSurface,
-                    subtitle = balance?.let {
-                        if (it.todayUse.isBlank()) "今日用量未知" else "今日 ${it.todayUse} 度"
-                    } ?: "查看余额与用量",
-                    onClick = onOpenElectric,
+                    subtitle = when {
+                        balance != null -> {
+                            if (balance.todayUse.isBlank()) "今日用量未知" else "今日 ${balance.todayUse} 度"
+                        }
+                        electricLoading -> "正在读取余额"
+                        else -> "查看余额与用量"
+                    },
+                    onClick = if (electricLoading) null else onOpenElectric,
                 )
                 Box(
                     Modifier
@@ -1301,10 +1316,14 @@ private fun TodayLifeSection(
                     label = "洗浴",
                     accent = MaterialTheme.colorScheme.onSurfaceVariant,
                     value = area?.let { "${it.idleNum} / ${it.totalNum}" } ?: "—",
-                    subtitle = area?.let {
-                        if (it.queueNum > 0) "空闲 · 排队 ${it.queueNum} 人" else "空闲"
-                    } ?: "查看空闲设备与排队",
-                    onClick = onOpenShower,
+                    subtitle = when {
+                        area != null -> {
+                            if (area.queueNum > 0) "空闲 · 排队 ${area.queueNum} 人" else "空闲"
+                        }
+                        showerLoading -> "正在读取空闲设备"
+                        else -> "查看空闲设备与排队"
+                    },
+                    onClick = if (showerLoading) null else onOpenShower,
                 )
             }
         }
@@ -1313,8 +1332,8 @@ private fun TodayLifeSection(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = listOfNotNull(
-                        electricNote.takeIf { it.isNotEmpty() }?.let { "电费$it" },
-                        showerNote.takeIf { it.isNotEmpty() }?.let { "洗浴$it" },
+                        electricNote.takeIf { it.isNotEmpty() },
+                        showerNote.takeIf { it.isNotEmpty() },
                     ).joinToString(" · "),
                     style = footnoteStyle(),
                     color = prismTextMuted(),
@@ -1326,21 +1345,22 @@ private fun TodayLifeSection(
     }
 }
 
-/** 生活速览单格：顶行图标 + 标签、大数值、脚注说明；整格可点、带按压缩放。 */
+/** 生活速览单格：顶行图标 + 标签、大数值、脚注说明；整格可点（加载中禁点）、带按压缩放。 */
 @Composable
 private fun TodayLifeCell(
     icon: ImageVector,
     label: String,
     value: String,
     subtitle: String,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     accent: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     valueColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    Column(
-        modifier
+    // 加载中禁点：没有点击目标时不挂按压与点击。
+    val pressModifier = if (onClick != null) {
+        Modifier
             .prismPressScale(interaction)
             .clickable(
                 interactionSource = interaction,
@@ -1348,6 +1368,12 @@ private fun TodayLifeCell(
                 role = Role.Button,
                 onClick = onClick,
             )
+    } else {
+        Modifier
+    }
+    Column(
+        modifier
+            .then(pressModifier)
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1416,6 +1442,13 @@ private fun TodayTodoSection(
     val shown = if (expanded) rows else rows.take(TODO_PREVIEW_LIMIT)
     val hiddenCount = rows.size - shown.size
     val errorText = todos.errors.joinToString("；") { it.message }.takeIf { it.isNotBlank() }
+    val todoFailureText = errorText?.let { reason ->
+        listOfNotNull(
+            "待办更新失败",
+            reason,
+            formatUpdatedAt(todos.updatedAt).takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+    }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TodaySectionLabel(
@@ -1470,22 +1503,17 @@ when {
                     }
                 }
                 todos.loading -> {
-                    Text(
-                        text = "正在读取待办…",
-                        style = footnoteStyle(),
-                        color = prismTextMuted(),
-                        modifier = Modifier.padding(16.dp),
-                    )
+                    PrismLoadingBlock(label = "正在读取待办")
                     RowDivider(horizontal = 16.dp)
                 }
-                errorText != null -> {
+                todoFailureText != null -> {
                     // 加载失败 ≠ 没有待办：说明原因并就地重试。
                     Row(
                         Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "待办未加载：$errorText",
+                            text = todoFailureText,
                             style = footnoteStyle(),
                             color = prismTextMuted(),
                             modifier = Modifier.weight(1f),
@@ -1509,9 +1537,9 @@ when {
                 }
             }
             // 部分成功：内容照常展示，但标明不完整，避免误以为已经是最新结果。
-            if (shown.isNotEmpty() && errorText != null) {
+            if (shown.isNotEmpty() && todoFailureText != null) {
                 Text(
-                    text = "部分来源未更新：$errorText",
+                    text = todoFailureText,
                     style = footnoteStyle(),
                     color = PrismStatus.warning(),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -1540,12 +1568,12 @@ private fun TodayStudyTongRow(
     val unread = snapshot?.unreadNotices?.size ?: 0
     val pending = snapshot?.pendingCount ?: 0
     val subtitle = when {
-        xxt.status == TodaySourceStatus.Unbound -> "未绑定 · 点此绑定并查看通知"
-        xxt.status == TodaySourceStatus.Loading && !xxt.hasData -> "正在读取缓存"
+        xxt.status == TodaySourceStatus.Unbound -> "未绑定学习通 · 登录后查看通知"
+        xxt.status == TodaySourceStatus.Loading && !xxt.hasData -> "正在读取学习通通知…"
         xxt.status == TodaySourceStatus.Failed -> listOfNotNull(
-            "通知读取失败",
-            xxt.error.takeIf { it.isNotBlank() },
-            if (xxt.hasData) "显示上次同步 ${TimeText.time(xxt.updatedAt)}" else null,
+            "学习通通知更新失败",
+            xxt.error.ifBlank { "请稍后重试" },
+            formatUpdatedAt(xxt.updatedAt).takeIf { it.isNotBlank() },
         ).joinToString(" · ")
         snapshot == null -> "通知未同步 · 点此查看"
         else -> buildString {

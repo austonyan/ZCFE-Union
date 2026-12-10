@@ -57,10 +57,10 @@ import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.LocalPrismMessenger
+import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
-import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.subheadlineStyle
 
 // ---------------- 设备详情 ----------------
@@ -79,7 +79,6 @@ fun DeviceDetailScreen(
     val shower = ServiceLocator.showerRepository
     val settings = ServiceLocator.settings
     val messenger = LocalPrismMessenger.current
-    val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
     var reserveConfirm by remember { mutableStateOf(false) }
     // 初次预约提交防重：提交前同步置位，整段请求 finally 释放。
@@ -231,7 +230,7 @@ fun DeviceDetailScreen(
                 shower.startShower(target, latest.areaName.ifBlank { areaName }, buildingName)
                 reservation = null
                 expiredGuard = null
-                haptics.success()
+                messenger.feedback(PrismMessageTone.Success)
                 onOpenSession()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -264,7 +263,6 @@ fun DeviceDetailScreen(
                             reservation = r
                             expiredGuard = null
                             if (r != null) {
-                                haptics.success()
                                 messenger.success("预约成功，请在倒计时内启动设备")
                             } else {
                                 messenger.info("预约已提交，结果待确认。稍后查看预约状态，勿重复预约。")

@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.union.campus.BuildConfig
 import com.union.campus.core.TimeText
+import com.union.campus.core.userFacingMessage
 import com.union.campus.data.remote.update.AppUpdateInstaller
 import com.union.campus.data.remote.update.AppRelease
 import com.union.campus.data.remote.update.stripHtmlComments
@@ -246,7 +247,7 @@ fun AboutScreen(
                     updateSheetVisible = false
                 } catch (e: Exception) {
                     downloadState = UpdateDownloadState.InstallStartupFailed(
-                        "安装启动失败：${e.message ?: "请稍后重试"}",
+                        "安装启动失败：${e.userFacingMessage().takeIf { it.isNotBlank() } ?: "请稍后重试"}",
                     )
                 }
             } catch (e: CancellationException) {
@@ -255,7 +256,7 @@ fun AboutScreen(
                 // 取消驱动也会抛出 IOException，此时不要误报为下载失败。
                 if (downloadState !is UpdateDownloadState.Cancelling) {
                     downloadState = UpdateDownloadState.DownloadFailed(
-                        "更新下载失败：${e.message ?: "请稍后重试"}",
+                        "更新下载失败：${e.userFacingMessage().takeIf { it.isNotBlank() } ?: "请稍后重试"}",
                     )
                 }
             } finally {

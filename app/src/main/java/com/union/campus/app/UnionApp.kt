@@ -444,6 +444,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                         navController.navigate(Screen.ExamDetail.route)
                     },
                     onBack = { navController.popBackStack() },
+                    onOpenCredentials = { openCredentials(navController, Screen.Exams.route) },
                 )
             }
             pushRoute(Screen.ExamDetail.route, motion.enabled) {
@@ -486,7 +487,10 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 }
             }
             pushRoute(Screen.Evaluation.route, motion.enabled) {
-                EvaluationScreen(onBack = { navController.popBackStack() })
+                EvaluationScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenCredentials = { openCredentials(navController, Screen.Evaluation.route) },
+                )
             }
             pushRoute(Screen.AcademicAffairs.route, motion.enabled) {
                 AcademicAffairsScreen(

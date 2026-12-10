@@ -128,7 +128,6 @@ fun ShowerSessionScreen(
                     true -> {
                         shower.clearActiveSession()
                         messenger.success("已确认结束洗浴")
-                        haptics.success()
                         onBack()
                     }
                     false -> {
@@ -158,7 +157,6 @@ fun ShowerSessionScreen(
             try {
                 shower.clearActiveSession()
                 messenger.success("已确认结束洗浴")
-                haptics.success()
                 onBack()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -190,7 +188,6 @@ fun ShowerSessionScreen(
                             shower.endShower()
                             ending = false
                             messenger.success("已结束洗浴")
-                            haptics.success()
                             onBack()
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e

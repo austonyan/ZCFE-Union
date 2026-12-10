@@ -61,22 +61,50 @@ internal fun AccountCheck.toUiState(): AccountCheckUi = when (state) {
     AccountCheckState.UNAVAILABLE -> AccountCheckUi.Unavailable
 }
 
+/** 账号状态文案档位：[Short] 给徽标，[Full] 给结论行与体检提示。 */
+internal enum class AccountStatusStyle { Short, Full }
+
+/**
+ * 账号状态文案唯一映射：徽标用短档，结论行/toast 用全档。
+ *
+ * Idle 两档统一为「已保存」：该状态只表示本地凭证已保存、尚未体检，
+ * 是唯一能确定的本地事实；过程说法描述的是体检流程而非账号状态，
+ * 徽标与结论行同词可避免同一状态两种说法。
+ * Unavailable 全档必须透传非空 [detail]，为空/空白时才兜底。
+ */
+internal fun accountStatusText(
+    state: AccountCheckUi,
+    detail: String?,
+    style: AccountStatusStyle,
+): String = when (state) {
+    AccountCheckUi.Idle -> "已保存"
+    AccountCheckUi.Checking -> "检查中"
+    AccountCheckUi.Ok -> "正常"
+    AccountCheckUi.Unbound -> "未绑定"
+    AccountCheckUi.Expired -> if (style == AccountStatusStyle.Full) {
+        "登录已失效，重新登录"
+    } else {
+        "登录已失效"
+    }
+    AccountCheckUi.Unavailable -> if (style == AccountStatusStyle.Full) {
+        detail?.takeIf { it.isNotBlank() } ?: "网络或服务暂不可用，稍后重试"
+    } else {
+        "暂不可用"
+    }
+}
+
 /**
  * 状态徽标文案：绑定状态与体检结论共用一个位置，同一时刻只表达一件事。
  *
  * 未绑定是本地事实，优先于任何体检结论：退出后即便还留着旧的「正常 / 登录已失效」，
  * 也只显示「未绑定」，不会用上一条体检结论误导用户。
  */
-internal fun accountStatusLabel(bound: Boolean, state: AccountCheckUi): String = when {
-    !bound -> "未绑定"
-    state == AccountCheckUi.Idle -> "已保存"
-    state == AccountCheckUi.Checking -> "检查中"
-    state == AccountCheckUi.Ok -> "正常"
-    state == AccountCheckUi.Unbound -> "未绑定"
-    state == AccountCheckUi.Expired -> "登录已失效"
-    state == AccountCheckUi.Unavailable -> "暂不可用"
-    else -> "已保存"
-}
+internal fun accountStatusLabel(bound: Boolean, state: AccountCheckUi): String =
+    if (!bound) {
+        "未绑定"
+    } else {
+        accountStatusText(state, detail = null, style = AccountStatusStyle.Short)
+    }
 
 /** 体检提示文案：默认只列失败项，全部正常时给一句结论。 */
 internal fun accountCheckSummary(
@@ -131,6 +159,10 @@ internal class AccountHealthController {
     var states by mutableStateOf<Map<AccountPlatform, AccountCheckUi>>(emptyMap())
         private set
 
+    /** 与 [states] 同批写入的失败原因，供结论行全档透传 detail；无结论时为空。 */
+    var details by mutableStateOf<Map<AccountPlatform, String?>>(emptyMap())
+        private set
+
     /** 是否至少完成过一次体检；用于区分「未检查」与「检查后结果为空」。 */
     var checked by mutableStateOf(false)
         private set
@@ -146,6 +178,8 @@ internal class AccountHealthController {
     fun stateOf(platform: AccountPlatform): AccountCheckUi =
         states[platform] ?: AccountCheckUi.Idle
 
+    fun detailOf(platform: AccountPlatform): String? = details[platform]
+
     fun check(
         scope: CoroutineScope,
         onResult: (List<Pair<AccountPlatform, AccountCheck>>) -> Unit = {},
@@ -153,6 +187,7 @@ internal class AccountHealthController {
         if (checking) return
         checking = true
         states = AccountPlatform.All.associateWith { AccountCheckUi.Checking }
+        details = emptyMap()
         val startRevision = revision
         job = scope.launch {
             try {
@@ -160,6 +195,7 @@ internal class AccountHealthController {
                 // 凭证在检查期间发生变化：废弃这次旧结论，结论区随退出同步失效。
                 if (startRevision != revision) return@launch
                 states = results.associate { (platform, check) -> platform to check.toUiState() }
+                details = results.associate { (platform, check) -> platform to check.detail }
                 checked = true
                 onResult(results)
             } finally {
@@ -177,6 +213,7 @@ internal class AccountHealthController {
         checking = false
         checked = false
         states = emptyMap()
+        details = emptyMap()
     }
 }
 

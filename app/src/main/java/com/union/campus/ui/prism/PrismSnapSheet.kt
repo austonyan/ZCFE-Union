@@ -62,7 +62,7 @@ import kotlin.math.roundToInt
 /**
  * SnapSheet（FlClash prism_ui 复刻）：
  * - 双 detent：9/16 ≈ 56.25% 与 0.9
- * - 临界阻尼弹簧（mass3/stiffness1000 → spring(1f, 333f)）
+ * - 临界阻尼弹簧（进场与拖拽吸附共用 [PrismSpec.sheetIn]，stiffness 420）
  * - 把手 32×4 r2，顶部留白 6
  * - 内容上滑先撑满 sheet 再滚动、下滑到顶再收回（NestedScrollConnection）
  * - 下拖减高度，只消费到最小档为止的可收缩距离；拖动阶段即时生效，松手/fling 才吸附档位
@@ -72,9 +72,6 @@ import kotlin.math.roundToInt
 object SnapSheetDefaults {
     const val Half = 0.5625f
     const val Full = 0.9f
-
-    // mass 3 / stiffness 1000：ω = sqrt(k/m) = 18.26 → stiffness = ω² (mass=1) ≈ 333.3
-    val SnapSpring = androidx.compose.animation.core.spring<Float>(dampingRatio = 1f, stiffness = 333f)
 }
 
 @Composable
@@ -189,7 +186,7 @@ fun PrismSnapSheet(
             animate(
                 initialValue = fraction.floatValue,
                 targetValue = destination,
-                animationSpec = SnapSheetDefaults.SnapSpring,
+                animationSpec = PrismSpec.sheetIn,
             ) { value, _ -> fraction.floatValue = value }
         }
     }

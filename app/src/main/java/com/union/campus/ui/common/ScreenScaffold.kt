@@ -160,7 +160,7 @@ fun UiFailureBanner(
         tone = PrismNoticeTone.Error,
         actionLabel = when {
             onAction == null -> null
-            failure.isAuth -> "重新登录"
+            failure.isAuth -> "去登录"
             else -> retryText
         },
         onAction = onAction,

@@ -134,6 +134,7 @@ class EvaluationQuestionEditorTest {
             UnionTheme {
                 EvaluationScreen(
                     onBack = {},
+                    onOpenCredentials = {},
                     isBound = { true },
                     loadCourses = { listOf(item) },
                     loadForm = { form },

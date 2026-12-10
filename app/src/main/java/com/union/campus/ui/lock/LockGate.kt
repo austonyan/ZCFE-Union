@@ -44,8 +44,11 @@ import com.union.campus.MainActivityHolder
 import com.union.campus.R
 import com.union.campus.app.AppState
 import com.union.campus.di.ServiceLocator
+import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismButton
+import com.union.campus.ui.prism.PrismMessageTone
+import com.union.campus.ui.prism.PrismSnackbarHost
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.surfaceColorOf
@@ -153,6 +156,7 @@ private fun AutoLockContent(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+    val messenger = LocalPrismMessenger.current
     val current by rememberUpdatedState(config)
 
     // 门控外持有业务子树的保存态：上锁时业务内容离开组合，若不留这一层，
@@ -233,14 +237,17 @@ private fun AutoLockContent(
                 BiometricOutcome.Success -> {
                     // 验证通过：解开锁屏，并把基准时间前移到此刻，
                     // 否则紧接着的一次回到前台会按旧时间立刻再锁一次。
+                    messenger.feedback(PrismMessageTone.Success)
                     AutoLockClock.recordLeft(context)
                     locked = false
                     hint = null
                 }
                 BiometricOutcome.Cancelled -> {
+                    messenger.feedback(PrismMessageTone.Warning)
                     hint = "已取消验证，应用仍锁定。"
                 }
                 is BiometricOutcome.Unavailable -> {
+                    messenger.feedback(PrismMessageTone.Error)
                     hint = outcome.message
                 }
             }
@@ -258,14 +265,18 @@ private fun AutoLockContent(
     if (locked) {
         // 锁屏期间不让启动页一直挂着：锁屏本身就是首帧。
         LaunchedEffect(Unit) { AppState.contentReady = true }
-        LockedScreen(
-            minutes = config.minutes,
-            hint = hint,
-            prompting = prompting,
-            onUnlock = { requestUnlock() },
-            onExit = exitApp,
-            modifier = modifier,
-        )
+        // 锁屏期间业务子树未组合、其 SnackbarHost 不在场，解锁三路的 feedback 需在此宿主消费，否则取消/不可用触觉无人播放（无文案时宿主不显形）。
+        Box(Modifier.fillMaxSize()) {
+            LockedScreen(
+                minutes = config.minutes,
+                hint = hint,
+                prompting = prompting,
+                onUnlock = { requestUnlock() },
+                onExit = exitApp,
+                modifier = modifier,
+            )
+            PrismSnackbarHost(messenger, Modifier.align(Alignment.BottomCenter))
+        }
         return
     }
     // 锁定期间仍然不渲染业务内容（不给绕过的机会），只是把它的可保存状态留在 holder 里。

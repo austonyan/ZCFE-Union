@@ -68,6 +68,7 @@ import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
+import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismTextButton
@@ -75,7 +76,6 @@ import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
-import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
 
@@ -104,7 +104,6 @@ fun ShowerScreen(
     val shower = ServiceLocator.showerRepository
     val settings = ServiceLocator.settings
     val messenger = LocalPrismMessenger.current
-    val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
 
     var orgs by remember { mutableStateOf<List<ShowerOrg>>(emptyList()) }
@@ -446,7 +445,6 @@ fun ShowerScreen(
             val key = "${myQueueAtArea?.areaId ?: areaId}:${myQueueAtArea?.position ?: 0}"
             if (queueNotifiedFor != key) {
                 queueNotifiedFor = key
-                haptics.success()
                 messenger.success("已到号，可在设备列表选择预约")
             }
         }
@@ -536,7 +534,6 @@ fun ShowerScreen(
                 queueInfo = runCatching { shower.myQueue() }.getOrNull()
                 queueCounts = runCatching { shower.queueCounts(orgAreaId) }.getOrDefault(queueCounts)
                 messenger.success("已加入排队，到号后可在本页预约设备")
-                haptics.success()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: AppError) {
@@ -595,7 +592,6 @@ fun ShowerScreen(
                 devices = runCatching { shower.devices(areaId, forceRefresh = true) }
                     .getOrDefault(devices)
                 if (r != null) {
-                    haptics.success()
                     messenger.success("预约成功，请在倒计时内启动设备")
                 } else {
                     messenger.info("预约已提交，结果待确认。稍后查看预约状态，勿重复预约。")
@@ -739,7 +735,7 @@ fun ShowerScreen(
                             expiredGuard = null
                             queueInfo = null
                             result = null
-                            haptics.success()
+                            messenger.feedback(PrismMessageTone.Success)
                             onOpenSession()
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e

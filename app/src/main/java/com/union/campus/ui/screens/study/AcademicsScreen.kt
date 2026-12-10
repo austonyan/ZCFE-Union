@@ -1,5 +1,6 @@
 package com.union.campus.ui.screens.study
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +60,7 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCorner
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismShape
@@ -70,6 +72,7 @@ import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.prismShape
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.flow.first
 
@@ -84,10 +87,14 @@ fun AcademicsScreen(
     val settings = ServiceLocator.settings
     val entities = ServiceLocator.entities
     val messenger = LocalPrismMessenger.current
+    val motion = rememberPrismMotion()
 
     var semesterLabel by remember { mutableStateOf("") }
-    var week by remember { mutableIntStateOf(1) }
+    // 周次未算出前为 null：副标题不渲染该段，不先闪「第 1 周」。
+    var week by remember { mutableStateOf<Int?>(null) }
     var courseCount by remember { mutableIntStateOf(0) }
+    // 首次加载完成标记：此前学期名留空，不用「当前学期」冒充已算出的结果。
+    var loaded by remember { mutableStateOf(false) }
     var notices by remember { mutableStateOf<List<JwNotice>>(emptyList()) }
     // 学习通行只读本地缓存：未绑定或还没同步过时给登录提示，不触发网络。
     var homeworkHint by remember { mutableStateOf(HOMEWORK_UNBOUND_SUMMARY) }
@@ -102,8 +109,9 @@ fun AcademicsScreen(
             .getOrDefault(emptyList())
             .firstOrNull { it.dm == dm }?.name
             ?: dm
-        week = SemesterCalc.currentWeek(dm, settings.firstWeekStart.first())
-        courseCount = entities.read("jw.timetable.$dm.w$week", TimetableData.serializer())
+        val currentWeek = SemesterCalc.currentWeek(dm, settings.firstWeekStart.first())
+        week = currentWeek
+        courseCount = entities.read("jw.timetable.$dm.w$currentWeek", TimetableData.serializer())
             ?.data?.days?.sumOf { day ->
                 day.cells.count {
                     it.startSection <= TimetableSchedule.MAX_SECTION && it.endSection >= 1
@@ -116,6 +124,7 @@ fun AcademicsScreen(
             )
         }
         homeworkHint = runCatching { homeworkSubtitle() }.getOrDefault(HOMEWORK_UNBOUND_SUMMARY)
+        loaded = true
         return ok
     }
 
@@ -165,7 +174,7 @@ fun AcademicsScreen(
             PrismPageHeader(
                 title = "教务",
                 subtitle = listOfNotNull(
-                    "第 $week 周",
+                    week?.let { "第 $it 周" },
                     "本周 $courseCount 次课".takeIf { courseCount > 0 },
                 ).joinToString(" · "),
                 actions = {
@@ -189,7 +198,7 @@ fun AcademicsScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    semesterLabel.ifBlank { "当前学期" },
+                    semesterLabel.ifBlank { if (loaded) "当前学期" else "" },
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.weight(1f),
@@ -296,29 +305,31 @@ fun AcademicsScreen(
             }
         }
 
-        if (notices.isNotEmpty()) {
-            PrismSection(
-                title = "最近通知",
-                action = {
-                    PrismTextButton(onClick = { onOpen("notices") }) { Text("全部") }
-                },
-            ) {
-                PrismGroupedList {
-                    notices.forEach { notice ->
-                        PrismRow(
-                            title = notice.title,
-                            subtitle = "${TimeText.normalize(notice.date)} · ${notice.source}",
-                            leading = {
-                                IconBadge(
-                                    when (notice.kind) {
-                                        "change" -> Icons.Rounded.SwapHoriz
-                                        "news" -> Icons.Rounded.Campaign
-                                        else -> Icons.AutoMirrored.Rounded.Assignment
-                                    },
-                                )
-                            },
-                            onClick = { onOpenNotice(notice) },
-                        )
+        Column(Modifier.animateContentSize(motion.tween(PrismMotion.Quick))) {
+            if (notices.isNotEmpty()) {
+                PrismSection(
+                    title = "最近通知",
+                    action = {
+                        PrismTextButton(onClick = { onOpen("notices") }) { Text("全部") }
+                    },
+                ) {
+                    PrismGroupedList {
+                        notices.forEach { notice ->
+                            PrismRow(
+                                title = notice.title,
+                                subtitle = "${TimeText.normalize(notice.date)} · ${notice.source}",
+                                leading = {
+                                    IconBadge(
+                                        when (notice.kind) {
+                                            "change" -> Icons.Rounded.SwapHoriz
+                                            "news" -> Icons.Rounded.Campaign
+                                            else -> Icons.AutoMirrored.Rounded.Assignment
+                                        },
+                                    )
+                                },
+                                onClick = { onOpenNotice(notice) },
+                            )
+                        }
                     }
                 }
             }

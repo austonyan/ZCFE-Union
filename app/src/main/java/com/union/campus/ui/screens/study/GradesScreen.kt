@@ -66,6 +66,8 @@ import com.union.campus.domain.computeGpa
 import com.union.campus.domain.gradeBandOf
 import com.union.campus.ui.common.GoLoginButton
 import com.union.campus.ui.common.StateContent
+import com.union.campus.ui.common.UiFailure
+import com.union.campus.ui.common.UiFailureBanner
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.dataOrNull
@@ -81,8 +83,6 @@ import com.union.campus.ui.prism.PrismGpaRuler
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismMotion
-import com.union.campus.ui.prism.PrismNoticeBanner
-import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRecordEntry
 import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRefreshButton
@@ -263,14 +263,11 @@ fun GradesScreen(
                     // 未登录但有缓存：不冒充“已刷新”。
                     source == GradesLoadSource.Cache && !jw.isBound() ->
                         messenger.info("登录教务后才能同步成绩")
-                    // 已登录但会话过期时回退到缓存：说清楚看到的是旧数据。
-                    source == GradesLoadSource.Cache ->
-                        messenger.warning("登录已失效，显示上次成绩。重新登录后更新。")
+                    // 保留快照的失败已由横幅说明、整页失败已由错误态展示，不再发同义 Toast 双写。
                     else -> when (val current = state) {
-                        is UiState.Failed -> messenger.error(current.message)
+                        is UiState.Failed -> Unit
                         is UiState.Ready ->
-                            if (current.failedMessage != null) messenger.warning(current.failedMessage)
-                            else messenger.success("成绩已刷新")
+                            if (current.failedMessage == null) messenger.success("成绩已刷新")
                         // 空态也要有反馈：未登录说清楚原因，已登录说明这门课还没出分。
                         is UiState.Empty -> messenger.info(
                             if (jw.isBound()) "已刷新，暂无成绩" else "登录教务后才能同步成绩",
@@ -389,13 +386,11 @@ fun GradesScreen(
                     // 会话过期后 isBound() 仍为真，登录失效要看那次失败的类型，不能看当前绑定状态。
                     val driftAuth = (state as? UiState.Ready)?.failedAuth == true
                     if (drift != null) {
-                        PrismNoticeBanner(
-                            title = "刷新失败，显示上次成绩",
-                            message = drift,
-                            tone = PrismNoticeTone.Warning,
+                        UiFailureBanner(
+                            failure = UiFailure(message = drift, isAuth = driftAuth),
+                            onRetry = { refresh() },
+                            onLogin = { onOpenCredentials() },
                             modifier = Modifier.padding(horizontal = 16.dp),
-                            actionLabel = if (driftAuth) "登录" else "重试",
-                            onAction = { if (driftAuth) onOpenCredentials() else refresh() },
                         )
                     }
                     if (current.grades.isEmpty()) {

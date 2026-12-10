@@ -55,6 +55,7 @@ import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCorner
+import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.PrismTextRole
@@ -65,7 +66,6 @@ import com.union.campus.ui.prism.color
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.prismTextMuted
-import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.withAlpha
 import kotlinx.coroutines.CancellationException
@@ -88,7 +88,6 @@ fun HomeworkLoginScreen(
 ) {
     val repo = ServiceLocator.xxtRepository
     val messenger = LocalPrismMessenger.current
-    val haptics = rememberPrismHaptics()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     var account by rememberSaveable { mutableStateOf("") }
@@ -141,18 +140,17 @@ fun HomeworkLoginScreen(
         scope.launch {
             try {
                 repo.login(name, password, rememberPassword)
-                haptics.success()
                 messenger.success("已登录学习通")
                 onLoggedIn()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AppError) {
-                haptics.error()
+                messenger.feedback(PrismMessageTone.Error)
                 // 原始异常细节只进日志，不要拼进提示（否则会把 HTML/类名展示给用户）。
                 e.logDebugDetail("HomeworkLogin")
                 formError = e.userMessage
             } catch (e: Exception) {
-                haptics.error()
+                messenger.feedback(PrismMessageTone.Error)
                 formError = "登录失败：${e.userFacingMessage()}"
             } finally {
                 loading = false

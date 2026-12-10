@@ -50,14 +50,15 @@ import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.rememberDiscardInputGuard
+import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismIconButton
+import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.footnoteStyle
-import com.union.campus.ui.prism.rememberPrismHaptics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -73,7 +74,7 @@ fun LoginShowerScreen(
     onSkip: (() -> Unit)? = null,
 ) {
     val shower = ServiceLocator.showerRepository
-    val haptics = rememberPrismHaptics()
+    val messenger = LocalPrismMessenger.current
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val mobileFocus = remember { FocusRequester() }
@@ -128,6 +129,7 @@ fun LoginShowerScreen(
         scope.launch {
             try {
                 shower.clientSendSms(phone)
+                messenger.feedback(PrismMessageTone.Success)
                 smsSentMobile = phone
                 smsSentAt = SystemClock.elapsedRealtime()
                 smsCode = ""
@@ -136,8 +138,10 @@ fun LoginShowerScreen(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AppError) {
+                messenger.feedback(PrismMessageTone.Error)
                 error = e.userMessage
             } catch (e: Exception) {
+                messenger.feedback(PrismMessageTone.Error)
                 error = "验证码发送失败：${e.userFacingMessage()}"
             } finally {
                 sendingSms = false
@@ -167,15 +171,15 @@ fun LoginShowerScreen(
                 } else {
                     shower.login(mobile.trim(), password)
                 }
-                haptics.success()
+                messenger.feedback(PrismMessageTone.Success)
                 onNext()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AppError) {
-                haptics.error()
+                messenger.feedback(PrismMessageTone.Error)
                 error = e.userMessage
             } catch (e: Exception) {
-                haptics.error()
+                messenger.feedback(PrismMessageTone.Error)
                 error = "登录失败：${e.userFacingMessage()}"
             } finally {
                 loading = false

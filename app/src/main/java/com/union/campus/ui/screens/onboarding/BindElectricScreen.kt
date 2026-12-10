@@ -54,12 +54,14 @@ import com.union.campus.domain.ElectricRoom
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.rememberDiscardInputGuard
 import com.union.campus.ui.prism.IconBadge
+import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
+import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
@@ -128,6 +130,7 @@ fun BindElectricScreen(
     val electric = ServiceLocator.electricRepository
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
+    val messenger = LocalPrismMessenger.current
 
     var account by rememberSaveable { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
@@ -320,10 +323,12 @@ fun BindElectricScreen(
             try {
                 electric.bindAccount(account.trim())
                 ServiceLocator.settings.setLastElectricRoom(bound.roomVerify)
+                messenger.feedback(PrismMessageTone.Success)
                 onNext()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                messenger.feedback(PrismMessageTone.Error)
                 error = "选择房间失败：${e.userFacingMessage()}"
             } finally {
                 loading = false
@@ -360,12 +365,15 @@ fun BindElectricScreen(
                         .orEmpty()
                 }
                 ServiceLocator.settings.setLastElectricRoom(verify)
+                messenger.feedback(PrismMessageTone.Success)
                 onNext()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AppError) {
+                messenger.feedback(PrismMessageTone.Error)
                 error = e.userMessage
             } catch (e: Exception) {
+                messenger.feedback(PrismMessageTone.Error)
                 error = "绑定失败：${e.userFacingMessage()}"
             } finally {
                 loading = false
@@ -513,7 +521,7 @@ prismRecordItems(
                         key = { it.id },
                         onItemClick = { node ->
                             selectNode(level, node.id)
-                            pickLevel = null
+                            closePicker()
                         },
                     )
                 }

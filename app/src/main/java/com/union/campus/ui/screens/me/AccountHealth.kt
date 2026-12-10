@@ -37,11 +37,6 @@ private suspend fun safely(block: suspend () -> AccountCheck): AccountCheck = tr
     AccountCheck(AccountCheckState.UNAVAILABLE)
 }
 
-/** 体检结论的展示文案；未绑定与登录失效不再共用同一句话。 */
+/** 体检结论的展示文案（全档）；未绑定与登录失效不再共用同一句话，Unavailable 透传 [detail]。 */
 internal val AccountCheck.displayText: String
-    get() = when (state) {
-        AccountCheckState.OK -> "正常"
-        AccountCheckState.UNBOUND -> "未绑定"
-        AccountCheckState.EXPIRED -> "登录已失效，重新登录"
-        AccountCheckState.UNAVAILABLE -> detail?.takeIf { it.isNotBlank() } ?: "网络或服务暂不可用，稍后重试"
-    }
+    get() = accountStatusText(toUiState(), detail, AccountStatusStyle.Full)

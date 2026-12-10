@@ -40,7 +40,9 @@ object PrismMotion {
     const val Instant = 90
     const val Fast = 140
     const val Quick = 180
+    const val NavEnter = 210
     const val Standard = 220
+    const val PushFade = 240
     const val Emphasized = 300
     const val Slow = 500
     const val Shimmer = 1500
@@ -94,48 +96,65 @@ object PrismMotion {
  * 避免各处手写时长与缓动导致节奏漂移。
  */
 object PrismSpec {
+    // 按压/入场弹簧参数仅收编命名（数值保留，不得借收编改值）；
+    // 阻尼与 springSmooth(1f)/springSnappy(0.82f) 均不同，故仍走 spring() 并具名引用。
+    private const val PressDownDampingRatio = 0.7f
+    private const val PressDownStiffness = 900f
+    private const val PressUpDampingRatio = 0.9f
+    private const val PressUpStiffness = 500f
+    private const val EntranceDampingRatio = 0.7f
+    private const val EntranceStiffness = 320f
+
     /** 标签页：fade-through + 0.98→1 微缩放，退场略微放大避免画面塌陷。 */
     val tabEnter: EnterTransition =
-        fadeIn(PrismMotion.tween(210, PrismMotion.Decelerate)) +
+        fadeIn(PrismMotion.tween(PrismMotion.NavEnter, PrismMotion.Decelerate)) +
             scaleIn(
                 initialScale = 0.98f,
-                animationSpec = PrismMotion.tween(210, PrismMotion.Decelerate),
+                animationSpec = PrismMotion.tween(PrismMotion.NavEnter, PrismMotion.Decelerate),
             )
     val tabExit: ExitTransition =
-        fadeOut(PrismMotion.tween(90, PrismMotion.Accelerate)) +
+        fadeOut(PrismMotion.tween(PrismMotion.Instant, PrismMotion.Accelerate)) +
             scaleOut(
                 targetScale = 1.01f,
-                animationSpec = PrismMotion.tween(90, PrismMotion.Accelerate),
+                animationSpec = PrismMotion.tween(PrismMotion.Instant, PrismMotion.Accelerate),
             )
 
     /** 详情页 push：约 24dp 位移，不再满屏横滑。 */
     val pushEnter: EnterTransition =
-        slideInHorizontally(animationSpec = spring(1f, 420f)) { it / 12 } +
-            fadeIn(PrismMotion.tween(240))
+        slideInHorizontally(animationSpec = PrismMotion.springSmooth(420f)) { it / 12 } +
+            fadeIn(PrismMotion.tween(PrismMotion.PushFade))
     val pushExit: ExitTransition =
         slideOutHorizontally(
-            animationSpec = PrismMotion.tween(240, PrismMotion.Decelerate),
-        ) { -it / 24 } + fadeOut(PrismMotion.tween(240))
+            animationSpec = PrismMotion.tween(PrismMotion.PushFade, PrismMotion.Decelerate),
+        ) { -it / 24 } + fadeOut(PrismMotion.tween(PrismMotion.PushFade))
 
     /** pop：push 的对称方向。 */
     val popEnter: EnterTransition =
         slideInHorizontally(
-            animationSpec = PrismMotion.tween(240, PrismMotion.Decelerate),
-        ) { -it / 24 } + fadeIn(PrismMotion.tween(240))
+            animationSpec = PrismMotion.tween(PrismMotion.PushFade, PrismMotion.Decelerate),
+        ) { -it / 24 } + fadeIn(PrismMotion.tween(PrismMotion.PushFade))
     val popExit: ExitTransition =
-        slideOutHorizontally(animationSpec = spring(1f, 420f)) { it / 12 } +
-            fadeOut(PrismMotion.tween(240))
+        slideOutHorizontally(animationSpec = PrismMotion.springSmooth(420f)) { it / 12 } +
+            fadeOut(PrismMotion.tween(PrismMotion.PushFade))
 
-    /** 面板：临界阻尼，避免过冲露出底部缝隙。 */
-    val sheetIn: FiniteAnimationSpec<Float> = spring<Float>(dampingRatio = 1f, stiffness = 420f)
+    /** 面板：临界阻尼，避免过冲露出底部缝隙。进场与拖拽吸附共用此规格。 */
+    val sheetIn: FiniteAnimationSpec<Float> = PrismMotion.springSmooth(420f)
+
+    /**
+     * GPA 指针落位：复刻此前借用 [sheetIn] 的临界阻尼 420 规格（数值保留），
+     * 独立语义避免指针借用面板进场规格；不复用阻尼 0.7/刚度 320 的 [entranceBouncy] 以免改变手感。
+     */
+    val pointerLand: FiniteAnimationSpec<Float> = PrismMotion.springSmooth(420f)
 
     /** 按压：按下快、回弹略慢。 */
-    val pressDown: FiniteAnimationSpec<Float> = spring<Float>(dampingRatio = 0.7f, stiffness = 900f)
-    val pressUp: FiniteAnimationSpec<Float> = spring(0.9f, 500f)
+    val pressDown: FiniteAnimationSpec<Float> =
+        spring<Float>(dampingRatio = PressDownDampingRatio, stiffness = PressDownStiffness)
+    val pressUp: FiniteAnimationSpec<Float> =
+        spring<Float>(dampingRatio = PressUpDampingRatio, stiffness = PressUpStiffness)
 
     /** 入场强调：轻微过冲的落位（引导完成勾选等），比 [pressDown] 软。 */
     val entranceBouncy: FiniteAnimationSpec<Float> =
-        spring<Float>(dampingRatio = 0.7f, stiffness = 320f)
+        spring<Float>(dampingRatio = EntranceDampingRatio, stiffness = EntranceStiffness)
 }
 
 /**

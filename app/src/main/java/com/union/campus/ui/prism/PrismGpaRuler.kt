@@ -83,7 +83,7 @@ fun PrismGpaRuler(
     }
     val animated by animateFloatAsState(
         targetValue = landing,
-        animationSpec = motion.spec(PrismSpec.sheetIn),
+        animationSpec = motion.spec(PrismSpec.pointerLand),
         label = "gpa-ruler-pointer",
     )
     val pointer = if (animations) animated else targetFraction

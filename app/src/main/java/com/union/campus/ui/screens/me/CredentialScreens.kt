@@ -68,7 +68,6 @@ import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
-import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.work.UnionNotifications
@@ -102,7 +101,6 @@ fun CredentialsCenterScreen(
     modifier: Modifier = Modifier,
 ) {
     val messenger = LocalPrismMessenger.current
-    val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
     val scope = rememberCoroutineScope()
     val health = rememberAccountHealth()
@@ -114,11 +112,11 @@ fun CredentialsCenterScreen(
 
     if (confirmLogout) {
         PrismAlertDialog(
-            title = "退出全部账号？",
+            title = "退出全部账号",
             body = "退出四个平台并清除本机业务缓存与登录状态，不可撤销。" +
                 "不会停止洗浴，也不会取消预约或排队；" +
                 "洗浴密码和当天上课提醒记录仍保留在本机。",
-            confirmText = "退出",
+            confirmText = "退出全部账号",
             destructive = true,
             onConfirm = {
                 confirmLogout = false
@@ -141,10 +139,16 @@ fun CredentialsCenterScreen(
             AccountPlatform.Shower -> "清除洗浴登录状态及本机会话、预约记录；不会停止设备，也不会取消预约或排队；洗浴密码仍保存。"
             AccountPlatform.Electric -> "清除本机电费账号、房间选择和用电缓存，保留完美校园的房间绑定。"
         }
+        // 电费与「绑定/重新绑定」成对，单平台退出改称「解绑」；正文保留与房间级解绑的区分句。
+        val isElectric = target == AccountPlatform.Electric
         PrismAlertDialog(
-            title = "退出${target.label}账号？",
-            body = "只退出${target.label}，其他平台不受影响。$platformImpact",
-            confirmText = "退出",
+            title = if (isElectric) "解绑电费账号" else "退出${target.label}账号",
+            body = if (isElectric) {
+                "只解绑电费账号，其他平台不受影响。$platformImpact"
+            } else {
+                "只退出${target.label}，其他平台不受影响。$platformImpact"
+            },
+            confirmText = if (isElectric) "解绑" else "退出${target.label}账号",
             destructive = true,
             onConfirm = {
                 logoutTarget = null
@@ -157,10 +161,17 @@ fun CredentialsCenterScreen(
                             AccountPlatform.Electric -> ServiceLocator.electricRepository.unbindAccount()
                         }
                         refreshCred()
-                        haptics.success()
-                        messenger.info("已退出${target.label}账号")
+                        messenger.success(
+                            if (isElectric) "已解绑电费账号" else "已退出${target.label}账号",
+                        )
                     } catch (e: Exception) {
-                        messenger.error("退出${target.label}失败：${e.userFacingMessage()}")
+                        messenger.error(
+                            if (isElectric) {
+                                "解绑电费失败：${e.userFacingMessage()}"
+                            } else {
+                                "退出${target.label}失败：${e.userFacingMessage()}"
+                            },
+                        )
                     }
                 }
             },
@@ -316,6 +327,7 @@ fun CredentialsCenterScreen(
                                     platform = platform,
                                     bound = bound.getValue(platform),
                                     state = health.stateOf(platform),
+                                    detail = health.detailOf(platform),
                                 )
                             }
                         }
@@ -393,7 +405,12 @@ private fun PlatformCard(
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(PrismIconSize.Chevron),
                     )
-                    Text("退出", color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
+                    Text(
+                        if (platform == AccountPlatform.Electric) "解绑" else "退出",
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
             PrismButton(onClick = onAction, filled = !bound) {
@@ -406,11 +423,16 @@ private fun PlatformCard(
 /**
  * 体检结论行：只在本页展示逐平台结论，正常/失效/不可用各自的图标与语义色。
  *
- * 平台名保留自然宽度，结论用剩余空间并换行，长「网络或服务暂不可用」不再把平台名挤没；
+ * 平台名保留自然宽度，结论用剩余空间并换行，长结论文案不再把平台名挤没；
  * 窄屏或大字号下改为「平台在上、原因在下」，整行合并成一条朗读语义。
  */
 @Composable
-private fun CheckResultRow(platform: AccountPlatform, bound: Boolean, state: AccountCheckUi) {
+private fun CheckResultRow(
+    platform: AccountPlatform,
+    bound: Boolean,
+    state: AccountCheckUi,
+    detail: String?,
+) {
     val motion = rememberPrismMotion()
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -422,7 +444,7 @@ private fun CheckResultRow(platform: AccountPlatform, bound: Boolean, state: Acc
                 animationSpec = motion.tween(PrismMotion.Fast),
                 label = "check-result-state",
             ) { current ->
-                CheckResultTrailing(current, bound)
+                CheckResultTrailing(current, bound, detail)
             }
         }
         if (stacked) {
@@ -445,27 +467,30 @@ private fun CheckResultRow(platform: AccountPlatform, bound: Boolean, state: Acc
 }
 
 @Composable
-private fun CheckResultTrailing(state: AccountCheckUi, bound: Boolean) {
+private fun CheckResultTrailing(state: AccountCheckUi, bound: Boolean, detail: String?) {
     // 未绑定优先：退出后旧结论不再显示，避免「正常 / 登录已失效」误导。
     if (!bound) {
-        Text("未绑定", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            accountStatusText(AccountCheckUi.Unbound, detail = null, style = AccountStatusStyle.Full),
+            style = footnoteStyle(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         return
     }
+    val text = accountStatusText(state, detail, AccountStatusStyle.Full)
     when (state) {
-        AccountCheckUi.Idle -> Text("未检查", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        AccountCheckUi.Checking -> Text("检查中", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        AccountCheckUi.Ok -> CheckResultIcon(Icons.Outlined.CheckCircle, PrismStatus.success(), "正常")
+        AccountCheckUi.Ok -> CheckResultIcon(Icons.Outlined.CheckCircle, PrismStatus.success(), text)
         AccountCheckUi.Expired -> CheckResultIcon(
             Icons.Outlined.ErrorOutline,
             MaterialTheme.colorScheme.error,
-            "登录已失效，重新登录",
+            text,
         )
-        AccountCheckUi.Unbound -> Text("未绑定", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
         AccountCheckUi.Unavailable -> CheckResultIcon(
             Icons.Outlined.ErrorOutline,
             PrismStatus.warning(),
-            "网络或服务暂不可用，稍后重试",
+            text,
         )
+        else -> Text(text, style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

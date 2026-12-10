@@ -33,6 +33,8 @@ fun TimetableRoute(
 fun ExamsRoute(
     onOpenExam: (Exam) -> Unit,
     onBack: () -> Unit,
+    // 考试页刷新失败且会话失效时的“去登录”：登录回来仍落在考试页。
+    onOpenCredentials: () -> Unit = {},
 ) {
     val jw = ServiceLocator.jwRepository
     var exams by remember { mutableStateOf<List<Exam>>(emptyList()) }
@@ -79,5 +81,6 @@ fun ExamsRoute(
         onOpenExam = onOpenExam,
         onBack = onBack,
         refreshing = refreshing,
+        onOpenCredentials = onOpenCredentials,
     )
 }

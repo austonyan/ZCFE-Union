@@ -63,12 +63,12 @@ import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismIconButton
+import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.footnoteStyle
-import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.rememberPrismMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -84,7 +84,6 @@ fun LoginAcademicScreen(
     onSkip: (() -> Unit)? = null,
 ) {
     val jw = ServiceLocator.jwRepository
-    val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
     val messenger = LocalPrismMessenger.current
     val scope = rememberCoroutineScope()
@@ -160,12 +159,12 @@ fun LoginAcademicScreen(
             try {
                 // 验证码（如需要）必须随表单提交，否则服务端会一直要求验证码
                 jw.login(studentNo.trim(), password, captcha.trim())
-                haptics.success()
+                messenger.feedback(PrismMessageTone.Success)
                 onNext()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AppError.InvalidCaptcha) {
-                haptics.error()
+                messenger.feedback(PrismMessageTone.Error)
                 // 原始服务端文案只进日志；提示固定为可读原因，并清空旧答案后换一张图。
                 e.logDebugDetail("LoginAcademic")
                 error = e.userMessage
@@ -176,7 +175,7 @@ fun LoginAcademicScreen(
                 loading = false
                 refreshCaptcha()
             } catch (e: AppError.Validation) {
-                haptics.error()
+                messenger.feedback(PrismMessageTone.Error)
                 e.logDebugDetail("LoginAcademic")
                 error = e.userMessage
                 if (e.reason.contains("验证码")) {
@@ -187,12 +186,12 @@ fun LoginAcademicScreen(
                     refreshCaptcha()
                 }
             } catch (e: AppError) {
-                haptics.error()
+                messenger.feedback(PrismMessageTone.Error)
                 // 原始异常细节只进日志；登录提示只展示可读原因，不拼 debugDetail。
                 e.logDebugDetail("LoginAcademic")
                 error = e.userMessage
             } catch (e: Exception) {
-                haptics.error()
+                messenger.feedback(PrismMessageTone.Error)
                 error = "登录失败：${e.userFacingMessage()}"
             } finally {
                 loading = false

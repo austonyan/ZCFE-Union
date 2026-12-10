@@ -52,6 +52,7 @@ import com.union.campus.domain.EvaluationCategory
 import com.union.campus.domain.EvaluationForm
 import com.union.campus.domain.EvaluationItem
 import com.union.campus.domain.EvaluationQuestion
+import com.union.campus.ui.common.GoLoginButton
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.prism.IconBadge
 import kotlinx.coroutines.CancellationException
@@ -80,6 +81,7 @@ import com.union.campus.ui.prism.subheadlineStyle
 @Composable
 fun EvaluationScreen(
     onBack: () -> Unit,
+    onOpenCredentials: () -> Unit,
     modifier: Modifier = Modifier,
     isBound: () -> Boolean = { ServiceLocator.jwRepository.isBound() },
     loadCourses: suspend () -> List<EvaluationItem> = { ServiceLocator.jwRepository.pendingEvaluations() },
@@ -94,6 +96,7 @@ fun EvaluationScreen(
     // C24：单独的请求守卫，避免初始 loading=true 挡住首次加载、又保证加载期间不重复触发。
     var requestingCourses by remember { mutableStateOf(false) }
     var listError by remember { mutableStateOf<String?>(null) }
+    var listNeedsLogin by remember { mutableStateOf(false) }
     var currentCourse by remember { mutableStateOf<EvaluationItem?>(null) }
     var form by remember { mutableStateOf<EvaluationForm?>(null) }
     var formReloadNonce by remember { mutableIntStateOf(0) }
@@ -111,10 +114,12 @@ fun EvaluationScreen(
         requestingCourses = true
         loading = true
         listError = null
+        listNeedsLogin = false
         scope.launch {
             try {
                 if (!isBound()) {
                     courses = emptyList()
+                    listNeedsLogin = true
                     listError = "到「我的 → 凭证中心」登录教务"
                 } else {
                     courses = loadCourses()
@@ -282,6 +287,9 @@ fun EvaluationScreen(
                             message = listError ?: "评教列表加载失败",
                             retryText = "重新加载",
                             onRetry = ::refreshCourses,
+                            action = if (listNeedsLogin) {
+                                { GoLoginButton(onClick = onOpenCredentials) }
+                            } else null,
                         )
                         courses.isEmpty() -> NullStatus(
                             icon = Icons.Rounded.Star,
