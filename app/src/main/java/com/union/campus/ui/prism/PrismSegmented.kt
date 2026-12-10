@@ -139,6 +139,7 @@ private fun PrismSegment(
             .prismPressScale(interaction, target = 0.98f, enabled = enabled)
             .clip(shape)
             .background(container)
+            .prismFocusRing(interaction, shape, enabled = enabled)
             .selectable(
                 selected = selected,
                 interactionSource = interaction,

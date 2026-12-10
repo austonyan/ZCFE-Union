@@ -33,7 +33,7 @@ val LocalSurfaceLevel = staticCompositionLocalOf { SurfaceLevel.Page }
 /** 取当前层级再往上一级的颜色（卡片放在 page 上时自动升一级）。 */
 @Composable
 fun raisedSurfaceColor(base: SurfaceLevel = LocalSurfaceLevel.current): Color =
-    MaterialTheme.colorScheme.colorOf(base.next(), MaterialTheme.colorScheme.isDark())
+    MaterialTheme.colorScheme.colorOf(base.next(), LocalPrismDark.current)
 
 internal fun SurfaceLevel.next(): SurfaceLevel = when (this) {
     SurfaceLevel.Page -> SurfaceLevel.Card
@@ -41,12 +41,6 @@ internal fun SurfaceLevel.next(): SurfaceLevel = when (this) {
     SurfaceLevel.Block -> SurfaceLevel.Inset
     SurfaceLevel.Inset -> SurfaceLevel.Inset
 }
-
-private fun ColorScheme.isDark(): Boolean = surface.luminanceLessThan(surfaceContainer)
-
-private fun Color.luminanceLessThan(other: Color): Boolean =
-    (0.299f * red + 0.587f * green + 0.114f * blue) <
-        (0.299f * other.red + 0.587f * other.green + 0.114f * other.blue)
 
 /** 组合局部：切到某 surface 层级的子树。 */
 @Composable
@@ -60,4 +54,4 @@ fun SurfaceScope(
 /** 直接取色（供非组合位置使用时请用重载版本）。 */
 @Composable
 fun surfaceColorOf(level: SurfaceLevel): Color =
-    MaterialTheme.colorScheme.colorOf(level, MaterialTheme.colorScheme.isDark())
+    MaterialTheme.colorScheme.colorOf(level, LocalPrismDark.current)

@@ -144,7 +144,8 @@ fun PrismSwitch(
                 .then(
                     // M3：未选中时 2dp 描边；选中不描边。
                     if (!checked) Modifier.border(2.dp, borderColor, pill) else Modifier,
-                ),
+                )
+                .prismFocusRing(source, pill, enabled = enabled && interactive),
             contentAlignment = Alignment.CenterStart,
         ) {
             Box(

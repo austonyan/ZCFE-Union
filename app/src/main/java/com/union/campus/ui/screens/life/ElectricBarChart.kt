@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.union.campus.domain.ElectricStats
+import com.union.campus.ui.prism.LocalPrismDark
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismTextButton
@@ -90,6 +91,8 @@ fun ElectricBarChart(
     // scaleMax 仅用于柱高归一化（全零时回退 1.0，避免除零，也不再让标题凭空显示「峰值 1」）。
     val (actualMax, scaleMax) = electricChartScale(bars)
     val gridColor = MaterialTheme.colorScheme.outlineVariant.withAlpha(PrismAlpha.Hint)
+    // 仅必要柱体局部提高 alpha；装饰网格仍用 Hint，不改全局 PrismAlpha.Hint。
+    val inactiveBarAlpha = if (LocalPrismDark.current) PrismAlpha.Hint else 0.75f
     // 轴标签/数值标签是文字：不叠二次 alpha；网格线与柱体仍是上面的非文字 alpha。
     val labelColor = prismTextMuted()
     val valueColor = prismTextFaint()
@@ -223,7 +226,7 @@ fun ElectricBarChart(
                                         .clip(barShape)
                                         .background(
                                             if (activeIndex == index) barColor
-                                            else barColor.withAlpha(PrismAlpha.Hint),
+                                            else barColor.withAlpha(inactiveBarAlpha),
                                         ),
                                 )
                             }

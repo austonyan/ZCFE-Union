@@ -3,10 +3,10 @@ package com.union.campus.ui.screens.me
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,40 +27,43 @@ import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.union.campus.di.ServiceLocator
+import com.union.campus.domain.ThemePreferences
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
-import com.union.campus.ui.prism.GroupDivider
 import com.union.campus.ui.prism.IconBadge
+import com.union.campus.ui.prism.LocalPrismDark
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSegmented
-import com.union.campus.ui.prism.PrismToggleRow
-import com.union.campus.ui.prism.caption2Style
+import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.footnoteStyle
+import com.union.campus.ui.prism.prismFocusRing
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
-import com.union.campus.ui.prism.LocalPrismDark
-import com.union.campus.ui.theme.DarkColors
-import com.union.campus.ui.theme.LightColors
-import com.union.campus.ui.theme.PresetPalettes
+import com.union.campus.ui.theme.ThemePresetMetadata
+import com.union.campus.ui.theme.ThemePresets
 
 /** 设置总页：外观、学习、通知、隐私与数据、支持五个分区。 */
 @Composable
@@ -78,6 +83,13 @@ fun SettingsScreen(
     val themeColorPreset by settings.themeColorPreset.collectAsState(initial = "teal")
     val supportsDynamicColor =
         android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+    val resolvedTheme = ThemePreferences.resolve(
+        rawMode = themeMode,
+        rawPresetId = themeColorPreset,
+        requestedDynamicColor = dynamicColor,
+        supportsDynamicColor = supportsDynamicColor,
+        systemDark = LocalPrismDark.current,
+    )
 
     UnionScreenScaffold(
         title = "设置",
@@ -106,7 +118,7 @@ fun SettingsScreen(
                         Spacer(Modifier.height(8.dp))
                         PrismSegmented(
                             options = listOf("跟随系统", "浅色", "深色"),
-                            selectedIndex = when (themeMode) {
+                            selectedIndex = when (resolvedTheme.resolvedMode) {
                                 "light" -> 1
                                 "dark" -> 2
                                 else -> 0
@@ -121,47 +133,80 @@ fun SettingsScreen(
                             },
                         )
                         Spacer(Modifier.height(14.dp))
-                        // 打开「动态取色」后预设色板要让位给壁纸配色：交叉淡入，不整块替换。
+                        Text(
+                            "色彩来源",
+                            style = subheadlineStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        if (supportsDynamicColor) {
+                            PrismSegmented(
+                                options = listOf("预设主题", "壁纸配色"),
+                                selectedIndex = if (resolvedTheme.usesWallpaperColor) 1 else 0,
+                                onSelect = { index ->
+                                    launchUi { settings.setDynamicColor(index == 1) }
+                                },
+                            )
+                        } else {
+                            Text(
+                                "预设主题 · 当前使用",
+                                style = subheadlineStyle(),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                "当前系统不支持壁纸配色（需 Android 12 及以上）。",
+                                style = footnoteStyle(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        // 来源切换沿用现有短 Crossfade，不新增整页或高度动画。
                         Crossfade(
-                            targetState = dynamicColor && supportsDynamicColor,
+                            targetState = resolvedTheme.usesWallpaperColor,
                             animationSpec = motion.tween(PrismMotion.Quick),
                             label = "theme-source",
                         ) { wallpaperPalette ->
                             if (wallpaperPalette) {
-                                Text(
-                                    "跟随壁纸取色",
-                                    style = footnoteStyle(),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            } else {
-                                Column {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    MiniThemePreview(
+                                        scheme = MaterialTheme.colorScheme,
+                                        dark = LocalPrismDark.current,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
                                     Text(
-                                        if (dynamicColor) "当前系统不支持壁纸配色，已使用预设主题色" else "预设主题色",
-                                        style = subheadlineStyle(),
+                                        if (resolvedTheme.presetIsKnown) {
+                                            "已保存的预设：${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}，切回预设时恢复。"
+                                        } else {
+                                            "预设备选：${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}（原主题暂不可用），切回预设时使用。"
+                                        },
+                                        style = footnoteStyle(),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    Spacer(Modifier.height(8.dp))
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (!resolvedTheme.presetIsKnown) {
+                                        Text(
+                                            "原主题暂不可用，当前使用${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}。",
+                                            style = footnoteStyle(),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    } else if (resolvedTheme.wallpaperRequestedButUnsupported) {
+                                        Text(
+                                            "当前系统不支持壁纸配色，正在使用「${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}」。壁纸配色偏好已保留。",
+                                            style = footnoteStyle(),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                     ThemeColorPicker(
-                                        selectedId = themeColorPreset,
+                                        selectedId = resolvedTheme.resolvedPresetId,
                                         onSelect = { id -> launchUi { settings.setThemeColorPreset(id) } },
                                     )
                                 }
                             }
                         }
                     }
-                    GroupDivider()
-                    PrismToggleRow(
-                        title = "动态取色",
-                        subtitle = if (supportsDynamicColor) {
-                            "Android 12 及以上可用"
-                        } else {
-                            "当前系统不支持（需 Android 12 及以上）"
-                        },
-                        leading = { IconBadge(Icons.Outlined.Palette) },
-                        checked = dynamicColor,
-                        enabled = supportsDynamicColor,
-                        onCheckedChange = { on -> launchUi { settings.setDynamicColor(on) } },
-                    )
                 }
             }
 
@@ -215,68 +260,173 @@ fun SettingsScreen(
     }
 }
 
-/** 使用应用实际色板预览，不把种子色误当作最终主题色。 */
-private data class ThemePresetOption(val id: String, val label: String)
-
-private val themePresetOptions = listOf(
-    ThemePresetOption("teal", "品牌青"),
-    ThemePresetOption("blue", "海蓝"),
-    ThemePresetOption("purple", "品紫"),
-    ThemePresetOption("pink", "玫粉"),
-    ThemePresetOption("red", "赤红"),
-    ThemePresetOption("orange", "暖橙"),
-    ThemePresetOption("yellow", "明黄"),
-    ThemePresetOption("green", "草绿"),
-    ThemePresetOption("gray", "岩灰"),
-)
-
 @Composable
 private fun ThemeColorPicker(
     selectedId: String,
     onSelect: (String) -> Unit,
 ) {
     val dark = LocalPrismDark.current
-    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        themePresetOptions.chunked(3).forEach { options ->
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                options.forEach { option ->
-                    val selected = option.id == selectedId
-                    val scheme = PresetPalettes.scheme(option.id, dark) ?: if (dark) DarkColors else LightColors
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(scheme.surfaceContainer)
-                            .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else Modifier)
-                            .selectable(selected = selected, role = Role.RadioButton, onClick = { if (!selected) onSelect(option.id) })
-                            .padding(horizontal = 8.dp, vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(28.dp).clip(CircleShape).background(scheme.primary), contentAlignment = Alignment.Center) {
-                                if (selected) {
-                                    Icon(
-                                        Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        tint = scheme.onPrimary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                            Box(Modifier.size(12.dp).clip(CircleShape).background(scheme.secondary))
-                            Box(Modifier.size(12.dp).clip(CircleShape).background(scheme.tertiary))
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            option.label,
-                            style = caption2Style(),
-                            color = scheme.onSurface,
-                            maxLines = 1,
+    BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
+        val fontScale = LocalDensity.current.fontScale
+        val minCellWidth = when {
+            fontScale >= 1.6f -> 124.dp
+            fontScale >= 1.3f -> 104.dp
+            else -> 84.dp
+        }
+        val columns = (maxWidth / minCellWidth).toInt().coerceIn(1, 3)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ThemePresets.metadata.chunked(columns).forEach { options ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    options.forEach { option ->
+                        ThemePresetTile(
+                            option = option,
+                            selected = option.id == selectedId,
+                            dark = dark,
+                            modifier = Modifier.weight(1f),
+                            onSelect = onSelect,
                         )
                     }
+                    repeat(columns - options.size) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemePresetTile(
+    option: ThemePresetMetadata,
+    selected: Boolean,
+    dark: Boolean,
+    modifier: Modifier = Modifier,
+    onSelect: (String) -> Unit,
+) {
+    val interaction = remember(option.id) { MutableInteractionSource() }
+    val scheme = ThemePresets.scheme(option.id, dark)
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .then(
+                if (selected) {
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+                } else {
+                    Modifier
+                }
+            )
+            .prismFocusRing(interaction, shape)
+            .selectable(
+                selected = selected,
+                interactionSource = interaction,
+                role = Role.RadioButton,
+                onClick = { if (!selected) onSelect(option.id) },
+            )
+            .padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.fillMaxWidth()) {
+            MiniThemePreview(scheme = scheme, dark = dark, modifier = Modifier.fillMaxWidth())
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Icon(
+                        Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            option.label,
+            style = caption1Style(),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** 用候选/实际 scheme 的真实 Page、Card 与角色关系画统一迷你界面，不把种子色当最终效果。 */
+@Composable
+private fun MiniThemePreview(
+    scheme: ColorScheme,
+    dark: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val page = if (dark) scheme.surfaceDim else scheme.surfaceContainerHigh
+    val card = if (dark) scheme.surfaceContainer else scheme.surfaceContainerLowest
+    Box(modifier.background(page).padding(8.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(card)
+                .padding(8.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(0.68f)
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(scheme.onSurface)
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(14.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(scheme.primary)
+                    )
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(scheme.onSurfaceVariant)
+                    )
+                    Box(
+                        Modifier
+                            .size(width = 18.dp, height = 12.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(scheme.secondaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(scheme.onSecondaryContainer)
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(scheme.tertiary)
+                    )
                 }
             }
         }

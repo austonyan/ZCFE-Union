@@ -4,152 +4,107 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
-// Teal 备用配色（Android 12+ 优先使用壁纸动态取色）
-// 草图指定的角色值原样引用，未指定的角色按 M3 关系推补。
-
-// ---------- 浅色 ----------
-private val TealPrimaryLight = Color(0xFF0B4F52)
-private val TealOnPrimaryLight = Color(0xFFFDFFFF)
-private val TealPrimaryContainerLight = Color(0xFF9FF0F5)
-private val TealOnPrimaryContainerLight = Color(0xFF063639)
-
-private val TealSecondaryLight = Color(0xFF354A4C)
-private val TealSecondaryContainerLight = Color(0xFFCFE7E8)
-private val TealOnSecondaryContainerLight = Color(0xFF1F3435)
-
-private val TealTertiaryLight = Color(0xFF475F78)
-private val TealTertiaryContainerLight = Color(0xFFD3E4FA)
-private val TealOnTertiaryContainerLight = Color(0xFF213243)
-
-private val TealSurfaceLight = Color(0xFFF2FBFB)
-private val TealOnSurfaceLight = Color(0xFF161D1D)
-private val TealOnSurfaceVariantLight = Color(0xFF2E3E3F)
-private val TealSurfaceContainerLowLight = Color(0xFFEDF5F6)
-private val TealSurfaceContainerLight = Color(0xFFE7EFF0)
-private val TealSurfaceContainerHighLight = Color(0xFFE1EAEA)
-private val TealSurfaceContainerHighestLight = Color(0xFFDCE4E4)
-
-private val TealOutlineLight = Color(0xFF506263)
-private val TealOutlineVariantLight = Color(0xFF8EA1A2)
-
-private val TealInverseSurfaceLight = Color(0xFF2B3232)
-private val TealInverseOnSurfaceLight = Color(0xFFEAF2F3)
-private val TealInversePrimaryLight = Color(0xFF83D4D8)
-
-private val TealErrorLight = Color(0xFFB3261E)
-private val TealOnErrorLight = Color(0xFFFFFFFF)
-private val TealErrorContainerLight = Color(0xFFF9DEDC)
-private val TealOnErrorContainerLight = Color(0xFF410E0B)
-
-// ---------- 深色 ----------
-private val TealPrimaryDark = Color(0xFF91E2E7)
-private val TealOnPrimaryDark = Color(0xFF063639)
-private val TealPrimaryContainerDark = Color(0xFF0B4F52)
-private val TealOnPrimaryContainerDark = Color(0xFFBFFCFF)
-
-private val TealSecondaryDark = Color(0xFFC1D9DA)
-private val TealSecondaryContainerDark = Color(0xFF354A4C)
-private val TealOnSecondaryContainerDark = Color(0xFFDDF5F7)
-
-private val TealTertiaryDark = Color(0xFFB1C9E8)
-private val TealTertiaryContainerDark = Color(0xFF38485A)
-private val TealOnTertiaryContainerDark = Color(0xFFE7F2FF)
-
-private val TealSurfaceDark = Color(0xFF0D1515)
-// 深色 Page 底色：比 surfaceContainer(#1A2121) 暗到 1.20:1 以上，
-// 满足 PrismSurface 的 Page/Card 可辨阈值（原 #0D1515 仅 1.13:1）。
-private val TealSurfaceDimDark = Color(0xFF060C0C)
-private val TealOnSurfaceDark = Color(0xFFDCE4E4)
-private val TealOnSurfaceVariantDark = Color(0xFFC4D8D9)
-private val TealSurfaceContainerLowDark = Color(0xFF161D1D)
-private val TealSurfaceContainerDark = Color(0xFF1A2121)
-private val TealSurfaceContainerHighDark = Color(0xFF252B2B)
-private val TealSurfaceContainerHighestDark = Color(0xFF2F3636)
-
-private val TealOutlineDark = Color(0xFF9CAFB0)
-private val TealOutlineVariantDark = Color(0xFF687A7B)
-
-private val TealInverseSurfaceDark = Color(0xFFDCE4E4)
-private val TealInverseOnSurfaceDark = Color(0xFF2B3232)
-private val TealInversePrimaryDark = Color(0xFF00696E)
-
-private val TealErrorDark = Color(0xFFF2B8B5)
-private val TealOnErrorDark = Color(0xFF601410)
-private val TealErrorContainerDark = Color(0xFF8C1D18)
-private val TealOnErrorContainerDark = Color(0xFFF9DEDC)
+// 品牌青预设：完整48角色。动态取色开启且系统支持时由 Theme 覆盖本预设。
+// surfaceTint 与本模式 primary 相同，Fixed 角色在亮暗间保持一致。
 
 val LightColors = lightColorScheme(
-    primary = TealPrimaryLight,
-    onPrimary = TealOnPrimaryLight,
-    primaryContainer = TealPrimaryContainerLight,
-    onPrimaryContainer = TealOnPrimaryContainerLight,
-    secondary = TealSecondaryLight,
-    onSecondary = TealOnPrimaryLight,
-    secondaryContainer = TealSecondaryContainerLight,
-    onSecondaryContainer = TealOnSecondaryContainerLight,
-    tertiary = TealTertiaryLight,
-    onTertiary = TealOnPrimaryLight,
-    tertiaryContainer = TealTertiaryContainerLight,
-    onTertiaryContainer = TealOnTertiaryContainerLight,
-    error = TealErrorLight,
-    onError = TealOnErrorLight,
-    errorContainer = TealErrorContainerLight,
-    onErrorContainer = TealOnErrorContainerLight,
-    background = TealSurfaceLight,
-    onBackground = TealOnSurfaceLight,
-    surface = TealSurfaceLight,
-    onSurface = TealOnSurfaceLight,
-    surfaceVariant = TealSurfaceContainerHighLight,
-    onSurfaceVariant = TealOnSurfaceVariantLight,
-    outline = TealOutlineLight,
-    outlineVariant = TealOutlineVariantLight,
+    primary = Color(0xFF0B4F52),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFC6E7E3),
+    onPrimaryContainer = Color(0xFF073E3E),
+    secondary = Color(0xFF4E6265),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFD9E6E8),
+    onSecondaryContainer = Color(0xFF253E41),
+    tertiary = Color(0xFF575E73),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFE2E5F2),
+    onTertiaryContainer = Color(0xFF30364C),
+    error = Color(0xFFB3261E),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFF9DEDC),
+    onErrorContainer = Color(0xFF410E0B),
+    background = Color(0xFFF7FAF9),
+    onBackground = Color(0xFF17211E),
+    surface = Color(0xFFF7FAF9),
+    onSurface = Color(0xFF17211E),
+    surfaceVariant = Color(0xFFDEE6E2),
+    onSurfaceVariant = Color(0xFF374641),
+    outline = Color(0xFF63766F),
+    outlineVariant = Color(0xFFA3B3AB),
     scrim = Color(0xFF000000),
-    inverseSurface = TealInverseSurfaceLight,
-    inverseOnSurface = TealInverseOnSurfaceLight,
-    inversePrimary = TealInversePrimaryLight,
-    surfaceDim = Color(0xFFD5E1E1),
-    surfaceBright = TealSurfaceLight,
+    inverseSurface = Color(0xFF2D3834),
+    inverseOnSurface = Color(0xFFEDF3F0),
+    inversePrimary = Color(0xFF92D5D2),
+    surfaceDim = Color(0xFFD6DEDA),
+    surfaceBright = Color(0xFFF7FAF9),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = TealSurfaceContainerLowLight,
-    surfaceContainer = TealSurfaceContainerLight,
-    surfaceContainerHigh = TealSurfaceContainerHighLight,
-    surfaceContainerHighest = TealSurfaceContainerHighestLight,
+    surfaceContainerLow = Color(0xFFF0F5F3),
+    surfaceContainer = Color(0xFFEAF0ED),
+    surfaceContainerHigh = Color(0xFFE3EAE6),
+    surfaceContainerHighest = Color(0xFFDCE4E0),
+    surfaceTint = Color(0xFF0B4F52),
+    primaryFixed = Color(0xFFC6E7E3),
+    primaryFixedDim = Color(0xFF92D5D2),
+    onPrimaryFixed = Color(0xFF002725),
+    onPrimaryFixedVariant = Color(0xFF114B49),
+    secondaryFixed = Color(0xFFD9E6E8),
+    secondaryFixedDim = Color(0xFFBBCCD0),
+    onSecondaryFixed = Color(0xFF142A2D),
+    onSecondaryFixedVariant = Color(0xFF374B4E),
+    tertiaryFixed = Color(0xFFE2E5F2),
+    tertiaryFixedDim = Color(0xFFC2C8E1),
+    onTertiaryFixed = Color(0xFF1B2237),
+    onTertiaryFixedVariant = Color(0xFF444B62),
 )
 
 val DarkColors = darkColorScheme(
-    primary = TealPrimaryDark,
-    onPrimary = TealOnPrimaryDark,
-    primaryContainer = TealPrimaryContainerDark,
-    onPrimaryContainer = TealOnPrimaryContainerDark,
-    secondary = TealSecondaryDark,
-    onSecondary = Color(0xFF1F3435),
-    secondaryContainer = TealSecondaryContainerDark,
-    onSecondaryContainer = TealOnSecondaryContainerDark,
-    tertiary = TealTertiaryDark,
-    onTertiary = Color(0xFF1A3141),
-    tertiaryContainer = TealTertiaryContainerDark,
-    onTertiaryContainer = TealOnTertiaryContainerDark,
-    error = TealErrorDark,
-    onError = TealOnErrorDark,
-    errorContainer = TealErrorContainerDark,
-    onErrorContainer = TealOnErrorContainerDark,
-    background = TealSurfaceDark,
-    onBackground = TealOnSurfaceDark,
-    surface = TealSurfaceDark,
-    onSurface = TealOnSurfaceDark,
-    surfaceVariant = TealSurfaceContainerHighDark,
-    onSurfaceVariant = TealOnSurfaceVariantDark,
-    outline = TealOutlineDark,
-    outlineVariant = TealOutlineVariantDark,
+    primary = Color(0xFF92D5D2),
+    onPrimary = Color(0xFF033735),
+    primaryContainer = Color(0xFF164D4C),
+    onPrimaryContainer = Color(0xFFC6E7E3),
+    secondary = Color(0xFFBBCCD0),
+    onSecondary = Color(0xFF243539),
+    secondaryContainer = Color(0xFF374B4E),
+    onSecondaryContainer = Color(0xFFD9E6E8),
+    tertiary = Color(0xFFC2C8E1),
+    onTertiary = Color(0xFF2C3147),
+    tertiaryContainer = Color(0xFF444B62),
+    onTertiaryContainer = Color(0xFFE2E5F2),
+    error = Color(0xFFF2B8B5),
+    onError = Color(0xFF601410),
+    errorContainer = Color(0xFF8C1D18),
+    onErrorContainer = Color(0xFFF9DEDC),
+    background = Color(0xFF101817),
+    onBackground = Color(0xFFE1EAE6),
+    surface = Color(0xFF101817),
+    onSurface = Color(0xFFE1EAE6),
+    surfaceVariant = Color(0xFF3A4842),
+    onSurfaceVariant = Color(0xFFCEDAD6),
+    outline = Color(0xFF96ACA3),
+    outlineVariant = Color(0xFF60726B),
     scrim = Color(0xFF000000),
-    inverseSurface = TealInverseSurfaceDark,
-    inverseOnSurface = TealInverseOnSurfaceDark,
-    inversePrimary = TealInversePrimaryDark,
-    surfaceDim = TealSurfaceDimDark,
-    surfaceBright = Color(0xFF394141),
-    surfaceContainerLowest = Color(0xFF081111),
-    surfaceContainerLow = TealSurfaceContainerLowDark,
-    surfaceContainer = TealSurfaceContainerDark,
-    surfaceContainerHigh = TealSurfaceContainerHighDark,
-    surfaceContainerHighest = TealSurfaceContainerHighestDark,
+    inverseSurface = Color(0xFFE1EAE6),
+    inverseOnSurface = Color(0xFF2D3834),
+    inversePrimary = Color(0xFF0B4F52),
+    surfaceDim = Color(0xFF0D1413),
+    surfaceBright = Color(0xFF404B46),
+    surfaceContainerLowest = Color(0xFF090F0E),
+    surfaceContainerLow = Color(0xFF19211F),
+    surfaceContainer = Color(0xFF242D2A),
+    surfaceContainerHigh = Color(0xFF303A36),
+    surfaceContainerHighest = Color(0xFF3C4642),
+    surfaceTint = Color(0xFF92D5D2),
+    primaryFixed = Color(0xFFC6E7E3),
+    primaryFixedDim = Color(0xFF92D5D2),
+    onPrimaryFixed = Color(0xFF002725),
+    onPrimaryFixedVariant = Color(0xFF114B49),
+    secondaryFixed = Color(0xFFD9E6E8),
+    secondaryFixedDim = Color(0xFFBBCCD0),
+    onSecondaryFixed = Color(0xFF142A2D),
+    onSecondaryFixedVariant = Color(0xFF374B4E),
+    tertiaryFixed = Color(0xFFE2E5F2),
+    tertiaryFixedDim = Color(0xFFC2C8E1),
+    onTertiaryFixed = Color(0xFF1B2237),
+    onTertiaryFixedVariant = Color(0xFF444B62),
 )

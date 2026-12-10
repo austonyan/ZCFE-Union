@@ -117,6 +117,7 @@ fun PrismChip(
                 .prismPressScale(interactionSource, target = 0.97f, enabled = enabled)
                 .minimumInteractiveComponentSize()
                 .clip(pill)
+                .prismFocusRing(interactionSource, pill, enabled = enabled)
                 // 单选筛选语义：TalkBack 读作「单选按钮，已选中/未选中」。
                 // 调用方在外层 Row 上补 Modifier.selectableGroup() 即可获得分组语义。
                 .selectable(
@@ -184,12 +185,14 @@ fun PrismValueChip(
     }
     val named = purpose?.takeIf { it.isNotBlank() }
     val modifyLabel = if (named != null) "修改$named" else "修改"
+    val interactionSource = remember { MutableInteractionSource() }
     // 触控区按 48dp 算，视觉仍是 32dp 的小胶囊：多出来的 8dp 在上下，不撑高开关行。
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clip(prismShape(24f))
             .clickable(
+                interactionSource = interactionSource,
                 enabled = enabled,
                 role = Role.Button,
                 onClickLabel = modifyLabel,
@@ -207,6 +210,11 @@ fun PrismValueChip(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
+            modifier = Modifier.prismFocusRing(
+                interactionSource,
+                prismShape(24f),
+                enabled = enabled,
+            ),
             shape = prismShape(24f),
             color = if (enabled) {
                 MaterialTheme.colorScheme.secondaryContainer

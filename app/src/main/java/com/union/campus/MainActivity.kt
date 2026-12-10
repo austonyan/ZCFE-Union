@@ -19,6 +19,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.union.campus.app.AppState
 import com.union.campus.app.UnionApp
 import com.union.campus.di.ServiceLocator
+import com.union.campus.domain.ThemePreferences
 import com.union.campus.ui.lock.AutoLockClock
 import com.union.campus.ui.lock.LockGate
 import com.union.campus.ui.theme.UnionTheme
@@ -67,15 +68,17 @@ class MainActivity : FragmentActivity() {
             val themeMode by ServiceLocator.settings.themeMode.collectAsState(initial = "system")
             val dynamicColor by ServiceLocator.settings.dynamicColor.collectAsState(initial = false)
             val presetColor by ServiceLocator.settings.themeColorPreset.collectAsState(initial = "teal")
-            val darkTheme = when (themeMode) {
-                "light" -> false
-                "dark" -> true
-                else -> isSystemInDarkTheme()
-            }
+            val resolvedTheme = ThemePreferences.resolve(
+                rawMode = themeMode,
+                rawPresetId = presetColor,
+                requestedDynamicColor = dynamicColor,
+                supportsDynamicColor = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S,
+                systemDark = isSystemInDarkTheme(),
+            )
             UnionTheme(
-                darkTheme = darkTheme,
-                dynamicColor = dynamicColor,
-                presetColor = presetColor,
+                darkTheme = resolvedTheme.resolvedDark,
+                dynamicColor = resolvedTheme.effectiveDynamicColor,
+                presetColor = resolvedTheme.resolvedPresetId,
             ) {
                 // 自动锁定门控：开启时验证通过才渲染 UnionApp，取消/失败停在锁屏。
                 LockGate { UnionApp() }

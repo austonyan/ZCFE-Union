@@ -119,6 +119,7 @@ fun PrismCard(
                 .prismPressScale(interaction, target = 0.985f)
                 .prismEdge(shape)
                 .clip(shape)
+                .prismFocusRing(interaction, shape)
                 .clickable(
                     interactionSource = interaction,
                     indication = LocalIndication.current,
@@ -257,6 +258,7 @@ fun PrismRow(
                     if (click != null) {
                         Modifier
                             .prismPressScale(interaction, target = 0.985f)
+                            .prismFocusRing(interaction, RoundedCornerShape(6.dp))
                             .clickable(
                                 interactionSource = interaction,
                                 indication = LocalIndication.current,
@@ -699,6 +701,7 @@ fun PrismToggleRow(
         },
         modifier = modifier
             .fillMaxWidth()
+            .prismFocusRing(interaction, RoundedCornerShape(6.dp), enabled = enabled)
             .toggleable(
                 value = checked,
                 enabled = enabled,

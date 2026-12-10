@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.union.campus.domain.ElectricLowState
+import com.union.campus.domain.ThemePreferences
 import com.union.campus.domain.ShowerLastBooking
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -187,11 +188,12 @@ class SettingsStore(private val context: Context) {
     suspend fun setLastElectricRoom(v: String) = context.dataStore.edit { it[K.lastElectricRoom] = v }
     suspend fun setKeepScreenOn(v: Boolean) = context.dataStore.edit { it[K.keepScreenOn] = v }
     suspend fun setThemeMode(v: String) = context.dataStore.edit {
-        it[K.themeMode] = if (v in setOf("system", "light", "dark")) v else "system"
+        it[K.themeMode] = ThemePreferences.resolveMode(v)
     }
     suspend fun setDynamicColor(v: Boolean) = context.dataStore.edit { it[K.dynamicColor] = v }
     suspend fun setThemeColorPreset(v: String) = context.dataStore.edit {
-        it[K.themeColorPreset] = v.ifBlank { "teal" }
+        // 读取原始旧值不回写；只有主动选择的新写入才在这里按白名单归一。
+        it[K.themeColorPreset] = ThemePreferences.normalizePresetWrite(v)
     }
     suspend fun setTimetableSemesterDm(v: String) = context.dataStore.edit { it[K.timetableSemesterDm] = v }
 

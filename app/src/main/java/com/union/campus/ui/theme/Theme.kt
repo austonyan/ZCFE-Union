@@ -72,8 +72,7 @@ fun UnionTheme(
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= 31 ->
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        else -> PresetPalettes.scheme(presetColor, darkTheme)
-            ?: if (darkTheme) DarkColors else LightColors
+        else -> ThemePresets.scheme(presetColor, darkTheme)
     }
 
     // 边到边：状态栏/导航栏图标明暗跟随主题，避免浅色主题下白图标不可见

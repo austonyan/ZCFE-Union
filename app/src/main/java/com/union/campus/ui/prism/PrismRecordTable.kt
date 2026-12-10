@@ -5,12 +5,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -189,15 +191,19 @@ private fun PrismRecordRowContent(
     modifier: Modifier = Modifier,
 ) {
     val click = onEntryClick
+    val interaction = remember(entry.key, index) { MutableInteractionSource() }
     val rowModifier = modifier
         .semantics { collectionItemInfo = CollectionItemInfo(index, 1, 0, 1) }
         .then(
             if (click != null) {
-                Modifier.selectable(
-                    selected = entry.selected,
-                    role = Role.RadioButton,
-                    onClick = { click(entry) },
-                )
+                Modifier
+                    .prismFocusRing(interaction, RoundedCornerShape(6.dp))
+                    .selectable(
+                        selected = entry.selected,
+                        interactionSource = interaction,
+                        role = Role.RadioButton,
+                        onClick = { click(entry) },
+                    )
             } else {
                 Modifier
             },

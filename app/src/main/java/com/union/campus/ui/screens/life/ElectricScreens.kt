@@ -46,7 +46,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
@@ -735,12 +737,32 @@ fun ElectricScreen(
                     }
 
                     // L13：刷新失败不清内容，但要说清「这是什么时候的数据」。
-                    Text(
-                        text = staleNote?.let { "本次刷新失败，仍显示 ${TimeText.dateTime(b.fetchedAt)} 的数据" }
-                            ?: "更新于 ${TimeText.dateTime(b.fetchedAt)}",
-                        style = footnoteStyle(),
-                        color = if (staleNote != null) PrismStatus.warning() else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    // Page 上普通小字不用固定 warning 实色（浅色不足4.5:1）；状态色只作图标，正文用 onSurfaceVariant。
+                    if (staleNote != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = PrismStatus.warning(),
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "本次刷新失败，仍显示 ${TimeText.dateTime(b.fetchedAt)} 的数据",
+                                style = footnoteStyle(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "更新于 ${TimeText.dateTime(b.fetchedAt)}",
+                            style = footnoteStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
 
                     if (isLow) {
                         PrismNoticeBanner(
