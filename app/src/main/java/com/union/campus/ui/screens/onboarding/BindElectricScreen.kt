@@ -62,7 +62,6 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismMessageTone
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
@@ -649,7 +648,7 @@ fun BindElectricScreen(
 
             PrismSection(
                 title = "完美校园账号",
-                modifier = Modifier.animateContentSize(motion.tween(PrismMotion.Quick)),
+                modifier = Modifier.animateContentSize(motion.defaultSpatial()),
             ) {
                 PrismRow(
                     title = "本人学号（只读）",

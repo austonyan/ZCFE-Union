@@ -55,7 +55,6 @@ import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismMessageTone
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.PrismTextButton
@@ -221,7 +220,7 @@ fun LoginShowerScreen(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .animateContentSize(motion.tween(PrismMotion.Quick)),
+                    .animateContentSize(motion.defaultSpatial()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // 密码登录 ↔ 验证码登录：小标题随模式上滑淡入，和下面换掉输入框的是同一次变化。

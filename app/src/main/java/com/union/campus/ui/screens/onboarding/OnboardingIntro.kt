@@ -26,7 +26,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.rememberPrismMotion
 
 /** 局部 Expressive 形状只用于引导焦点，输入与操作仍保持原生顺序。 */
@@ -61,18 +60,19 @@ internal fun OnboardingIntro(title: String, description: String, icon: ImageVect
 internal fun OnboardingError(message: String?) {
     val motion = rememberPrismMotion()
     val visibleMessage = message.orEmpty()
+    // 保留展开/淡入/上移的既有并行编排与 1/12 位移，只换规格来源。
     AnimatedVisibility(
         visible = visibleMessage.isNotBlank(),
-        enter = expandVertically(animationSpec = motion.tween(PrismMotion.Quick)) +
-            fadeIn(motion.tween(PrismMotion.Quick)) +
+        enter = expandVertically(animationSpec = motion.defaultSpatial()) +
+            fadeIn(motion.defaultEffects()) +
             slideInVertically(
-                animationSpec = motion.tween(PrismMotion.Quick),
+                animationSpec = motion.defaultSpatial(),
                 initialOffsetY = { fullHeight -> -fullHeight / 12 },
             ),
-        exit = shrinkVertically(animationSpec = motion.tween(PrismMotion.Fast)) +
-            fadeOut(motion.tween(PrismMotion.Fast)) +
+        exit = shrinkVertically(animationSpec = motion.fastSpatial()) +
+            fadeOut(motion.fastEffects()) +
             slideOutVertically(
-                animationSpec = motion.tween(PrismMotion.Fast),
+                animationSpec = motion.fastSpatial(),
                 targetOffsetY = { fullHeight -> -fullHeight / 12 },
             ),
     ) {

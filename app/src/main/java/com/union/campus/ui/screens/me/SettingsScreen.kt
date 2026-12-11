@@ -55,7 +55,6 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismDark
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSegmented
@@ -167,7 +166,7 @@ fun SettingsScreen(
                         // 来源切换沿用现有短 Crossfade，不新增整页或高度动画。
                         Crossfade(
                             targetState = resolvedTheme.usesWallpaperColor,
-                            animationSpec = motion.tween(PrismMotion.Quick),
+                            animationSpec = motion.defaultEffects(),
                             label = "theme-source",
                         ) { wallpaperPalette ->
                             if (wallpaperPalette) {
@@ -316,12 +315,12 @@ private fun ThemePresetTile(
     val shape = RoundedCornerShape(16.dp)
     val borderColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-        animationSpec = motion.tween(PrismMotion.Fast),
+        animationSpec = motion.fastEffects(),
         label = "theme-preset-border",
     )
     val checkBackground by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-        animationSpec = motion.tween(PrismMotion.Fast),
+        animationSpec = motion.fastEffects(),
         label = "theme-preset-check-background",
     )
     Column(
@@ -359,7 +358,7 @@ private fun ThemePresetTile(
             ) {
                 Crossfade(
                     targetState = selected,
-                    animationSpec = motion.tween(PrismMotion.Fast),
+                    animationSpec = motion.fastEffects(),
                     label = "theme-preset-check",
                 ) { isSelected ->
                     if (isSelected) {

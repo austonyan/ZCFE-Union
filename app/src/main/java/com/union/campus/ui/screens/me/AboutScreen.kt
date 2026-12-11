@@ -692,7 +692,7 @@ private fun AboutDownloadProgress(
     val motion = rememberPrismMotion()
     val animatedProgress by animateFloatAsState(
         targetValue = progress,
-        animationSpec = motion.tween(PrismMotion.Quick),
+        animationSpec = motion.defaultSpatial(),
         label = "about-download-progress",
     )
     val displayedProgress = if (motion.enabled) animatedProgress else progress

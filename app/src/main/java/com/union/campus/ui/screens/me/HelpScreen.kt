@@ -45,7 +45,6 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismTextButton
@@ -327,7 +326,7 @@ fun HelpScreen(
 
             Crossfade(
                 targetState = visibleTopics.isEmpty(),
-                animationSpec = motion.tween(PrismMotion.Quick),
+                animationSpec = motion.defaultEffects(),
                 label = "help-search-results",
             ) { noResults ->
                 if (noResults) {
@@ -346,14 +345,14 @@ fun HelpScreen(
                         PrismSection(topic.title) {
                             PrismGroupedList(
                                 modifier = Modifier.animateContentSize(
-                                    motion.tween(PrismMotion.Quick),
+                                    motion.defaultSpatial(),
                                 ),
                             ) {
                                 topic.items.forEach { qa ->
                                     val isOpen = qa.question in expanded
                                     // 问题行与展开答案同属一个分组项：展开时整块长高，
                                     // 与学习通作业列表使用同一套分组卡片与动效。
-                                    Column(Modifier.animateContentSize(motion.tween(PrismMotion.Quick))) {
+                                    Column(Modifier.animateContentSize(motion.defaultSpatial())) {
                                         HelpQaRow(
                                             qa = qa,
                                             expanded = isOpen,
@@ -409,7 +408,7 @@ private fun HelpQaRow(
     val motion = rememberPrismMotion()
     val arrowAngle by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = motion.spec(PrismMotion.springSmooth()),
+        animationSpec = motion.defaultSpatial(),
         label = "help-qa-arrow",
     )
     PrismRow(

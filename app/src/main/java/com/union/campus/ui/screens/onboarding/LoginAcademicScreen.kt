@@ -64,7 +64,6 @@ import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismMessageTone
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.PrismTextButton
@@ -272,7 +271,7 @@ fun LoginAcademicScreen(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .animateContentSize(motion.tween(PrismMotion.Quick)),
+                    .animateContentSize(motion.defaultSpatial()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 PrismTextField(
@@ -324,7 +323,7 @@ fun LoginAcademicScreen(
                             Crossfade(
                                 targetState = captchaBitmap,
                                 modifier = imageModifier,
-                                animationSpec = motion.tween(PrismMotion.Fast),
+                                animationSpec = motion.fastEffects(),
                                 label = "captcha-image",
                             ) { bmp ->
                                 if (bmp != null) {

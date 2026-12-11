@@ -51,7 +51,6 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismInlineActionReveal
 import com.union.campus.ui.prism.PrismMessageTone
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNumberWheelSheet
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismTextButton
@@ -201,10 +200,10 @@ fun RemindersCenterScreen(
         ) {
             AnimatedVisibility(
                 visible = blockedContent != null,
-                enter = fadeIn(motion.tween(PrismMotion.Fast)) +
-                    expandVertically(motion.spec(PrismMotion.springSmooth())),
-                exit = fadeOut(motion.tween(PrismMotion.Fast)) +
-                    shrinkVertically(motion.spec(PrismMotion.springSmooth())),
+                enter = fadeIn(motion.fastEffects()) +
+                    expandVertically(motion.defaultSpatial()),
+                exit = fadeOut(motion.fastEffects()) +
+                    shrinkVertically(motion.defaultSpatial()),
             ) {
                 val content = blockedContent ?: lastBlockedContent
                 if (content != null) {
@@ -212,7 +211,7 @@ fun RemindersCenterScreen(
                     PrismCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .animateContentSize(motion.tween(PrismMotion.Quick)),
+                            .animateContentSize(motion.defaultSpatial()),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {

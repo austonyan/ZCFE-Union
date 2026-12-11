@@ -22,7 +22,6 @@ import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismLoadingBlock
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.rememberPrismMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -79,7 +78,7 @@ fun LicensesScreen(
         // 读取完成时列表淡入、骨架淡出，不再让整页"啪"地换掉。
         Crossfade(
             targetState = state,
-            animationSpec = motion.tween(PrismMotion.Quick),
+            animationSpec = motion.defaultEffects(),
             label = "licenses-state",
         ) { current ->
             when (current) {

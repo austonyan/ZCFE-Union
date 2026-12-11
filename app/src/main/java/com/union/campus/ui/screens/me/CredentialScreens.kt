@@ -64,7 +64,6 @@ import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismLoadingIndicator
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
@@ -241,7 +240,7 @@ fun CredentialsCenterScreen(
                 actionLabel = if (bound.getValue(AccountPlatform.Jw)) "重新登录" else "登录",
                 onAction = onLoginAcademic,
                 onLogout = { logoutTarget = AccountPlatform.Jw },
-                modifier = Modifier.animateContentSize(motion.tween(PrismMotion.Quick)),
+                modifier = Modifier.animateContentSize(motion.defaultSpatial()),
             )
 
             PlatformCard(
@@ -254,7 +253,7 @@ fun CredentialsCenterScreen(
                 actionLabel = if (bound.getValue(AccountPlatform.Xxt)) "重新登录" else "登录",
                 onAction = onLoginXxt,
                 onLogout = { logoutTarget = AccountPlatform.Xxt },
-                modifier = Modifier.animateContentSize(motion.tween(PrismMotion.Quick)),
+                modifier = Modifier.animateContentSize(motion.defaultSpatial()),
             )
 
             PlatformCard(
@@ -267,7 +266,7 @@ fun CredentialsCenterScreen(
                 actionLabel = if (bound.getValue(AccountPlatform.Shower)) "重新登录" else "登录",
                 onAction = onLoginShower,
                 onLogout = { logoutTarget = AccountPlatform.Shower },
-                modifier = Modifier.animateContentSize(motion.tween(PrismMotion.Quick)),
+                modifier = Modifier.animateContentSize(motion.defaultSpatial()),
             )
 
             PlatformCard(
@@ -280,14 +279,14 @@ fun CredentialsCenterScreen(
                 actionLabel = if (bound.getValue(AccountPlatform.Electric)) "重新绑定" else "绑定",
                 onAction = onLoginElectric,
                 onLogout = { logoutTarget = AccountPlatform.Electric },
-                modifier = Modifier.animateContentSize(motion.tween(PrismMotion.Quick)),
+                modifier = Modifier.animateContentSize(motion.defaultSpatial()),
             )
 
             PrismSection("账号体检") {
                 PrismCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .animateContentSize(motion.tween(PrismMotion.Quick)),
+                        .animateContentSize(motion.defaultSpatial()),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -297,7 +296,7 @@ fun CredentialsCenterScreen(
                         // 检查中 ↔ 可检查：按钮和转圈同一位置交叉淡入，避免行尾控件"闪一下"。
                         Crossfade(
                             targetState = health.checking,
-                            animationSpec = motion.tween(PrismMotion.Fast),
+                            animationSpec = motion.fastEffects(),
                             label = "credential-check-action",
                         ) { checking ->
                             if (checking) {
@@ -319,8 +318,8 @@ fun CredentialsCenterScreen(
                     // 结论区随体检展开/收起，四条结论不再突然插进卡片底部。
                     AnimatedVisibility(
                         visible = health.states.isNotEmpty(),
-                        enter = fadeIn(motion.tween(PrismMotion.Quick)),
-                        exit = fadeOut(motion.tween(PrismMotion.Fast)),
+                        enter = fadeIn(motion.defaultEffects()),
+                        exit = fadeOut(motion.fastEffects()),
                     ) {
                         Column {
                             Spacer(Modifier.height(4.dp))
@@ -443,7 +442,7 @@ private fun CheckResultRow(
         val trailing: @Composable () -> Unit = {
             Crossfade(
                 targetState = state,
-                animationSpec = motion.tween(PrismMotion.Fast),
+                animationSpec = motion.fastEffects(),
                 label = "check-result-state",
             ) { current ->
                 CheckResultTrailing(current, bound, detail, showElectricDetail = platform == AccountPlatform.Electric)

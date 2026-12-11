@@ -51,7 +51,6 @@ import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
-import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismToggleRow
 import com.union.campus.ui.prism.pageTitleStyle
@@ -87,12 +86,12 @@ fun BindDoneScreen(
     val motion = rememberPrismMotion()
     val checkScale by animateFloatAsState(
         targetValue = if (shown) 1f else 0.92f,
-        animationSpec = motion.spec(PrismSpec.entranceBouncy),
+        animationSpec = motion.defaultSpatial(),
         label = "bind-done-check",
     )
     val checkCorner by animateDpAsState(
         targetValue = if (shown) 24.dp else 40.dp,
-        animationSpec = motion.springSmooth(),
+        animationSpec = motion.defaultSpatial(),
         label = "bind-done-shape",
     )
 

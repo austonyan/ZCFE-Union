@@ -25,7 +25,6 @@ import com.union.campus.core.AccountCheck
 import com.union.campus.core.AccountCheckState
 import com.union.campus.ui.prism.PrismLoadingIndicator
 import com.union.campus.ui.prism.PrismMessageTone
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextRole
 import com.union.campus.ui.prism.color
@@ -256,8 +255,8 @@ internal fun AccountStatusPill(
     val motion = rememberPrismMotion()
     // 徽标在「已保存 / 检查中 / 正常 / 登录失效」之间切换：底色渐变 + 文案淡入，
     // 避免体检结果一次落四条时四个徽标同时"啪"地变色。
-    val containerColor by animateColorAsState(container, motion.tween(PrismMotion.Standard), label = "account-pill-container")
-    val contentColor by animateColorAsState(content, motion.tween(PrismMotion.Standard), label = "account-pill-content")
+    val containerColor by animateColorAsState(container, motion.defaultEffects(), label = "account-pill-container")
+    val contentColor by animateColorAsState(content, motion.defaultEffects(), label = "account-pill-content")
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(50),
@@ -267,7 +266,7 @@ internal fun AccountStatusPill(
         Crossfade(
             // 以文案为 key：绑定状态变化（已保存 ↔ 未绑定）也走同一次淡入。
             targetState = accountStatusLabel(bound, state),
-            animationSpec = motion.tween(PrismMotion.Fast),
+            animationSpec = motion.fastEffects(),
             label = "account-pill-label",
         ) { label ->
             Row(

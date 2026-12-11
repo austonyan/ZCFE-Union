@@ -57,7 +57,6 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismLoadingIndicator
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
@@ -258,7 +257,7 @@ fun ProfileScreen(
                     trailing = {
                         Crossfade(
                             targetState = health.checking,
-                            animationSpec = motion.tween(PrismMotion.Fast),
+                            animationSpec = motion.fastEffects(),
                             label = "profile-check-indicator",
                         ) { checking ->
                             if (checking) {
