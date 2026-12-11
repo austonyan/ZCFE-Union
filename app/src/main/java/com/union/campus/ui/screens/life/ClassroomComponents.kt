@@ -60,7 +60,6 @@ import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismSkeleton
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.rememberPrismMotion
@@ -225,9 +224,9 @@ internal fun ClassroomList(
                         Modifier
                             .padding(horizontal = 16.dp)
                             .animateItem(
-                                fadeInSpec = motion.tween(PrismMotion.Quick),
-                                placementSpec = motion.springSmooth(),
-                                fadeOutSpec = motion.tween(PrismMotion.Fast),
+                                fadeInSpec = motion.defaultEffects(),
+                                placementSpec = motion.defaultSpatial(),
+                                fadeOutSpec = motion.fastEffects(),
                             ),
                     )
                 }
@@ -235,9 +234,9 @@ internal fun ClassroomList(
             rooms.groupBy { it.type.ifBlank { "其他教室" } }.forEach { (type, list) ->
                 item(key = "type-${building.dm}-$type") {
                     val modifier = Modifier.animateItem(
-                        fadeInSpec = motion.tween(PrismMotion.Quick),
-                        placementSpec = motion.springSmooth(),
-                        fadeOutSpec = motion.tween(PrismMotion.Fast),
+                        fadeInSpec = motion.defaultEffects(),
+                        placementSpec = motion.defaultSpatial(),
+                        fadeOutSpec = motion.fastEffects(),
                     )
                     if (singleBuilding) {
                         SectionHeader(type, modifier.padding(horizontal = 16.dp))
@@ -253,9 +252,9 @@ internal fun ClassroomList(
                     Column(
                         Modifier
                             .animateItem(
-                                fadeInSpec = motion.tween(PrismMotion.Quick),
-                                placementSpec = motion.springSmooth(),
-                                fadeOutSpec = motion.tween(PrismMotion.Fast),
+                                fadeInSpec = motion.defaultEffects(),
+                                placementSpec = motion.defaultSpatial(),
+                                fadeOutSpec = motion.fastEffects(),
                             )
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
@@ -428,7 +427,7 @@ private fun SectionCells(
                 val state = sectionState(sections, mySections, section)
                 val scale by animateFloatAsState(
                     targetValue = if (pressedSection == section) 0.98f else 1f,
-                    animationSpec = motion.springSnappy(),
+                    animationSpec = motion.fastSpatial(),
                     label = "classroom-cell-press",
                 )
                 ClassroomCell(state, Modifier.scale(scale))

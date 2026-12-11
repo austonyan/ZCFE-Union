@@ -1,6 +1,9 @@
 package com.union.campus.ui.screens.life
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -64,7 +67,6 @@ import com.union.campus.ui.prism.MetaChip
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
@@ -844,7 +846,7 @@ fun ShowerScreen(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .animateContentSize(motion.tween(PrismMotion.Quick))
+                .animateContentSize(motion.defaultSpatial())
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -1032,8 +1034,12 @@ fun ShowerScreen(
                 targetState = devicesPhase,
                 contentKey = { it::class },
                 transitionSpec = {
-                    fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
-                        fadeOut(motion.tween(PrismMotion.Fast))
+                    if (motion.enabled) {
+                        (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
+                            .using(SizeTransform { _, _ -> motion.defaultSpatial() })
+                    } else {
+                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                    }
                 },
                 label = "shower-devices",
             ) { dp ->
@@ -1076,7 +1082,7 @@ fun ShowerScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .animateContentSize(motion.tween(PrismMotion.Quick)),
+                            .animateContentSize(motion.defaultSpatial()),
                     ) {
                     // 每行 4 张设备卡；末行不足 4 个时用等宽占位补齐，列宽保持一致。
                     devices.chunked(4).forEach { rowDevices ->

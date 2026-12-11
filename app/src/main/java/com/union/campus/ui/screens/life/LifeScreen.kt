@@ -1,6 +1,9 @@
 package com.union.campus.ui.screens.life
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -41,7 +44,6 @@ import com.union.campus.domain.ShowerArea
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.LocalPrismMessenger
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
@@ -278,8 +280,12 @@ private fun ElectricServiceCard(
         targetState = state,
         contentKey = { it::class },
         transitionSpec = {
-            fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
-                fadeOut(motion.tween(PrismMotion.Fast))
+            if (motion.enabled) {
+                (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
+                    .using(SizeTransform { _, _ -> motion.defaultSpatial() })
+            } else {
+                (EnterTransition.None togetherWith ExitTransition.None).using(null)
+            }
         },
         modifier = Modifier.fillMaxWidth(),
         label = "electric-service-state",
@@ -367,8 +373,12 @@ private fun ShowerServiceCard(
         targetState = state,
         contentKey = { it::class },
         transitionSpec = {
-            fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
-                fadeOut(motion.tween(PrismMotion.Fast))
+            if (motion.enabled) {
+                (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
+                    .using(SizeTransform { _, _ -> motion.defaultSpatial() })
+            } else {
+                (EnterTransition.None togetherWith ExitTransition.None).using(null)
+            }
         },
         modifier = Modifier.fillMaxWidth(),
         label = "shower-service-state",

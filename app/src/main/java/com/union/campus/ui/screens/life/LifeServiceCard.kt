@@ -1,6 +1,7 @@
 package com.union.campus.ui.screens.life
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -38,7 +39,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.union.campus.ui.prism.PrismCard
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSkeleton
 import com.union.campus.ui.prism.footnoteStyle
@@ -55,7 +55,7 @@ import com.union.campus.ui.prism.subheadlineStyle
  * 指标数字与单位拆成两段并按基线对齐，调整 Prism token 时整卡同步。
  * 首屏等待时用骨架占位，读数区不留「—」这种既像失败又像空数据的灰字。
  *
- * 动效与电费图表口径一致：主指标数值变化走 PrismAnimatedText 同款 TextSwap 滚动；
+ * 动效与电费图表口径一致：主指标数值变化走 PrismAnimatedText 同款 effects/spatial 滚动；
  * 卡面状态色（文字/图标）随 PrismCard 已内置的容器色过渡同步；首次组合淡入并轻微上浮。
  */
 @Composable
@@ -75,20 +75,25 @@ internal fun LifeServiceCard(
     loading: Boolean = false,
 ) {
     val motion = rememberPrismMotion()
-    // 状态色过渡：PrismCard 已按 Standard 过渡容器色，文字/图标同步走同一规格，
+    // 状态色过渡：PrismCard 已按 defaultEffects 过渡容器色，文字/图标同步走同一规格，
     // 低电量切换时整卡配色一起走完，不会出现底色渐入、文字硬切。
     val animatedOnContainer by animateColorAsState(
         targetValue = onContainer,
-        animationSpec = motion.tween(PrismMotion.Standard),
+        animationSpec = motion.defaultEffects(),
         label = "life-service-on-container",
     )
-    // 入场：首次组合淡入并轻微上浮，节奏对齐 PrismReveal（Standard + 轻微位移）；
+    // 入场：首次组合淡入并轻微上浮，alpha/位移成对取 effects/spatial；
     // 关闭动效时直接展示。用 graphicsLayer 而不是 AnimatedVisibility，避免切换时卡片高度抖动。
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
+    val enterAlpha by animateFloatAsState(
+        targetValue = if (entered || !motion.enabled) 1f else 0f,
+        animationSpec = motion.defaultEffects(),
+        label = "life-service-enter-alpha",
+    )
     val enterProgress by animateFloatAsState(
         targetValue = if (entered || !motion.enabled) 1f else 0f,
-        animationSpec = motion.tween(PrismMotion.Standard),
+        animationSpec = motion.defaultSpatial(),
         label = "life-service-enter",
     )
 
@@ -96,7 +101,7 @@ internal fun LifeServiceCard(
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
-                alpha = enterProgress
+                alpha = enterAlpha
                 // 在图层块里读进度并换算像素：逐帧只刷新图层，不触发重组。
                 translationY = (1f - enterProgress) * 8.dp.toPx()
             },
@@ -122,7 +127,7 @@ internal fun LifeServiceCard(
         } else if (value != "—") {
             Spacer(Modifier.height(16.dp))
             // 数字与单位拆开：数字用指标字阶，单位降到说明字阶并按基线对齐；
-            // 数值刷新时整行按 TextSwap 滚动，读屏仍一次读出「12.34 度」。
+            // 数值刷新时整行滚动切换，读屏仍一次读出「12.34 度」。
             AnimatedMetricValue(
                 value = value,
                 numberColor = animatedOnContainer,
@@ -155,7 +160,7 @@ internal fun LifeServiceCard(
 
 /**
  * 主指标读数：数字与单位分两段按基线对齐；数值刷新时整行按 PrismAnimatedText 同一规格
- * （TextSwap 上滑淡入、下移淡出）滚动切换，与图表标签、用量页主指标数字口径一致。
+ * （spatial 位移 + effects 淡入淡出）滚动切换，与图表标签、用量页主指标数字口径一致。
  * 系统关闭动效时直接换值，不建转场；数字/单位文本语义保持不变。
  */
 @Composable
@@ -172,8 +177,9 @@ private fun AnimatedMetricValue(
     AnimatedContent(
         targetState = value,
         transitionSpec = {
-            (slideInVertically { it / 3 } + fadeIn(motion.tween(PrismMotion.TextSwap))) togetherWith
-                (slideOutVertically { -it / 3 } + fadeOut(motion.tween(PrismMotion.TextSwap)))
+            ((slideInVertically(motion.defaultSpatial()) { it / 3 } + fadeIn(motion.defaultEffects())) togetherWith
+                (slideOutVertically(motion.defaultSpatial()) { -it / 3 } + fadeOut(motion.defaultEffects())))
+                .using(SizeTransform { _, _ -> motion.defaultSpatial() })
         },
         contentAlignment = Alignment.TopStart,
         label = "life-service-metric",

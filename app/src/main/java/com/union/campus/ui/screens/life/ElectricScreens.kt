@@ -1,6 +1,9 @@
 package com.union.campus.ui.screens.life
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -76,7 +79,6 @@ import com.union.campus.ui.common.openExternalLink
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismAnimatedText
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismButton
@@ -221,8 +223,12 @@ fun WalletScreen(
                 targetState = phase,
                 contentKey = { it::class },
                 transitionSpec = {
-                    fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
-                        fadeOut(motion.tween(PrismMotion.Fast))
+                    if (motion.enabled) {
+                        (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
+                            .using(SizeTransform { _, _ -> motion.defaultSpatial() })
+                    } else {
+                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                    }
                 },
                 modifier = Modifier.fillMaxWidth(),
                 label = "wallet-state",
@@ -357,8 +363,12 @@ fun ShowerOrdersScreen(
             targetState = phase,
             contentKey = { it::class },
             transitionSpec = {
-                fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
-                    fadeOut(motion.tween(PrismMotion.Fast))
+                if (motion.enabled) {
+                    (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
+                        .using(SizeTransform { _, _ -> motion.defaultSpatial() })
+                } else {
+                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                }
             },
             modifier = Modifier.fillMaxSize().padding(padding),
             label = "shower-orders-state",
@@ -762,8 +772,12 @@ fun ElectricScreen(
                 targetState = phase,
                 contentKey = { it::class },
                 transitionSpec = {
-                    fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
-                        fadeOut(motion.tween(PrismMotion.Fast))
+                    if (motion.enabled) {
+                        (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
+                            .using(SizeTransform { _, _ -> motion.defaultSpatial() })
+                    } else {
+                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                    }
                 },
                 label = "electric-state",
             ) { phaseState ->
@@ -1246,8 +1260,12 @@ fun UsageDetailScreen(
                 targetState = phase,
                 contentKey = { it::class },
                 transitionSpec = {
-                    fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
-                        fadeOut(motion.tween(PrismMotion.Fast))
+                    if (motion.enabled) {
+                        (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
+                            .using(SizeTransform { _, _ -> motion.defaultSpatial() })
+                    } else {
+                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                    }
                 },
                 modifier = Modifier.fillMaxWidth(),
                 label = "electric-usage-state",
@@ -1402,7 +1420,7 @@ fun UsageDetailScreen(
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .animateContentSize(motion.tween(PrismMotion.Quick)),
+                                .animateContentSize(motion.defaultSpatial()),
                         ) {
                         PrismRecordTable(
                             entries = visible.map { d ->

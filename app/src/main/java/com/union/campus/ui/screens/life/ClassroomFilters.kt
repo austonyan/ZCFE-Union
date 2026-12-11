@@ -50,7 +50,6 @@ import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCheckMark
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismSnapSheet
@@ -308,7 +307,7 @@ internal fun SectionFilterSheet(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .animateContentSize(motion.tween(PrismMotion.Quick))
+                .animateContentSize(motion.defaultSpatial())
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -405,7 +404,7 @@ internal fun BuildingFilterSheet(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .animateContentSize(motion.tween(PrismMotion.Quick))
+                .animateContentSize(motion.defaultSpatial())
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

@@ -55,7 +55,6 @@ import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismRefreshButton
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismMessageTone
@@ -340,7 +339,7 @@ fun DeviceDetailScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 // 预约卡/提示条出现或消失时整页高度平滑让位，避免下方内容被硬顶一下。
-                .animateContentSize(motion.tween(PrismMotion.Quick))
+                .animateContentSize(motion.defaultSpatial())
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

@@ -4,6 +4,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -131,7 +134,7 @@ fun ElectricBarChart(
     val chartSummary = electricChartSummary(bars, valueSuffix, valueFormat, activeIndex) +
         if (tableExpanded) "，数据表已展开" else "，下方可展开数据表"
 
-    Column(modifier.fillMaxWidth().animateContentSize(motion.tween(PrismMotion.Quick))) {
+    Column(modifier.fillMaxWidth().animateContentSize(motion.defaultSpatial())) {
         // 视觉部分（柱高、轴标签、数值标签）对读屏只报一句汇总：
         // 逐条数据交给下面的数据表，避免 30 根柱子各念一遍。
         Column(
@@ -200,8 +203,12 @@ fun ElectricBarChart(
                                     AnimatedContent(
                                         targetState = electricChartValue(bar.value, valueSuffix, valueFormat),
                                         transitionSpec = {
-                                            fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
-                                                fadeOut(motion.tween(PrismMotion.Fast))
+                                            if (motion.enabled) {
+                                                (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
+                                                    .using(SizeTransform { _, _ -> motion.defaultSpatial() })
+                                            } else {
+                                                (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                                            }
                                         },
                                         modifier = Modifier.fillMaxWidth(),
                                         label = "electric-bar-value",
@@ -232,24 +239,24 @@ fun ElectricBarChart(
                                 val tint by animateColorAsState(
                                     targetValue = if (activeIndex == index) barColor
                                     else barColor.withAlpha(inactiveBarAlpha),
-                                    animationSpec = motion.tween(PrismMotion.Quick),
+                                    animationSpec = motion.defaultEffects(),
                                     label = "electric-bar-color",
                                 )
-                                LaunchedEffect(target) {
+                                LaunchedEffect(target, motion) {
                                     // 仅首次入场逐根生长；切换用量/费用时直接平滑过渡。
-                                    // 规格统一经 rememberPrismMotion()：系统减少动效时退化为 snap。
+                                    // 柱高是 spatial 规格；配置变化取消旧动画，关闭动效时立即 snap。
                                     val firstEntry = !entered
                                     entered = true
                                     if (motion.enabled && firstEntry && index > 0) {
                                         // 首次入场的柱间错峰：步进统一走 PrismMotion.ChartStagger，
-                                        // 数据切换沿用当前柱体动画，不再重复等待。
+                                        // 这是等待多久的时长语义，不入格；数据切换不再重复等待。
                                         kotlinx.coroutines.delay(
                                             (index.toLong() * PrismMotion.ChartStagger).coerceAtMost(180L),
                                         )
                                     }
                                     animation.animateTo(
                                         targetValue = target,
-                                        animationSpec = motion.springSmooth(),
+                                        animationSpec = motion.defaultSpatial(),
                                     )
                                 }
                                 Box(

@@ -1,6 +1,7 @@
 package com.union.campus.ui.screens.life
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -53,7 +54,6 @@ import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismErrorState
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismSpec
@@ -363,7 +363,9 @@ fun FreeClassroomsScreen(
             AnimatedContent(
                 targetState = ClassroomQuery(dateIso, sectionFilters, buildingId),
                 transitionSpec = {
-                    PrismSpec.fadeThrough(motion)
+                    PrismSpec.fadeThrough(motion).using(
+                        if (motion.enabled) SizeTransform { _, _ -> motion.defaultSpatial() } else null,
+                    )
                 },
                 modifier = Modifier
                     .weight(1f)
@@ -427,7 +429,7 @@ fun FreeClassroomsScreen(
                 Column(
                     Modifier
                         .fillMaxSize()
-                        .animateContentSize(motion.tween(PrismMotion.Quick)),
+                        .animateContentSize(motion.defaultSpatial()),
                 ) {
                     // 汇总说明成功查询范围：部分失败时仍能看出哪些楼栋已经查过。
                     if (targetBuildings.isNotEmpty() && (awaiting || shownFailures.isNotEmpty())) {

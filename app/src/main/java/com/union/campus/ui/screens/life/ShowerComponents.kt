@@ -1,6 +1,9 @@
 package com.union.campus.ui.screens.life
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -49,7 +52,6 @@ import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismLoadingIndicator
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSnapSheet
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismValueChip
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.IconBadge
@@ -196,8 +198,12 @@ internal fun ShowerLocationSheet(
                 targetState = editLevel,
                 contentKey = { it },
                 transitionSpec = {
-                    fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
-                        fadeOut(motion.tween(PrismMotion.Fast))
+                    if (motion.enabled) {
+                        (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
+                            .using(SizeTransform { _, _ -> motion.defaultSpatial() })
+                    } else {
+                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                    }
                 },
                 label = "shower-location-level",
             ) { level ->
@@ -366,12 +372,12 @@ internal fun DeviceCard(
     val statusText = showerDeviceStatusText(if (reservedByMe) 2 else device.state)
     val bg by animateColorAsState(
         targetValue = targetBadgeBg,
-        animationSpec = motion.tween(PrismMotion.Standard),
+        animationSpec = motion.defaultEffects(),
         label = "device-bg",
     )
     val onBg by animateColorAsState(
         targetValue = targetBadgeTint,
-        animationSpec = motion.tween(PrismMotion.Standard),
+        animationSpec = motion.defaultEffects(),
         label = "device-content",
     )
     PrismCard(
