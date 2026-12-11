@@ -82,7 +82,6 @@ import com.union.campus.ui.prism.PrismCorner
 import com.union.campus.ui.prism.PrismGpaRuler
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismRecordEntry
 import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRefreshButton
@@ -463,7 +462,7 @@ private fun SemesterRow(
     val motion = rememberPrismMotion()
     val arrowAngle by animateFloatAsState(
         targetValue = if (pickerOpen) 180f else 0f,
-        animationSpec = motion.spec(PrismMotion.springSmooth<Float>()),
+        animationSpec = motion.defaultSpatial(),
         label = "grades-semester-arrow",
     )
     Column(
@@ -610,13 +609,13 @@ private fun GradesContent(
         val interaction = remember { MutableInteractionSource() }
         val arrowAngle by animateFloatAsState(
             targetValue = if (expanded) 0f else -90f,
-            animationSpec = motion.spec(PrismMotion.springSmooth<Float>()),
+            animationSpec = motion.defaultSpatial(),
             label = "grades-group-arrow",
         )
         Column(
             Modifier
                 .fillMaxWidth()
-                .animateContentSize(motion.tween(PrismMotion.Quick))
+                .animateContentSize(motion.defaultSpatial())
                 .padding(horizontal = 16.dp),
         ) {
             SectionHeader(

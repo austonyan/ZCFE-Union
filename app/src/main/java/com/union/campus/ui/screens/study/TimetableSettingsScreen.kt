@@ -1,6 +1,8 @@
 package com.union.campus.ui.screens.study
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -51,7 +53,6 @@ import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismButton
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismRecordEntry
 import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRow
@@ -171,10 +172,12 @@ fun TimetableSettingsScreen(
                 targetState = semesterCardContent,
                 contentKey = { it::class },
                 transitionSpec = {
-                    (fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
-                        fadeOut(motion.tween(PrismMotion.Fast))).using(
-                        SizeTransform { _, _ -> motion.tween(PrismMotion.Quick) },
-                    )
+                    if (motion.enabled) {
+                        (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
+                            .using(SizeTransform { _, _ -> motion.defaultSpatial() })
+                    } else {
+                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                    }
                 },
                 label = "semester-list-state",
             ) { content ->

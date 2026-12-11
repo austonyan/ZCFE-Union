@@ -55,7 +55,6 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCorner
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRefreshButton
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRow
@@ -92,7 +91,7 @@ fun CourseDetailScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .animateContentSize(motion.tween(PrismMotion.Quick))
+                .animateContentSize(motion.defaultSpatial())
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -279,7 +278,7 @@ fun GradeDetailScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .animateContentSize(motion.tween(PrismMotion.Quick))
+                .animateContentSize(motion.defaultSpatial())
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

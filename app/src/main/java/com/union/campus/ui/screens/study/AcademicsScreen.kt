@@ -56,7 +56,6 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCorner
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismGroupedList
@@ -296,7 +295,7 @@ fun AcademicsScreen(
             }
         }
 
-        Column(Modifier.animateContentSize(motion.tween(PrismMotion.Quick))) {
+        Column(Modifier.animateContentSize(motion.defaultSpatial())) {
             if (notices.isNotEmpty()) {
                 PrismSection(
                     title = "最近通知",

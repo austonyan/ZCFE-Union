@@ -677,8 +677,8 @@ fun TimetableScreen(
                         // 相邻滑页与周数据回填不另播整屏动画，只有显式跳周才换键。
                         contentKey = { it.transitionToken },
                         transitionSpec = {
-                            (fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
-                                fadeOut(motion.tween(PrismMotion.Fast))).using(null)
+                            (fadeIn(motion.defaultEffects()) togetherWith
+                                fadeOut(motion.fastEffects())).using(null)
                         },
                         label = "timetable-week-jump",
                         modifier = Modifier.fillMaxSize(),

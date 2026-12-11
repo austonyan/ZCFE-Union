@@ -3,6 +3,9 @@ package com.union.campus.ui.screens.study
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -75,7 +78,6 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismLoadingBlock
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRefreshButton
@@ -308,8 +310,12 @@ fun EvaluationScreen(
                     targetState = currentCourse,
                     contentKey = { it?.courseKey ?: "evaluation-list" },
                     transitionSpec = {
-                        fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
-                            fadeOut(motion.tween(PrismMotion.Fast))
+                        if (motion.enabled) {
+                            (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
+                                .using(SizeTransform { _, _ -> motion.defaultSpatial() })
+                        } else {
+                            (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                        }
                     },
                     label = "evaluation-list-form",
                     modifier = Modifier.fillMaxWidth().weight(1f),
@@ -429,8 +435,12 @@ fun EvaluationScreen(
                                 targetState = formState,
                                 contentKey = { it::class },
                                 transitionSpec = {
-                                    fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
-                                        fadeOut(motion.tween(PrismMotion.Fast))
+                                    if (motion.enabled) {
+                                        (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
+                                            .using(SizeTransform { _, _ -> motion.defaultSpatial() })
+                                    } else {
+                                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                                    }
                                 },
                                 label = "evaluation-form-state",
                             ) { state ->
@@ -492,10 +502,10 @@ fun EvaluationScreen(
             }
             AnimatedVisibility(
                 visible = showSubmitBar,
-                enter = fadeIn(motion.tween(PrismMotion.Fast)) +
-                    expandVertically(motion.spec(PrismMotion.springSmooth())),
-                exit = fadeOut(motion.tween(PrismMotion.Fast)) +
-                    shrinkVertically(motion.spec(PrismMotion.springSmooth())),
+                enter = fadeIn(motion.fastEffects()) +
+                    expandVertically(motion.defaultSpatial()),
+                exit = fadeOut(motion.fastEffects()) +
+                    shrinkVertically(motion.defaultSpatial()),
             ) {
                 EvaluationSubmitBar(
                     validation = draftValidation,
