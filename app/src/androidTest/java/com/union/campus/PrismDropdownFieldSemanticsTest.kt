@@ -16,15 +16,18 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocusable
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -35,8 +38,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.union.campus.ui.prism.PrismDropdownField
 import com.union.campus.ui.theme.UnionTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -107,7 +108,7 @@ class PrismDropdownFieldSemanticsTest {
     }
 
     @Test
-    fun nativeSingleSelection_keepsExpandedStateReadable_andTargetsAt320dpWithTwoTimesFont() {
+    fun nativeSingleSelection_exposesPopupSelectionAndDismissal_andTargetsAt320dpWithTwoTimesFont() {
         val options = listOf("早间作息", "晚间作息")
         var selected by mutableStateOf(options.first())
         val selections = mutableListOf<Int>()
@@ -127,32 +128,42 @@ class PrismDropdownFieldSemanticsTest {
         }
         val anchor = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList)
         val radio = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
-        val closedDescription = composeRule.onNode(anchor).fetchSemanticsNode()
-            .config[SemanticsProperties.StateDescription]
-        assertTrue(closedDescription.isNotBlank())
-        composeRule.onNode(anchor).assertHeightIsAtLeast(48.dp).performClick()
-        val expandedDescription = composeRule.onNode(anchor).fetchSemanticsNode()
-            .config[SemanticsProperties.StateDescription]
-        assertTrue(expandedDescription.isNotBlank())
-        assertNotEquals(closedDescription, expandedDescription)
+        val group = SemanticsMatcher.expectValue(SemanticsProperties.SelectableGroup, Unit)
+        // M3 PrimaryNotEditable exposes DropdownList + click, not the StateDescription supplied
+        // only to SecondaryEditable. Verify expansion through the actual popup/menu semantics.
+        composeRule.onNode(isPopup()).assertDoesNotExist()
+        composeRule.onAllNodes(group).assertCountEquals(0)
+        composeRule.onAllNodes(radio).assertCountEquals(0)
+        composeRule.onNode(anchor).assert(hasText("早间作息")).assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.onNode(isPopup()).assertIsDisplayed()
+        composeRule.onNode(group).assert(hasAnyAncestor(isPopup())).assertIsDisplayed()
         composeRule.onAllNodes(radio).assertCountEquals(2)
         options.forEach { option ->
             composeRule.onNode(hasText(option) and radio)
+                .assert(hasAnyAncestor(group)).assert(hasAnyAncestor(isPopup())).assertIsDisplayed()
                 .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
         }
         composeRule.onNode(hasText("早间作息") and radio).assertIsSelected()
         composeRule.onNode(hasText("晚间作息") and radio).assertIsNotSelected().performClick()
         composeRule.runOnIdle { assertEquals(listOf(1), selections) }
+        composeRule.onNode(isPopup()).assertDoesNotExist()
+        composeRule.onAllNodes(group).assertCountEquals(0)
         composeRule.onAllNodes(radio).assertCountEquals(0)
         composeRule.onNode(anchor).assert(hasText("晚间作息"))
-        assertEquals(closedDescription, composeRule.onNode(anchor).fetchSemanticsNode()
-            .config[SemanticsProperties.StateDescription])
         // Reopening must expose exactly the new selection, not a stale manually drawn checkmark.
         composeRule.onNode(anchor).performClick()
+        composeRule.onNode(isPopup()).assertIsDisplayed()
+        composeRule.onNode(group).assert(hasAnyAncestor(isPopup())).assertIsDisplayed()
+        composeRule.onAllNodes(radio).assertCountEquals(2)
         composeRule.onNode(hasText("晚间作息") and radio).assertIsSelected()
         composeRule.onNode(hasText("早间作息") and radio).assertIsNotSelected()
         composeRule.onAllNodes(radio and isFocusable()).assertCountEquals(2)
-        composeRule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.SelectableGroup, Unit))
-            .assertCountEquals(1)
+        // The anchor also collapses an open menu without selecting again or changing its value.
+        composeRule.onNode(anchor).performClick()
+        composeRule.onNode(isPopup()).assertDoesNotExist()
+        composeRule.onAllNodes(group).assertCountEquals(0)
+        composeRule.onAllNodes(radio).assertCountEquals(0)
+        composeRule.onNode(anchor).assert(hasText("晚间作息"))
+        composeRule.runOnIdle { assertEquals(listOf(1), selections) }
     }
 }
