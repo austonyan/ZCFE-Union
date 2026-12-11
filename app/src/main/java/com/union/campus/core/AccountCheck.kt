@@ -25,6 +25,10 @@ data class AccountCheck(
     val state: AccountCheckState,
     /** 失败时的可读原因，例如「网络连接失败，请检查网络并重试」。 */
     val detail: String? = null,
+    /** 电费只验证本地可信来源；接口可达不代表无鉴权上游认证了本人。 */
+    val identityVerified: Boolean? = null,
+    val serviceReachable: Boolean? = null,
+    val hasBoundRooms: Boolean? = null,
 ) {
     val isOk: Boolean get() = state == AccountCheckState.OK
 }

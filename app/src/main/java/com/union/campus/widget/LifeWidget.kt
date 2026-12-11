@@ -136,7 +136,7 @@ private fun ElectricCard(electric: WidgetElectric?, modifier: GlanceModifier) {
                 Spacer(modifier = GlanceModifier.height(3.dp))
             }
             Text(
-                text = formatWidgetTodayUse(electric.todayUse),
+                text = if (electric.kwhValue == null) "余额未知，打开应用同步" else formatWidgetTodayUse(electric.todayUse) + "（未结算）",
                 style = textStyleSecondary(9.sp),
                 maxLines = 1,
             )

@@ -82,6 +82,7 @@ import com.union.campus.domain.CourseCell
 import com.union.campus.domain.CourseScheduleInfo
 import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.ElectricLowState
+import com.union.campus.domain.ElectricNumbers
 import com.union.campus.domain.ElectricStats
 import com.union.campus.domain.MorningSlot
 import com.union.campus.domain.SemesterCalc
@@ -178,6 +179,7 @@ fun TodayScreen(
     // ---- 每个来源独立的状态：未绑定 / 加载中 / 就绪 / 失败 + 数据 + 最近成功时间 + 原因 ----
     var timetable by remember { mutableStateOf(TodaySource<TimetableData>()) }
     var electricBalance by remember { mutableStateOf(TodaySource<ElectricBalance>()) }
+    var electricIdentity by remember { mutableStateOf<String?>(null) }
     var showerArea by remember { mutableStateOf(TodaySource<ShowerArea>()) }
     var xxtSource by remember { mutableStateOf(TodaySource<XxtHomeworkSnapshot>()) }
     // 初值显式标 loading：未加载时不能显示成“暂无待办”。
@@ -226,9 +228,20 @@ fun TodayScreen(
      * 开屏先用落盘余额顶上去（即使已过 TTL，也带“最近成功时间”展示），再按 TTL 决定要不要联网。
      */
     suspend fun loadElectric(force: Boolean): LoadOutcome {
+        val identity = withContext(Dispatchers.IO) { electric.verifiedIdentityKey() }
+        if (identity != electricIdentity) {
+            electricBalance = TodaySource()
+            electricIdentity = identity
+        }
+        val cachedRoom = withContext(Dispatchers.IO) { electric.cachedRoom() }
+        if (electricBalance.data?.roomVerify != cachedRoom?.roomVerify) {
+            electricBalance = TodaySource()
+        }
         if (!force && electricBalance.data == null) {
             val cached = withContext(Dispatchers.IO) {
-                electric.cachedFirstRoom()?.let { room -> electric.cachedBalance(room.roomVerify) }
+                cachedRoom?.let { room -> electric.cachedBalance(room.roomVerify) ?: ElectricBalance(
+                    room.roomVerify, room.fullName, "", "", "", fetchedAt = 0L,
+                ) }
             }
             if (cached != null) {
                 electricBalance = TodaySource(TodaySourceStatus.Ready, cached, cached.fetchedAt)
@@ -242,15 +255,18 @@ fun TodayScreen(
                 electricBalance = electricBalance.copy(status = TodaySourceStatus.Unbound, error = "")
                 return@runCatching LoadOutcome.NotAttempted
             }
-            // 与电费页、用量明细共用同一条选房规则：优先有效的 lastElectricRoom，失效才回退第一间。
+            // 与电费页、用量明细共用主体绑定的当前选择，失效才回退第一间。
             val room = electric.resolveRoom(forceRefresh = force)
             if (room == null) {
-                electricBalance = electricBalance.copy(status = TodaySourceStatus.Unbound, error = "")
+                electricBalance = TodaySource(status = TodaySourceStatus.Unbound)
                 return@runCatching LoadOutcome.NotAttempted
             }
+            if (electricBalance.data?.roomVerify != room.roomVerify) {
+                electricBalance = TodaySource(status = TodaySourceStatus.Loading)
+            }
             val balance = electric.balance(room.roomVerify, forceRefresh = force)
-                ?: throw AppError.Upstream(userMessage = "电费余额未返回，请稍后重试")
-            electricBalance = TodaySource(TodaySourceStatus.Ready, balance, System.currentTimeMillis())
+                ?: ElectricBalance(room.roomVerify, room.fullName, "", "", "", fetchedAt = 0L)
+            electricBalance = TodaySource(TodaySourceStatus.Ready, balance, balance.fetchedAt)
             LoadOutcome.Success
         }
         return result.getOrElse {
@@ -339,6 +355,7 @@ fun TodayScreen(
         }
         if (loadedWeek == 0 || (weekNow > 0 && loadedWeek != weekNow)) loadTimetable(force = false)
         loadTodos(refresh = false)
+        loadElectric(force = false)
         loadXxt()
     }
 
@@ -1312,7 +1329,9 @@ private fun TodayLifeSection(
                         balance != null -> {
                             buildString {
                                 if (low) append("剩余电量低于 $lowElectricThreshold 度 · 及时充值 · ")
+                                if (ElectricLowState.of(balance, lowElectricThreshold) == ElectricLowState.State.UNKNOWN) append("余额未知/待同步 · ")
                                 append(formatWidgetTodayUse(todayKwhText(balance.todayUse)))
+                                append("（未结算）")
                             }
                         }
                         electricLoading -> "正在读取余额"
@@ -1750,11 +1769,7 @@ private fun todaySectionsText(raw: String): String? {
 }
 
 /** 度数保留一位小数；缺失或不可解析时保留单位前的占位，不把未知量冒充 0。 */
-private fun todayKwhText(value: String?): String = value
-    ?.trim()
-    ?.replace(",", "")
-    ?.toDoubleOrNull()
-    ?.takeIf { it.isFinite() }
+private fun todayKwhText(value: String?): String = ElectricNumbers.value(value)
     ?.let { ElectricStats.formatKwh(it) }
     ?: "—"
 

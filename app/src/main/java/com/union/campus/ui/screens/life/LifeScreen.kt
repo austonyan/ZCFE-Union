@@ -35,6 +35,8 @@ import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.ElectricLowState
 import com.union.campus.domain.ElectricStats
+import com.union.campus.domain.ElectricNumbers
+import com.union.campus.domain.ElectricNumber
 import com.union.campus.domain.ShowerArea
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.pageWidth
@@ -81,12 +83,18 @@ fun LifeScreen(
     val lowThreshold by settings.lowElectricThreshold.collectAsState(initial = ElectricLowState.DefaultThreshold)
 
     var electricState by remember { mutableStateOf<SourceState<ElectricBalance>>(SourceState.Loading) }
+    var loadedElectricIdentity by remember { mutableStateOf<String?>(null) }
     var showerState by remember { mutableStateOf<SourceState<ShowerArea>>(SourceState.Loading) }
     var refreshing by remember { mutableStateOf(false) }
     val initialLoading = electricState is SourceState.Loading || showerState is SourceState.Loading
 
     /** 电费：未绑定给绑定引导；已绑定失败时保留上一次成功的数据，只在没有数据时落到失败态。 */
     suspend fun loadElectric(force: Boolean): Result<*>? {
+        val identity = withContext(Dispatchers.IO) { electric.verifiedIdentityKey() }
+        if (identity != loadedElectricIdentity) {
+            electricState = SourceState.Loading
+            loadedElectricIdentity = identity
+        }
         // 凭证读取要解密文件，放 IO 上做，不在组合/主线程路径里读盘。
         val bound = runCatching { withContext(Dispatchers.IO) { electric.isBound() } }
         // 凭证本身读不出来是失败，不能当成「未绑定」去推绑定引导。
@@ -98,9 +106,21 @@ fun LifeScreen(
             electricState = SourceState.Unbound
             return null
         }
-        val previous = (electricState as? SourceState.Ready)?.data
+        var previous = (electricState as? SourceState.Ready)?.data
+        val cachedRoom = withContext(Dispatchers.IO) { electric.cachedRoom() }
+        if (previous?.roomVerify != cachedRoom?.roomVerify) {
+            previous = null
+            electricState = SourceState.Loading
+        }
         val result = runCatching {
-            electric.rooms(force).firstOrNull()?.let { electric.balance(it.roomVerify, force) }
+            val room = electric.resolveRoom(force) ?: return@runCatching null
+            if (previous?.roomVerify != room.roomVerify) {
+                previous = null
+                electricState = SourceState.Loading
+            }
+            electric.balance(room.roomVerify, force) ?: ElectricBalance(
+                room.roomVerify, room.fullName, "", "", "", fetchedAt = 0L,
+            )
         }
         electricState = result.fold(
             onSuccess = { balance ->
@@ -299,7 +319,8 @@ private fun ElectricServiceCard(
 
         is SourceState.Ready -> {
             val b = cardState.data
-            val low = ElectricLowState.isLow(b, lowThreshold)
+            val state = ElectricLowState.of(b, lowThreshold)
+            val low = state == ElectricLowState.State.LOW
             // 正常态用中性卡面 + 主色强调；低余额时整卡保留告警色。
             val container = if (low) PrismStatus.warningContainer() else surfaceColorOf(SurfaceLevel.Card)
             val onContainer = if (low) PrismStatus.onWarningContainer() else MaterialTheme.colorScheme.onSurface
@@ -311,13 +332,18 @@ private fun ElectricServiceCard(
                 location = roomName,
                 value = formatElectricKwh(b.kwh),
                 detail = buildString {
-                    if (days != "—") append("预计可用 $days 天 · ")
+                    if (days != "—") append("预计可用 $days 天（近7个完整日） · ")
                     append("今日 ${formatElectricKwh(b.todayUse)}")
-                    if (todayCost != null) append(" · 估算 ¥${ElectricStats.formatMoney(todayCost)}")
-                    if (b.price.isNotBlank()) append(" · 单价 ${formatElectricUnitPrice(b.price)}")
+                    append("（未结算）")
+                    if (todayCost != null) append(" · 按当前单价估算 ¥${ElectricStats.formatMoney(todayCost)}")
+                    if (ElectricStats.unitPrice(b) != null) append(" · 单价 ${formatElectricUnitPrice(b.price)}")
                 },
                 icon = Icons.Rounded.Bolt,
-                status = if (low) "剩余电量低于 $lowThreshold 度" else null,
+                status = when (state) {
+                    ElectricLowState.State.LOW -> "剩余电量低于 $lowThreshold 度"
+                    ElectricLowState.State.NORMAL -> null
+                    ElectricLowState.State.UNKNOWN -> if (ElectricNumbers.parse(b.kwh) == ElectricNumber.Invalid) "余额解析失败，状态未知" else "余额待同步，状态未知"
+                },
                 statusIcon = Icons.Rounded.WarningAmber,
                 onClick = onOpen,
                 container = container,
@@ -433,14 +459,7 @@ private class RefreshOutcome {
     }
 }
 
-/** 预计可用天数：余额 ÷ 近 7 日日均（估算）。 */
+/** 与首页同一预测门槛：截至昨日的七个完整自然日，不兜底本周或今日值。 */
 fun estimateDays(balance: ElectricBalance): String {
-    val kwh = balance.kwh.toDoubleOrNull() ?: return "—"
-    val uses = balance.weekUseList.takeLast(7).mapNotNull { it.use.toDoubleOrNull() }
-    if (uses.isEmpty()) {
-        val today = balance.todayUse.toDoubleOrNull() ?: return "—"
-        return if (today > 0) "%.0f".format(kwh / today) else "—"
-    }
-    val avg = uses.average()
-    return if (avg > 0) "%.0f".format(kwh / avg) else "—"
+    return ElectricStats.prediction(balance)?.availableDays?.let { "%.0f".format(it) } ?: "—"
 }

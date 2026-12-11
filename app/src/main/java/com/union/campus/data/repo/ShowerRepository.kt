@@ -112,14 +112,13 @@ class ShowerRepository constructor(
         val serviceHost = parse.str(data, "service_host", "serviceHost")
         if (token.isBlank()) throw AppError.BadCredentials(AppError.Module.SHOWER, "登录响应缺少 token")
         client.updateToken(token, serviceHost.takeIf { it.isNotBlank() })
-        val cred = credentials.load().copy(
+        credentials.update { it.copy(
             showerMobile = mobile,
             showerToken = token,
             showerServiceHost = serviceHost,
             showerUid = uid,
             showerPassword = password,
-        )
-        credentials.save(cred)
+        ) }
         rememberDefaultArea(data)
         _sessionState.value = SessionState.VALID
     }
@@ -136,9 +135,7 @@ class ShowerRepository constructor(
         val serviceHost = parse.str(data, "service_host", "serviceHost")
         if (token.isBlank()) throw AppError.BadCredentials(AppError.Module.SHOWER, "验证码登录响应缺少 token")
         client.updateToken(token, serviceHost.takeIf { it.isNotBlank() })
-        credentials.save(
-            credentials.load().copy(showerMobile = mobile, showerToken = token, showerServiceHost = serviceHost, showerUid = uid),
-        )
+        credentials.update { it.copy(showerMobile = mobile, showerToken = token, showerServiceHost = serviceHost, showerUid = uid) }
         rememberDefaultArea(data)
         _sessionState.value = SessionState.VALID
     }
@@ -162,8 +159,7 @@ class ShowerRepository constructor(
 
     suspend fun logout() {
         client.clear()
-        val cred = credentials.load().copy(showerMobile = "", showerToken = "", showerServiceHost = "", showerUid = "")
-        credentials.save(cred)
+        credentials.update { it.copy(showerMobile = "", showerToken = "", showerServiceHost = "", showerUid = "") }
         settings.setShowerSelection("", "", "", "", "", "")
         _sessionState.value = SessionState.NOT_BOUND
         _activeSession.value = null

@@ -1,5 +1,8 @@
 package com.union.campus.ui.screens.me
 
+import com.union.campus.data.remote.electric.electricSetupDescription
+import com.union.campus.data.remote.electric.hasConfirmedElectricRoom
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
@@ -124,7 +127,7 @@ fun CredentialsCenterScreen(
                     ServiceLocator.jwRepository.logout()
                     ServiceLocator.xxtRepository.logout()
                     ServiceLocator.showerRepository.logout()
-                    ServiceLocator.electricRepository.unbindAccount()
+                    ServiceLocator.electricRepository.clearLocalAccount()
                     ServiceLocator.entities.removeAll()
                     onLogoutAll()
                 }
@@ -158,7 +161,7 @@ fun CredentialsCenterScreen(
                             AccountPlatform.Jw -> ServiceLocator.jwRepository.logout()
                             AccountPlatform.Xxt -> ServiceLocator.xxtRepository.logout()
                             AccountPlatform.Shower -> ServiceLocator.showerRepository.logout()
-                            AccountPlatform.Electric -> ServiceLocator.electricRepository.unbindAccount()
+                            AccountPlatform.Electric -> ServiceLocator.electricRepository.clearLocalAccount()
                         }
                         refreshCred()
                         messenger.success(
@@ -183,7 +186,7 @@ fun CredentialsCenterScreen(
         AccountPlatform.Jw to cred.jwStudentNo.isNotBlank(),
         AccountPlatform.Xxt to cred.xxtAccount.isNotBlank(),
         AccountPlatform.Shower to cred.showerToken.isNotBlank(),
-        AccountPlatform.Electric to cred.electricAccount.isNotBlank(),
+        AccountPlatform.Electric to cred.hasConfirmedElectricRoom(),
     )
 
     // 补绑/首次绑定成功后：如果提醒开着却还没拿到系统通知权限，自动申请一次。
@@ -271,7 +274,7 @@ fun CredentialsCenterScreen(
                 platform = AccountPlatform.Electric,
                 icon = Icons.Outlined.Bolt,
                 bound = bound.getValue(AccountPlatform.Electric),
-                accountLine = maskedAccountOrNull(cred.electricAccount),
+                accountLine = cred.electricSetupDescription(),
                 purpose = "用于查询本人宿舍余额与用量",
                 state = health.stateOf(AccountPlatform.Electric),
                 actionLabel = if (bound.getValue(AccountPlatform.Electric)) "重新绑定" else "绑定",
@@ -443,7 +446,7 @@ private fun CheckResultRow(
                 animationSpec = motion.tween(PrismMotion.Fast),
                 label = "check-result-state",
             ) { current ->
-                CheckResultTrailing(current, bound, detail)
+                CheckResultTrailing(current, bound, detail, showElectricDetail = platform == AccountPlatform.Electric)
             }
         }
         if (stacked) {
@@ -466,7 +469,12 @@ private fun CheckResultRow(
 }
 
 @Composable
-private fun CheckResultTrailing(state: AccountCheckUi, bound: Boolean, detail: String?) {
+private fun CheckResultTrailing(state: AccountCheckUi, bound: Boolean, detail: String?, showElectricDetail: Boolean = false) {
+    // 电费的“本机主体证据 / 接口可达 / 有无房间”是三个不同事实，不能压成“正常/未绑定”。
+    if (showElectricDetail && state != AccountCheckUi.Checking && !detail.isNullOrBlank()) {
+        Text(detail, style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
     // 未绑定优先：退出后旧结论不再显示，避免「正常 / 登录已失效」误导。
     if (!bound) {
         Text(

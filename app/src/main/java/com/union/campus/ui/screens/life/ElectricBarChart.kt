@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -87,7 +88,7 @@ fun ElectricBarChart(
 ) {
     if (bars.isEmpty()) {
         Text(
-            "暂无用量数据",
+            "暂无有效记录（缺日或异常不补零）",
             style = footnoteStyle(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = modifier,
@@ -281,6 +282,7 @@ fun ElectricBarChart(
             onClick = { tableExpanded = !tableExpanded },
             modifier = Modifier
                 .align(Alignment.End)
+                .testTag("electric-chart-table-toggle")
                 .semantics { stateDescription = if (tableExpanded) "已展开" else "已收起" },
         ) {
             Text(if (tableExpanded) "收起数据表" else "展开数据表", maxLines = 1)

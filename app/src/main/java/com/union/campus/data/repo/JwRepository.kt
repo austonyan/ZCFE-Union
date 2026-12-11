@@ -6,6 +6,7 @@ import com.union.campus.core.AppError
 import com.union.campus.core.maskAccount
 import com.union.campus.core.toAccountCheck
 import com.union.campus.data.remote.jw.JwClient
+import com.union.campus.data.remote.electric.ElectricVerifiedIdentity
 import com.union.campus.data.store.CacheTtl
 import com.union.campus.data.store.CredentialStore
 import com.union.campus.data.store.EntityStore
@@ -74,7 +75,7 @@ class JwRepository constructor(
         return maskAccount(no).ifBlank { "未绑定" }
     }
 
-    /** 原始学号：仅用于绑定电费时带入，不展示。 */
+    /** 教务登录标识；不能以此 getter 或 studentRecord 的手输兜底作为电费身份证据。 */
     fun studentNo(): String = credentials.load().jwStudentNo
 
     fun restoreSession() {
@@ -107,12 +108,20 @@ class JwRepository constructor(
         val cookie = client.cookieJar.snapshot().firstOrNull {
             it.name == "JSESSIONID" && it.domain.endsWith("jw.zzife.edu.cn")
         } ?: client.cookieJar.snapshot().firstOrNull { it.name == "JSESSIONID" }
-        val cred = credentials.load().copy(
+        // 只有 client.login 完成 CAS 提交 + verifySession 后才建立证据。
+        // 不从 studentRecord 的 loginId 兜底、旧 Cookie 或旧 electricAccount 推断本人。
+        credentials.update { it.copy(
             jwStudentNo = studentNo,
             jwCookie = cookie?.value ?: "",
             jwPassword = password,
-        )
-        credentials.save(cred)
+            electricIdentity = ElectricVerifiedIdentity(
+                subject = studentNo,
+                source = ElectricVerifiedIdentity.SOURCE,
+                verifiedAt = System.currentTimeMillis(),
+                ruleVersion = ElectricVerifiedIdentity.RULE_VERSION,
+                generation = java.util.UUID.randomUUID().toString(),
+            ),
+        ) }
         client.studentNo = studentNo
         connected = true
         _sessionState.value = SessionState.VALID
@@ -123,7 +132,7 @@ class JwRepository constructor(
     }
 
     suspend fun logout() {
-        credentials.save(credentials.load().copy(jwStudentNo = "", jwCookie = "", jwPassword = ""))
+        credentials.update { it.copy(jwStudentNo = "", jwCookie = "", jwPassword = "", electricIdentity = null) }
         client.cookieJar.clear()
         store.removeByPrefix("jw.")
         settings.setCurrentSemesterDm("")

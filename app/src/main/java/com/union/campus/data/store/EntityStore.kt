@@ -9,7 +9,14 @@ import java.io.File
  * 实体缓存：JSON 文件落盘（filesDir/cache_data/），带 updatedAt 元数据。
  * 课表/成绩/考试/通知/洗浴区域/电费余额等读缓存统一走这里。
  */
-class EntityStore(private val context: Context) {
+interface EntityCache {
+    fun <T> read(key: String, serializer: KSerializer<T>): EntityStore.Entry<T>?
+    fun <T> write(key: String, serializer: KSerializer<T>, data: T)
+    fun remove(key: String)
+    fun removeByPrefix(prefix: String)
+}
+
+class EntityStore(private val context: Context) : EntityCache {
 
     private val dir: File by lazy {
         File(context.filesDir, "cache_data").apply { mkdirs() }
@@ -19,7 +26,7 @@ class EntityStore(private val context: Context) {
     /** 缓存条目：payload + 更新时间。 */
     data class Entry<T>(val data: T, val updatedAt: Long)
 
-    fun <T> read(key: String, serializer: KSerializer<T>): Entry<T>? = try {
+    override fun <T> read(key: String, serializer: KSerializer<T>): Entry<T>? = try {
         val file = fileFor(key)
         if (!file.exists()) return null
         val text = file.readText()
@@ -32,7 +39,7 @@ class EntityStore(private val context: Context) {
         null
     }
 
-    fun <T> write(key: String, serializer: KSerializer<T>, data: T) {
+    override fun <T> write(key: String, serializer: KSerializer<T>, data: T) {
         try {
             val payload = json.encodeToString(serializer, data)
             // 手动拼包装避免类型擦除问题
@@ -43,7 +50,7 @@ class EntityStore(private val context: Context) {
         }
     }
 
-    fun remove(key: String) {
+    override fun remove(key: String) {
         fileFor(key).delete()
     }
 
@@ -52,7 +59,7 @@ class EntityStore(private val context: Context) {
     }
 
     /** 按模块前缀清理：key 形如 "jw.timetable.202620261"。 */
-    fun removeByPrefix(prefix: String) {
+    override fun removeByPrefix(prefix: String) {
         dir.listFiles()?.filter { it.name.startsWith(prefix) }?.forEach { it.delete() }
     }
 

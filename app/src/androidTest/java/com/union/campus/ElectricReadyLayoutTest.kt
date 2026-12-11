@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.union.campus.data.store.CredentialStore
+import com.union.campus.data.remote.electric.ElectricVerifiedIdentity
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.ElectricDayUse
@@ -35,7 +36,9 @@ class ElectricReadyLayoutTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val account = "202200448"
+    private val account = "layout-fixture"
+    private val generation = "layout-fixture-generation"
+    private val contextKey = "$account.$generation.7268.JBSWaterElecService"
     private val roomVerify = "rv-temp-1"
 
     @Test
@@ -43,9 +46,17 @@ class ElectricReadyLayoutTest {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         ServiceLocator.init(ctx)
         val original: CredentialStore.Credentials = ServiceLocator.credentials.load()
-        ServiceLocator.credentials.save(original.copy(electricAccount = account))
+        ServiceLocator.credentials.save(original.copy(
+            jwStudentNo = account,
+            electricAccount = account,
+            electricSelectedRoom = roomVerify,
+            electricIdentity = ElectricVerifiedIdentity(
+                account, ElectricVerifiedIdentity.SOURCE, 1L, ElectricVerifiedIdentity.RULE_VERSION, generation,
+            ),
+            electricPendingBindings = emptyList(),
+        ))
         ServiceLocator.entities.write(
-            "electric.rooms.$account",
+            "electric.rooms.$contextKey",
             ListSerializer(ElectricRoom.serializer()),
             listOf(ElectricRoom(roomVerify, "惠济校区_11#宿舍_3层_11330房间")),
         )
@@ -54,7 +65,7 @@ class ElectricReadyLayoutTest {
         val months = listOf("2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12")
             .mapIndexed { i, m -> ElectricMonthUse(m, "${120 + i * 40}") }
         ServiceLocator.entities.write(
-            "electric.balance.$roomVerify",
+            "electric.balance.$contextKey.$roomVerify",
             ElectricBalance.serializer(),
             ElectricBalance(
                 roomVerify = roomVerify,
@@ -70,7 +81,7 @@ class ElectricReadyLayoutTest {
             ),
         )
         runBlocking { ServiceLocator.settings.setLastElectricRoom(roomVerify) }
-        // rooms() 的缓存键取自 client.account，必须先把凭证同步进客户端
+        // 冷启动先解析可信主体；测试只喂该身份代数的离线缓存。
         ServiceLocator.electricRepository.restore()
 
         try {
@@ -100,8 +111,8 @@ class ElectricReadyLayoutTest {
             }
         } finally {
             ServiceLocator.credentials.save(original)
-            ServiceLocator.entities.remove("electric.rooms.$account")
-            ServiceLocator.entities.remove("electric.balance.$roomVerify")
+            ServiceLocator.entities.remove("electric.rooms.$contextKey")
+            ServiceLocator.entities.remove("electric.balance.$contextKey.$roomVerify")
         }
     }
 }

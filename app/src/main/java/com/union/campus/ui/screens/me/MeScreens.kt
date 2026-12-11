@@ -1,5 +1,8 @@
 package com.union.campus.ui.screens.me
 
+import com.union.campus.data.remote.electric.electricSetupDescription
+import com.union.campus.data.remote.electric.hasConfirmedElectricRoom
+
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -121,7 +124,7 @@ fun ProfileScreen(
         AccountPlatform.Jw to cred.jwStudentNo.isNotBlank(),
         AccountPlatform.Xxt to cred.xxtAccount.isNotBlank(),
         AccountPlatform.Shower to cred.showerToken.isNotBlank(),
-        AccountPlatform.Electric to cred.electricAccount.isNotBlank(),
+        AccountPlatform.Electric to cred.hasConfirmedElectricRoom(),
     )
     // 凭证变化（登录/退出/补绑后回到本页）即作废旧体检结论，避免徽标留着过期的「正常」。
     LaunchedEffect(cred) { health.onCredentialsChanged() }
@@ -238,7 +241,7 @@ fun ProfileScreen(
                 )
                 PrismRow(
                     title = AccountPlatform.Electric.label,
-                    subtitle = maskedAccountOrNull(cred.electricAccount),
+                    subtitle = cred.electricSetupDescription(),
                     leading = { IconBadge(Icons.Outlined.Bolt) },
                     trailing = {
                         AccountStatusPill(

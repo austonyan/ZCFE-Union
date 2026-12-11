@@ -2,6 +2,7 @@ package com.union.campus
 
 import com.union.campus.core.AppError
 import com.union.campus.data.remote.electric.ElectricClient
+import com.union.campus.data.remote.electric.ElectricRequestContext
 import com.union.campus.data.remote.shower.ShowerClient
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
@@ -37,9 +38,8 @@ class ShowerSmokeTest {
     @Test
     fun electricGateway_responds() = runBlocking {
         val client = ElectricClient()
-        client.account = "smoke"
         try {
-            client.getBindRooms()
+            client.request(ElectricRequestContext("smoke"), "getbindroom")
         } catch (e: AppError.Network) {
             println("electric network unreachable: ${e.userMessage}")
         } catch (e: AppError.Upstream) {

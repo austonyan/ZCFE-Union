@@ -49,4 +49,16 @@ class JwCookieJarTest {
             jar.loadForRequest("https://jw.zzife.edu.cn/".toHttpUrl()).map { it.value },
         )
     }
+
+    @Test
+    fun explicitLoginDropsOldJwIdentityButKeepsAuthserverCaptchaSession() {
+        val jar = UnionCookieJar()
+        jar.restore(listOf(
+            jsession("jw.zzife.edu.cn", "old-jw"),
+            jsession("authserver.zzife.edu.cn", "captcha-session"),
+        ))
+        jar.clearDomain("jw.zzife.edu.cn")
+        assertEquals(emptyList<Cookie>(), jar.loadForRequest("https://jw.zzife.edu.cn/frame/homes.html".toHttpUrl()))
+        assertEquals(listOf("captcha-session"), jar.loadForRequest("https://authserver.zzife.edu.cn/authserver/login".toHttpUrl()).map { it.value })
+    }
 }

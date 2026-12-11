@@ -99,20 +99,18 @@ class XxtRepository constructor(
         }
         client.login(name, password)
         client.checkLogin()
-        val cred = credentials.load().copy(
+        credentials.update { it.copy(
             xxtAccount = name,
             xxtPassword = if (remember) password else "",
             xxtCookies = client.exportCookies(),
-        )
-        credentials.save(cred)
+        ) }
         store.remove(KEY_SNAPSHOT)
         _sessionState.value = SessionState.VALID
     }
 
     fun logout() {
         client.clearSession()
-        val cred = credentials.load().copy(xxtAccount = "", xxtPassword = "", xxtCookies = "")
-        credentials.save(cred)
+        credentials.update { it.copy(xxtAccount = "", xxtPassword = "", xxtCookies = "") }
         store.remove(KEY_SNAPSHOT)
         store.remove(KEY_JOURNAL)
         _sessionState.value = SessionState.NOT_BOUND
@@ -120,8 +118,7 @@ class XxtRepository constructor(
 
     private fun persistSession() {
         runCatching {
-            val cred = credentials.load()
-            credentials.save(cred.copy(xxtCookies = client.exportCookies()))
+            credentials.update { it.copy(xxtCookies = client.exportCookies()) }
         }
     }
 

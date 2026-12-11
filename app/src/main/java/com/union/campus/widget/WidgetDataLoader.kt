@@ -2,6 +2,7 @@ package com.union.campus.widget
 
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.SemesterCalc
+import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.TimetableData
 import com.union.campus.domain.TimetableScheduleConfig
 import kotlinx.coroutines.flow.first
@@ -43,8 +44,10 @@ object WidgetDataLoader {
         // 电费：只读缓存（不看 TTL，宁旧勿空）；没绑定或没同步过则为 null。
         val (balance, threshold) = runCatching {
             val electric = ServiceLocator.electricRepository
-            val room = electric.cachedFirstRoom()
-            (room?.let { electric.cachedBalance(it.roomVerify) }) to
+            val room = electric.cachedRoom()
+            (room?.let { electric.cachedBalance(it.roomVerify) ?: ElectricBalance(
+                it.roomVerify, it.fullName, "", "", "", fetchedAt = 0L,
+            ) }) to
                 settings.lowElectricThreshold.first()
         }.getOrDefault(null to 20)
 

@@ -350,6 +350,8 @@ data class ElectricBalance(
     val lineStatus: String = "",
     val deviceName: String = "",
     val fetchedAt: Long,
+    // 预测只取截至昨日的最近七个完整自然日明细；旧缓存/本周 weekUseList 不能充当样本。
+    val recentCompleteDays: List<ElectricUsageDay> = emptyList(),
 )
 
 @Serializable
@@ -367,6 +369,8 @@ data class ElectricUsage(
     val total: String,
     val days: List<ElectricUsageDay>,
     val kind: String, // range / month
+    val startDate: String = "",
+    val endDate: String = "",
 )
 
 // ---------------- 我的 / 通用 ----------------

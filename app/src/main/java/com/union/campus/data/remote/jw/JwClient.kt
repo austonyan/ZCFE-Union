@@ -141,6 +141,9 @@ class JwClient(
      * @throws AppError.AuthExpired / Upstream 其它异常
      */
     suspend fun login(username: String, password: String, captcha: String = "") = withContext(Dispatchers.IO) {
+        // 丢弃旧教务域会话，防止 verifySession 误认旧账号；保留 authserver 验证码 Cookie。
+        // CAS 登录页若仍携带旧 SSO，fetchLoginPage 的重定向分支会另行清理。
+        cookieJar.clearDomain("jw.zzife.edu.cn")
         studentNo = username
         val (salt, execution) = try {
             fetchLoginPage()
@@ -446,6 +449,12 @@ class UnionCookieJar : CookieJar {
     }
 
     fun clear() = cookies.clear()
+
+    fun clearDomain(domain: String) {
+        cookies.removeAll {
+            it.domain == domain || it.domain.endsWith(".$domain") || (!it.hostOnly && domain.endsWith(".${it.domain}"))
+        }
+    }
 
     /**
      * 按 (name, domain, path) 覆盖。

@@ -3,6 +3,9 @@ package com.union.campus.data.store
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.util.AtomicFile
+import com.union.campus.data.remote.electric.ElectricPendingBinding
+import com.union.campus.data.remote.electric.ElectricVerifiedIdentity
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.security.KeyStore
@@ -15,7 +18,16 @@ import javax.crypto.spec.GCMParameterSpec
  * 凭证存储：AndroidKeyStore 生成 AES-GCM 密钥，凭证 JSON 加密后落盘。
  * 凭证不出设备（power.md §2.4 原则 4）。
  */
-class CredentialStore(private val context: Context) {
+interface CredentialAccess {
+    fun load(): CredentialStore.Credentials
+    fun save(credentials: CredentialStore.Credentials)
+    fun <T> withSnapshot(block: (CredentialStore.Credentials) -> T): T = synchronized(this) { block(load()) }
+    fun update(transform: (CredentialStore.Credentials) -> CredentialStore.Credentials) = synchronized(this) {
+        save(transform(load()))
+    }
+}
+
+class CredentialStore(private val context: Context) : CredentialAccess {
 
     @Serializable
     data class Credentials(
@@ -30,6 +42,9 @@ class CredentialStore(private val context: Context) {
         val electricAccount: String = "",
         val electricCustomerCode: String = "7268",
         val electricCommand: String = "JBSWaterElecService",
+        val electricIdentity: ElectricVerifiedIdentity? = null,
+        val electricSelectedRoom: String = "",
+        val electricPendingBindings: List<ElectricPendingBinding> = emptyList(),
         // 学习通（超星）：账号密码与会话 cookie 都只在本机 Keystore 加密保存
         val xxtAccount: String = "",
         val xxtPassword: String = "",
@@ -71,10 +86,11 @@ class CredentialStore(private val context: Context) {
     /** 最近一次读取或写入的凭证；从未读过时为 null。 */
     fun lastSnapshot(): Credentials? = cached
 
-    fun load(): Credentials {
-        if (!file.exists()) return Credentials().also { cached = it }
+    @Synchronized
+    override fun load(): Credentials {
+        if (!file.exists() && !java.io.File(file.path + ".bak").exists()) return Credentials().also { cached = it }
         return try {
-            val raw = file.readBytes()
+            val raw = AtomicFile(file).openRead().use { it.readBytes() }
             val ivLen = raw[0].toInt()
             val iv = raw.copyOfRange(1, 1 + ivLen)
             val data = raw.copyOfRange(1 + ivLen, raw.size)
@@ -87,7 +103,7 @@ class CredentialStore(private val context: Context) {
             // 文件存在却解不开：删掉损坏文件避免每次读取都失败，并记一次标记，
             // 由界面启动时提示用户重新登录，而不是静默当成「未绑定」。
             corruptionDetected = true
-            runCatching { file.delete() }
+            runCatching { AtomicFile(file).delete() }
             Credentials().also { cached = it }
         }
     }
@@ -99,7 +115,8 @@ class CredentialStore(private val context: Context) {
         return was
     }
 
-    fun save(credentials: Credentials) {
+    @Synchronized
+    override fun save(credentials: Credentials) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key)
         val iv = cipher.iv
@@ -110,13 +127,31 @@ class CredentialStore(private val context: Context) {
         out[0] = iv.size.toByte()
         iv.copyInto(out, 1)
         data.copyInto(out, 1 + iv.size)
-        file.writeBytes(out)
+        val atomic = AtomicFile(file)
+        val stream = atomic.startWrite()
+        var finalized = false
+        try {
+            stream.write(out)
+            // AtomicFile.finishWrite 的平台实现可能只记录 sync/rename 失败；显式 sync + 读回，
+            // 让调用方确实收到本地失败，绑定流程才能保持“结果待核实”。
+            stream.fd.sync()
+            atomic.finishWrite(stream)
+            finalized = true
+            if (!atomic.openRead().use { it.readBytes().contentEquals(out) }) {
+                throw java.io.IOException("凭证原子写入未完成")
+            }
+        } catch (e: Exception) {
+            // finishWrite 后不能再 failWrite：旧版 Android 的实现会删除已完成的 base 文件。
+            if (!finalized) atomic.failWrite(stream)
+            throw e
+        }
         cached = credentials
     }
 
     /** 全部退出：清除凭证文件与缓存。 */
+    @Synchronized
     fun clear() {
-        file.delete()
+        AtomicFile(file).delete()
         cached = Credentials()
     }
 }

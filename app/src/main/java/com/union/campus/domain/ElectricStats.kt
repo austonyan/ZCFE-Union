@@ -1,46 +1,157 @@
 package com.union.campus.domain
 
+import java.time.Clock
+import java.time.LocalDate
+import java.time.YearMonth
 import java.util.Locale
+import kotlin.math.abs
 
-/** 电费统计的纯计算逻辑：用量、单价与费用估算。 */
+data class ElectricDailyRecord(val date: LocalDate, val number: ElectricNumber, val conflict: Boolean = false) {
+    val value: Double? get() = number.valueOrNull.takeUnless { conflict }
+}
+
+enum class ElectricTotalCheck { MISSING, INVALID, MATCHES, DIFFERS, DETAILS_UNAVAILABLE }
+
+/** 不补假零；同日同值只记一天，冲突日保留异常而不参与合计、日均或图表。 */
+data class ElectricUsageSummary(
+    val records: List<ElectricDailyRecord>,
+    val range: ElectricDateRange?,
+    val duplicateCount: Int,
+    val invalidDateCount: Int,
+    val outsideRangeCount: Int,
+    val reportedTotal: ElectricNumber,
+    val today: LocalDate,
+) {
+    val validRecords: List<ElectricDailyRecord> get() = records.filter { it.value != null }
+    val validDayCount: Int get() = validRecords.size
+    val conflictCount: Int get() = records.count { it.conflict }
+    val invalidValueCount: Int get() = records.count { !it.conflict && it.number == ElectricNumber.Invalid }
+    val missingDayCount: Int get() = range?.let { it.dayCount - records.size }
+        ?.plus(records.count { !it.conflict && it.number == ElectricNumber.Missing })
+        ?: records.count { !it.conflict && it.number == ElectricNumber.Missing }
+    /** 展示规则固定：以有效且不冲突的逐日明细求和；绝不用 sumuse 覆盖明细。 */
+    val total: Double? get() = validRecords.takeIf { it.isNotEmpty() }?.sumOf { it.value!! }?.takeIf { it.isFinite() }
+    val average: Double? get() = total?.div(validDayCount)
+    val totalCheck: ElectricTotalCheck get() = when (reportedTotal) {
+        ElectricNumber.Missing -> ElectricTotalCheck.MISSING
+        ElectricNumber.Invalid -> ElectricTotalCheck.INVALID
+        is ElectricNumber.Value -> total?.let {
+            if (abs(it - reportedTotal.value) <= 0.000001) ElectricTotalCheck.MATCHES else ElectricTotalCheck.DIFFERS
+        } ?: ElectricTotalCheck.DETAILS_UNAVAILABLE
+    }
+    val includesUnsettledToday: Boolean get() = range?.let { today in it } ?: records.any { it.date == today }
+
+    fun coverageText(): String = buildList {
+        add("${validDayCount}天有有效记录" + (range?.let { " / ${it.dayCount}个自然日" } ?: ""))
+        if (missingDayCount > 0) add("${missingDayCount}天暂无记录（不补零）")
+        if (invalidValueCount > 0) add("${invalidValueCount}天解析失败")
+        if (conflictCount > 0) add("${conflictCount}天数值冲突异常，未计入")
+        if (invalidDateCount > 0) add("${invalidDateCount}条日期无效，未计入")
+        if (outsideRangeCount > 0) add("${outsideRangeCount}条区间外记录，未计入")
+        if (duplicateCount > 0) add("${duplicateCount}条重复已去重")
+        when (totalCheck) {
+            ElectricTotalCheck.DIFFERS -> add("与上游合计不一致，展示有效明细求和，覆盖可能不完整")
+            ElectricTotalCheck.INVALID -> add("上游合计解析失败，展示有效明细求和")
+            ElectricTotalCheck.DETAILS_UNAVAILABLE -> add("仅有上游合计，无有效明细，暂不汇总")
+            else -> Unit
+        }
+        if (includesUnsettledToday) add("今日未结算，非完整日")
+    }.joinToString(" · ")
+}
+
+data class ElectricMonthlyRecord(val month: YearMonth, val value: Double)
+data class ElectricMonthSummary(val records: List<ElectricMonthlyRecord>, val invalidCount: Int, val conflictCount: Int)
+
+data class ElectricPrediction(
+    val range: ElectricDateRange,
+    val dailyAverage: Double,
+    val availableDays: Double,
+    val projectedMonthlyCost: Double?,
+)
+
+/** 统一有限数值、有效记录口径、费用与预测门槛。 */
 object ElectricStats {
-
-    /** 从接口返回的字符串里取正数电价；空、0、非法值都视为未返回。 */
-    fun parseUnitPrice(text: String?): Double? =
-        text?.trim()?.replace(",", "")?.toDoubleOrNull()?.takeIf { it > 0.0 }
-
+    fun parseUnitPrice(text: String?): Double? = ElectricNumbers.value(text)?.takeIf { it > 0.0 }
     fun unitPrice(balance: ElectricBalance?): Double? = parseUnitPrice(balance?.price)
+    fun useValue(text: String?): Double? = ElectricNumbers.value(text)
 
-    /** 用量字符串转数值，兼容空串和异常值。 */
-    fun useValue(text: String?): Double =
-        text?.trim()?.replace(",", "")?.toDoubleOrNull() ?: 0.0
-
-    fun totalUse(days: List<ElectricUsageDay>): Double =
-        days.sumOf { useValue(it.use) }
-
-    fun dailyAverage(days: List<ElectricUsageDay>): Double =
-        if (days.isEmpty()) 0.0 else totalUse(days) / days.size
-
-    /** 度数 × 电价；电价未知时返回 null，避免把缺失数据当成 0 元。 */
-    fun cost(kwh: Double, price: Double?): Double? = price?.let { kwh * it }
-
-    fun totalCost(days: List<ElectricUsageDay>, price: Double?): Double? =
-        cost(totalUse(days), price)
-
-    fun averageCost(days: List<ElectricUsageDay>, price: Double?): Double? =
-        cost(dailyAverage(days), price)
-
-    /** 按日均费用推算 30 天费用。 */
-    fun projectedMonthlyCost(days: List<ElectricUsageDay>, price: Double?, monthDays: Int = 30): Double? =
-        averageCost(days, price)?.times(monthDays)
-
-    /** 剩余电量按当前单价折算的价值。 */
-    fun remainingValue(balance: ElectricBalance?): Double? {
-        val kwh = useValue(balance?.kwh)
-        return cost(kwh, unitPrice(balance))
+    fun summarize(
+        days: List<ElectricUsageDay>,
+        range: ElectricDateRange? = null,
+        reportedTotal: String? = null,
+        today: LocalDate = ElectricDates.today(),
+        shortDateAnchor: LocalDate? = null,
+    ): ElectricUsageSummary {
+        var invalidDates = 0
+        var outside = 0
+        var duplicates = 0
+        val grouped = linkedMapOf<LocalDate, MutableList<ElectricNumber>>()
+        days.forEach { day ->
+            val date = ElectricDates.date(day.date, shortDateAnchor)
+            when {
+                date == null -> invalidDates++
+                range != null && date !in range -> outside++
+                else -> grouped.getOrPut(date) { mutableListOf() }.add(ElectricNumbers.parse(day.use))
+            }
+        }
+        val records = grouped.map { (date, values) ->
+            val distinct = values.distinct()
+            duplicates += values.size - distinct.size
+            ElectricDailyRecord(date, distinct.first(), conflict = distinct.size > 1)
+        }.sortedBy { it.date }
+        return ElectricUsageSummary(records, range, duplicates, invalidDates, outside, ElectricNumbers.parse(reportedTotal), today)
     }
 
-    fun formatMoney(value: Double): String = String.format(Locale.CHINA, "%.2f", value)
+    fun summarize(usage: ElectricUsage): ElectricUsageSummary {
+        val start = ElectricDates.date(usage.startDate)
+        val end = ElectricDates.date(usage.endDate)
+        val range = if (start != null && end != null) ElectricDateRange(start, end) else null
+        return summarize(usage.days, range, usage.total)
+    }
 
+    fun months(days: List<ElectricMonthUse>): ElectricMonthSummary {
+        var invalid = 0
+        var conflicts = 0
+        val groups = days.mapNotNull { day ->
+            val date = ElectricDates.month(day.yearMonth)
+            if (date == null) { invalid++; null } else date to ElectricNumbers.parse(day.use)
+        }.groupBy({ it.first }, { it.second })
+        val records = groups.mapNotNull { (month, values) ->
+            val unique = values.distinct()
+            if (unique.size > 1) { conflicts++; null }
+            else unique.single().valueOrNull?.let { ElectricMonthlyRecord(month, it) }
+                ?: run { invalid++; null }
+        }.sortedBy { it.month }
+        return ElectricMonthSummary(records, invalid, conflicts)
+    }
+
+    fun totalUse(days: List<ElectricUsageDay>): Double? = summarize(days).total
+    fun dailyAverage(days: List<ElectricUsageDay>): Double? = summarize(days).average
+
+    /** 用量/余额未知或单价非有限正数时不估算，真实 0 仍返回 0。 */
+    fun cost(kwh: Double?, price: Double?): Double? = if (kwh != null && kwh.isFinite() && price != null && price.isFinite() && price > 0) {
+        (kwh * price).takeIf { it.isFinite() }
+    } else null
+
+    fun totalCost(days: List<ElectricUsageDay>, price: Double?): Double? = cost(totalUse(days), price)
+    fun averageCost(days: List<ElectricUsageDay>, price: Double?): Double? = cost(dailyAverage(days), price)
+
+    /** 只允许最近七个完整自然日全部有效、正日均且余额已知，绝不兜底本周/今日值。 */
+    fun prediction(balance: ElectricBalance?, clock: Clock = Clock.system(ElectricDates.Zone)): ElectricPrediction? {
+        balance ?: return null
+        val kwh = ElectricNumbers.value(balance.kwh) ?: return null
+        val range = ElectricDates.completedWeek(clock)
+        val stats = summarize(balance.recentCompleteDays, range, today = ElectricDates.today(clock))
+        if (stats.validDayCount != 7) return null
+        val average = stats.average?.takeIf { it > 0.0 } ?: return null
+        val days = (kwh / average).takeIf { it.isFinite() } ?: return null
+        return ElectricPrediction(range, average, days, cost(average, unitPrice(balance))?.times(30)?.takeIf { it.isFinite() })
+    }
+
+    fun projectedMonthlyCost(balance: ElectricBalance?, clock: Clock = Clock.system(ElectricDates.Zone)): Double? =
+        prediction(balance, clock)?.projectedMonthlyCost
+
+    fun remainingValue(balance: ElectricBalance?): Double? = cost(ElectricNumbers.value(balance?.kwh), unitPrice(balance))
+    fun formatMoney(value: Double): String = String.format(Locale.CHINA, "%.2f", value)
     fun formatKwh(value: Double): String = String.format(Locale.CHINA, "%.1f", value)
 }

@@ -4,6 +4,7 @@ import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
 import com.union.campus.data.store.SettingsStore
 import com.union.campus.domain.ElectricBalance
+import com.union.campus.domain.ElectricLowState
 import com.union.campus.domain.EvaluationItem
 import com.union.campus.domain.SemesterCalc
 import com.union.campus.domain.TodoItem
@@ -125,11 +126,10 @@ class TodoRepository constructor(
         if (settings.remindLowElectric.first() && electric.isBound()) {
             agg.cached {
                 val threshold = settings.lowElectricThreshold.first()
-                val room = electric.cachedFirstRoom()
+                val room = electric.cachedRoom()
                 val balance = room?.let { electric.cachedBalance(it.roomVerify) }
                 if (room != null && balance != null) {
-                    val kwh = balance.kwh.toDoubleOrNull()
-                    if (kwh != null && kwh < threshold) {
+                    if (ElectricLowState.isLow(balance, threshold)) {
                         todos += lowElectricTodo(room.fullName, balance, threshold, now)
                     }
                 }
@@ -179,6 +179,9 @@ class TodoRepository constructor(
         val previous = lastGood
         return if (visible.isEmpty() && agg.failed > 0 && previous != null && previous.items.isNotEmpty()) {
             previous.copy(
+                // 电费每次都能从当前选择的缓存得出低/正常/未知，不能因其它来源失败
+                // 把另一间房或已变成未知/正常的旧低电量待办捡回来。
+                items = previous.items.filterNot { it.source == "electric" },
                 loading = false,
                 attempted = agg.attempted,
                 failed = agg.failed,
@@ -194,7 +197,7 @@ class TodoRepository constructor(
      * 只读缓存聚合待办（不产生任何网络请求），供桌面小组件渲染。
      *
      * 与 [localTodos] 同一套聚合口径与提醒开关，但数据全部来自各仓库最近一次落盘缓存：
-     * 考试倒计时（jw.cachedExams）、低电费（electric.cachedFirstRoom / cachedBalance）、
+     * 考试倒计时（jw.cachedExams）、低电费（electric.cachedRoom / cachedBalance）、
      * 学习通未交作业（xxt.cached）。评教没有缓存来源（每次实时请求教务），缓存路径不出现评教。
      * 学期代码只看本地设置，解不出来按月份估算，与上课提醒的兜底口径一致。
      */
@@ -223,10 +226,9 @@ class TodoRepository constructor(
 
         if (settings.remindLowElectric.first()) runCatching {
             val threshold = settings.lowElectricThreshold.first()
-            val room = electric.cachedFirstRoom() ?: return@runCatching
+            val room = electric.cachedRoom() ?: return@runCatching
             val balance = electric.cachedBalance(room.roomVerify) ?: return@runCatching
-            val kwh = balance.kwh.toDoubleOrNull()
-            if (kwh != null && kwh < threshold) {
+            if (ElectricLowState.isLow(balance, threshold)) {
                 todos += lowElectricTodo(room.fullName, balance, threshold, now)
             }
         }

@@ -127,7 +127,7 @@ fun PrivacyScreen(
                     ServiceLocator.jwRepository.logout()
                     ServiceLocator.xxtRepository.logout()
                     ServiceLocator.showerRepository.logout()
-                    ServiceLocator.electricRepository.unbindAccount()
+                    ServiceLocator.electricRepository.clearLocalAccount()
                     entities.removeAll()
                     ServiceLocator.credentials.clear()
                     ServiceLocator.settings.clearAll()

@@ -19,7 +19,12 @@ private val Context.dataStore by preferencesDataStore(name = "union_settings")
 /**
  * 全局设置（DataStore）。所有开关/阈值/引导状态都持久化，重启保留。
  */
-class SettingsStore(private val context: Context) {
+interface ElectricRoomSettings {
+    val lastElectricRoom: Flow<String>
+    suspend fun setLastElectricRoom(value: String)
+}
+
+class SettingsStore(private val context: Context) : ElectricRoomSettings {
 
     private object K {
         val onboardingDone = booleanPreferencesKey("onboarding_done")
@@ -72,7 +77,7 @@ class SettingsStore(private val context: Context) {
     val remindClassLead: Flow<Int> = context.dataStore.data.map { it[K.remindClassLead] ?: 10 }
     val remindExam: Flow<Boolean> = context.dataStore.data.map { it[K.remindExam] ?: true }
     val remindLowElectric: Flow<Boolean> = context.dataStore.data.map { it[K.remindLowElectric] ?: true }
-    val lowElectricThreshold: Flow<Int> = context.dataStore.data.map { it[K.lowElectricThreshold] ?: 20 }
+    val lowElectricThreshold: Flow<Int> = context.dataStore.data.map { ElectricLowState.threshold(it[K.lowElectricThreshold] ?: 20) }
     val remindEvaluation: Flow<Boolean> = context.dataStore.data.map { it[K.remindEvaluation] ?: true }
     val remindShowerQueue: Flow<Boolean> = context.dataStore.data.map { it[K.remindShowerQueue] ?: true }
     val remindXxtHomework: Flow<Boolean> = context.dataStore.data.map { it[K.remindXxtHomework] ?: true }
@@ -111,7 +116,7 @@ class SettingsStore(private val context: Context) {
             )
         }
     }
-    val lastElectricRoom: Flow<String> = context.dataStore.data.map { it[K.lastElectricRoom] ?: "" }
+    override val lastElectricRoom: Flow<String> = context.dataStore.data.map { it[K.lastElectricRoom] ?: "" }
     val keepScreenOn: Flow<Boolean> = context.dataStore.data.map { it[K.keepScreenOn] ?: true }
     val themeMode: Flow<String> = context.dataStore.data.map { it[K.themeMode] ?: "system" }
     val dynamicColor: Flow<Boolean> = context.dataStore.data.map { it[K.dynamicColor] ?: false }
@@ -125,7 +130,7 @@ class SettingsStore(private val context: Context) {
     suspend fun setRemindClassLead(v: Int) = context.dataStore.edit { it[K.remindClassLead] = v }
     suspend fun setRemindExam(v: Boolean) = context.dataStore.edit { it[K.remindExam] = v }
     suspend fun setRemindLowElectric(v: Boolean) = context.dataStore.edit { it[K.remindLowElectric] = v }
-    suspend fun setLowElectricThreshold(v: Int) = context.dataStore.edit { it[K.lowElectricThreshold] = v }
+    suspend fun setLowElectricThreshold(v: Int) = context.dataStore.edit { it[K.lowElectricThreshold] = ElectricLowState.threshold(v) }
     suspend fun setRemindEvaluation(v: Boolean) = context.dataStore.edit { it[K.remindEvaluation] = v }
     suspend fun setRemindShowerQueue(v: Boolean) = context.dataStore.edit { it[K.remindShowerQueue] = v }
     suspend fun setRemindXxtHomework(v: Boolean) = context.dataStore.edit { it[K.remindXxtHomework] = v }
@@ -185,7 +190,9 @@ class SettingsStore(private val context: Context) {
         it[K.lastShowerDeviceAreaName] = booking.areaName
         it[K.lastShowerDeviceSavedAt] = booking.savedAt
     }
-    suspend fun setLastElectricRoom(v: String) = context.dataStore.edit { it[K.lastElectricRoom] = v }
+    override suspend fun setLastElectricRoom(value: String) {
+        context.dataStore.edit { it[K.lastElectricRoom] = value }
+    }
     suspend fun setKeepScreenOn(v: Boolean) = context.dataStore.edit { it[K.keepScreenOn] = v }
     suspend fun setThemeMode(v: String) = context.dataStore.edit {
         it[K.themeMode] = ThemePreferences.resolveMode(v)

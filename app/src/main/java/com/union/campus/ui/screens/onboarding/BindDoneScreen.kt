@@ -1,5 +1,8 @@
 package com.union.campus.ui.screens.onboarding
 
+import com.union.campus.data.remote.electric.electricSetupDescription
+import com.union.campus.data.remote.electric.hasConfirmedElectricRoom
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -158,7 +161,7 @@ fun BindDoneScreen(
     val jwBound = credSnapshot?.jwStudentNo?.isNotBlank() == true
     val xxtBound = credSnapshot?.xxtAccount?.isNotBlank() == true
     val showerBound = credSnapshot?.showerToken?.isNotBlank() == true
-    val electricBound = credSnapshot?.electricAccount?.isNotBlank() == true
+    val electricBound = credSnapshot?.hasConfirmedElectricRoom() == true
     val boundCount = listOf(jwBound, xxtBound, showerBound, electricBound).count { it }
 
     UnionScreenScaffold(
@@ -215,7 +218,7 @@ fun BindDoneScreen(
                         )
                         StatusRow(
                             title = "电费",
-                            subtitle = if (electricBound) "学号 ${maskAccount(credSnapshot?.electricAccount.orEmpty())}" else "可在凭证中心绑定",
+                            subtitle = credSnapshot?.electricSetupDescription().orEmpty(),
                             ok = electricBound, icon = Icons.Rounded.Bolt,
                         )
                     }

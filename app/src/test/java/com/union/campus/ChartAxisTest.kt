@@ -1,8 +1,10 @@
 package com.union.campus
 
 import com.union.campus.ui.screens.life.ElectricBar
+import com.union.campus.ui.screens.life.MAX_AXIS_LABELS
 import com.union.campus.ui.screens.life.axisLabelStep
 import com.union.campus.ui.screens.life.axisTickIndices
+import com.union.campus.ui.screens.life.axisTickIndicesEven
 import com.union.campus.ui.screens.life.electricChartScale
 import com.union.campus.ui.screens.life.electricChartSummary
 import org.junit.Assert.assertEquals
@@ -10,8 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 电费柱状图横轴：7 天每天都标，30 天以上按宽度抽稀，
- * 且无论怎么抽，最新一天一定有标签。
+ * 电费柱状图横轴：保留旧步长算法覆盖，并验证界面实际使用的均匀首尾刻度。
  */
 class ChartAxisTest {
 
@@ -62,6 +63,70 @@ class ChartAxisTest {
         val ticks = axisTickIndices(6, step)
         assertEquals(5, ticks.last())
         assertTrue(ticks.size >= 2)
+    }
+
+    @Test
+    fun evenTicksHandleEmptyData() {
+        assertEquals(emptyList<Int>(), axisTickIndicesEven(0, 8))
+        assertEquals(emptyList<Int>(), axisTickIndicesEven(-1, 8))
+    }
+
+    @Test
+    fun evenTicksKeepSingleItemRegardlessOfBudget() {
+        for (labels in listOf(0, 1, 2, 8)) {
+            assertEquals(listOf(0), axisTickIndicesEven(1, labels))
+        }
+    }
+
+    @Test
+    fun evenTicksKeepBothEndpointsWithOneLabelBudget() {
+        // 当前算法至少返回首尾两个候选刻度；不把预算 1 误断言为只返回一个。
+        assertEquals(listOf(0, 29), axisTickIndicesEven(30, 1))
+    }
+
+    @Test
+    fun evenTicksIncludeFirstAndLastWithEvenSpacing() {
+        val ticks = axisTickIndicesEven(30, 8)
+        assertEquals(listOf(0, 4, 8, 12, 17, 21, 25, 29), ticks)
+        val gaps = ticks.zipWithNext { a, b -> b - a }
+        assertTrue(gaps.max() - gaps.min() <= 1)
+    }
+
+    @Test
+    fun evenTicksKeepEveryLabelWhenBudgetAllows() {
+        assertEquals((0..6).toList(), axisTickIndicesEven(7, 7))
+        assertEquals((0..6).toList(), axisTickIndicesEven(7, 20))
+    }
+
+    @Test
+    fun evenTicksAreUniqueOrderedAndWithinBounds() {
+        for (count in 2..64) {
+            for (labels in -1..count + 2) {
+                val ticks = axisTickIndicesEven(count, labels)
+                val context = "count=$count labels=$labels ticks=$ticks"
+                assertEquals(context, 0, ticks.first())
+                assertEquals(context, count - 1, ticks.last())
+                assertEquals(context, ticks.distinct(), ticks)
+                assertTrue(context, ticks.zipWithNext().all { (a, b) -> a < b })
+                assertTrue(context, ticks.all { it in 0 until count })
+                assertEquals(context, labels.coerceIn(2, count), ticks.size)
+            }
+        }
+    }
+
+    @Test
+    fun evenTicksHandleBudgetFromExtremelyNarrowWidths() {
+        val count = 30
+        val widestLabelPx = 108
+        val gapPx = 6
+        for (widthPx in listOf(0, 1, 12, widestLabelPx - 1)) {
+            // 按 AxisLabelRow 当前宽度预算公式构造输入；这里仅测候选索引，不测试布局放置。
+            val maxFit = ((widthPx - widestLabelPx).coerceAtLeast(0) /
+                (widestLabelPx + gapPx).coerceAtLeast(1)) + 1
+            val labels = maxFit.coerceIn(1, minOf(MAX_AXIS_LABELS, count))
+            assertEquals(1, labels)
+            assertEquals("widthPx=$widthPx", listOf(0, 29), axisTickIndicesEven(count, labels))
+        }
     }
 
     @Test

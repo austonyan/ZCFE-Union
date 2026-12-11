@@ -2,6 +2,9 @@ package com.union.campus.widget
 
 import com.union.campus.domain.CourseCell
 import com.union.campus.domain.ElectricBalance
+import com.union.campus.domain.ElectricLowState
+import com.union.campus.domain.ElectricNumbers
+import com.union.campus.domain.ElectricStats
 import com.union.campus.domain.TimetableSchedule
 import com.union.campus.domain.TimetableScheduleConfig
 import com.union.campus.domain.SemesterCalc
@@ -69,7 +72,7 @@ data class WidgetShower(
 /** 电费区块。 */
 data class WidgetElectric(
     val roomName: String,
-    /** 余额原文（度）；解析不出来保持原样显示。 */
+    /** 仅有效数值才显示度数，缺失/解析失败显示未知。 */
     val kwhText: String,
     /** 余额数值；kwhText 解析不出数字时为 null（此时不参与低电量判断）。 */
     val kwhValue: Double?,
@@ -80,6 +83,7 @@ data class WidgetElectric(
     val todayUse: String,
     /** 这条缓存落盘的时间。 */
     val fetchedAt: Long,
+    val state: ElectricLowState.State = if (kwhValue == null) ElectricLowState.State.UNKNOWN else if (isLow) ElectricLowState.State.LOW else ElectricLowState.State.NORMAL,
 ) {
 }
 
@@ -152,14 +156,14 @@ object WidgetSnapshotBuilder {
     }
 
     private fun buildElectric(balance: ElectricBalance, lowThreshold: Int): WidgetElectric {
-        val kwh = balance.kwh.toDoubleOrNull()
+        val kwh = ElectricNumbers.value(balance.kwh)
         return WidgetElectric(
             roomName = balance.fullName,
-            kwhText = balance.kwh.ifBlank { "—" },
+            kwhText = kwh?.let(ElectricStats::formatKwh) ?: "—",
             kwhValue = kwh,
-            threshold = lowThreshold,
-            isLow = kwh != null && kwh < lowThreshold,
-            todayUse = balance.todayUse,
+            threshold = ElectricLowState.threshold(lowThreshold),
+            isLow = ElectricLowState.isLow(balance, lowThreshold),
+            todayUse = ElectricNumbers.value(balance.todayUse)?.let(ElectricStats::formatKwh).orEmpty(),
             fetchedAt = balance.fetchedAt,
         )
     }

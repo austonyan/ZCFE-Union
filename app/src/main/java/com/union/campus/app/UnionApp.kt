@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,6 +22,7 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -307,14 +309,14 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 )
             }
             pushRoute(Screen.BindElectricAdd.route, motion.enabled) {
+                fun finishBinding() {
+                    // 返回真实来源（电费/用量），而不是总是重建电费页；取消和成功都重新解析主体与房间。
+                    navController.previousBackStackEntry?.savedStateHandle?.set("electric_reload", System.nanoTime())
+                    navController.popBackStack()
+                }
                 BindElectricScreen(
-                    onBack = { navController.popBackStack() },
-                    onNext = {
-                        // 从电费页进入：加完房间回到电费页并重新加载
-                        navController.navigate(Screen.Electric.route) {
-                            popUpTo(Screen.Electric.route) { inclusive = true }
-                        }
-                    },
+                    onBack = ::finishBinding,
+                    onNext = ::finishBinding,
                     showProgress = false,
                 )
             }
@@ -617,15 +619,22 @@ fun UnionApp(modifier: Modifier = Modifier) {
             pushRoute(Screen.ShowerOrders.route, motion.enabled) {
                 ShowerOrdersScreen(onBack = { navController.popBackStack() })
             }
-            pushRoute(Screen.Electric.route, motion.enabled) {
+            pushRoute(Screen.Electric.route, motion.enabled) { entry ->
+                val reload by entry.savedStateHandle.getStateFlow("electric_reload", 0L).collectAsState()
                 ElectricScreen(
                     onBack = { navController.popBackStack() },
                     onOpenUsage = { navController.navigate(Screen.UsageDetail.route) },
                     onOpenBind = { navController.navigate(Screen.BindElectricAdd.route) },
+                    refreshKey = reload,
                 )
             }
-            pushRoute(Screen.UsageDetail.route, motion.enabled) {
-                UsageDetailScreen(onBack = { navController.popBackStack() })
+            pushRoute(Screen.UsageDetail.route, motion.enabled) { entry ->
+                val reload by entry.savedStateHandle.getStateFlow("electric_reload", 0L).collectAsState()
+                UsageDetailScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenBind = { navController.navigate(Screen.BindElectricAdd.route) },
+                    refreshKey = reload,
+                )
             }
             pushRoute(Screen.FreeClassrooms.route, motion.enabled) {
                 FreeClassroomsScreen(
@@ -786,7 +795,7 @@ private fun NavGraphBuilder.tabRoute(
 private fun NavGraphBuilder.pushRoute(
     route: String,
     animationsEnabled: Boolean,
-    content: @Composable () -> Unit,
+    content: @Composable (NavBackStackEntry) -> Unit,
 ) {
     // 当前路由的目标 Screen 标题注入 CompositionLocal：页面脚手架可默认取用，
     // 显式传参仍优先；复用同一 Composable 的不同路由（BindElectric / BindElectricAdd）各取其名。
@@ -797,8 +806,8 @@ private fun NavGraphBuilder.pushRoute(
         exitTransition = { if (animationsEnabled) PrismSpec.pushExit else ExitTransition.None },
         popEnterTransition = { if (animationsEnabled) PrismSpec.popEnter else EnterTransition.None },
         popExitTransition = { if (animationsEnabled) PrismSpec.popExit else ExitTransition.None },
-    ) {
-        CompositionLocalProvider(LocalScreenTitle provides screenTitle) { content() }
+    ) { entry ->
+        CompositionLocalProvider(LocalScreenTitle provides screenTitle) { content(entry) }
     }
 }
 

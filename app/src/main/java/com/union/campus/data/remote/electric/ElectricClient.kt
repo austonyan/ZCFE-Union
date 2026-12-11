@@ -14,6 +14,8 @@ import kotlinx.serialization.json.put
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
+import okio.BufferedSink
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -24,13 +26,9 @@ import java.util.concurrent.TimeUnit
  * 明文命令通道：param(JSON) + customercode + method + command；查询重试 3 次。
  * 协议依据 allAPI.md §3.3（本校 7268 / JBSWaterElecService）。
  */
-class ElectricClient {
+class ElectricClient : ElectricGateway {
 
     private val apiBase = "https://xqh5.17wanxiao.com/smartWaterAndElectricityService"
-
-    var customerCode: String = "7268"
-    var command: String = "JBSWaterElecService"
-    var account: String = ""
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -38,6 +36,14 @@ class ElectricClient {
     private val client: OkHttpClient = HttpBase.derivedBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    // 业务层一次循环仍不足以保证写不重放：关闭连接/重定向重试，body 也标记 one-shot，
+    // 阻止 OkHttp 对 408/503/认证等 follow-up 的重发。
+    internal val writeClient: OkHttpClient = client.newBuilder()
+        .retryOnConnectionFailure(false)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 
     companion object {
@@ -50,33 +56,34 @@ class ElectricClient {
     }
 
     /** SWAEServlet 统一调用：返回内层 body（业务 JSON）。查询类重试 3 次。 */
-    private suspend fun call(cmd: String, extra: Map<String, String> = emptyMap(), retryOnFailure: Boolean = true): JsonObject =
+    private suspend fun call(context: ElectricRequestContext, cmd: String, extra: Map<String, String>, write: Boolean): JsonObject =
         withContext(Dispatchers.IO) {
             val timestamp = SimpleDateFormat("yyyyMMddHHmmss", Locale.CHINA).format(Date())
             val payload = buildJsonObject {
                 put("cmd", cmd)
-                put("account", account)
+                put("account", context.account)
                 put("timestamp", timestamp)
                 extra.forEach { (k, v) -> put(k, v) }
             }
             val form = FormBody.Builder()
                 .add("param", payload.toString())
-                .add("customercode", customerCode)
+                .add("customercode", context.customerCode)
                 .add("method", cmd)
-                .add("command", command)
+                .add("command", context.command)
                 .build()
             val req = Request.Builder()
                 .url("$apiBase/SWAEServlet")
                 .apply { HEADERS.forEach { (k, v) -> header(k, v) } }
                 .header("User-Agent", UA)
-                .post(form)
+                .post(if (write) oneShotElectricBody(form) else form)
                 .build()
 
             var lastError: Exception? = null
-            val attempts = if (retryOnFailure) 3 else 1
+            val attempts = if (write) 1 else 3
             repeat(attempts) { attempt ->
                 try {
-                    client.newCall(req).execute().use { resp ->
+                    (if (write) writeClient else client).newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) throw java.io.IOException("HTTP ${resp.code}")
                         val body = resp.body.string()
                         val outer = json.parseToJsonElement(body).jsonObject
                         val code_ = (outer["code_"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0
@@ -121,96 +128,16 @@ class ElectricClient {
         }
     }
 
-    // ---------------- 具体命令 ----------------
-
-    /** 查绑定房间：existflag=1 单房间（顶层字段）/ existflag=2 多房间（roomlist[]）。 */
-    suspend fun getBindRooms(): JsonObject = requireOk(call("getbindroom"), "getbindroom")
-
-    /** 以指定学号查询绑定房间，不改变客户端当前保存的账号。 */
-    suspend fun getBindRoomsFor(account: String): JsonObject {
-        val previous = this.account
-        this.account = account
-        return try {
-            getBindRooms()
-        } finally {
-            this.account = previous
+    override suspend fun request(context: ElectricRequestContext, cmd: String, extra: Map<String, String>, write: Boolean): JsonObject {
+        // 写命令不能由调用方误传 write=false 而变成可重试请求。
+        val isWrite = write || cmd in setOf("bindroom", "unbindroom")
+        val body = call(context, cmd, extra, isWrite)
+        // 查询无绑定是可达但无房间，而非身份验证失败。
+        if (cmd == "getbindroom" && (body["result"] as? JsonPrimitive)?.content in setOf("-87", "-90004")) {
+            return JsonObject(body + ("existflag" to JsonPrimitive("0")))
         }
+        return requireOk(body, cmd)
     }
-
-    suspend fun getZoneList(): JsonObject = requireOk(call("getzonelist"), "getzonelist")
-
-    suspend fun getBuildList(zoneId: String): JsonObject =
-        requireOk(call("getbuildlist", mapOf("zoneid" to zoneId)), "getbuildlist")
-
-    suspend fun getFloorList(buildId: String): JsonObject =
-        requireOk(call("getfloorlist", mapOf("buildid" to buildId)), "getfloorlist")
-
-    suspend fun getRoomList(floorId: String): JsonObject =
-        requireOk(call("getroomnumlist", mapOf("floorid" to floorId)), "getroomnumlist")
-
-    /** 绑定房间（写，不重试）。 */
-    suspend fun bindRoom(zoneId: String, buildId: String, floorId: String, roomNum: String): JsonObject =
-        requireOk(
-            call(
-                "bindroom",
-                mapOf("zoneid" to zoneId, "buildid" to buildId, "floorid" to floorId, "roomnum" to roomNum),
-                retryOnFailure = false,
-            ),
-            "bindroom",
-        )
-
-    /** 解绑房间（写，不重试）。 */
-    suspend fun unbindRooms(roomVerifies: List<String>): JsonObject =
-        requireOk(
-            call("unbindroom", mapOf("roomverifylist" to roomVerifies.joinToString(",")), retryOnFailure = false),
-            "unbindroom",
-        )
-
-    /** 余额/今日/本周/月度：modlist[]（odd/todayuse/price/...）。 */
-    suspend fun getIndexPage(roomVerify: String = ""): JsonObject =
-        requireOk(call("h5_getstuindexpage", mapOf("roomverify" to roomVerify)), "h5_getstuindexpage")
-
-    /** 区间每日用量：sumuse + dayuselist[]。 */
-    suspend fun getUsageRange(roomVerify: String, startDate: String, endDate: String): JsonObject =
-        requireOk(
-            call(
-                "gettimeusedetail",
-                mapOf(
-                    "roomverify" to roomVerify,
-                    "businesstype" to "0",
-                    "startdate" to startDate,
-                    "enddate" to endDate,
-                ),
-            ),
-            "gettimeusedetail",
-        )
-
-    /** 月度每日用量：monthuse + dayuselist[]。 */
-    suspend fun getUsageMonth(roomVerify: String, yearMonth: String): JsonObject =
-        requireOk(
-            call(
-                "getusedetail",
-                mapOf("roomverify" to roomVerify, "businesstype" to "0", "yearmonth" to yearMonth),
-            ),
-            "getusedetail",
-        )
-
-    /** 每日读数/余额：odd/dayuse/sumse/statdate。 */
-    suspend fun getStroomDay(roomVerify: String, startDate: String, endDate: String, page: Int = 1, pageSize: Int = 31): JsonObject =
-        requireOk(
-            call(
-                "getstroomday",
-                mapOf(
-                    "businesstype" to "0",
-                    "roomverify" to roomVerify,
-                    "starttime" to startDate,
-                    "endtime" to endDate,
-                    "page" to page.toString(),
-                    "pagesize" to pageSize.toString(),
-                ),
-            ),
-            "getstroomday",
-        )
 
     /** loginCheck：params 换登录态（AES-128-ECB 解密）。 */
     suspend fun loginCheck(params: String): JsonObject = withContext(Dispatchers.IO) {
@@ -243,6 +170,13 @@ class ElectricClient {
 }
 
 private val SWAE_JSON = Json { ignoreUnknownKeys = true }
+
+internal fun oneShotElectricBody(body: RequestBody): RequestBody = object : RequestBody() {
+    override fun contentType() = body.contentType()
+    override fun contentLength() = body.contentLength()
+    override fun isOneShot() = true
+    override fun writeTo(sink: BufferedSink) = body.writeTo(sink)
+}
 
 /**
  * 网关外层是 `{"code_":0,"body":"{\"result\":\"0\",...}"}`，
