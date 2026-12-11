@@ -92,7 +92,6 @@ internal val UnionWidgetColors: ColorProviders =
 /** 与今天页待办/系统通知一致的深链目标（UnionApp.deepLink 消费端按此路由）。 */
 internal const val DEEP_LINK_TIMETABLE = "timetable"
 internal const val DEEP_LINK_ELECTRIC = "electric"
-internal const val DEEP_LINK_TODOS = "homework"
 internal const val DEEP_LINK_TODAY = "today"
 
 /**

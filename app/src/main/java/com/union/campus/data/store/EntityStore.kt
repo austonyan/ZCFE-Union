@@ -63,12 +63,8 @@ class EntityStore(private val context: Context) {
 
 /** 缓存 TTL（毫秒），按 power.md §4.5.5。 */
 object CacheTtl {
-    const val TIMETABLE = 24L * 3600_000
-    const val GRADES = 7L * 24 * 3600_000
-    const val EXAMS = 24L * 3600_000
     const val CALENDAR = 30L * 24 * 3600_000
     const val ELECTRIC_BALANCE = 10L * 60_000
-    const val ELECTRIC_USAGE = 3600_000L
     const val SHOWER_STATE = 30_000L
 
     /** 教务通知：10 分钟缓存，新公告最多等 10 分钟就能看到；手动刷新可立即绕过。 */

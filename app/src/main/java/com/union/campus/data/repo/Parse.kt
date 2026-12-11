@@ -21,9 +21,6 @@ object Parse {
     fun int(obj: JsonObject, vararg keys: String): Int =
         str(obj, *keys).toIntOrNull() ?: 0
 
-    fun double(obj: JsonObject, vararg keys: String): Double =
-        str(obj, *keys).toDoubleOrNull() ?: 0.0
-
     /** 递归找第一个数组（不同接口包裹层级不一）。 */
     fun firstArray(element: JsonElement?): JsonArray? = when (element) {
         is JsonArray -> element
@@ -40,9 +37,6 @@ object Parse {
         }
         return firstArray(json)
     }
-
-    fun arrayElementAt(arr: JsonArray, i: Int): JsonObject =
-        (arr[i] as? JsonObject) ?: JsonObject(emptyMap())
 
     /** 数组元素转 JsonObject（跳过原始值）。 */
     fun objects(arr: JsonArray?): List<JsonObject> =

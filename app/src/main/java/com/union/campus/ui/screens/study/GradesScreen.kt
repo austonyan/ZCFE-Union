@@ -104,8 +104,6 @@ import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.withAlpha
 import kotlinx.coroutines.Job
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /** 一次成绩加载的数据来源；刷新提示要据此区分“真的取到”还是“读了缓存”。 */

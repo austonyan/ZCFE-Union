@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Assignment
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.Icon
@@ -80,7 +79,6 @@ import com.union.campus.ui.prism.PrismChip
 import com.union.campus.ui.prism.PrismCorner
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismLoadingBlock
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismScreenState
 import com.union.campus.ui.prism.PrismMotion
@@ -95,8 +93,6 @@ import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismTextRole
-import com.union.campus.ui.prism.bodyStyle
-import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.color
 import com.union.campus.ui.prism.footnoteStyle

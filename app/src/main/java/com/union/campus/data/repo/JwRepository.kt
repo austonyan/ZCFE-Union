@@ -31,12 +31,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonObject
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -320,7 +318,7 @@ class JwRepository constructor(
 
     /**
      * 只读缓存：某学期考试安排（不打网络）。key 与 [exams] 一致；考试页每次刷新都会
-     * 更新这条缓存，桌面小组件的考试倒计时从这里读，[CacheTtl.EXAMS] 之外也照样展示。
+     * 更新这条缓存，桌面小组件的考试倒计时从这里读；缓存过期后也照样展示。
      */
     fun cachedExams(semesterDm: String): ExamsData? {
         if (semesterDm.isBlank()) return null
@@ -669,7 +667,7 @@ internal fun parseFreeClassrooms(element: JsonElement): List<FreeClassroom> {
 private fun parseSectionFlags(raw: String, maxSection: Int): List<Boolean?> {
     val parts = raw.split(',')
     return List(maxSection) { index ->
-        when (val flag = parts.getOrNull(index)?.trim().orEmpty()) {
+        when (parts.getOrNull(index)?.trim().orEmpty()) {
             "" -> null
             "1" -> true
             else -> false

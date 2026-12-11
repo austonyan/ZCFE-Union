@@ -19,7 +19,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import com.union.campus.MainActivity
 import com.union.campus.R
-import java.time.LocalDate
 
 /**
  * 系统通知统一出口：渠道、权限、点击深链与“一天只提醒一次”的去重都收在这里。
@@ -284,25 +283,5 @@ object UnionNotifications {
             NotificationManagerCompat.from(context).notify(id, notification)
             true
         }.getOrDefault(false)
-    }
-}
-
-/**
- * 通知去重：同一条提醒（课次 + 日期）只发一次。
- * 用 SharedPreferences 而不是 DataStore，Worker 里读写更直接；跨天自动清空。
- */
-internal object ReminderDedup {
-    private const val PREFS = "union_reminder_state"
-    private const val KEY_DAY = "day"
-
-    fun markOnce(context: Context, key: String): Boolean {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val today = LocalDate.now().toString()
-        if (prefs.getString(KEY_DAY, "") != today) {
-            prefs.edit { clear().putString(KEY_DAY, today) }
-        }
-        if (prefs.getBoolean(key, false)) return false
-        prefs.edit { putBoolean(key, true) }
-        return true
     }
 }

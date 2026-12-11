@@ -4,7 +4,6 @@ import com.union.campus.domain.CourseCell
 import com.union.campus.domain.Exam
 import com.union.campus.domain.Grade
 import com.union.campus.domain.JwNotice
-import com.union.campus.domain.ShowerArea
 import com.union.campus.domain.ShowerDevice
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue

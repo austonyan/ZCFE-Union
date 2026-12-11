@@ -440,7 +440,6 @@ fun ShowerScreen(
         }
     }
 
-    val selectedOrg = orgs.firstOrNull { it.id == orgId }
     val selectedOrgArea = orgAreas.firstOrNull { it.id == orgAreaId }
     val selectedBuilding = buildings.firstOrNull { it.id == buildingId }
     val selectedArea = areas.firstOrNull { it.id == areaId }

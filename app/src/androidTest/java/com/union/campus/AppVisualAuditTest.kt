@@ -1,7 +1,6 @@
 package com.union.campus
 
 import android.graphics.Bitmap
-import android.view.KeyEvent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher

@@ -12,5 +12,4 @@ object ElectricLowState {
         return kwh < threshold
     }
 
-    fun thresholdText(threshold: Int): String = "低于 $threshold 度时每天 20:00 提醒"
 }

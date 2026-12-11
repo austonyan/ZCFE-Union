@@ -313,7 +313,6 @@ private class TodoAggregation {
 enum class TodoSource(val label: String, val policy: TodoRefreshPolicy) {
     Evaluation("评教", TodoRefreshPolicy.NetworkOnly),
     Exam("考试", TodoRefreshPolicy.CacheThenNetwork),
-    LowElectric("电费", TodoRefreshPolicy.CacheOnly),
     Homework("学习通", TodoRefreshPolicy.CacheThenNetwork),
 }
 
@@ -345,11 +344,6 @@ data class TodoSnapshot(
     val errors: List<TodoSourceError> = emptyList(),
     val updatedAt: Long = 0L,
 ) {
-    /** 只有所有进入范围的来源都成功、且确实没有待办，才是真空态。 */
-    val isEmptyConfirmed: Boolean get() = items.isEmpty() && failed == 0 && !loading
-
-    /** 部分来源成功：内容可显示，但需要标注“不完整”。 */
-    val incomplete: Boolean get() = failed > 0
 }
 
 /**

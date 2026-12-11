@@ -1,6 +1,5 @@
 package com.union.campus.widget
 
-import com.union.campus.core.TimeText
 import com.union.campus.domain.CourseCell
 import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.TimetableSchedule
@@ -82,8 +81,6 @@ data class WidgetElectric(
     /** 这条缓存落盘的时间。 */
     val fetchedAt: Long,
 ) {
-    /** 角标「HH:mm 更新」。 */
-    val updatedText: String get() = TimeText.time(fetchedAt)
 }
 
 /**

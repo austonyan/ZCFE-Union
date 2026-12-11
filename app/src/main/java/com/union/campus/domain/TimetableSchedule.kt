@@ -164,35 +164,6 @@ object TimetableSchedule {
         }
     }
 
-    /** 今天“正在上/下一节”的课使用的时间槽；没有课时用默认组。 */
-    fun slotForCurrentOrNext(
-        cells: List<CourseCell>,
-        config: TimetableScheduleConfig,
-        now: Long,
-    ): MorningSlot {
-        val scheduled = cells.mapNotNull { cell ->
-            val info = courseSchedule(cell, config) ?: return@mapNotNull null
-            val start = SemesterCalc.timeToMillisToday(info.start, now) ?: return@mapNotNull null
-            val end = SemesterCalc.timeToMillisToday(info.end, now) ?: return@mapNotNull null
-            Triple(cell, info, start to end)
-        }
-        val current = scheduled.firstOrNull { (_, _, range) -> now in range.first..range.second }
-        val next = scheduled
-            .filter { (_, _, range) -> range.first > now }
-            .minByOrNull { (_, _, range) -> range.first }
-        return (current?.second ?: next?.second)?.slot
-            ?: config.slotFor(config.fallbackGroup)
-    }
-
-    /** 第 3、4 节时间（用于设置页摘要）。 */
-    fun morningTimes(
-        group: BuildingGroup,
-        config: TimetableScheduleConfig,
-    ): Pair<SectionTime, SectionTime> {
-        val times = sectionTimes(group, config)
-        return times.first { it.section == 3 } to times.first { it.section == 4 }
-    }
-
     /** 午休：第 4 节结束 → 第 5 节开始。 */
     fun lunchRange(slot: MorningSlot): Pair<String, String> {
         val times = sectionTimes(slot)
