@@ -138,7 +138,7 @@ internal fun DateFilterControl(
                     softWrap = false,
                 )
             }
-            DateArrow(Icons.Rounded.ChevronRight, "后一天", canGoForward, onForward)
+            DateArrow(Icons.Rounded.ChevronRight, "下一天", canGoForward, onForward)
         }
     }
 }

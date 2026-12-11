@@ -50,7 +50,8 @@ class EvaluationQuestionEditorTest {
                 )
             }
         }
-        composeRule.onNodeWithText("单选题 · 必答").assertIsDisplayed()
+        composeRule.onNodeWithText("单选题").assertIsDisplayed()
+        composeRule.onNodeWithText("必答").assertIsDisplayed()
         composeRule.onNodeWithText("选项B").performClick()
         composeRule.runOnIdle { assertEquals("B", answer) }
     }
@@ -94,7 +95,7 @@ class EvaluationQuestionEditorTest {
                 )
             }
         }
-        composeRule.onNodeWithText("分值 60–100 · 必答").performTextInput("88")
+        composeRule.onNodeWithText("分值 60–100").performTextInput("88")
         composeRule.onNodeWithText("评价内容").performTextInput("建议增加案例")
         composeRule.runOnIdle {
             assertEquals("88", score)

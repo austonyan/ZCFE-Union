@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Group
@@ -40,7 +39,6 @@ import com.union.campus.domain.CourseCell
 import com.union.campus.domain.Exam
 import com.union.campus.domain.Grade
 import com.union.campus.domain.GradeBand
-import com.union.campus.domain.GpaSummary
 import com.union.campus.domain.assessmentText
 import com.union.campus.domain.gradeBandOf
 import com.union.campus.ui.common.GoLoginButton
@@ -56,7 +54,6 @@ import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCorner
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNoticeBanner
@@ -264,26 +261,6 @@ private fun addExamToCalendar(exam: Exam): ExamCalendarResult {
 
 // ---------------- 成绩详情 ----------------
 
-/** 成绩复制文本的单门与全学期模板，共用课程行格式和落款。 */
-private fun gradeCopyLine(courseName: String, score: String, credits: String): String =
-    "$courseName：$score · ${credits.trim()} 学分"
-
-private const val GRADE_COPY_SOURCE_LINE = "— 来自郑财校园"
-
-internal fun gradeCopyText(grade: Grade): String = buildString {
-    append(gradeCopyLine(grade.courseName, grade.score, grade.credits))
-    append("（学号已隐藏）")
-    appendLine()
-    append(GRADE_COPY_SOURCE_LINE)
-}
-
-internal fun gradeCopyText(grades: List<Grade>, summary: GpaSummary?): String = buildString {
-    appendLine("学期成绩（学号已隐藏）")
-    appendLine("汇总绩点 ${summary?.gpa ?: "—"} · 加权平均 ${summary?.weightedAverage ?: "—"}")
-    grades.forEach { appendLine(gradeCopyLine(it.courseName, it.score, it.credits)) }
-    append(GRADE_COPY_SOURCE_LINE)
-}
-
 /** 成绩详情：单门成绩与绩点解释。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -293,31 +270,9 @@ fun GradeDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val motion = rememberPrismMotion()
-    val messenger = LocalPrismMessenger.current
     UnionScreenScaffold(
         onBack = onBack,
         modifier = modifier,
-        actions = {
-            PrismIconButton(
-                icon = Icons.Outlined.Share,
-                contentDescription = "复制成绩",
-                onClick = {
-                    val text = gradeCopyText(grade)
-                    val clipboard = UnionApplicationHolder.clipboard
-                    if (clipboard == null) {
-                        messenger.error("复制失败，系统剪贴板不可用")
-                    } else {
-                        runCatching {
-                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("union", text))
-                        }.onSuccess {
-                            messenger.success("成绩已复制，可粘贴分享")
-                        }.onFailure {
-                            messenger.error("复制失败，可重试")
-                        }
-                    }
-                },
-            )
-        },
     ) { padding ->
         Column(
             Modifier

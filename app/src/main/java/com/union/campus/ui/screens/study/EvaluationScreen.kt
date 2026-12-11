@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
@@ -66,6 +67,7 @@ import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
+import com.union.campus.ui.prism.MetaChip
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismButton
@@ -568,6 +570,19 @@ private fun EvaluationCategoryEditor(
     }
 }
 
+/** 题型/分值说明行：「说明文字 + 必答小标签」同行排列，合并语义让读屏一次读全。 */
+@Composable
+private fun EvaluationRequiredMetaLine(text: String) {
+    Row(
+        modifier = Modifier.semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(text, style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        MetaChip("必答")
+    }
+}
+
 @Composable
 internal fun EvaluationQuestionEditor(
     question: EvaluationQuestion,
@@ -581,7 +596,7 @@ internal fun EvaluationQuestionEditor(
         Spacer(Modifier.height(8.dp))
         when (question.typeCode) {
             "1" -> {
-                Text("单选题 · 必答", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                EvaluationRequiredMetaLine("单选题")
                 Column(Modifier.fillMaxWidth().selectableGroup()) {
                     question.options.forEach { option ->
                         Row(
@@ -606,16 +621,24 @@ internal fun EvaluationQuestionEditor(
             }
             "2" -> {
                 val range = listOf(question.minimum, question.maximum).filter(String::isNotBlank).joinToString("–")
-                PrismTextField(
-                    value = answer,
-                    onValueChange = onAnswer,
-                    label = if (range.isBlank()) "分值 · 必答" else "分值 $range · 必答",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    enabled = enabled,
-                )
+                // 输入框 label 只接 String，标签在调用处与输入框同行组合，不扩散改组件 API。
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PrismTextField(
+                        value = answer,
+                        onValueChange = onAnswer,
+                        label = if (range.isBlank()) "分值" else "分值 $range",
+                        modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        enabled = enabled,
+                    )
+                    MetaChip("必答")
+                }
             }
             "3" -> {
-                Text("多选题 · 必答", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                EvaluationRequiredMetaLine("多选题")
                 val selected = decodeEvaluationMultiAnswer(answer).toSet()
                 Column(Modifier.fillMaxWidth()) {
                     question.options.forEach { option ->
@@ -644,7 +667,7 @@ internal fun EvaluationQuestionEditor(
                 }
             }
             "4" -> {
-                Text("问答题 · 必答", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                EvaluationRequiredMetaLine("问答题")
                 PrismTextField(
                     value = answer,
                     onValueChange = onAnswer,

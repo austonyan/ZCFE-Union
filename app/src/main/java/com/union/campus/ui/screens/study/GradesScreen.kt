@@ -26,7 +26,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Grade
@@ -319,7 +318,6 @@ fun GradesScreen(
     // 课程数一直不多，每次重组现算比 remember 一份派生列表更不容易和刷新结果错位。
     val visibleGrades = filterGrades(allGrades, searchQuery, scoreFilter)
     val filtering = searchQuery.isNotBlank() || scoreFilter != GradeScoreFilter.All
-    val summary = data?.grades?.let { computeGpa(it) }
     val semesterName = semesters.firstOrNull { it.dm == semesterDm }?.name
         ?: semesterDm.ifBlank { "本学期" }
 
@@ -336,21 +334,6 @@ fun GradesScreen(
                 contentDescription = "刷新成绩",
                 enabled = state !is UiState.Loading,
                 onClick = { refresh() },
-            )
-            PrismIconButton(
-                icon = Icons.Outlined.Share,
-                contentDescription = "复制成绩",
-                enabled = !data?.grades.isNullOrEmpty(),
-                onClick = {
-                    launchUi {
-                        when (shareGrades(summary, data)) {
-                            GradeShareFailure.ClipboardUnavailable ->
-                                messenger.error("复制失败，系统剪贴板不可用")
-                            GradeShareFailure.CopyFailed -> messenger.error("复制失败，可重试")
-                            null -> Unit
-                        }
-                    }
-                },
             )
         },
     ) { padding ->
@@ -1000,30 +983,3 @@ private fun gradeSubtitle(grade: Grade, band: GradeBand): String = buildList {
 
 private fun formatCredits(value: Double): String =
     String.format(Locale.ROOT, "%.1f", value).removeSuffix(".0")
-
-private enum class GradeShareFailure {
-    ClipboardUnavailable,
-    CopyFailed,
-}
-
-private suspend fun shareGrades(summary: GpaSummary?, data: GradesData?): GradeShareFailure? {
-    if (data == null) return null
-    return copyText(gradeCopyText(data.grades, summary))
-}
-
-private suspend fun copyText(text: String): GradeShareFailure? =
-    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-        // 本轮沿用剪贴板，只补失败反馈；分享图标与系统分享入口留待产品定义。
-        val clipboard = com.union.campus.UnionApplicationHolder.clipboard
-            ?: return@withContext GradeShareFailure.ClipboardUnavailable
-        runCatching {
-            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("union", text))
-        }.fold(
-            onSuccess = { null },
-            onFailure = { GradeShareFailure.CopyFailed },
-        )
-    }
-
-suspend fun shareText(text: String) {
-    copyText(text)
-}
