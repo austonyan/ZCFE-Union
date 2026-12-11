@@ -2,7 +2,12 @@ package com.union.campus.ui.prism
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -656,11 +661,12 @@ fun PrismToggleRow(
     /**
      * 行内动作（如数值胶囊）：默认排在开关左侧，开关始终贴住行尾，
      * 同一分组里所有开关的右边缘保持对齐；空间不足时自动移到标题下方。
-     * 由调用方用 AnimatedVisibility 控制展开。
+     * 条件显隐请用 [PrismInlineActionReveal] 包裹（淡入 + 横向展开），不要手写规格。
      */
     inlineAction: (@Composable () -> Unit)? = null,
 ) {
     val haptics = rememberPrismHaptics()
+    val motion = rememberPrismMotion()
     // 整行是唯一的开关目标；把按下的交互流共享给右侧指示器，按下时滑块也会跟着放大。
     val interaction = remember { MutableInteractionSource() }
     val titleColor = if (enabled) {
@@ -677,7 +683,8 @@ fun PrismToggleRow(
     Layout(
         content = {
             if (leading != null) leading()
-            Column {
+            // 副标题增减/换行时标题列高度同步缓动，避免整行高度硬跳。
+            Column(Modifier.animateContentSize(motion.tween(PrismMotion.Quick))) {
                 Text(
                     title,
                     style = bodyStyle(),
@@ -730,7 +737,7 @@ fun PrismToggleRow(
         val rowWidth = constraints.maxWidth
 
         // 子项顺序：leading? → 标题列 → 数值动作? → 开关（永远排最后）。
-        // 动作通常被 AnimatedVisibility 包住，收起期间它不发出 measurable，子项数量会
+        // 动作通常被 PrismInlineActionReveal 包住，收起期间它不发出 measurable，子项数量会
         // 少一个，所以下标从「开关在最后」倒推，不能假设动作一定在列表里。
         val switchIndex = measurables.lastIndex
         val withoutAction = if (leading != null) 3 else 2
@@ -804,6 +811,29 @@ fun PrismToggleRow(
     }
 }
 
+/**
+ * 开关行行内动作的条件显隐：淡入/淡出（Fast）+ 横向展开/收缩（springSmooth）。
+ * 供 [PrismToggleRow] 的 inlineAction 收口使用；关闭动效时规格退化为 snap。
+ */
+@Composable
+fun PrismInlineActionReveal(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val motion = rememberPrismMotion()
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn(motion.tween(PrismMotion.Fast)) +
+            expandHorizontally(motion.spec(PrismMotion.springSmooth())),
+        exit = fadeOut(motion.tween(PrismMotion.Fast)) +
+            shrinkHorizontally(motion.spec(PrismMotion.springSmooth())),
+    ) {
+        content()
+    }
+}
+
 /** 工具栏原生图标按钮：48dp 触控，contentDescription 必填。 */
 @Composable
 fun PrismIconButton(
@@ -815,6 +845,12 @@ fun PrismIconButton(
     enabled: Boolean = true,
 ) {
     val haptics = rememberPrismHaptics()
+    val motion = rememberPrismMotion()
+    val animatedTint by animateColorAsState(
+        targetValue = if (enabled) tint else tint.withAlpha(PrismAlpha.Disabled),
+        animationSpec = motion.tween(PrismMotion.Standard),
+        label = "icon-button-tint",
+    )
     IconButton(
         onClick = {
             haptics.tap()
@@ -826,7 +862,7 @@ fun PrismIconButton(
         androidx.compose.material3.Icon(
             icon,
             contentDescription = contentDescription,
-            tint = if (enabled) tint else tint.withAlpha(PrismAlpha.Disabled),
+            tint = animatedTint,
             modifier = Modifier.size(PrismIconSize.Toolbar),
         )
     }
@@ -996,11 +1032,17 @@ fun PrismButton(
         haptics.tap()
         onClick()
     }
+    // loading 进出时标签与转圈交叉淡入淡出，避免标签硬切消失。
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (loading) 0f else 1f,
+        animationSpec = motion.tween(PrismMotion.Fast),
+        label = "button-loading-content",
+    )
     val buttonContent: @Composable RowScope.() -> Unit = {
         // Keep the label measured and announced while loading; hide only its pixels.
         Box {
             Row(
-                Modifier.padding(contentPadding).graphicsLayer { alpha = if (loading) 0f else 1f },
+                Modifier.padding(contentPadding).graphicsLayer { alpha = contentAlpha },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1008,7 +1050,10 @@ fun PrismButton(
             }
             if (loading) {
                 PrismLoadingIndicator(
-                    modifier = Modifier.align(Alignment.Center).clearAndSetSemantics {},
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .clearAndSetSemantics {}
+                        .graphicsLayer { alpha = 1f - contentAlpha },
                     size = 18.dp,
                     color = resolvedContent,
                 )

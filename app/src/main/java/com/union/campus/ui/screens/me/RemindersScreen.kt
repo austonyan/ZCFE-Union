@@ -2,11 +2,9 @@ package com.union.campus.ui.screens.me
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,6 +49,7 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismInlineActionReveal
 import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNumberWheelSheet
@@ -272,13 +271,7 @@ fun RemindersCenterScreen(
                         checked = remindClass,
                         enabled = remindEnabled,
                         inlineAction = {
-                            AnimatedVisibility(
-                                visible = remindClass,
-                                enter = fadeIn(motion.tween(PrismMotion.Fast)) +
-                                    expandHorizontally(motion.spec(PrismMotion.springSmooth())),
-                                exit = fadeOut(motion.tween(PrismMotion.Fast)) +
-                                    shrinkHorizontally(motion.spec(PrismMotion.springSmooth())),
-                            ) {
+                            PrismInlineActionReveal(visible = remindClass) {
                                 PrismValueChip(
                                     text = "$classLead 分钟",
                                     enabled = remindEnabled,
@@ -324,13 +317,7 @@ fun RemindersCenterScreen(
                         checked = remindLowElectric,
                         enabled = remindEnabled,
                         inlineAction = {
-                            AnimatedVisibility(
-                                visible = remindLowElectric,
-                                enter = fadeIn(motion.tween(PrismMotion.Fast)) +
-                                    expandHorizontally(motion.spec(PrismMotion.springSmooth())),
-                                exit = fadeOut(motion.tween(PrismMotion.Fast)) +
-                                    shrinkHorizontally(motion.spec(PrismMotion.springSmooth())),
-                            ) {
+                            PrismInlineActionReveal(visible = remindLowElectric) {
                                 PrismValueChip(
                                     text = "$lowThreshold 度",
                                     enabled = remindEnabled,

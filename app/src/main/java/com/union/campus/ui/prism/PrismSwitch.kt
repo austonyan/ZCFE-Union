@@ -2,6 +2,7 @@ package com.union.campus.ui.prism
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -89,13 +91,21 @@ fun PrismSwitch(
         label = "switch-thumb",
     )
 
-    val iconColor = if (enabled) colors.checkedIconColor else colors.disabledCheckedIconColor
-    val borderColor = when {
-        !enabled && checked -> colors.disabledCheckedBorderColor
-        !enabled -> colors.disabledUncheckedBorderColor
-        checked -> colors.checkedBorderColor
-        else -> colors.uncheckedBorderColor
-    }
+    val iconColor by animateColorAsState(
+        targetValue = if (enabled) colors.checkedIconColor else colors.disabledCheckedIconColor,
+        animationSpec = motion.tween(PrismMotion.Standard),
+        label = "switch-icon",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            !enabled && checked -> colors.disabledCheckedBorderColor
+            !enabled -> colors.disabledUncheckedBorderColor
+            checked -> colors.checkedBorderColor
+            else -> colors.uncheckedBorderColor
+        },
+        animationSpec = motion.tween(PrismMotion.Standard),
+        label = "switch-border",
+    )
 
     // M3：按下时 handle 24 → 28；位置与尺寸分开动画，避免两者互相追着改目标。
     val targetThumbSize = if (showPressed) 28.dp else 24.dp
@@ -108,6 +118,12 @@ fun PrismSwitch(
         targetValue = switchThumbOffsetDp(checked, targetThumbSize),
         animationSpec = motion.springSnappy(),
         label = "switch-thumb-offset",
+    )
+    // 对勾进度与滑块同用 snappy 弹簧同步淡入缩放；首次组合直接落到目标值，不重播入场。
+    val checkProgress by animateFloatAsState(
+        targetValue = if (thumbIcon && checked) 1f else 0f,
+        animationSpec = motion.springSnappy(),
+        label = "switch-thumb-icon",
     )
     val density = LocalDensity.current
     val thumbOffsetPx = with(density) { thumbOffset.roundToPx() }
@@ -142,10 +158,8 @@ fun PrismSwitch(
                 .size(width = 52.dp, height = 32.dp)
                 .clip(pill)
                 .background(trackColor)
-                .then(
-                    // M3：未选中时 2dp 描边；选中不描边。
-                    if (!checked) Modifier.border(2.dp, borderColor, pill) else Modifier,
-                )
+                // M3：未选中时 2dp 描边，选中描边色为透明；颜色动画过渡避免描边硬切。
+                .border(2.dp, borderColor, pill)
                 .prismFocusRing(source, pill, enabled = enabled && interactive),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -159,12 +173,19 @@ fun PrismSwitch(
                     .then(if (thumbTestTag != null) Modifier.testTag(thumbTestTag) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
-                if (thumbIcon && checked) {
+                if (thumbIcon) {
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = null,
                         tint = iconColor,
-                        modifier = Modifier.size(SwitchDefaults.IconSize),
+                        modifier = Modifier
+                            .size(SwitchDefaults.IconSize)
+                            .graphicsLayer {
+                                alpha = checkProgress
+                                val s = 0.6f + 0.4f * checkProgress
+                                scaleX = s
+                                scaleY = s
+                            },
                     )
                 }
             }

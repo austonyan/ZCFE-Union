@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -110,6 +111,12 @@ fun PrismChip(
         animationSpec = motion.tween(PrismMotion.Fast),
         label = "chip-content",
     )
+    // 对勾进度随选中态淡入缩放，首次组合直接落目标值，不在页面入场时重播。
+    val checkProgress by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = motion.springSnappy(),
+        label = "chip-check",
+    )
     WithPressLook(PressLook.Tint) {
         Surface(
             modifier = modifier
@@ -142,7 +149,19 @@ fun PrismChip(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Box(Modifier.size(14.dp)) {
-                    if (selected) Icon(Icons.Rounded.Check, null, tint = content, modifier = Modifier.size(14.dp))
+                    Icon(
+                        Icons.Rounded.Check,
+                        null,
+                        tint = content,
+                        modifier = Modifier
+                            .size(14.dp)
+                            .graphicsLayer {
+                                alpha = checkProgress
+                                val s = 0.6f + 0.4f * checkProgress
+                                scaleX = s
+                                scaleY = s
+                            },
+                    )
                 }
                 Text(
                     text = label,
@@ -177,11 +196,26 @@ fun PrismValueChip(
     purpose: String? = null,
 ) {
     val haptics = rememberPrismHaptics()
-    val content = if (enabled) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Disabled)
-    }
+    val motion = rememberPrismMotion()
+    // 启停颜色与 PrismChip 同口径缓动，避免开关切换时胶囊颜色硬跳。
+    val content by animateColorAsState(
+        targetValue = if (enabled) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Disabled)
+        },
+        animationSpec = motion.tween(PrismMotion.Fast),
+        label = "value-chip-content",
+    )
+    val container by animateColorAsState(
+        targetValue = if (enabled) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Track)
+        },
+        animationSpec = motion.tween(PrismMotion.Fast),
+        label = "value-chip-container",
+    )
     val named = purpose?.takeIf { it.isNotBlank() }
     val modifyLabel = if (named != null) "修改$named" else "修改"
     val interactionSource = remember { MutableInteractionSource() }
@@ -216,11 +250,7 @@ fun PrismValueChip(
                 enabled = enabled,
             ),
             shape = prismShape(24f),
-            color = if (enabled) {
-                MaterialTheme.colorScheme.secondaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Track)
-            },
+            color = container,
         ) {
             // 可见文字已经由 contentDescription/stateDescription 表达，避免重复朗读。
             Row(
