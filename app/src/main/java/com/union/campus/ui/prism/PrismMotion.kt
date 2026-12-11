@@ -294,15 +294,46 @@ private val FallbackPrismMotionScheme = MotionScheme.expressive()
  * 根部只观察一次的好处：同屏几十个卡片/按钮/指示不再各自读两次系统设置、各注册两个
  * ContentObserver，额外读取与注册数量不再随组件数增长。
  *
- * 原生 M3 减少动效已知例外（10-M7，以下均未宣称接入本配置）：
- * - 主题与 Prism 桥虽共用 scheme，原生组件仍不经过本配置的 snap 闸。
- * - `PrismDock.kt` 的 `NavigationRailItem` 选中指示器仍走 M3 默认动画。
- * - [PrismSlider] 的原生 Slider、[PrismDropdownField] 的菜单/尾部图标仍走 M3 默认动画。
- * - [PrismRefreshContainer] 使用 M3 默认 indicator（与此前今日页直用原生下拉刷新容器一致），
- *   该指示器与 [PrismRefreshButton] 的旋转同读 refreshing；原生下拉刷新容器的
- *   指示器动画与手势/回位实现本身尚未注入本配置。
- * 真机验证状态：上述原生例外尚未验证。需逐项检查系统两项动画缩放为零及运行期切换，
- * 不得以 Prism 自定义动效已 snap 推断原生组件也已停止动画。
+ * 原生 M3 减少动效例外（10-M7；S6 按 Material3 1.5.0 复核）：
+ * - 主题与 Prism 桥虽共用 scheme，原生组件仍不经过本配置的 snap 闸；以下不宣称已接入。
+ * - 设备为 redroid 限 1 核、Android 14 / API 34；外置仪器使用真实 Activity / 重组与截图，
+ *   未注入测试时钟。W/T/A 分别为 window_animation_scale / transition_animation_scale /
+ *   animator_duration_scale；运行期切换 111 / 000 / 101 / 110 / 011 五组并读回确认。
+ *   Prism 在 111 / 011 启用、000 / 101 / 110 关闭，仅能证明自定义 spec 的闸门生效。
+ *
+ * ① 销账（该实现无自主时间动画，不是证明原生组件已接入 Prism）：
+ * - [PrismSlider] 的默认 Thumb / Track：五组交互后稳定采样一致；1.5 源码按 interaction / value
+ *   直接选择尺寸与轨道几何，无 settle 动画工厂；auto-snap 是刻度量化而非时间动画。
+ * - [PrismDropdownField] 尾部图标：五组展开切换后稳定采样一致；原生 TrailingIcon 仅直接赋值
+ *   rotate(if (expanded) 180f else 0f)，无旋转动画工厂；菜单本体另列③，不能一起销账。
+ *
+ * ② 参数接入 snap：本批无此项。以下保留项没有公开 animationSpec / None 参数；
+ *   更换组件、嵌套主题或重写 state / indicator slot 不算包装层直接传入 snap，本步不改执行代码。
+ *
+ * ③ 保留登记（五组均触发；T=0、A=1 的 101 仍有原生过渡，不能以 Prism 已 snap 推断停止）：
+ * - `PrismDock.kt` 的 `NavigationRailItem` 选中指示器：101 仍有过渡；内部 alpha / size 使用
+ *   DefaultEffects / FastSpatial，无公开 spec 参数，继续保留原生例外。
+ * - [PrismDropdownField] 的 `ExposedDropdownMenu`：101 展开仍有过渡；内部 Menu 的 scale / alpha
+ *   使用 FastSpatial / FastEffects，公开参数不提供过渡 spec，继续保留（不含已销账的尾部图标）。
+ * - [PrismRefreshContainer] 默认下拉指示器 / 回位：101 仍转动且回位有过渡；内部 Crossfade、
+ *   无限 CircularProgressIndicator 与默认 state.animateTo 均未暴露 spec。运行中 111 → 000 → 111
+ *   观察到转动停止 / 恢复，但不证明所有回位已 snap；与 [PrismRefreshButton] 同读 refreshing
+ *   不等于原生指示器、手势 / 回位接入本配置，继续保留例外。
+ * - `Checkbox` / `RadioButton`：101 勾选 / 选中仍有过渡；内部状态几何 / 颜色使用原生 spec，
+ *   无公开 spec 参数，继续保留，不能由主题共用 scheme 推断已适配。
+ * - `OutlinedTextField`：101 聚焦变化仍保留原生过渡；内部 label / border / color 无公开 spec 参数。
+ *   聚焦采样与光标影响限制精确停动判断，光标变化不作销账依据，继续保留。
+ * - `DatePicker`：101 切月仍有过渡；原生状态转场无公开 spec 参数，继续保留。
+ * - 普通 `DropdownMenu`：101 展开仍有过渡；与暴露式菜单同用内部 scale / alpha spec，
+ *   无公开 spec 参数，继续保留，不能因未列入旧注释而漏记。
+ *
+ * 仅登记、不启用：`PullToRefreshDefaults.LoadingIndicator` 在 1.5 可经 PullToRefreshBox 的
+ * state / indicator slot 显式接入，但当前 [PrismRefreshContainer] 不透传两参数；内部 Crossfade +
+ * ContainedLoadingIndicator 无 animationSpec 参数。其 reduced-motion 未实测、不可销账；不新增 OptIn。
+ * 证据：/tmp/opencode/motion-s6/ 下 native-api-proof.json、runtime-analysis.json 与三套
+ * runtime-instrumentation 日志（主探针、extra、static），均通过；docker-limits.json 记录限核。
+ * 验证边界：上述是容器行为 / API 证据；采样间隔不是动画时长、帧耗或真机手感证据。
+ * 真机主观手感仍未验证，尤其不得把 A=0 后采样稳定当作全部原生过渡精确停动的证明。
  */
 @Immutable
 @Suppress("UNCHECKED_CAST")
