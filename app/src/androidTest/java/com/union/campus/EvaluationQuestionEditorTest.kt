@@ -6,6 +6,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
@@ -148,7 +151,7 @@ class EvaluationQuestionEditorTest {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText("测试课程").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("2026.11.02 00:00 — 2026.11.27 23:59").assertIsDisplayed()
+        composeRule.onNodeWithText("2026.11.02 00:00–2026.11.27 23:59").assertIsDisplayed()
         composeRule.onNodeWithText("测试课程").performClick()
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText("课堂目标清晰", substring = true).fetchSemanticsNodes().isNotEmpty()
@@ -157,7 +160,7 @@ class EvaluationQuestionEditorTest {
         composeRule.onNodeWithText("提交评价").assertIsEnabled().performClick()
         composeRule.onNodeWithText("提交前确认").assertIsDisplayed()
         composeRule.runOnIdle { assertEquals(0, writes.get()) }
-        composeRule.onNodeWithText("确认提交").performClick()
+        composeRule.onNode(hasText("提交评价") and hasAnyAncestor(isDialog())).performClick()
         composeRule.waitUntil(5_000) { writes.get() == 1 }
         composeRule.runOnIdle { assertEquals(mapOf(question.key to "B"), captured.get()) }
         composeRule.onNodeWithText("打开教务系统").assertDoesNotExist()

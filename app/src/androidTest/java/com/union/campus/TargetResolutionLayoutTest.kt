@@ -30,12 +30,10 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
-import com.union.campus.domain.ShowerReservation
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismDialogActions
 import com.union.campus.ui.prism.PrismSegmented
 import com.union.campus.ui.prism.PrismMetricCard
-import com.union.campus.ui.screens.life.ReservationCard
 import com.union.campus.ui.screens.study.WeekSwitcher
 import com.union.campus.ui.theme.UnionTheme
 import java.io.File
@@ -138,20 +136,6 @@ class TargetResolutionLayoutTest(private val widthDp: Int, private val fontScale
         val shower = rule.onNodeWithTag("shower").fetchSemanticsNode().boundsInRoot
         assertEquals(electric.top, shower.top, 1f)
         assertEquals(electric.bottom, shower.bottom, 1f)
-    }
-
-    @Test
-    fun reservationActions_keepFullLabelsOnOneLine() {
-        show {
-            ReservationCard(
-                reservation = ShowerReservation("test-only", "一号设备", "测试区域", 300, System.currentTimeMillis() + 300_000),
-                busy = false,
-                onStart = {}, onCancel = {}, onExpired = {},
-            )
-        }
-        screenshot("reservation")
-        assertSingleLine("启动设备")
-        assertSingleLine("取消预约")
     }
 
     @Test

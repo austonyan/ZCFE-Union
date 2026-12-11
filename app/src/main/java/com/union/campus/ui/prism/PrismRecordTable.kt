@@ -1,8 +1,10 @@
 package com.union.campus.ui.prism
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -137,6 +139,7 @@ fun <T> LazyListScope.prismRecordItems(
         items = items,
         key = { index, _ -> keys[index] },
     ) { index, item ->
+        val motion = rememberPrismMotion()
         PrismRecordRow(
             entry = PrismRecordEntry(
                 title = title(item),
@@ -155,9 +158,26 @@ fun <T> LazyListScope.prismRecordItems(
             },
             subtitleMaxLines = subtitleMaxLines,
             titleMaxLines = titleMaxLines,
+            // 分页追加项淡入、位移动画、移除淡出，与今天页/作业页同一规格。
+            modifier = prismAnimateItem(Modifier, motion),
         )
     }
 }
+
+/**
+ * 列表项入场/追加动画：新项淡入、位移动画、移除淡出。
+ *
+ * 与今天页、作业页的 `homeworkAnimateItem` 同一规格，收口在组件层由
+ * [prismRecordItems] 统一套用；系统关闭动效时由 [motion] 退化为 snap。
+ */
+internal fun LazyItemScope.prismAnimateItem(
+    modifier: Modifier,
+    motion: PrismMotionConfig,
+): Modifier = modifier.animateItem(
+    fadeInSpec = motion.tween(PrismMotion.Quick),
+    placementSpec = motion.springSmooth(),
+    fadeOutSpec = motion.tween(PrismMotion.Fast),
+)
 
 /**
  * 明细表的集合语义：集合数量 + 可点选时的单选分组。
@@ -192,17 +212,23 @@ private fun PrismRecordRowContent(
 ) {
     val click = onEntryClick
     val interaction = remember(entry.key, index) { MutableInteractionSource() }
+    val haptics = rememberPrismHaptics()
     val rowModifier = modifier
         .semantics { collectionItemInfo = CollectionItemInfo(index, 1, 0, 1) }
         .then(
             if (click != null) {
                 Modifier
+                    .prismPressScale(interaction, target = PrismPressScale.CardRow)
                     .prismFocusRing(interaction, RoundedCornerShape(6.dp))
                     .selectable(
                         selected = entry.selected,
                         interactionSource = interaction,
+                        indication = LocalIndication.current,
                         role = Role.RadioButton,
-                        onClick = { click(entry) },
+                        onClick = {
+                            haptics.select()
+                            click(entry)
+                        },
                     )
             } else {
                 Modifier

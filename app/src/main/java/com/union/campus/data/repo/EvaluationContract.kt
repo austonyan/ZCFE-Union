@@ -127,6 +127,8 @@ internal fun decodeEvaluationMultiAnswer(value: String): List<String> = runCatch
     Json.decodeFromString(ListSerializer(String.serializer()), value)
 }.getOrDefault(emptyList())
 
+internal const val EVALUATION_UNSUPPORTED_QUESTION_MESSAGE = "暂不支持的题型，无法提交评价。"
+
 /** Mirrors the official H5's validation: each question must have an answer before submit. */
 internal fun validateEvaluationAnswers(form: EvaluationForm, answers: Map<String, String>): String? {
     if (form.formats.isEmpty() || form.formats.flatMap { it.categories }.flatMap { it.questions }.isEmpty()) {
@@ -153,7 +155,7 @@ internal fun validateEvaluationAnswers(form: EvaluationForm, answers: Map<String
                 }
             }
             "4" -> if (answer.isBlank()) return "请完成所有问答题"
-            else -> return "暂不支持的题型，无法提交评价"
+            else -> return EVALUATION_UNSUPPORTED_QUESTION_MESSAGE
         }
     }
     return null

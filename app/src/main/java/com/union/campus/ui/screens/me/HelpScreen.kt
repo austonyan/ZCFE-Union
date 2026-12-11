@@ -1,5 +1,6 @@
 package com.union.campus.ui.screens.me
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -80,7 +81,7 @@ private val HelpTopics = listOf(
             ),
             HelpQa(
                 "忘记教务密码怎么办？",
-                "登录页的「忘记密码？」打开学校统一认证的找回页面。App 不保存密码明文。",
+                "登录页的「忘记密码？」打开学校统一认证的找回页面。本应用不保存密码明文。",
             ),
             HelpQa(
                 "提示「登录已失效」怎么办？",
@@ -117,8 +118,9 @@ private val HelpTopics = listOf(
         listOf(
             HelpQa(
                 "作业清单在哪里看？",
-                "「教务」页的「学习通」分组里点「学习通作业」。入口只读上次同步结果：有未交作业时写条数与最早截止时间，" +
-                    "同步不完整时提示「同步不完整」；未绑定或还没同步过只提示登录，不会自行请求网络。",
+                "「教务」页的「学习通」分组里点「学习通作业」。入口只读上次同步结果：有未交作业时写条数与最早截止时间；" +
+                    "内容未完全同步时，作业页会说明「部分内容未同步，结果可能不完整」；" +
+                    "未绑定或还没同步过只提示登录，不会自行请求网络。",
             ),
             HelpQa(
                 "学习通会改动我的数据吗？",
@@ -179,7 +181,7 @@ private val HelpTopics = listOf(
         ),
     ),
     HelpTopic(
-        "隐私与数据",
+        "隐私与安全",
         listOf(
             HelpQa(
                 "数据存在哪里？",
@@ -272,7 +274,6 @@ fun HelpScreen(
     }
 
     UnionScreenScaffold(
-        title = "帮助与常见问题",
         subtitle = "搜索关键词，或按主题浏览",
         onBack = onBack,
         modifier = modifier,
@@ -324,42 +325,48 @@ fun HelpScreen(
                 }
             }
 
-            if (visibleTopics.isEmpty()) {
-                NullStatus(
-                    icon = Icons.Rounded.SearchOff,
-                    title = "没有找到相关答案",
-                    subtitle = "换个更短的关键词，或在下方提交反馈。",
-                    action = {
-                        PrismButton(filled = false, onClick = { query = "" }) {
-                            Text("清除搜索")
-                        }
-                    },
-                )
-            } else {
-                visibleTopics.forEach { topic ->
-                    PrismSection(topic.title) {
-                        PrismGroupedList(
-                            modifier = Modifier.animateContentSize(
-                                motion.tween(PrismMotion.Quick),
-                            ),
-                        ) {
-                            topic.items.forEach { qa ->
-                                val isOpen = qa.question in expanded
-                                // 问题行与展开答案同属一个分组项：展开时整块长高，
-                                // 与学习通作业列表使用同一套分组卡片与动效。
-                                Column(Modifier.animateContentSize(motion.tween(PrismMotion.Quick))) {
-                                    HelpQaRow(
-                                        qa = qa,
-                                        expanded = isOpen,
-                                        onToggle = {
-                                            expanded = if (isOpen) {
-                                                expanded - qa.question
-                                            } else {
-                                                expanded + qa.question
-                                            }
-                                        },
-                                    )
-                                    if (isOpen) HelpAnswer(qa.answer)
+            Crossfade(
+                targetState = visibleTopics.isEmpty(),
+                animationSpec = motion.tween(PrismMotion.Quick),
+                label = "help-search-results",
+            ) { noResults ->
+                if (noResults) {
+                    NullStatus(
+                        icon = Icons.Rounded.SearchOff,
+                        title = "没有匹配的问题",
+                        subtitle = "换个关键词",
+                        action = {
+                            PrismButton(filled = false, onClick = { query = "" }) {
+                                Text("清除搜索")
+                            }
+                        },
+                    )
+                } else {
+                    visibleTopics.forEach { topic ->
+                        PrismSection(topic.title) {
+                            PrismGroupedList(
+                                modifier = Modifier.animateContentSize(
+                                    motion.tween(PrismMotion.Quick),
+                                ),
+                            ) {
+                                topic.items.forEach { qa ->
+                                    val isOpen = qa.question in expanded
+                                    // 问题行与展开答案同属一个分组项：展开时整块长高，
+                                    // 与学习通作业列表使用同一套分组卡片与动效。
+                                    Column(Modifier.animateContentSize(motion.tween(PrismMotion.Quick))) {
+                                        HelpQaRow(
+                                            qa = qa,
+                                            expanded = isOpen,
+                                            onToggle = {
+                                                expanded = if (isOpen) {
+                                                    expanded - qa.question
+                                                } else {
+                                                    expanded + qa.question
+                                                }
+                                            },
+                                        )
+                                        if (isOpen) HelpAnswer(qa.answer)
+                                    }
                                 }
                             }
                         }

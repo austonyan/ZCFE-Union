@@ -3,10 +3,6 @@ package com.union.campus.ui.prism
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -101,6 +97,8 @@ fun PrismCard(
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val haptics = rememberPrismHaptics()
+    val click = onClick
     val motion = rememberPrismMotion()
     val density = LocalDensity.current
     val shape = remember(corner, density.density) {
@@ -111,12 +109,12 @@ fun PrismCard(
         animationSpec = motion.tween(PrismMotion.Standard),
         label = "card-container",
     )
-    if (onClick != null) {
-        // 点按既要有 ink，也要有"被按住"的形变；抬起比按下慢，才有重量感。
+    if (click != null) {
+        // 点按统一提供 ink、缩放与轻触感；抬起比按下慢，才有重量感。
         val interaction = remember { MutableInteractionSource() }
         Surface(
             modifier = modifier
-                .prismPressScale(interaction, target = 0.985f)
+                .prismPressScale(interaction, target = PrismPressScale.CardRow)
                 .prismEdge(shape)
                 .clip(shape)
                 .prismFocusRing(interaction, shape)
@@ -124,7 +122,10 @@ fun PrismCard(
                     interactionSource = interaction,
                     indication = LocalIndication.current,
                     role = Role.Button,
-                    onClick = onClick,
+                    onClick = {
+                        haptics.tap()
+                        click()
+                    },
                 ),
             color = fill,
             shape = shape,
@@ -244,8 +245,9 @@ fun PrismRow(
     subtitleMaxLines: Int = 2,
     titleMaxLines: Int = 2,
 ) {
-    // 按压状态只驱动缩放，不改变布局与配色；无 onClick 的行共用同一个 interactionSource。
+    // 有点击动作的行补齐缩放与 tap 触觉；无 onClick 的行不触发反馈。
     val interaction = remember { MutableInteractionSource() }
+    val haptics = rememberPrismHaptics()
     val click = onClick
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         Row(
@@ -257,13 +259,16 @@ fun PrismRow(
                 .then(
                     if (click != null) {
                         Modifier
-                            .prismPressScale(interaction, target = 0.985f)
+                            .prismPressScale(interaction, target = PrismPressScale.CardRow)
                             .prismFocusRing(interaction, RoundedCornerShape(6.dp))
                             .clickable(
                                 interactionSource = interaction,
                                 indication = LocalIndication.current,
                                 role = Role.Button,
-                                onClick = click,
+                                onClick = {
+                                    haptics.tap()
+                                    click()
+                                },
                             )
                     } else {
                         Modifier
@@ -981,7 +986,7 @@ fun PrismButton(
         disabledContentColor = resolvedContent,
     )
     val buttonModifier = modifier
-        .prismPressScale(interaction, target = 0.96f, enabled = enabled && !loading)
+        .prismPressScale(interaction, target = PrismPressScale.Button, enabled = enabled && !loading)
         .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
         .minimumInteractiveComponentSize()
         .semantics {
@@ -1094,7 +1099,7 @@ fun PrismAlertDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    dismissText: String? = "取消",
+    dismissText: String? = PrismCopy.Cancel,
     destructive: Boolean = false,
 ) {
     val motion = rememberPrismMotion()
@@ -1118,16 +1123,8 @@ fun PrismAlertDialog(
         AnimatedVisibility(
             visible = open,
             modifier = modifier.fillMaxWidth(0.92f).widthIn(max = 348.dp),
-            enter = fadeIn(motion.tween(PrismMotion.Fast)) +
-                scaleIn(
-                    initialScale = 0.92f,
-                    animationSpec = motion.springSnappy(),
-                ),
-            exit = fadeOut(motion.spec(PrismMotion.tween(PrismMotion.Quick, PrismMotion.Accelerate))) +
-                scaleOut(
-                    targetScale = 0.94f,
-                    animationSpec = motion.spec(PrismMotion.tween(PrismMotion.Quick, PrismMotion.Accelerate)),
-                ),
+            enter = PrismSpec.dialogEnter(motion),
+            exit = PrismSpec.dialogExit(motion),
         ) {
             Surface(
                 modifier = Modifier

@@ -100,7 +100,7 @@ class ChartAxisTest {
 
     @Test
     fun chartSummaryHandlesEmptyInput() {
-        assertEquals("柱状图，暂无数据", electricChartSummary(emptyList(), "度", { it.toString() }))
+        assertEquals("柱状图，暂无用量数据", electricChartSummary(emptyList(), "度", { it.toString() }))
     }
 
     @Test

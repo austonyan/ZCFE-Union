@@ -136,7 +136,7 @@ private fun PrismSegment(
     )
     Box(
         modifier = modifier
-            .prismPressScale(interaction, target = 0.98f, enabled = enabled)
+            .prismPressScale(interaction, target = PrismPressScale.Segmented, enabled = enabled)
             .clip(shape)
             .background(container)
             .prismFocusRing(interaction, shape, enabled = enabled)

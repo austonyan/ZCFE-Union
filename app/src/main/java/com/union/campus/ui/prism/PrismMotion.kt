@@ -14,7 +14,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.DurationBasedAnimationSpec
@@ -59,6 +61,8 @@ object PrismMotion {
     const val DialogExitExtra = 20
     // 品牌扫光与消息停留即使同值，也各自维护独立语义。
     const val BrandScan = 3200
+    /** 图表逐柱入场步进（ElectricBarChart.kt 由生活图表组接入）。 */
+    const val ChartStagger = 30
 
     val StandardEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val Decelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
@@ -118,6 +122,39 @@ object PrismSpec {
     private const val EntranceDampingRatio = 0.7f
     private const val EntranceStiffness = 320f
     private const val WheelSettleStiffness = Spring.StiffnessMediumLow
+
+    /** Compact Dock 指示胶囊的弹簧刚度；保留原有 560f 手感。 */
+    const val DockIndicatorStiffness = 560f
+
+    /** 居中确认框进场：淡入 + 轻微缩放。 */
+    fun dialogEnter(motion: PrismMotionConfig): EnterTransition =
+        fadeIn(motion.tween(PrismMotion.Fast)) +
+            scaleIn(
+                initialScale = 0.92f,
+                animationSpec = motion.springSnappy(),
+            )
+
+    /** 居中确认框退场：淡出 + 缩小，保留原有缓动与时长。 */
+    fun dialogExit(motion: PrismMotionConfig): ExitTransition =
+        fadeOut(motion.tween(PrismMotion.Quick, PrismMotion.Accelerate)) +
+            scaleOut(
+                targetScale = 0.94f,
+                animationSpec = motion.tween(PrismMotion.Quick, PrismMotion.Accelerate),
+            )
+
+    /** 轻提示进场规格；仅动效开启时使用，关闭时由宿主直接禁用转场。 */
+    fun snackbarEnter(motion: PrismMotionConfig): EnterTransition =
+        slideInVertically(
+            animationSpec = motion.springSmooth(Spring.StiffnessMediumLow),
+            initialOffsetY = { it },
+        ) + fadeIn(motion.tween(PrismMotion.Quick))
+
+    /** 轻提示退场规格；仅动效开启时使用，关闭时由宿主直接禁用转场。 */
+    fun snackbarExit(motion: PrismMotionConfig): ExitTransition =
+        slideOutVertically(
+            animationSpec = motion.springSmooth(Spring.StiffnessMediumLow),
+            targetOffsetY = { it },
+        ) + fadeOut(motion.tween(PrismMotion.Fast))
 
     /** 标签页：fade-through + 0.98→1 微缩放，退场略微放大避免画面塌陷。 */
     val tabEnter: EnterTransition =

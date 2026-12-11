@@ -29,7 +29,7 @@ data class WidgetSnapshot(
 
 /** 今天课表区块：只留是否读到缓存与逐条课程，明细在 App 课表页。 */
 data class WidgetCourses(
-    /** 是否读到了本周课表缓存（false → 显示「打开 App 同步」）。 */
+    /** 是否读到了本周课表缓存（false → 提示打开应用同步课表）。 */
     val hasCache: Boolean,
     /** 今天全部课程（按上课时间升序），课表小组件逐条展示。 */
     val items: List<WidgetCourse> = emptyList(),
@@ -40,7 +40,7 @@ data class WidgetCourse(
     val name: String,
     val location: String,
     val startText: String,
-    /** 节次文案，如「第1-2节」；解析不出来为空串。 */
+    /** 节次文案，如「第 1–2 节」；解析不出来为空串。 */
     val periodText: String = "",
     /** 任课老师；没有则空串。 */
     val teacher: String = "",
@@ -151,7 +151,7 @@ object WidgetSnapshotBuilder {
         val start = cell.startSection
         val end = cell.endSection
         if (start <= 0 || end <= 0) return ""
-        return if (start == end) "第${start}节" else "第${start}-${end}节"
+        return if (start == end) "第 $start 节" else "第 $start–$end 节"
     }
 
     private fun buildElectric(balance: ElectricBalance, lowThreshold: Int): WidgetElectric {

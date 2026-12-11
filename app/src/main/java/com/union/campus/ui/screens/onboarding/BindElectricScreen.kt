@@ -129,7 +129,7 @@ fun BindElectricScreen(
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
     showProgress: Boolean = true,
-    skipLabel: String = "稍后绑定",
+    skipLabel: String = OnboardingCopy.SkipBinding,
 ) {
     val electric = ServiceLocator.electricRepository
     val scope = rememberCoroutineScope()
@@ -342,7 +342,11 @@ fun BindElectricScreen(
 
     fun chooseBoundRoom(bound: ElectricRoom) {
         if (loading || boundLoading) return
-        if (account.isBlank()) { accountError = "请输入学号"; accountFocus.requestFocus(); return }
+        if (account.isBlank()) {
+            accountError = OnboardingCopy.StudentNumberRequired
+            accountFocus.requestFocus()
+            return
+        }
         loading = true
         requestError = null
         focusManager.clearFocus()
@@ -366,7 +370,7 @@ fun BindElectricScreen(
     fun doBind() {
         if (loading || boundLoading) return
         requestError = null
-        accountError = if (account.isBlank()) "请输入学号" else null
+        accountError = if (account.isBlank()) OnboardingCopy.StudentNumberRequired else null
         zoneError = if (zone == null) "请选择园区" else null
         buildError = if (build == null) "请选择楼栋" else null
         floorError = if (floor == null) "请选择楼层" else null
@@ -489,7 +493,7 @@ fun BindElectricScreen(
 
     if (helpVisible) {
         PrismAlertDialog(
-            title = "绑定说明",
+            title = "电费绑定说明",
             body = "只能绑定本人宿舍，绑定结果写入当前完美校园账号。",
             confirmText = "关闭",
             dismissText = null,
@@ -501,7 +505,7 @@ fun BindElectricScreen(
     if (confirmBind) {
         PrismAlertDialog(
             title = "绑定本人房间？",
-            body = "将 ${zone?.name.orEmpty()} / ${build?.name.orEmpty()} / ${floor?.name.orEmpty()} / ${room?.name.orEmpty()} 绑定到当前完美校园账号，仅限本人宿舍。",
+            body = "将 ${zone?.name.orEmpty()} / ${build?.name.orEmpty()} / ${floor?.name.orEmpty()} / ${room?.name.orEmpty()} 绑定到当前完美校园账号，只能绑定本人宿舍。",
             confirmText = "确认绑定",
             onConfirm = { confirmBind = false; doBind() },
             onDismiss = { confirmBind = false },
@@ -590,7 +594,6 @@ fun BindElectricScreen(
     }
 
     UnionScreenScaffold(
-        title = "绑定电费",
         onBack = guardedBack,
         actions = {
             PrismIconButton(
@@ -613,7 +616,7 @@ fun BindElectricScreen(
                 PrismProgressRail(
                     step = 5,
                     total = 5,
-                    labels = listOf("欢迎", "教务", "学习通", "洗浴", "电费"),
+                    labels = OnboardingCopy.StepLabels,
                 )
             }
             OnboardingIntro(
@@ -655,7 +658,6 @@ fun BindElectricScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else if (boundFailed != null) {
-                    boundFailed?.let { OnboardingError(it) }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         PrismTextButton(onClick = { boundRequest++ }, enabled = !loading) {
                             Text("重试查询已绑定房间", maxLines = 1)
@@ -700,6 +702,7 @@ fun BindElectricScreen(
                         }
                     }
                 }
+                OnboardingError(boundFailed)
             }
             PrismSection(title = "选择本人房间") {
                 PrismGroupedList {
@@ -762,23 +765,24 @@ fun BindElectricScreen(
                 }
             }
 
-            requestError?.takeIf { it != boundFailed && pickLevel == null }?.let { OnboardingError(it) }
-
-            PrismButton(
-                onClick = {
-                    if (account.isBlank() || zone == null || build == null || floor == null || room == null) {
-                        doBind() // 仅复用已有校验；缺少字段时不会发起写操作。
-                    } else {
-                        confirmBind = true
-                    }
-                },
-                loading = loading,
-                enabled = !boundLoading,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Rounded.Link, null)
-                Spacer(Modifier.width(8.dp))
-                Text("绑定房间", maxLines = 1)
+            Column(Modifier.fillMaxWidth()) {
+                OnboardingError(requestError?.takeIf { it != boundFailed && pickLevel == null })
+                PrismButton(
+                    onClick = {
+                        if (account.isBlank() || zone == null || build == null || floor == null || room == null) {
+                            doBind() // 仅复用已有校验；缺少字段时不会发起写操作。
+                        } else {
+                            confirmBind = true
+                        }
+                    },
+                    loading = loading,
+                    enabled = !boundLoading,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.Link, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("绑定房间", maxLines = 1)
+                }
             }
             PrismTextButton(onClick = onNext, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.Schedule, null)
@@ -790,7 +794,7 @@ fun BindElectricScreen(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("只可绑定本人宿舍", style = headlineStyle())
+                Text("只能绑定本人宿舍", style = headlineStyle())
                 Text("绑定会写入当前完美校园账号。账号凭证仅加密保存在本机。请核对学号和房间。", style = subheadlineStyle())
             }
             Spacer(Modifier.height(16.dp))

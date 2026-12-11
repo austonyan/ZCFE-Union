@@ -35,9 +35,9 @@ import com.union.campus.R
 /**
  * 今天课表小组件（Glance，target 4x2）。
  *
- * 结构：顶部「今天 / 周五」+ 周次；下方每节课一张圆角内卡：
- * 开始时间（窄列）· 彩色 accent 条 · 课程名 + 「节次 | 地点 | 老师」；
- * 正在上的课整行带色调高亮，右侧提示「N 分钟结束」。
+ * 结构：顶部「今天 · 周五」+ 周次；下方每节课一张圆角内卡：
+ * 开始时间（窄列）· 彩色 accent 条 · 课程名 + 「节次 · 地点 · 老师」；
+ * 正在上的课整行带色调高亮，右侧提示「距下课 N 分钟」。
  *
  * 数据全部来自 [WidgetDataLoader] 的只读缓存；组合阶段不发起任何网络请求。
  * 整卡点击落到课表页（[DEEP_LINK_TIMETABLE]），与 App 内课表页共用同一套地点过滤。
@@ -90,7 +90,7 @@ private fun TimetableRoot(snapshot: WidgetSnapshot, size: DpSize, context: Conte
             Spacer(modifier = GlanceModifier.height(4.dp))
             when {
                 !courses.hasCache -> TimetableEmpty(
-                    title = "打开 App 同步",
+                    title = "打开应用同步课表",
                     highlight = true,
                     modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
                 )
@@ -113,7 +113,7 @@ private fun TimetableRoot(snapshot: WidgetSnapshot, size: DpSize, context: Conte
     }
 }
 
-/** 顶部：左侧「今天 / 周五」，右侧周次（折叠了课时补一句「+N」）。 */
+/** 顶部：左侧「今天 · 周五」，右侧周次（折叠了课时补一句「+N」）。 */
 @GlanceComposable
 @Composable
 private fun TimetableHeader(day: Int, weekText: String, overflow: Int) {
@@ -122,7 +122,7 @@ private fun TimetableHeader(day: Int, weekText: String, overflow: Int) {
         verticalAlignment = Alignment.Vertical.CenterVertically,
     ) {
         Text(
-            text = "今天 / ${weekDayShort(day)}",
+            text = "今天 · ${weekDayShort(day)}",
             style = TextStyle(
                 color = GlanceTheme.colors.onSurfaceVariant,
                 fontSize = 14.sp,
@@ -191,11 +191,7 @@ private fun CourseRow(course: WidgetCourse, accentIndex: Int) {
         if (course.isCurrent) {
             Spacer(modifier = GlanceModifier.width(4.dp))
             Text(
-                text = if (course.remainingMinutes > 0) {
-                    "${course.remainingMinutes} 分钟结束"
-                } else {
-                    "即将下课"
-                },
+                text = formatWidgetRemainingMinutes(course.remainingMinutes),
                 style = TextStyle(
                     color = GlanceTheme.colors.primary,
                     fontSize = 9.sp,

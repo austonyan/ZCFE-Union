@@ -80,7 +80,7 @@ fun LoginAcademicScreen(
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
     showProgress: Boolean = true,
-    skipLabel: String = "稍后绑定",
+    skipLabel: String = OnboardingCopy.SkipBinding,
     onSkip: (() -> Unit)? = null,
 ) {
     val jw = ServiceLocator.jwRepository
@@ -140,8 +140,8 @@ fun LoginAcademicScreen(
 
     /** 校验并定位到首个错误字段；原因写到字段自己的 errorText 上。 */
     fun validate(): Boolean {
-        studentError = if (studentNo.isBlank()) "请输入学号" else null
-        passwordError = if (password.isBlank()) "请输入教务密码" else null
+        studentError = if (studentNo.isBlank()) OnboardingCopy.StudentNumberRequired else null
+        passwordError = if (password.isBlank()) "请输入密码" else null
         captchaError = if (needCaptcha && captcha.isBlank()) "请输入图形验证码" else null
         return when {
             studentError != null -> { studentFocus.requestFocus(); false }
@@ -208,7 +208,7 @@ fun LoginAcademicScreen(
         PrismAlertDialog(
             title = "教务登录帮助",
             body = "使用学号和教务密码。出现图形验证码时按图输入；看不清可点「刷新验证码」。",
-            confirmText = "关闭帮助",
+            confirmText = "关闭",
             dismissText = null,
             onConfirm = { helpVisible = false },
             onDismiss = { helpVisible = false },
@@ -216,7 +216,6 @@ fun LoginAcademicScreen(
     }
 
     UnionScreenScaffold(
-        title = "登录教务",
         onBack = guardedBack,
         actions = {
             PrismIconButton(
@@ -239,7 +238,7 @@ fun LoginAcademicScreen(
                 PrismProgressRail(
                     step = 2,
                     total = 5,
-                    labels = listOf("欢迎", "教务", "学习通", "洗浴", "电费"),
+                    labels = OnboardingCopy.StepLabels,
                 )
             }
 
@@ -378,7 +377,7 @@ fun LoginAcademicScreen(
                             captchaError = null
                             error = null
                         },
-                        label = "验证码",
+                        label = "图形验证码",
                         modifier = Modifier.focusRequester(captchaFocus),
                         enabled = !loading && !captchaLoading,
                         isError = captchaError != null,
@@ -396,19 +395,18 @@ fun LoginAcademicScreen(
                 }
             }
 
-            error?.let {
-                OnboardingError(it)
-            }
-
-            PrismButton(
-                onClick = { doLogin() },
-                loading = loading,
-                enabled = !captchaLoading,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.Login, null)
-                Spacer(Modifier.width(8.dp))
-                Text("登录", maxLines = 1)
+            Column(Modifier.fillMaxWidth()) {
+                OnboardingError(error)
+                PrismButton(
+                    onClick = { doLogin() },
+                    loading = loading,
+                    enabled = !captchaLoading,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Login, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("登录", maxLines = 1)
+                }
             }
 
             Column(Modifier.fillMaxWidth()) {

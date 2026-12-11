@@ -35,6 +35,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.union.campus.navigation.LocalScreenTitle
 import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.PrismCard
@@ -54,7 +55,8 @@ import com.union.campus.ui.prism.surfaceColorOf
 @Composable
 internal fun ShowerLockedScaffold(
     icon: ImageVector,
-    title: String,
+    // 导航层逐路由注入当前页面标题；显式传参仍优先，状态型标题（如「已预约」）可覆盖。
+    title: String = LocalScreenTitle.current,
     primaryMetric: @Composable ColumnScope.() -> Unit,
     actions: @Composable ColumnScope.() -> Unit,
     modifier: Modifier = Modifier,

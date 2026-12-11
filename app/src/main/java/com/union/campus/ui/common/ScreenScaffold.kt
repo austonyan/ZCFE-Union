@@ -28,7 +28,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.union.campus.navigation.LocalScreenTitle
 import com.union.campus.ui.prism.NullStatus
+import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNoticeBanner
@@ -44,7 +46,8 @@ import com.union.campus.ui.prism.rememberPrismMotion
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UnionScreenScaffold(
-    title: String,
+    // 导航层逐路由注入当前页面标题；显式传参仍优先，页面可覆盖状态型标题。
+    title: String = LocalScreenTitle.current,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     subtitle: String? = null,
@@ -150,7 +153,7 @@ fun UiFailureBanner(
     failure: UiFailure,
     modifier: Modifier = Modifier,
     onRetry: (() -> Unit)? = null,
-    retryText: String = "重试",
+    retryText: String = PrismCopy.Retry,
     onLogin: (() -> Unit)? = null,
 ) {
     val onAction = if (failure.isAuth) onLogin else onRetry
@@ -174,12 +177,12 @@ fun <T> StateContent(
     state: UiState<T>,
     modifier: Modifier = Modifier,
     emptyIcon: ImageVector? = null,
-    emptyTitle: String = "暂无数据",
+    emptyTitle: String = PrismCopy.EmptyDefault,
     emptyAction: (@Composable () -> Unit)? = null,
     // 鉴权失败（登录失效）时的额外动作，通常是「去登录」；与空态动作分开，
     // 因为登录失效要能从错误态直接跳到凭证中心，而不是只提示一句 hint。
     authAction: (@Composable () -> Unit)? = null,
-    retryText: String = "重试",
+    retryText: String = PrismCopy.Retry,
     onRetry: () -> Unit = {},
     ready: @Composable (T) -> Unit,
 ) {

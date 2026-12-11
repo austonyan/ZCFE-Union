@@ -107,7 +107,7 @@ private fun ElectricCard(electric: WidgetElectric?, modifier: GlanceModifier) {
         Spacer(modifier = GlanceModifier.height(5.dp))
         if (electric == null) {
             Text(
-                text = "打开 App 同步",
+                text = "打开应用同步电费",
                 style = TextStyle(
                     color = GlanceTheme.colors.primary,
                     fontSize = 12.sp,
@@ -136,18 +136,11 @@ private fun ElectricCard(electric: WidgetElectric?, modifier: GlanceModifier) {
                 LowChip("低于 ${electric.threshold} 度")
                 Spacer(modifier = GlanceModifier.height(3.dp))
             }
-            when {
-                electric.todayUse.isNotBlank() -> Text(
-                    text = "今日已用 ${electric.todayUse} 度",
-                    style = textStyleSecondary(9.sp),
-                    maxLines = 1,
-                )
-                !electric.isLow -> Text(
-                    text = "${electric.updatedText} 更新",
-                    style = textStyleSecondary(9.sp),
-                    maxLines = 1,
-                )
-            }
+            Text(
+                text = formatWidgetTodayUse(electric.todayUse),
+                style = textStyleSecondary(9.sp),
+                maxLines = 1,
+            )
         }
     }
 }
@@ -210,12 +203,12 @@ private fun ShowerCard(shower: WidgetShower?, modifier: GlanceModifier) {
             else -> {
                 LifeCardHeader(
                     icon = R.drawable.widget_ic_water,
-                    label = "洗浴",
+                    label = "空闲",
                     tint = GlanceTheme.colors.primary,
                 )
                 Spacer(modifier = GlanceModifier.height(6.dp))
                 Text(
-                    text = "未在洗浴",
+                    text = "可预约",
                     style = TextStyle(
                         color = GlanceTheme.colors.onSurface,
                         fontSize = 14.sp,

@@ -98,7 +98,7 @@ fun PrismNumberWheelSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    confirmLabel: String = "保存",
+    confirmLabel: String = PrismCopy.Save,
 ) {
     val current = value.coerceIn(range.first, range.last)
     // 每次打开都从外部当前值起算，未保存的草稿不跨次保留。
@@ -150,7 +150,7 @@ fun PrismNumberWheelSheet(
                         onClick = onDismiss,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text("取消", maxLines = 1)
+                        Text(PrismCopy.Cancel, maxLines = 1)
                     }
                     PrismButton(
                         onClick = { onConfirm(draft) },

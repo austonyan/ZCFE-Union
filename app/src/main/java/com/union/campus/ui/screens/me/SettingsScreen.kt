@@ -69,7 +69,7 @@ import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.theme.ThemePresetMetadata
 import com.union.campus.ui.theme.ThemePresets
 
-/** 设置总页：外观、学习、通知、隐私与数据、支持五个分区。 */
+/** 设置总页：外观、学习、通知、隐私与安全、支持五个分区。 */
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
@@ -96,7 +96,6 @@ fun SettingsScreen(
     )
 
     UnionScreenScaffold(
-        title = "设置",
         onBack = onBack,
         modifier = modifier,
     ) { padding ->
@@ -234,7 +233,7 @@ fun SettingsScreen(
                 }
             }
 
-            PrismSection("隐私与数据") {
+            PrismSection("隐私与安全") {
                 PrismGroupedList {
                     PrismRow(
                         title = "隐私与安全",

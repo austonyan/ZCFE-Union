@@ -114,7 +114,7 @@ fun PrismChip(
     WithPressLook(PressLook.Tint) {
         Surface(
             modifier = modifier
-                .prismPressScale(interactionSource, target = 0.97f, enabled = enabled)
+                .prismPressScale(interactionSource, target = PrismPressScale.Chip, enabled = enabled)
                 .minimumInteractiveComponentSize()
                 .clip(pill)
                 .prismFocusRing(interactionSource, pill, enabled = enabled)
@@ -189,6 +189,7 @@ fun PrismValueChip(
     // 触控区按 48dp 算，视觉仍是 32dp 的小胶囊：多出来的 8dp 在上下，不撑高开关行。
     Box(
         modifier = modifier
+            .prismPressScale(interactionSource, target = PrismPressScale.Chip, enabled = enabled)
             .minimumInteractiveComponentSize()
             .clip(prismShape(24f))
             .clickable(
@@ -281,7 +282,10 @@ fun PrismSlider(
     )
 }
 
-/** 原生 Expressive 加载指示；减少动效时保留静态环，strokeWidth 控制静态环线宽。 */
+/**
+ * 原生 Expressive 加载指示；减少动效时保留静态环。
+ * @param strokeWidth 只控制减少动效分支的静态环线宽；Expressive 动效分支由原生组件定型。
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PrismLoadingIndicator(
@@ -346,7 +350,7 @@ fun PrismErrorState(
     message: String,
     modifier: Modifier = Modifier,
     hint: String? = null,
-    retryText: String = "重试",
+    retryText: String = PrismCopy.Retry,
     onRetry: (() -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
 ) {

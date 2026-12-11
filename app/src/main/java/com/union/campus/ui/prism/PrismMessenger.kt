@@ -3,10 +3,6 @@ package com.union.campus.ui.prism
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -162,8 +158,7 @@ fun PrismSnackbarHost(
             targetState = message,
             transitionSpec = {
                 if (motion.enabled) {
-                    (slideInVertically { it } + fadeIn(motion.tween(PrismMotion.Quick))) togetherWith
-                        (slideOutVertically { it } + fadeOut(motion.tween(PrismMotion.Fast)))
+                    PrismSpec.snackbarEnter(motion) togetherWith PrismSpec.snackbarExit(motion)
                 } else (EnterTransition.None togetherWith ExitTransition.None).using(null)
             },
             label = "prism-snackbar",

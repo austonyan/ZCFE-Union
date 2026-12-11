@@ -183,7 +183,7 @@ fun LifeScreen(
                 // 真实结果反馈：没有任何数据源被真正刷新 / 全成功 / 部分失败 / 全失败。
                 when {
                     // 电费未绑定、洗浴未连接：一次请求都没发出去，不能说「已刷新」。
-                    outcome.attempted == 0 -> messenger.info("请先绑定账号")
+                    outcome.attempted == 0 -> messenger.info("没有可刷新的数据源，先绑定账号")
                     outcome.failed == 0 -> {
                         messenger.success("已刷新")
                     }
@@ -214,7 +214,6 @@ fun LifeScreen(
             verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             PrismPageHeader(
-                title = "生活",
                 // 与今天、我的同一套页头结构：大标题 + 一行稳定说明 + 右侧动作。
                 subtitle = "剩余电量与洗浴状态",
                 actions = {
@@ -268,7 +267,7 @@ private fun ElectricServiceCard(
     when (cardState) {
         SourceState.Loading -> LifeServiceCard(
             title = "电费",
-            location = "正在读取剩余电量",
+            location = "",
             value = "—",
             detail = "",
             icon = Icons.Rounded.Bolt,
@@ -280,7 +279,7 @@ private fun ElectricServiceCard(
             title = "电费",
             location = "未绑定房间",
             value = "—",
-            detail = "绑定本人宿舍后查看剩余电量与用量",
+            detail = ELECTRIC_UNBOUND_SUBTITLE,
             icon = Icons.Rounded.Bolt,
             onClick = onOpen,
         )
@@ -312,9 +311,9 @@ private fun ElectricServiceCard(
                 location = roomName,
                 value = formatElectricKwh(b.kwh),
                 detail = buildString {
-                    append("预计可用 $days 天")
-                    append(" · 今日 ${formatElectricKwh(b.todayUse)}")
-                    if (todayCost != null) append(" · 约 ¥${ElectricStats.formatMoney(todayCost)}")
+                    if (days != "—") append("预计可用 $days 天 · ")
+                    append("今日 ${formatElectricKwh(b.todayUse)}")
+                    if (todayCost != null) append(" · 估算 ¥${ElectricStats.formatMoney(todayCost)}")
                     if (b.price.isNotBlank()) append(" · 单价 ${formatElectricUnitPrice(b.price)}")
                 },
                 icon = Icons.Rounded.Bolt,
@@ -351,7 +350,7 @@ private fun ShowerServiceCard(
     when (cardState) {
         SourceState.Loading -> LifeServiceCard(
             title = "洗浴",
-            location = "正在读取空闲设备",
+            location = "",
             value = "—",
             detail = "",
             icon = Icons.Rounded.WaterDrop,

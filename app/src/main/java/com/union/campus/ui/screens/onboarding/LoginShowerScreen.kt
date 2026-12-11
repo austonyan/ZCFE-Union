@@ -72,7 +72,7 @@ fun LoginShowerScreen(
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
     showProgress: Boolean = true,
-    skipLabel: String = "稍后绑定",
+    skipLabel: String = OnboardingCopy.SkipBinding,
     onSkip: (() -> Unit)? = null,
 ) {
     val shower = ServiceLocator.showerRepository
@@ -119,7 +119,11 @@ fun LoginShowerScreen(
     fun sendSms() {
         if (loading || sendingSms) return
         val phone = mobile.trim()
-        if (phone.isBlank()) { mobileError = "请输入手机号"; mobileFocus.requestFocus(); return }
+        if (phone.isBlank()) {
+            mobileError = OnboardingCopy.MobileNumberRequired
+            mobileFocus.requestFocus()
+            return
+        }
         if (phone == smsSentMobile && SystemClock.elapsedRealtime() - smsSentAt in 0L until 60_000L) {
             useSms = true
             secretError = null
@@ -154,10 +158,10 @@ fun LoginShowerScreen(
 
     fun doLogin() {
         if (loading || sendingSms) return
-        mobileError = if (mobile.isBlank()) "请输入手机号" else null
+        mobileError = if (mobile.isBlank()) OnboardingCopy.MobileNumberRequired else null
         secretError = when {
             !useSms && password.isBlank() -> "请输入密码"
-            useSms && smsCode.isBlank() -> "请输入验证码"
+            useSms && smsCode.isBlank() -> "请输入短信验证码"
             else -> null
         }
         when {
@@ -191,7 +195,6 @@ fun LoginShowerScreen(
     }
 
     UnionScreenScaffold(
-        title = "登录洗浴",
         onBack = guardedBack,
     ) { padding ->
         Column(
@@ -207,7 +210,7 @@ fun LoginShowerScreen(
                 PrismProgressRail(
                     step = 4,
                     total = 5,
-                    labels = listOf("欢迎", "教务", "学习通", "洗浴", "电费"),
+                    labels = OnboardingCopy.StepLabels,
                 )
             }
             OnboardingIntro(
@@ -312,17 +315,18 @@ fun LoginShowerScreen(
                     )
                 }
             }
-            error?.let { OnboardingError(it) }
-
-            PrismButton(
-                onClick = { doLogin() },
-                loading = loading,
-                enabled = !sendingSms,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.Login, null)
-                Spacer(Modifier.width(8.dp))
-                Text("登录", maxLines = 1)
+            Column(Modifier.fillMaxWidth()) {
+                OnboardingError(error)
+                PrismButton(
+                    onClick = { doLogin() },
+                    loading = loading,
+                    enabled = !sendingSms,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Login, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("登录", maxLines = 1)
+                }
             }
 
             PrismTextButton(

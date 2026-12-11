@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -109,6 +108,10 @@ fun PrismSkeleton(
  *
  * 统一的大方块会让加载态看起来"卡住了"；骨架的形状越接近内容，
  * 加载完成时布局越不跳。
+ *
+ * 横向边距由调用方负责（页面列表的 contentPadding 或外层 Column 的 padding）；
+ * 组件本身不加横向边距，否则会和列表边距叠加、骨架比内容窄一圈。独立使用且
+ * 需要页边距时，由调用方补 [PrismSpace.Page]。
  */
 @Composable
 fun PrismSkeletonList(
@@ -121,10 +124,11 @@ fun PrismSkeletonList(
     val motion = rememberPrismMotion()
     val shimmer = rememberShimmerProgress(motion)
     CompositionLocalProvider(LocalPrismShimmerProgress provides shimmer) {
+        // 横向边距由调用方负责（页面列表的 contentPadding 或外层 Column），
+        // 组件不再自带 16dp，避免与列表边距叠加成 32dp、骨架比内容窄一圈。
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
                 // 骨架是加载态：暴露不确定进度，读屏不会把加载误当成空页面。
                 .semantics(mergeDescendants = true) {
                     progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate

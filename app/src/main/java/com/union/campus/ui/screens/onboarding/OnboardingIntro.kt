@@ -1,6 +1,12 @@
 package com.union.campus.ui.screens.onboarding
 
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,11 +19,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -51,29 +54,38 @@ internal fun OnboardingIntro(title: String, description: String, icon: ImageVect
 /**
  * 表单错误条：出现时淡入并轻微上移，而不是瞬间插入把下面的按钮顶下去。
  *
- * 只做入场：调用方仍是 `error?.let { ... }`，错误消失时整块直接移除——
- * 若改成常驻 + AnimatedVisibility，隐藏状态下仍会占一个子项，
- * 父级 `Arrangement.spacedBy` 会多出一段空隙。
+ * 调用方始终保留这个零尺寸锚点，由 AnimatedVisibility 负责入场、退场和高度收缩，
+ * 避免错误消失时整块瞬间移除、把后续按钮向上顶跳。
  */
 @Composable
-internal fun OnboardingError(message: String) {
+internal fun OnboardingError(message: String?) {
     val motion = rememberPrismMotion()
-    val appear = remember { Animatable(if (motion.enabled) 0f else 1f) }
-    LaunchedEffect(Unit) {
-        if (motion.enabled) appear.animateTo(1f, motion.tween(PrismMotion.Quick))
-    }
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                alpha = appear.value
-                translationY = (1f - appear.value) * 6f
-            }
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+    val visibleMessage = message.orEmpty()
+    AnimatedVisibility(
+        visible = visibleMessage.isNotBlank(),
+        enter = expandVertically(animationSpec = motion.tween(PrismMotion.Quick)) +
+            fadeIn(motion.tween(PrismMotion.Quick)) +
+            slideInVertically(
+                animationSpec = motion.tween(PrismMotion.Quick),
+                initialOffsetY = { fullHeight -> -fullHeight / 12 },
+            ),
+        exit = shrinkVertically(animationSpec = motion.tween(PrismMotion.Fast)) +
+            fadeOut(motion.tween(PrismMotion.Fast)) +
+            slideOutVertically(
+                animationSpec = motion.tween(PrismMotion.Fast),
+                targetOffsetY = { fullHeight -> -fullHeight / 12 },
+            ),
     ) {
-        Text(message, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ) {
+            Text(visibleMessage, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }

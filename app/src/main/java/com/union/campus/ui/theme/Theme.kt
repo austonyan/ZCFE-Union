@@ -91,7 +91,7 @@ fun UnionTheme(
 
     CompositionLocalProvider(
         LocalDensity provides clampedDensity,
-        // Prism 按压反馈作为默认 indication；不屏蔽 ripple，保证键盘/指针状态下有三态叠加
+        // Prism 按压反馈作为默认 indication；不叠加 ripple，键盘/指针三态由 PrismPressIndication 自绘
         LocalIndication provides PrismPressIndication,
         LocalPrismDark provides darkTheme,
         LocalSurfaceLevel provides SurfaceLevel.Page,

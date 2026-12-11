@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.LockClock
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.ScreenshotMonitor
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.union.campus.di.ServiceLocator
@@ -42,6 +45,7 @@ import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlertDialog
+import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNumberWheelSheet
@@ -49,6 +53,7 @@ import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismToggleRow
 import com.union.campus.ui.prism.PrismValueChip
+import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.rememberPrismMotion
 import kotlinx.coroutines.CancellationException
@@ -140,7 +145,6 @@ fun PrivacyScreen(
         )
     }
     UnionScreenScaffold(
-        title = "隐私与安全",
         onBack = onBack,
         modifier = modifier,
     ) { padding ->
@@ -236,9 +240,32 @@ fun PrivacyScreen(
             PrismGroupedList {
                 PrismRow(
                     title = "清除缓存",
-                    subtitle = (if (cacheMeasured) "当前缓存 ${formatCacheSize(cacheBytes)}。" else "") +
-                        "删除课表、成绩、洗浴会话等本机缓存，保留凭证、设置和当天上课提醒记录",
+                    subtitle = "删除课表、成绩、洗浴会话等本机缓存，保留凭证、设置和当天上课提醒记录",
                     leading = { IconBadge(Icons.Outlined.CleaningServices) },
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (cacheMeasured) {
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        "当前缓存",
+                                        style = caption2Style(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    PrismAnimatedText(
+                                        text = formatCacheSize(cacheBytes),
+                                        style = footnoteStyle(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            Icon(
+                                Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    },
                     onClick = { confirmClearCache = true },
                 )
                 PrismRow(

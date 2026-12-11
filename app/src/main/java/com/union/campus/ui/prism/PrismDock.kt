@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -48,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -97,7 +95,7 @@ fun PrismDock(
             val itemWidth = maxWidth / tabs.size.toFloat()
             val indicatorOffset by animateDpAsState(
                 targetValue = itemWidth * selectedIndex,
-                animationSpec = motion.springSnappy(560f),
+                animationSpec = motion.springSnappy(PrismSpec.DockIndicatorStiffness),
                 label = "dock-indicator",
             )
             Box(
@@ -118,13 +116,7 @@ fun PrismDock(
                 tabs.forEach { tab ->
                     val selected = tab == current
                     val interactionSource = remember { MutableInteractionSource() }
-                    val pressed by interactionSource.collectIsPressedAsState()
                     val focused by interactionSource.collectIsFocusedAsState()
-                    val pressScale by animateFloatAsState(
-                        targetValue = if (pressed && motion.enabled) 0.94f else 1f,
-                        animationSpec = motion.spec(PrismSpec.pressDown),
-                        label = "dock-press-scale",
-                    )
                     val contentColor by animateColorAsState(
                         targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
                         else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -141,6 +133,7 @@ fun PrismDock(
                             .testTag("dock-tab-${tabs.indexOf(tab)}")
                             .weight(1f)
                             .fillMaxHeight()
+                            .prismPressScale(interactionSource, target = PrismPressScale.Dock)
                             .clip(pill)
                             .then(if (focused) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, pill) else Modifier)
                             .semantics {
@@ -163,10 +156,6 @@ fun PrismDock(
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.graphicsLayer {
-                                scaleX = pressScale
-                                scaleY = pressScale
-                            },
                         ) {
                             Box {
                                 Icon(
@@ -192,7 +181,7 @@ fun PrismDock(
                             Text(
                                 text = tab.title,
                                 color = contentColor,
-                                style = MaterialTheme.typography.labelMedium,
+                                style = dockLabelStyle(),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -265,6 +254,7 @@ fun PrismNavigationRail(
     ) {
         tabs.forEach { tab ->
             val selected = tab == current
+            // 小屏 Dock 使用滑动胶囊与图标缩放；中大屏 Rail 保留 M3 指示器，按 M11 登记为形态差异。
             NavigationRailItem(
                 selected = selected,
                 onClick = {
@@ -289,7 +279,9 @@ fun PrismNavigationRail(
                         }
                     }
                 },
-                label = { Text(tab.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                label = {
+                    Text(tab.title, style = dockLabelStyle(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
                 modifier = Modifier.semantics {
                     if (lifeActive && tab == Screen.Life) stateDescription = "洗浴中"
                 },

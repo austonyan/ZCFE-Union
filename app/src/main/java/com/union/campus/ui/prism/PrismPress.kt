@@ -23,8 +23,17 @@ import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.currentValueOf
 import kotlinx.coroutines.launch
 
+/** 按控件尺寸分档的按压缩放：卡片/行、按钮、芯片、分段控件与 Dock。 */
+object PrismPressScale {
+    const val CardRow = 0.985f
+    const val Button = 0.96f
+    const val Chip = 0.97f
+    const val Segmented = 0.98f
+    const val Dock = 0.94f
+}
+
 /**
- * 按压反馈（FlClash PressSurface 复刻，无涟漪）：
+ * 按压反馈（FlClash PressSurface 复刻；不叠加 ripple）：
  * - ink：内容色 α0.10 覆盖（卡片/列表行）
  * - tint：iOS 式整体提亮——亮色透明度降至 75%，暗色混入 20% 白（按钮）
  */
@@ -39,7 +48,7 @@ private const val TINT_LIFT = PrismAlpha.PressLift
 val LocalPressLook = compositionLocalOf { PressLook.Ink }
 val LocalPrismDark = compositionLocalOf { false }
 
-/** 全局按压指示：主题根部通过 LocalIndication 设为默认 indication；不屏蔽 ripple，press/hover/focus 三态与 ripple 叠加。 */
+/** 全局按压指示：只绘制 Prism ink/tint 与 hover/focus 状态，不叠加 ripple。 */
 object PrismPressIndication : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatingNode =
         PressNode(interactionSource)
@@ -149,7 +158,7 @@ fun WithPressLook(look: PressLook, content: @Composable () -> Unit) {
 @Composable
 fun Modifier.prismPressScale(
     interactionSource: InteractionSource,
-    target: Float = 0.985f,
+    target: Float = PrismPressScale.CardRow,
     enabled: Boolean = true,
 ): Modifier {
     val motion = rememberPrismMotion()

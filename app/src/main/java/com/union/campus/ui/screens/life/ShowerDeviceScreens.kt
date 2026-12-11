@@ -44,6 +44,7 @@ import com.union.campus.domain.ShowerDevice
 import com.union.campus.domain.ShowerReservation
 import kotlinx.coroutines.flow.first
 import com.union.campus.ui.common.UnionScreenScaffold
+import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.PrismAlertDialog
@@ -64,6 +65,13 @@ import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.subheadlineStyle
 
 // ---------------- 设备详情 ----------------
+
+private fun deviceStatusRefreshFailureMessage(detail: String? = null): String =
+    if (detail.isNullOrBlank()) {
+        "设备状态刷新失败，当前显示最近成功快照"
+    } else {
+        "设备状态刷新失败：$detail，当前显示最近成功快照"
+    }
 
 /** 设备详情：设备状态、最近使用、预约与预约等待内启动。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -113,14 +121,14 @@ fun DeviceDetailScreen(
                     refreshedAt = System.currentTimeMillis()
                     refreshError = null
                 } else {
-                    refreshError = "设备状态刷新失败，当前显示最近成功快照"
+                    refreshError = deviceStatusRefreshFailureMessage()
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: AppError) {
-                refreshError = "设备状态刷新失败：${e.userMessage}"
+                refreshError = deviceStatusRefreshFailureMessage(e.userMessage)
             } catch (e: Exception) {
-                refreshError = "设备状态刷新失败：${e.userFacingMessage()}"
+                refreshError = deviceStatusRefreshFailureMessage(e.userFacingMessage())
             } finally {
                 refreshing = false
             }
@@ -156,7 +164,7 @@ fun DeviceDetailScreen(
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    refreshError = "设备状态刷新失败，显示最近成功快照"
+                    refreshError = deviceStatusRefreshFailureMessage(e.userFacingMessage())
                 }
                 kotlinx.coroutines.delay(15_000)
             }
@@ -247,7 +255,8 @@ fun DeviceDetailScreen(
     }
 
     if (reserveConfirm) {
-        val buildingText = buildingName.takeIf { it.isNotBlank() }?.let(::buildingLabel) ?: "当前楼栋"
+        val buildingText = buildingName.takeIf { it.isNotBlank() }?.let(::buildingLabel)
+            ?: SHOWER_UNNAMED_BUILDING
         PrismAlertDialog(
             title = "预约洗浴设备",
             body = showerReservationConfirmBody(device.name, buildingText, areaName),
@@ -292,6 +301,7 @@ fun DeviceDetailScreen(
     // 启动走 startLockedReservation()，以预约数据定位设备，而不是详情页当前的 device。
     val lockedReservation = reservation
     if (lockedReservation != null) {
+        // 按 Q19 暂定，锁定页接管时刻意硬切：立即移除可操作的设备详情，观感复核后再统一决定是否淡变。
         ShowerReservationScreen(
             reservation = lockedReservation,
             buildingName = buildingName,
@@ -307,7 +317,6 @@ fun DeviceDetailScreen(
     val reservedHere = reservation?.deviceUuid == deviceState.uuid
 
     UnionScreenScaffold(
-        title = "设备详情",
         onBack = onBack,
         modifier = modifier,
         actions = {
@@ -321,10 +330,14 @@ fun DeviceDetailScreen(
             }
         },
     ) { padding ->
+        PrismRefreshContainer(
+            refreshing = refreshing,
+            onRefresh = { refreshDeviceStatus() },
+            modifier = Modifier.padding(padding),
+        ) {
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .verticalScroll(rememberScrollState())
                 // 预约卡/提示条出现或消失时整页高度平滑让位，避免下方内容被硬顶一下。
                 .animateContentSize(motion.tween(PrismMotion.Quick))
@@ -424,7 +437,6 @@ fun DeviceDetailScreen(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         when {
-                            reserving -> "预约提交中"
                             activeSession != null -> "洗浴中"
                             otherReservation != null -> "先启动或取消其他预约"
                             else -> "预约此设备"
@@ -464,6 +476,7 @@ fun DeviceDetailScreen(
                 )
             }
             Spacer(Modifier.height(12.dp))
+        }
         }
     }
 }

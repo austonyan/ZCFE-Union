@@ -147,6 +147,13 @@ fun LockGate(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
  */
 private const val BusinessStateKey = "union.business"
 
+/** 锁屏副标题统一使用完整句，避免系统回调来源的标点差异直接透传到同一槽位。 */
+private fun normalizeLockHint(raw: String): String {
+    val text = raw.trim().trimEnd { it in "。！？.!?" }
+    if (text.isEmpty()) return "验证未完成，请重试。"
+    return "$text。"
+}
+
 @Composable
 private fun AutoLockContent(
     config: AutoLockConfig,
@@ -248,7 +255,7 @@ private fun AutoLockContent(
                 }
                 is BiometricOutcome.Unavailable -> {
                     messenger.feedback(PrismMessageTone.Error)
-                    hint = outcome.message
+                    hint = normalizeLockHint(outcome.message)
                 }
             }
         }
@@ -263,6 +270,7 @@ private fun AutoLockContent(
     }
 
     if (locked) {
+        // 锁屏是安全门控边界，当前刻意硬切，避免解锁前短暂暴露业务内容（09-M6/Q19）。
         // 锁屏期间不让启动页一直挂着：锁屏本身就是首帧。
         LaunchedEffect(Unit) { AppState.contentReady = true }
         // 锁屏期间业务子树未组合、其 SnackbarHost 不在场，解锁三路的 feedback 需在此宿主消费，否则取消/不可用触觉无人播放（无文案时宿主不显形）。

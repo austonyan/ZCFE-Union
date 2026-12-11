@@ -211,7 +211,6 @@ fun CredentialsCenterScreen(
     }
 
     UnionScreenScaffold(
-        title = "凭证中心",
         onBack = onBack,
         modifier = modifier,
     ) { padding ->

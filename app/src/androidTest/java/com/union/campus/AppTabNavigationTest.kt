@@ -80,7 +80,7 @@ class AppTabNavigationTest {
             composeRule.onNodeWithText("暂不绑定").performScrollTo().performClick()
         }
         composeRule.onNode(tabRole and hasText("教务")).performClick()
-        composeRule.onNodeWithText("选课").performScrollTo().performClick()
+        composeRule.onNodeWithText("选课预览").performScrollTo().performClick()
         composeRule.onNodeWithText("打开教务系统").assertDoesNotExist()
         composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         composeRule.onNode(tabRole and hasText("教务")).assertIsSelected()

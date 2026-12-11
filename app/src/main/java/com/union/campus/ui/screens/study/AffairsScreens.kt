@@ -129,7 +129,6 @@ fun AcademicAffairsScreen(
     modifier: Modifier = Modifier,
 ) {
     UnionScreenScaffold(
-        title = "教务事务",
         onBack = onBack,
         modifier = modifier,
     ) { padding ->
@@ -181,6 +180,7 @@ fun StudentRecordScreen(
     // 主线程只等一小段 Loading 接收结果，缓存命中仍是「先出内容、后台再刷新」。
     // 未绑定时不用过期缓存，交给下面的空态引导登录。
     // 连 entry 的 updatedAt 一起留下，页头「xx 更新」直接用，不改数据流。
+    var bound by remember { mutableStateOf(false) }
     var screen by remember { mutableStateOf(PrismScreenState<StudentRecord>()) }
     // 已显示内容时，刷新只在顶栏图标转圈，不把整页换成骨架屏。
 
@@ -202,7 +202,7 @@ fun StudentRecordScreen(
         val cached = readCacheOffMain()
         if (cached != null) {
             screen = screen.withPhase(UiState.Ready(cached.data, cached.updatedAt))
-            messenger.warning("$message · 已显示上次的学籍信息")
+            messenger.warning("$message · 已显示上次的学籍档案")
         } else {
             screen = screen.withPhase(UiState.Failed(message, isAuth = isAuth))
         }
@@ -219,8 +219,9 @@ fun StudentRecordScreen(
         }
         launchUi {
             try {
-                if (!boundOffMain()) {
-                    screen = screen.withPhase(UiState.Empty("登录教务后查看学籍档案"))
+                bound = boundOffMain()
+                if (!bound) {
+                    screen = screen.withPhase(UiState.Empty("我的 → 凭证中心"))
                     if (forceRefresh) messenger.info("登录教务后才能查看学籍档案")
                 } else {
                     // 上游只回数据；时间戳从刚写好的落盘 entry 取，读不到就不显示「更新」。
@@ -234,7 +235,7 @@ fun StudentRecordScreen(
             } catch (e: AppError) {
                 reportFailure(e.userMessage)
             } catch (e: Exception) {
-                reportFailure("学籍信息加载失败：${e.userFacingMessage()}")
+                reportFailure("学籍档案加载失败：${e.userFacingMessage()}")
             } finally {
                 screen = screen.withRefreshing(false)
             }
@@ -243,7 +244,8 @@ fun StudentRecordScreen(
     LaunchedEffect(Unit) {
         // 首次缓存读取在 IO 上完成，命中后立刻进 Ready 并让顶栏转圈表示后台刷新中；
         // 未命中保持当前 Loading，交给下面的 load() 走网络（骨架屏不会提前成为最终态）。
-        val cached = if (boundOffMain()) readCacheOffMain() else null
+        bound = boundOffMain()
+        val cached = if (bound) readCacheOffMain() else null
         if (cached != null) {
             screen = screen.withPhase(UiState.Ready(cached.data, cached.updatedAt))
             screen = screen.withRefreshing(true)
@@ -255,7 +257,6 @@ fun StudentRecordScreen(
     val updatedAt = screen.updatedAt
 
     UnionScreenScaffold(
-        title = "学籍档案",
         subtitle = if (updatedAt > 0) formatUpdatedAt(updatedAt) else null,
         onBack = onBack,
         modifier = modifier,
@@ -275,8 +276,8 @@ fun StudentRecordScreen(
             PrismScreenStateContent(
                 state = screen,
                 emptyIcon = Icons.Rounded.Badge,
-                emptyTitle = "还没有学籍信息",
-                emptyAction = { PrismButton(onClick = onOpenCredentials) { Text("去登录") } },
+                emptyTitle = if (bound) "暂无学籍档案" else "登录教务后查看学籍档案",
+                emptyAction = if (bound) null else ({ GoLoginButton(onClick = onOpenCredentials) }),
                 // 鉴权失效：与空态分开，直接从错误态跳到凭证中心，不让人只剩重试。
                 authAction = { GoLoginButton(onClick = onOpenCredentials) },
                 onRetry = { load() },
@@ -367,7 +368,7 @@ fun NoticesScreen(
             try {
                 bound = boundOffMain()
                 if (!bound) {
-                    screen = screen.withPhase(UiState.Empty("登录教务后查看通知"))
+                    screen = screen.withPhase(UiState.Empty("我的 → 凭证中心"))
                     if (forceRefresh) messenger.info("登录教务后才能查看通知")
                     return@launchUi
                 }
@@ -386,9 +387,9 @@ fun NoticesScreen(
                             // 已显示内容原样保留，只给一条提示：用户主动刷新就如实报失败，
                             // 后台刷新落空且内容本来自缓存才用轻一点的口吻，避免看着像刷新成功。
                             if (forceRefresh) {
-                                messenger.error("没取到新通知，已保留上次的内容")
+                                messenger.error("没取到新通知，已显示上次的内容")
                             } else if (servedFromCache) {
-                                messenger.warning("暂时没取到新通知，已保留上次的内容")
+                                messenger.warning("暂时没取到新通知，已显示上次的内容")
                             }
                         }
                         cached != null && cached.data.isNotEmpty() -> {
@@ -412,7 +413,7 @@ fun NoticesScreen(
             } catch (e: AppError) {
                 reportFailure(e.userMessage)
             } catch (e: Exception) {
-                reportFailure(e.userFacingMessage())
+                reportFailure("教务通知加载失败：${e.userFacingMessage()}")
             } finally {
                 screen = screen.withRefreshing(false)
             }
@@ -441,10 +442,9 @@ fun NoticesScreen(
     // 只有缓存回读/刷新落盘后才有可信时间戳；无缓存时为空，页头不显示。
     val updatedAt = screen.updatedAt
     val unboundLoginAction: (@Composable () -> Unit)? =
-        if (bound) null else ({ PrismButton(onClick = onOpenCredentials) { Text("去登录") } })
+        if (bound) null else ({ GoLoginButton(onClick = onOpenCredentials) })
 
     UnionScreenScaffold(
-        title = "教务通知",
         subtitle = if (updatedAt > 0) formatUpdatedAt(updatedAt) else null,
         onBack = onBack,
         modifier = modifier,
@@ -474,7 +474,7 @@ fun NoticesScreen(
             PrismScreenStateContent(
                 state = screen,
                 emptyIcon = Icons.Rounded.Campaign,
-                emptyTitle = "还没有教务通知",
+                emptyTitle = if (bound) "暂无教务通知" else "登录教务后查看通知",
                 emptyAction = unboundLoginAction,
                 // 鉴权失效：会话过期与未绑定不同，错误态也要能一步登录。
                 authAction = { GoLoginButton(onClick = onOpenCredentials) },
@@ -482,7 +482,7 @@ fun NoticesScreen(
             ) { notices ->
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     // 过滤基于本次拿到的 notices；筛选组合无命中时给明确的空态，
-                    // 不再复用“还没有教务通知”（那是未绑定/确实没通知时的文案）。
+                    // 不再复用“暂无教务通知”（那是确实没通知时的文案）。
                     if (visibleNotices.isEmpty()) {
                         NullStatus(
                             icon = Icons.Rounded.Search,
@@ -642,7 +642,6 @@ fun NoticeDetailScreen(
     val source = remember(notice.source) { htmlToPlainText(notice.source) }
     val blocks = remember(notice.body) { parseNoticeContent(notice.body) }
     UnionScreenScaffold(
-        title = "通知详情",
         onBack = onBack,
         modifier = modifier,
     ) { padding ->

@@ -72,7 +72,7 @@ fun TimetableSchedulePicker(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
         ) {
-            Text("课程地点未识别出楼号时", style = subheadlineStyle())
+            Text("课程地点未识别出教学楼时", style = subheadlineStyle())
             Spacer(Modifier.height(6.dp))
             PrismSegmented(
                 options = listOf("按 J1–J6", "按 S1–S6、J7"),

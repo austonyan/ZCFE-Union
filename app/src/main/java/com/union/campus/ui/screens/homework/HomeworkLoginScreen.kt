@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Visibility
@@ -36,9 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -61,13 +59,13 @@ import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.PrismTextRole
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismToggleRow
-import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.color
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.withAlpha
+import com.union.campus.ui.screens.onboarding.OnboardingError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -124,8 +122,8 @@ fun HomeworkLoginScreen(
         if (loading) return
         val name = account.trim()
         // 字段级校验：错误同时挂到输入框（isError/supportingText）与读屏语义上。
-        accountError = if (name.isBlank()) "输入学习通手机号或学号" else null
-        passwordError = if (password.isBlank()) "输入学习通密码" else null
+        accountError = if (name.isBlank()) "请输入学习通手机号或学号" else null
+        passwordError = if (password.isBlank()) "请输入学习通密码" else null
         formError = null
         val firstInvalid = when {
             accountError != null -> HomeworkLoginField.Account
@@ -159,7 +157,6 @@ fun HomeworkLoginScreen(
     }
 
     UnionScreenScaffold(
-        title = "登录学习通",
         onBack = guardedBack,
         modifier = modifier,
     ) { padding ->
@@ -197,7 +194,7 @@ fun HomeworkLoginScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "提醒需在「我的 → 提醒中心」开启总开关和作业提醒，并允许系统通知。",
+                    HomeworkCopy.Reminder,
                     style = footnoteStyle(),
                     color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
                 )
@@ -211,7 +208,7 @@ fun HomeworkLoginScreen(
                     )
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        "只读同步 · 登录凭证仅加密保存在本机",
+                        HomeworkCopy.ReadOnly,
                         style = footnoteStyle(),
                         color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
                     )
@@ -262,17 +259,8 @@ fun HomeworkLoginScreen(
                 onCheckedChange = { rememberPassword = it },
             )
 
-            // 服务端错误没有可归因的字段：用 polite live region 播报，不抢焦点。
-            formError?.let { message ->
-                Text(
-                    message,
-                    style = footnoteStyle(),
-                    color = PrismTextRole.Danger.color(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
+            // 服务端错误没有可归因的字段：用带入退场动画的错误条播报，不抢焦点。
+            OnboardingError(formError)
 
             PrismButton(
                 onClick = { submit() },
@@ -280,7 +268,9 @@ fun HomeworkLoginScreen(
                 enabled = !loading,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (loading) "正在登录…" else "登录学习通")
+                Icon(Icons.AutoMirrored.Rounded.Login, null)
+                Spacer(Modifier.width(8.dp))
+                Text("登录学习通")
             }
 
             onSkip?.let { skip ->

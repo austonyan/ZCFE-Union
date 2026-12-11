@@ -124,6 +124,7 @@ fun PrismSwitch(
                         enabled = enabled,
                         role = Role.Switch,
                         interactionSource = source,
+                        // 刻意不叠 ripple：自绘轨道/滑块及按压扩张已表达状态变化，开关触觉仍保留。
                         indication = null,
                     ) { on ->
                         haptics.toggle()

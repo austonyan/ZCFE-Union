@@ -1,5 +1,13 @@
 package com.union.campus.ui.screens.life
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,19 +25,27 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.union.campus.ui.prism.PrismCard
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSkeleton
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.metricStyle
 import com.union.campus.ui.prism.prismTextMuted
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 
 /**
@@ -38,6 +54,9 @@ import com.union.campus.ui.prism.subheadlineStyle
  * 字阶全部走 Prism 角色（headline / subheadline / metric / footnote），
  * 指标数字与单位拆成两段并按基线对齐，调整 Prism token 时整卡同步。
  * 首屏等待时用骨架占位，读数区不留「—」这种既像失败又像空数据的灰字。
+ *
+ * 动效与电费图表口径一致：主指标数值变化走 PrismAnimatedText 同款 TextSwap 滚动；
+ * 卡面状态色（文字/图标）随 PrismCard 已内置的容器色过渡同步；首次组合淡入并轻微上浮。
  */
 @Composable
 internal fun LifeServiceCard(
@@ -55,20 +74,44 @@ internal fun LifeServiceCard(
     statusAction: (@Composable () -> Unit)? = null,
     loading: Boolean = false,
 ) {
+    val motion = rememberPrismMotion()
+    // 状态色过渡：PrismCard 已按 Standard 过渡容器色，文字/图标同步走同一规格，
+    // 低电量切换时整卡配色一起走完，不会出现底色渐入、文字硬切。
+    val animatedOnContainer by animateColorAsState(
+        targetValue = onContainer,
+        animationSpec = motion.tween(PrismMotion.Standard),
+        label = "life-service-on-container",
+    )
+    // 入场：首次组合淡入并轻微上浮，节奏对齐 PrismReveal（Standard + 轻微位移）；
+    // 关闭动效时直接展示。用 graphicsLayer 而不是 AnimatedVisibility，避免切换时卡片高度抖动。
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    val enterProgress by animateFloatAsState(
+        targetValue = if (entered || !motion.enabled) 1f else 0f,
+        animationSpec = motion.tween(PrismMotion.Standard),
+        label = "life-service-enter",
+    )
+
     PrismCard(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                alpha = enterProgress
+                // 在图层块里读进度并换算像素：逐帧只刷新图层，不触发重组。
+                translationY = (1f - enterProgress) * 8.dp.toPx()
+            },
         onClick = onClick,
         containerColor = container,
         corner = PrismShapeRole.Hero,
         contentPadding = PaddingValues(20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(icon, null, tint = onContainer, modifier = Modifier.size(24.dp))
+            Icon(icon, null, tint = animatedOnContainer, modifier = Modifier.size(24.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = headlineStyle(), color = onContainer)
-                Text(location, style = subheadlineStyle(), color = prismTextMuted(onContainer))
+                Text(title, style = headlineStyle(), color = animatedOnContainer)
+                Text(location, style = subheadlineStyle(), color = prismTextMuted(animatedOnContainer))
             }
-            if (onClick != null) Icon(Icons.Rounded.ChevronRight, null, tint = onContainer)
+            if (onClick != null) Icon(Icons.Rounded.ChevronRight, null, tint = animatedOnContainer)
         }
         if (loading) {
             // 等待占位：形状贴近读数区，加载完成时卡片高度不跳。
@@ -78,54 +121,97 @@ internal fun LifeServiceCard(
             PrismSkeleton(Modifier.fillMaxWidth(0.6f).height(14.dp))
         } else if (value != "—") {
             Spacer(Modifier.height(16.dp))
-            // 数字与单位拆开：数字用指标字阶，单位降到说明字阶并按基线对齐。
-            val (number, unit) = splitMetric(value)
-            // 数字与单位合并成一条语义节点：读屏一次读出「12.34 度」，不会被拆成两段。
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .semantics(mergeDescendants = true) {},
-            ) {
-                Text(
-                    text = number,
-                    style = metricStyle(),
-                    color = onContainer,
-                    maxLines = 1,
-                    modifier = Modifier.alignByBaseline(),
-                )
-                if (unit.isNotBlank()) {
-                    Text(
-                        text = unit,
-                        style = subheadlineStyle(),
-                        color = prismTextMuted(onContainer),
-                        maxLines = 1,
-                        modifier = Modifier
-                            .padding(start = 6.dp)
-                            .alignByBaseline(),
-                    )
-                }
-            }
+            // 数字与单位拆开：数字用指标字阶，单位降到说明字阶并按基线对齐；
+            // 数值刷新时整行按 TextSwap 滚动，读屏仍一次读出「12.34 度」。
+            AnimatedMetricValue(
+                value = value,
+                numberColor = animatedOnContainer,
+                unitColor = prismTextMuted(animatedOnContainer),
+            )
             Spacer(Modifier.height(4.dp))
-            Text(detail, style = footnoteStyle(), color = prismTextMuted(onContainer))
+            Text(detail, style = footnoteStyle(), color = prismTextMuted(animatedOnContainer))
         } else {
             // Missing data is guidance, not a giant metric; keep the next service in view.
             Spacer(Modifier.height(12.dp))
-            Text(detail, style = footnoteStyle(), color = prismTextMuted(onContainer))
+            Text(detail, style = footnoteStyle(), color = prismTextMuted(animatedOnContainer))
         }
         status?.let {
             Spacer(Modifier.height(16.dp))
-            HorizontalDivider(color = onContainer.copy(alpha = 0.18f))
+            HorizontalDivider(color = animatedOnContainer.copy(alpha = 0.18f))
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(statusIcon, null, tint = onContainer, modifier = Modifier.size(20.dp))
+                Icon(statusIcon, null, tint = animatedOnContainer, modifier = Modifier.size(20.dp))
                 Text(
                     text = it,
                     style = footnoteStyle(),
-                    color = onContainer,
+                    color = animatedOnContainer,
                     modifier = Modifier.weight(1f),
                 )
                 statusAction?.invoke()
             }
+        }
+    }
+}
+
+/**
+ * 主指标读数：数字与单位分两段按基线对齐；数值刷新时整行按 PrismAnimatedText 同一规格
+ * （TextSwap 上滑淡入、下移淡出）滚动切换，与图表标签、用量页主指标数字口径一致。
+ * 系统关闭动效时直接换值，不建转场；数字/单位文本语义保持不变。
+ */
+@Composable
+private fun AnimatedMetricValue(
+    value: String,
+    numberColor: Color,
+    unitColor: Color,
+) {
+    val motion = rememberPrismMotion()
+    if (!motion.enabled) {
+        MetricLine(value, numberColor, unitColor)
+        return
+    }
+    AnimatedContent(
+        targetState = value,
+        transitionSpec = {
+            (slideInVertically { it / 3 } + fadeIn(motion.tween(PrismMotion.TextSwap))) togetherWith
+                (slideOutVertically { -it / 3 } + fadeOut(motion.tween(PrismMotion.TextSwap)))
+        },
+        contentAlignment = Alignment.TopStart,
+        label = "life-service-metric",
+    ) { current ->
+        MetricLine(current, numberColor, unitColor)
+    }
+}
+
+/** 数字用指标字阶、单位降到说明字阶并按基线对齐；整行合并成一条读屏语义。 */
+@Composable
+private fun MetricLine(
+    value: String,
+    numberColor: Color,
+    unitColor: Color,
+) {
+    val (number, unit) = splitMetric(value)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+    ) {
+        Text(
+            text = number,
+            style = metricStyle(),
+            color = numberColor,
+            maxLines = 1,
+            modifier = Modifier.alignByBaseline(),
+        )
+        if (unit.isNotBlank()) {
+            Text(
+                text = unit,
+                style = subheadlineStyle(),
+                color = unitColor,
+                maxLines = 1,
+                modifier = Modifier
+                    .padding(start = 6.dp)
+                    .alignByBaseline(),
+            )
         }
     }
 }

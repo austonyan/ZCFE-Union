@@ -177,7 +177,7 @@ fun FreeClassroomsScreen(
             emptyList()
         }
         if (jw.isBound() && buildings.isEmpty() && buildingsError == null) {
-            buildingsError = "暂无教学楼列表，请稍后重试"
+            buildingsError = "暂无教学楼列表，请稍后重试。"
         }
         buildingsLoading = false
     }
@@ -291,7 +291,6 @@ fun FreeClassroomsScreen(
     }
 
     UnionScreenScaffold(
-        title = "空闲教室",
         onBack = onBack,
         modifier = modifier,
         actions = {
@@ -423,9 +422,7 @@ fun FreeClassroomsScreen(
                     !showAllFreeDetails &&
                     !awaiting &&
                     matchingRooms.isNotEmpty() &&
-                    matchingRooms.all { room ->
-                        room.sections.isNotEmpty() && room.sections.all { it == true }
-                    }
+                    matchingRooms.all { room -> allClassroomSectionsFree(room.sections) }
 
                 Column(
                     Modifier
@@ -436,7 +433,7 @@ fun FreeClassroomsScreen(
                     if (targetBuildings.isNotEmpty() && (awaiting || shownFailures.isNotEmpty())) {
                         Text(
                             "已查 $finishedCount/${targetBuildings.size} 栋 · 成功 $successCount 栋" +
-                                if (awaiting) "（查询中）" else "",
+                                if (awaiting) QueryLoadingSuffix else "",
                             style = caption2Style(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
@@ -454,7 +451,7 @@ fun FreeClassroomsScreen(
                     }
                     if (matchingRooms.isNotEmpty()) {
                         PrismAnimatedText(
-                            text = "${matchingRooms.size} 间教室 · ${matchingGroups.size} 栋楼" + if (awaiting) "（查询中）" else "",
+                            text = "${matchingRooms.size} 间教室 · ${matchingGroups.size} 栋" + if (awaiting) QueryLoadingSuffix else "",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -466,11 +463,13 @@ fun FreeClassroomsScreen(
                         val hasMine = mySections.isNotEmpty() && matchingRooms.any { room ->
                             mySections.any { section -> room.sections.getOrNull(section - 1) == true }
                         }
-                        if (hasFree || hasOccupied || hasMine) {
+                        val hasUnknown = matchingRooms.any { room -> hasUnknownClassroomSections(room.sections) }
+                        if (hasFree || hasOccupied || hasMine || hasUnknown) {
                             ClassroomLegend(
                                 showFree = hasFree,
                                 showOccupied = hasOccupied,
                                 showMine = hasMine,
+                                showUnknown = hasUnknown,
                             )
                         }
                     }
@@ -498,9 +497,9 @@ fun FreeClassroomsScreen(
                         shownRooms.isEmpty() && shownFailures.isNotEmpty() -> PrismErrorState(
                             message = shownFailures.values.firstOrNull() ?: "",
                             hint = if (shownFailures.size == targetBuildings.size) {
-                                "所有楼栋查询失败，请稍后重试"
+                                "所有教学楼查询失败，请稍后重试。"
                             } else {
-                                "部分楼栋查询失败，请稍后重试"
+                                "部分教学楼查询失败，请稍后重试。"
                             },
                             onRetry = retryFailed,
                         )
@@ -514,6 +513,7 @@ fun FreeClassroomsScreen(
                         showAllFree -> AllFreeCard(
                             roomCount = matchingRooms.size,
                             allBuildings = buildingId.isBlank(),
+                            dateText = TimeText.monthDay(shownDateObj),
                             onShowDetails = { showAllFreeDetails = true },
                         )
 
@@ -608,6 +608,7 @@ fun FreeClassroomsScreen(
 
 private const val DateRangeDays = 30
 private const val QueryConcurrency = 6
+private const val QueryLoadingSuffix = "（查询中…）"
 
 /** 节次筛选跨页面返回保存。 */
 private val SectionFilterSaver = listSaver<List<Int>, Int>(
@@ -616,4 +617,4 @@ private val SectionFilterSaver = listSaver<List<Int>, Int>(
 )
 
 private fun sectionLabel(sections: List<Int>): String =
-    if (sections.isEmpty()) "" else "第 ${sections.sorted().joinToString("·")} 节"
+    if (sections.isEmpty()) "" else "第 ${sections.sorted().joinToString("、")} 节"

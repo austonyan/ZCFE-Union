@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -76,6 +77,13 @@ import com.union.campus.ui.prism.withAlpha
 
 private const val ClassroomColumns = 10
 
+/** 只检查实际绘制的 10 节；短列表缺失项与显式 null 一样都是未知。 */
+internal fun hasUnknownClassroomSections(sections: List<Boolean?>): Boolean =
+    (1..ClassroomColumns).any { sections.getOrNull(it - 1) == null }
+
+internal fun allClassroomSectionsFree(sections: List<Boolean?>): Boolean =
+    (1..ClassroomColumns).all { sections.getOrNull(it - 1) == true }
+
 /**
  * 节次方块配色与尺寸集中在这里：
  * 空闲 = 白底 + 描边、有课 = onSurface 28% 灰、我的冲突 = 主色、未知 = 描边空心。
@@ -133,17 +141,19 @@ internal fun ClassroomLegend(
     showFree: Boolean,
     showOccupied: Boolean,
     showMine: Boolean,
+    showUnknown: Boolean,
 ) {
-    Row(
+    FlowRow(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (showFree) LegendItem(ClassroomCellState.Free, "空闲")
         if (showOccupied) LegendItem(ClassroomCellState.Occupied, "有课")
         if (showMine) LegendItem(ClassroomCellState.Mine, "我的课")
+        if (showUnknown) LegendItem(ClassroomCellState.Unknown, "未知")
     }
 }
 
@@ -321,7 +331,7 @@ private fun ClassroomRow(
                 Text(
                     listOfNotNull(
                         seatText(room).takeIf { it.isNotBlank() },
-                        "${filterLabel}空闲",
+                        "$filterLabel · 空闲",
                     ).joinToString(" · "),
                     style = caption2Style(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -513,7 +523,7 @@ internal fun FailureRow(
                 )
             }
         }
-        PrismTextButton(onClick = onRetry) { Text("重试失败楼栋") }
+        PrismTextButton(onClick = onRetry) { Text("重试失败教学楼") }
     }
 }
 
@@ -554,6 +564,7 @@ private const val ClassroomEmptySubtitle = "更换日期、节次或教学楼"
 internal fun AllFreeCard(
     roomCount: Int,
     allBuildings: Boolean,
+    dateText: String,
     onShowDetails: () -> Unit,
 ) {
     PrismCard(
@@ -565,7 +576,7 @@ internal fun AllFreeCard(
         CardHeader("全天空闲")
         Spacer(Modifier.height(6.dp))
         Text(
-            "${if (allBuildings) "已查询" else "本楼"} $roomCount 间教室在所选日期全天空闲",
+            "$dateText · ${if (allBuildings) "已查询" else "本楼"} $roomCount 间教室",
             style = subheadlineStyle(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

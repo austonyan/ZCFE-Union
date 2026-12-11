@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,11 +34,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.union.campus.di.ServiceLocator
+import com.union.campus.navigation.LocalScreenTitle
 import com.union.campus.navigation.Screen
 import com.union.campus.ui.common.ExpiredDetailScreen
 import com.union.campus.ui.prism.LocalPrismMessenger
+import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismNavigationScaffold
 import com.union.campus.ui.prism.PrismSnackbarHost
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.screens.life.DeviceDetailScreen
@@ -63,6 +67,7 @@ import com.union.campus.ui.screens.onboarding.BindDoneScreen
 import com.union.campus.ui.screens.onboarding.BindElectricScreen
 import com.union.campus.ui.screens.onboarding.LoginAcademicScreen
 import com.union.campus.ui.screens.onboarding.LoginShowerScreen
+import com.union.campus.ui.screens.onboarding.OnboardingCopy
 import com.union.campus.ui.screens.onboarding.WelcomeScreen
 import com.union.campus.ui.screens.study.AcademicAffairsScreen
 import com.union.campus.ui.screens.study.AcademicsScreen
@@ -250,7 +255,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                         }
                     },
                     showProgress = !credentialMode,
-                    skipLabel = if (credentialMode) "取消" else "稍后绑定",
+                    skipLabel = if (credentialMode) PrismCopy.Cancel else OnboardingCopy.SkipBinding,
                     // 取消/稍后绑定只退回凭证中心，不触发「回到来源页」。
                     onSkip = if (credentialMode) ({ navController.popBackStack() }) else null,
                 )
@@ -279,7 +284,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                         }
                     },
                     showProgress = !credentialMode,
-                    skipLabel = if (credentialMode) "取消" else "稍后绑定",
+                    skipLabel = if (credentialMode) PrismCopy.Cancel else OnboardingCopy.SkipBinding,
                     // 取消/稍后绑定只退回上一页（凭证中心或洗浴页），不触发「回到来源页」。
                     onSkip = if (credentialMode) ({ navController.popBackStack() }) else null,
                 )
@@ -298,7 +303,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                         }
                     },
                     showProgress = !credentialMode,
-                    skipLabel = if (credentialMode) "取消" else "稍后绑定",
+                    skipLabel = if (credentialMode) PrismCopy.Cancel else OnboardingCopy.SkipBinding,
                 )
             }
             pushRoute(Screen.BindElectricAdd.route, motion.enabled) {
@@ -727,7 +732,8 @@ private fun <T : Any> RestoredDetail(
     when (val state = restored) {
         // 快照恢复也明确展示加载态，慢设备上不留空白；骨架自带不确定进度语义。
         DetailValue.Loading -> com.union.campus.ui.prism.PrismSkeletonList(
-            modifier = Modifier.fillMaxSize().padding(top = 12.dp),
+            modifier = Modifier.fillMaxSize()
+                .padding(start = PrismSpace.Page, top = 12.dp, end = PrismSpace.Page),
             showMetricRow = false,
         )
         DetailValue.Expired -> ExpiredDetailScreen(onBack = onBack)
@@ -762,13 +768,18 @@ private fun NavGraphBuilder.tabRoute(
     animationsEnabled: Boolean,
     content: @Composable () -> Unit,
 ) {
+    // 当前路由的目标 Screen 标题注入 CompositionLocal：页面脚手架可默认取用，
+    // 显式传参仍优先；复用同一 Composable 的不同路由（BindElectric / BindElectricAdd）各取其名。
+    val screenTitle = Screen.fromRoute(route)?.title.orEmpty()
     composable(
         route = route,
         enterTransition = { if (animationsEnabled) PrismSpec.tabEnter else EnterTransition.None },
         exitTransition = { if (animationsEnabled) PrismSpec.tabExit else ExitTransition.None },
         popEnterTransition = { if (animationsEnabled) PrismSpec.tabEnter else EnterTransition.None },
         popExitTransition = { if (animationsEnabled) PrismSpec.tabExit else ExitTransition.None },
-    ) { content() }
+    ) {
+        CompositionLocalProvider(LocalScreenTitle provides screenTitle) { content() }
+    }
 }
 
 /** 详情/二级路由：统一使用 24dp push/pop，避免依赖 NavHost 默认转场。 */
@@ -777,13 +788,18 @@ private fun NavGraphBuilder.pushRoute(
     animationsEnabled: Boolean,
     content: @Composable () -> Unit,
 ) {
+    // 当前路由的目标 Screen 标题注入 CompositionLocal：页面脚手架可默认取用，
+    // 显式传参仍优先；复用同一 Composable 的不同路由（BindElectric / BindElectricAdd）各取其名。
+    val screenTitle = Screen.fromRoute(route)?.title.orEmpty()
     composable(
         route = route,
         enterTransition = { if (animationsEnabled) PrismSpec.pushEnter else EnterTransition.None },
         exitTransition = { if (animationsEnabled) PrismSpec.pushExit else ExitTransition.None },
         popEnterTransition = { if (animationsEnabled) PrismSpec.popEnter else EnterTransition.None },
         popExitTransition = { if (animationsEnabled) PrismSpec.popExit else ExitTransition.None },
-    ) { content() }
+    ) {
+        CompositionLocalProvider(LocalScreenTitle provides screenTitle) { content() }
+    }
 }
 
 /**

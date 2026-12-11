@@ -112,7 +112,7 @@ fun CourseSelectScreen(
             try {
                 bound = jw.isBound()
                 if (!bound) {
-                    state = UiState.Empty("登录教务后查看可选课程")
+                    state = UiState.Empty("我的 → 凭证中心")
                     if (forceRefresh) messenger.info("登录教务后才能查看可选课程")
                     return@launchUi
                 }
@@ -125,16 +125,16 @@ fun CourseSelectScreen(
                 val list = com.union.campus.data.repo.Parse.objects(arr).mapIndexed { i, c ->
                     SelectableCourse(
                         id = com.union.campus.data.repo.Parse.str(c, "kcid", "kcdm", "id").ifBlank { "kc_$i" },
-                        name = com.union.campus.data.repo.Parse.str(c, "kcmc", "name").ifBlank { "课程 $i" },
+                        name = com.union.campus.data.repo.Parse.str(c, "kcmc", "name").ifBlank { "未命名课程" },
                         credit = com.union.campus.data.repo.Parse.str(c, "xf", "credit"),
                         teacher = com.union.campus.data.repo.Parse.str(c, "jsmc", "teacher"),
                         time = com.union.campus.data.repo.Parse.str(c, "sksj", "time"),
                     )
                 }
-                state = if (list.isEmpty()) UiState.Empty("当前未获取到可选课程") else UiState.Ready(list)
+                state = if (list.isEmpty()) UiState.Empty("暂未获取到可选课程") else UiState.Ready(list)
                 if (forceRefresh) {
                     // 空列表不代表新数据到手，别报假成功。
-                    if (list.isEmpty()) messenger.info("已刷新，当前未获取到可选课程") else messenger.success("已刷新")
+                    if (list.isEmpty()) messenger.info("已刷新，暂未获取到可选课程") else messenger.success("已刷新")
                 }
             } catch (e: AppError.AuthExpired) {
                 reportFailure(e.userMessage, isAuth = true)
@@ -150,7 +150,6 @@ fun CourseSelectScreen(
     LaunchedEffect(Unit) { load() }
 
     UnionScreenScaffold(
-        title = "选课预览",
         onBack = onBack,
         modifier = modifier,
         actions = {
@@ -184,7 +183,7 @@ fun CourseSelectScreen(
             StateContent(
                 state = state,
                 emptyIcon = Icons.Rounded.HowToVote,
-                emptyTitle = "暂无可选课程",
+                emptyTitle = if (bound) "暂无可选课程" else "登录教务后查看可选课程",
                 emptyAction = unboundLoginAction,
                 authAction = { GoLoginButton(onClick = onOpenCredentials) },
                 onRetry = { load() },
@@ -306,7 +305,6 @@ fun ConfirmSelectionScreen(
     modifier: Modifier = Modifier,
 ) {
     UnionScreenScaffold(
-        title = "课程信息",
         onBack = onBack,
         modifier = modifier,
     ) { padding ->

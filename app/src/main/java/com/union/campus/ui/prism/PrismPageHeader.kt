@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import com.union.campus.navigation.LocalScreenTitle
 
 /**
  * Tab 页统一页头：大标题 + 一行说明，作为首个内容项随页面滚动。
@@ -20,7 +21,9 @@ import androidx.compose.ui.text.style.TextOverflow
  */
 @Composable
 fun PrismPageHeader(
-    title: String,
+    // 标题来源可省略：默认读导航层按当前路由注入的 Screen 标题；
+    // 显式传入的 title 仍优先，保持既有调用方行为不变。
+    title: String = LocalScreenTitle.current,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},

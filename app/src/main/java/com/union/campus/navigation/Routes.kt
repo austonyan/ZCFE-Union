@@ -11,10 +11,20 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
- * 34 个屏幕的完整路由表。
+ * 当前页面的路由标题。
+ *
+ * 导航层（[com.union.campus.app.UnionApp] 的 pushRoute / tabRoute）在每条路由
+ * 渲染时按目标 [Screen] 注入其 [Screen.title]；页面脚手架可据此默认取标题，
+ * 显式传入的 title 仍优先。默认空串：脱离导航层渲染（预览/测试）时不臆造标题。
+ */
+val LocalScreenTitle = staticCompositionLocalOf { "" }
+
+/**
+ * 42 个屏幕的完整路由表。
  * tab 图标两套：未选中用描边，选中用实心（P4 图标语言）。
  */
 enum class Screen(
@@ -25,10 +35,10 @@ enum class Screen(
 ) {
     // 绑定流程
     Welcome("welcome", "欢迎"),
-    LoginAcademic("login-academic", "登录教务系统"),
+    LoginAcademic("login-academic", "登录教务"),
     LoginHomework("login-homework", "登录学习通"),
-    LoginShower("login-shower", "登录大白U帮"),
-    BindElectric("bind-electric", "绑定电费账户"),
+    LoginShower("login-shower", "登录洗浴"),
+    BindElectric("bind-electric", "绑定电费"),
     BindElectricAdd("bind-electric-add", "添加电费房间"),
     BindDone("bind-done", "账号设置"),
 
@@ -45,9 +55,9 @@ enum class Screen(
     CourseDetail("course-detail", "课程详情"),
     Grades("grades", "成绩"),
     GradeDetail("grade-detail", "成绩详情"),
-    Exams("exams", "考试"),
+    Exams("exams", "考试安排"),
     ExamDetail("exam-detail", "考试详情"),
-    CourseSelect("course-select", "选课"),
+    CourseSelect("course-select", "选课预览"),
     ConfirmSelection("confirm-selection", "课程信息"),
     Evaluation("evaluation", "教学评价"),
     AcademicAffairs("academic-affairs", "教务事务"),

@@ -33,10 +33,18 @@ internal fun textStyleSecondary(size: TextUnit, weight: FontWeight? = null) =
         fontWeight = weight,
     )
 
-/** 星期几短文案：1=周一 … 7=周日（课表小组件顶部「今天 / 周五」用）。 */
+/** 星期几短文案：1=周一 … 7=周日（课表小组件顶部「今天 · 周五」用）。 */
 internal fun weekDayShort(day: Int): String =
     listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
         .getOrElse(day - 1) { "周一" }
+
+/** 今日用量统一为「今日 X 度」；缺值明确显示未知，不伪装成更新时间。 */
+internal fun formatWidgetTodayUse(todayUse: String): String =
+    todayUse.trim().takeIf { it.isNotEmpty() }?.let { "今日 $it 度" } ?: "今日用量未知"
+
+/** 当前课程剩余时间，与今日页采用相同的倒计时话术。 */
+internal fun formatWidgetRemainingMinutes(minutes: Int): String =
+    if (minutes > 0) "距下课 $minutes 分钟" else "距下课不足 1 分钟"
 
 /** 秒数 → mm:ss（洗浴计时，超过 99 分钟仍按分钟数原样展示）。 */
 internal fun formatSeconds(seconds: Int): String {
@@ -55,11 +63,11 @@ internal fun accentBarOf(index: Int): Int = when (index % 4) {
     else -> R.drawable.widget_accent_purple
 }
 
-/** 课程副行：节次 | 地点 | 老师，空项自动省略（单行省略交给 Text）。 */
+/** 课程副行：节次 · 地点 · 老师，空项自动省略（单行省略交给 Text）。 */
 internal fun courseSubtitle(course: WidgetCourse): String =
     listOf(course.periodText, course.location, course.teacher)
         .filter { it.isNotBlank() }
-        .joinToString(" | ")
+        .joinToString(" · ")
 
 /** 洗浴设备副行：设备名 · 区域名；都为空时给一句兜底文案。 */
 internal fun showerDeviceArea(shower: WidgetShower): String =

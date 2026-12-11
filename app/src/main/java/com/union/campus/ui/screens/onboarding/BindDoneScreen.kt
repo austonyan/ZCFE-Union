@@ -46,7 +46,6 @@ import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSpec
@@ -163,7 +162,6 @@ fun BindDoneScreen(
     val boundCount = listOf(jwBound, xxtBound, showerBound, electricBound).count { it }
 
     UnionScreenScaffold(
-        title = "账号设置",
         modifier = modifier,
     ) { padding ->
         Column(
@@ -174,11 +172,6 @@ fun BindDoneScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PrismProgressRail(
-                step = 5,
-                total = 5,
-                labels = listOf("欢迎", "教务", "学习通", "洗浴", "电费"),
-            )
             Surface(
                 shape = RoundedCornerShape(checkCorner, checkCorner, 8.dp, checkCorner),
                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -191,7 +184,7 @@ fun BindDoneScreen(
             ) {
                 Icon(Icons.Rounded.CheckCircle, null, Modifier.padding(20.dp).size(40.dp))
             }
-            Text("设置完成", style = pageTitleStyle())
+            Text("账号设置", style = pageTitleStyle())
             if (credentialsLoaded) {
                 Text(
                     if (boundCount == 4) "四个平台账号已保存。" else "已保存 $boundCount 个平台账号，其余可在凭证中心补绑。",

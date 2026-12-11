@@ -1,7 +1,12 @@
 package com.union.campus.ui.screens.life
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -48,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.union.campus.domain.ElectricStats
 import com.union.campus.ui.prism.LocalPrismDark
 import com.union.campus.ui.prism.PrismAlpha
+import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismTextButton
@@ -133,17 +139,16 @@ fun ElectricBarChart(
                 .clearAndSetSemantics { contentDescription = chartSummary },
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "峰值 ${electricChartValue(actualMax, valueSuffix, valueFormat)}",
+                PrismAnimatedText(
+                    text = "峰值 ${electricChartValue(actualMax, valueSuffix, valueFormat)}",
                     style = footnoteStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.weight(1f))
                 if (activeBar != null) {
-                    Text(
-                        "${activeBar.label} · ${electricChartValue(activeBar.value, valueSuffix, valueFormat)}",
-                        style = footnoteStyle(),
-                        fontWeight = FontWeight(600),
+                    PrismAnimatedText(
+                        text = "${activeBar.label} · ${electricChartValue(activeBar.value, valueSuffix, valueFormat)}",
+                        style = footnoteStyle().copy(fontWeight = FontWeight(600)),
                         color = barColor,
                     )
                 }
@@ -190,13 +195,25 @@ fun ElectricBarChart(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             if (showValueLabels) {
-                                Text(
-                                    if (bar.value > 0.0) electricChartValue(bar.value, valueSuffix, valueFormat) else "",
-                                    style = chartLabelStyle,
-                                    color = valueColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Clip,
-                                )
+                                if (bar.value > 0.0) {
+                                    AnimatedContent(
+                                        targetState = electricChartValue(bar.value, valueSuffix, valueFormat),
+                                        transitionSpec = {
+                                            fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
+                                                fadeOut(motion.tween(PrismMotion.Fast))
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = "electric-bar-value",
+                                    ) { text ->
+                                        Text(
+                                            text,
+                                            style = chartLabelStyle,
+                                            color = valueColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Clip,
+                                        )
+                                    }
+                                }
                             }
                             Box(
                                 Modifier
@@ -210,11 +227,24 @@ fun ElectricBarChart(
                             ) {
                                 val target = (bar.value / scaleMax).toFloat().coerceIn(0f, 1f)
                                 val animation = remember { Animatable(0f) }
+                                var entered by remember { mutableStateOf(false) }
+                                val tint by animateColorAsState(
+                                    targetValue = if (activeIndex == index) barColor
+                                    else barColor.withAlpha(inactiveBarAlpha),
+                                    animationSpec = motion.tween(PrismMotion.Quick),
+                                    label = "electric-bar-color",
+                                )
                                 LaunchedEffect(target) {
-                                    // 入场逐根生长的手感保留；数据变化时柱子平滑过渡。
+                                    // 仅首次入场逐根生长；切换用量/费用时直接平滑过渡。
                                     // 规格统一经 rememberPrismMotion()：系统减少动效时退化为 snap。
-                                    if (motion.enabled && index > 0) {
-                                        kotlinx.coroutines.delay((index * 30L).coerceAtMost(180L))
+                                    val firstEntry = !entered
+                                    entered = true
+                                    if (motion.enabled && firstEntry && index > 0) {
+                                        // 首次入场的柱间错峰：步进统一走 PrismMotion.ChartStagger，
+                                        // 数据切换沿用当前柱体动画，不再重复等待。
+                                        kotlinx.coroutines.delay(
+                                            (index.toLong() * PrismMotion.ChartStagger).coerceAtMost(180L),
+                                        )
                                     }
                                     animation.animateTo(
                                         targetValue = target,
@@ -227,8 +257,7 @@ fun ElectricBarChart(
                                         .fillMaxHeight(animation.value)
                                         .clip(barShape)
                                         .background(
-                                            if (activeIndex == index) barColor
-                                            else barColor.withAlpha(inactiveBarAlpha),
+                                            tint,
                                         ),
                                 )
                             }
@@ -254,7 +283,7 @@ fun ElectricBarChart(
                 .align(Alignment.End)
                 .semantics { stateDescription = if (tableExpanded) "已展开" else "已收起" },
         ) {
-            Text(if (tableExpanded) "收起数据表" else "数据表", maxLines = 1)
+            Text(if (tableExpanded) "收起数据表" else "展开数据表", maxLines = 1)
         }
         if (tableExpanded) {
             Column(
@@ -314,9 +343,9 @@ internal fun electricChartSummary(
     valueFormat: (Double) -> String,
     activeIndex: Int? = null,
 ): String {
-    if (bars.isEmpty()) return "柱状图，暂无数据"
-    val peak = bars.maxByOrNull { it.value } ?: return "柱状图，暂无数据"
-    val low = bars.minByOrNull { it.value } ?: return "柱状图，暂无数据"
+    if (bars.isEmpty()) return "柱状图，暂无用量数据"
+    val peak = bars.maxByOrNull { it.value } ?: return "柱状图，暂无用量数据"
+    val low = bars.minByOrNull { it.value } ?: return "柱状图，暂无用量数据"
     val text = StringBuilder("柱状图，共 ${bars.size} 项")
     text.append("，峰值 ${electricChartValue(peak.value, valueSuffix, valueFormat)}（${peak.label}）")
     // 只有一个数据点时峰谷同一根，不重复播报。

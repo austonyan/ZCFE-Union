@@ -1,5 +1,9 @@
 package com.union.campus.ui.screens.study
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.background
@@ -94,6 +98,7 @@ import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismSkeleton
 import com.union.campus.ui.prism.PrismTextButton
@@ -121,7 +126,6 @@ import java.time.LocalDate
 import kotlin.math.abs
 
 /** 课表：页头、周次切换、网格课表；作息在右上角设置，空教室入口留在生活与教务页。 */
-@Suppress("UnusedContentLambdaTargetStateParameter")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimetableScreen(
@@ -142,6 +146,7 @@ fun TimetableScreen(
     var semesterDm by rememberSaveable { mutableStateOf("") }
     var week by rememberSaveable { mutableIntStateOf(1) }
     var maxWeek by rememberSaveable { mutableIntStateOf(25) }
+    var weekTransitionToken by remember { mutableIntStateOf(0) }
     // 按周保存的页状态：Loading / Ready(周数据) / Failed(原因 + 是否鉴权失效)。
     // 当前周 + 前后邻周都在这里。横向拖动的 3 页带直接读它，邻周提前备好，
     // 滑动过程中就能看见下一周的课，而不是等松手动画结束后才出现。
@@ -365,7 +370,6 @@ fun TimetableScreen(
     fun changeWeek(delta: Int) {
         val newWeek = (week + delta).coerceIn(1, maxWeek)
         if (newWeek == week) return
-        haptics.select()
         // 点击处理只切周次，缓存预读与网络都在协程里异步做（A16），
         // 页面这一帧先显示占位，读到缓存/网络回来后自然换成课表。
         week = newWeek
@@ -413,13 +417,17 @@ fun TimetableScreen(
     }
 
     /**
-     * 按钮翻周：和拖动手势走同一条路径——先把 3 页带滑一页，滑到位再提交 week。
-     * 这样按钮和拖动的手感、动画完全一致（跨多周时也只滑一页再直接切）。
+     * 相邻按钮翻周和拖动走同一条滑页路径；跨多周则用 Quick/Fast 淡变。
+     * WeekSwitcher 的 Prism 按钮已在点击时播放触觉，这里和滑到位时都不再补响。
      */
     fun animateToWeek(target: Int) {
         val dest = target.coerceIn(1, maxWeek)
         if (dest == week) return
         if (abs(dest - week) > 1 || pageWidthPx <= 0) {
+            cancelWeekSlide()
+            uiScope.launch { weekSlide.stop() }
+            weekOffsetState.floatValue = 0f
+            weekTransitionToken++
             changeWeek(dest - week)
             return
         }
@@ -489,7 +497,7 @@ fun TimetableScreen(
      * 拿不到权威响应（断网 / 会话失效）时退回本地估算的一周，至少能离开当前页。
      */
     fun goThisWeek() {
-        haptics.select()
+        // 返回动作的触觉由 WeekSwitcher 中的 PrismTextButton 在点击瞬间提供。
         // 归位立即生效：先停掉按钮动画，再停掉同一个动画器上的松手吸附，
         // 否则它们会在下一帧把位移写回去、甚至替用户提交一次翻周。
         cancelWeekSlide()
@@ -497,6 +505,7 @@ fun TimetableScreen(
         weekOffsetState.floatValue = 0f
         val fallbackWeek = localCurrentWeek()
         if (bound != true) {
+            if (week != fallbackWeek) weekTransitionToken++
             week = fallbackWeek
             launchUi { fetchWeek(week) }
             return
@@ -514,13 +523,16 @@ fun TimetableScreen(
                 messenger.error(
                     "返回本周失败：" + (result.exceptionOrNull()?.userFacingMessage() ?: "请稍后重试"),
                 )
+                if (week != fallbackWeek) weekTransitionToken++
                 week = fallbackWeek
                 fetchWeek(week)
                 return@launchUi
             }
             storeWeekPage(data)
             if (data.week in 1..data.maxWeek.coerceAtLeast(1)) serverCurrentWeek = data.week
-            week = data.week.coerceIn(1, data.maxWeek.coerceAtLeast(1))
+            val targetWeek = data.week.coerceIn(1, data.maxWeek.coerceAtLeast(1))
+            if (week != targetWeek) weekTransitionToken++
+            week = targetWeek
             prefetchNeighbors()
         }
     }
@@ -574,7 +586,6 @@ fun TimetableScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             PrismPageHeader(
-                title = "课表",
                 // 第一行学期，第二行日期 + 上次更新时间：学期名长，放上面读起来更稳。
                 subtitle = listOfNotNull(
                     semesterLabel.takeIf { it.isNotBlank() },
@@ -640,6 +651,7 @@ fun TimetableScreen(
                                     else -> false
                                 }
                                 // 回位/翻页都走同一条弹簧，手感和 NumberWheel 一致。
+                                if (canMove) haptics.select()
                                 val settled = animateSlideTo(if (canMove) -target * widthPx else 0f)
                                 if (settled && canMove) {
                                     // 动画正好停在一页边界：这一帧把 week 和位移一起改掉，
@@ -650,49 +662,67 @@ fun TimetableScreen(
                             },
                         ),
                 ) {
-                    when {
-                        // 绑定状态还在 IO 预读：先给骨架，别闪一下“登录后查看课表”。
-                        bound == null -> TimetablePagePlaceholder()
-                        // 未登录且本地也没有这一周的缓存：一步到凭证中心。
-                        // 有缓存仍照常显示（A11「已缓存周页继续保留」），
-                        // 缺的那一周会落成带“去登录”的失败页。
-                        bound == false && pageOf(week) == null ->
-                            TimetableUnbound(onOpenCredentials = onOpenCredentials)
-                        else -> {
-                            // 三页各占满容器，靠各自的 graphicsLayer 平移排开：
-                            //   page-1 → -一屏、page → 0、page+1 → +一屏。
-                            // 不用「超宽 Row」——超宽内容会被父级居中，位置算不准，容易差一页。
-                            // 平移只在绘制阶段读 weekOffsetState，拖动时三个网格都不重组。
-                            listOf(week - 1, week, week + 1).forEachIndexed { index, pageWeek ->
-                                Box(
-                                    Modifier
-                                        .fillMaxSize()
-                                        .graphicsLayer {
-                                            translationX = (index - 1) * widthPx + weekOffsetState.floatValue
-                                        },
-                                ) {
-                                    when {
-                                        pageWeek !in 1..maxWeek -> Unit
-                                        else -> when (val state = weekPages[pageWeek]) {
-                                            // 邻周还没就位：给一块轻骨架，别拿上一周的课顶替。
-                                            null, WeekPage.Loading -> TimetablePagePlaceholder()
-                                            // 请求失败且本地也没有这一周：原因 + 重试 + 登录（A11）。
-                                            is WeekPage.Failed -> TimetablePageFailure(
-                                                week = pageWeek,
-                                                message = state.message,
-                                                isAuth = state.isAuth,
-                                                onRetry = { retryWeek(pageWeek) },
-                                                onOpenCredentials = onOpenCredentials,
-                                            )
-                                            is WeekPage.Ready -> TimetableGrid(
-                                                timetable = state.data,
-                                                dayCount = dayCountOf(state.data),
-                                                config = scheduleConfig,
-                                                nowTick = nowTick,
-                                                isCurrentWeek = pageWeek == currentWeek,
-                                                onOpenCourse = onOpenCourse,
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
+                    AnimatedContent(
+                        targetState = TimetableWeekContent(
+                            transitionToken = weekTransitionToken,
+                            week = week,
+                            maxWeek = maxWeek,
+                            bound = bound,
+                            pages = weekPages.toMap(),
+                            currentWeek = currentWeek,
+                            config = scheduleConfig,
+                            nowTick = nowTick,
+                        ),
+                        // 相邻滑页与周数据回填不另播整屏动画，只有显式跳周才换键。
+                        contentKey = { it.transitionToken },
+                        transitionSpec = {
+                            (fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
+                                fadeOut(motion.tween(PrismMotion.Fast))).using(null)
+                        },
+                        label = "timetable-week-jump",
+                        modifier = Modifier.fillMaxSize(),
+                    ) { content ->
+                        // 退场层保留自己的周号和周数据；只让当前层跟随手势位移。
+                        val isLiveContent = content.transitionToken == weekTransitionToken
+                        when {
+                            // 绑定状态还在 IO 预读：先给骨架，别闪一下“登录后查看课表”。
+                            content.bound == null -> TimetablePagePlaceholder()
+                            // 有缓存仍显示；缺的那一周才给登录引导。
+                            content.bound == false && content.pages[content.week].readyData == null ->
+                                TimetableUnbound(onOpenCredentials = onOpenCredentials)
+                            else -> {
+                                // 三页各占满容器，平移只在绘制阶段读位移，拖动时网格不逐帧重组。
+                                listOf(content.week - 1, content.week, content.week + 1).forEachIndexed { index, pageWeek ->
+                                    Box(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .graphicsLayer {
+                                                val offset = if (isLiveContent) weekOffsetState.floatValue else 0f
+                                                translationX = (index - 1) * widthPx + offset
+                                            },
+                                    ) {
+                                        when {
+                                            pageWeek !in 1..content.maxWeek -> Unit
+                                            else -> when (val state = content.pages[pageWeek]) {
+                                                // 邻周还没就位：给一块轻骨架，别拿上一周的课顶替。
+                                                null, WeekPage.Loading -> TimetablePagePlaceholder()
+                                                is WeekPage.Failed -> TimetablePageFailure(
+                                                    week = pageWeek,
+                                                    message = state.message,
+                                                    isAuth = state.isAuth,
+                                                    onRetry = { retryWeek(pageWeek) },
+                                                    onOpenCredentials = onOpenCredentials,
+                                                )
+                                                is WeekPage.Ready -> TimetableGrid(
+                                                    timetable = state.data,
+                                                    dayCount = dayCountOf(state.data),
+                                                    config = content.config,
+                                                    nowTick = content.nowTick,
+                                                    isCurrentWeek = pageWeek == content.currentWeek,
+                                                    onOpenCourse = onOpenCourse,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -717,6 +747,18 @@ private sealed interface WeekPage {
     data class Failed(val message: String, val isAuth: Boolean = false) : WeekPage
 }
 
+/** 跨周淡变的完整渲染快照；不能只传 token 再让两层一起读取最新的 weekPages。 */
+private data class TimetableWeekContent(
+    val transitionToken: Int,
+    val week: Int,
+    val maxWeek: Int,
+    val bound: Boolean?,
+    val pages: Map<Int, WeekPage>,
+    val currentWeek: Int,
+    val config: TimetableScheduleConfig,
+    val nowTick: Long,
+)
+
 /** 这一周可显示的课表；没有就返回 null。 */
 private val WeekPage?.readyData: TimetableData?
     get() = (this as? WeekPage.Ready)?.data
@@ -729,7 +771,7 @@ private const val UNBOUND_MESSAGE = "登录教务后查看课表"
  * 网络、上游、鉴权失效各自留下可读原因，鉴权失效还要能一步去登录（A11）。
  */
 private fun weekFailureOf(error: Throwable?): WeekPage.Failed {
-    val message = error?.userFacingMessage()?.takeIf { it.isNotBlank() } ?: "课表加载失败，请稍后重试"
+    val message = error?.userFacingMessage()?.takeIf { it.isNotBlank() } ?: "课表加载失败，请稍后重试。"
     return WeekPage.Failed(message, isAuth = error is AppError.AuthExpired)
 }
 
@@ -817,9 +859,9 @@ private fun TimetableFailureContent(
     PrismErrorState(
         message = message,
         hint = if (isAuth) {
-            "第 $week 周 · 会话已失效，重新登录后再重试"
+            weekLabel(week) + " · 会话已失效，重新登录后再重试。"
         } else {
-            "第 $week 周 · 本地也没有这一周的缓存"
+            weekLabel(week) + " · 本地也没有这一周的缓存"
         },
         retryText = "重试",
         onRetry = onRetry,
@@ -917,7 +959,7 @@ internal fun WeekSwitcher(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = "第 $week 周",
+                        text = weekLabel(week),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         textAlign = TextAlign.Center,
@@ -966,6 +1008,7 @@ private fun TimetableGrid(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
+    val haptics = rememberPrismHaptics()
     // 课表是固定网格例外：字号按 dp 锁死，除以实际 fontScale（主题已夹到 Min..Body），
     // 不跟着系统字号一起放大；行高/留白只放大到 [PrismFontScale.Grid]，否则 2.0 倍字号下网格被撑破。
     val fontScale = density.fontScale.coerceAtLeast(0.01f)
@@ -1244,6 +1287,11 @@ private fun TimetableGrid(
                                         shownLocation.takeIf { it.isNotBlank() }?.let { "地点 $it" },
                                         cell.teacher.takeIf { it.isNotBlank() }?.let { "教师 $it" },
                                     ).joinToString("，")
+                                    // 密集课表格豁免缩放，避免列缝抖动；触屏和读屏打开课程都只在动作瞬间响一次。
+                                    val openCourse: () -> Unit = {
+                                        haptics.tap()
+                                        onOpenCourse(cell)
+                                    }
                                     Box(
                                         Modifier
                                             .offset(y = sectionTop(start))
@@ -1256,15 +1304,13 @@ private fun TimetableGrid(
                                             .clearAndSetSemantics {
                                                 contentDescription = spoken
                                                 onClick(label = "查看课程") {
-                                                    onOpenCourse(cell)
+                                                    openCourse()
                                                     true
                                                 }
                                             }
                                             // 按钮角色与动作标签挂在 clickable 上：读屏念“按钮”，
                                             // 并保留“查看课程”这一条动作（C25）。
-                                            .clickable(role = Role.Button, onClickLabel = "查看课程") {
-                                                onOpenCourse(cell)
-                                            },
+                                            .clickable(role = Role.Button, onClickLabel = "查看课程", onClick = openCourse),
                                     ) {
                                         // 行数按块高算：先保证课名，再依次给地点、教师、时间留位，
                                         // 短块不硬塞三行元信息，长块也不会只显示两行课名。
@@ -1408,6 +1454,8 @@ private fun BreakBand(label: String, y: Dp, height: Dp) {
 
 private fun dayName(day: Int): String =
     listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日").getOrElse(day - 1) { "" }
+
+private fun weekLabel(week: Int): String = "第 $week 周"
 
 /** 课表格子里只显示教务地点方括号内的教室号，例如「知会楼(S1)[S1-301]」→「S1-301」。 */
 private val locationBracketRegex = Regex("""\[([^\]]*)]|【([^】]*)】""")

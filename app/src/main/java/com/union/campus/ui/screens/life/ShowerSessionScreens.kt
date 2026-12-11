@@ -236,6 +236,7 @@ fun ShowerSessionScreen(
     val elapsedText = String.format(Locale.ROOT, "%02d:%02d", elapsedSec / 60, elapsedSec % 60)
 
     if (endResultPending) {
+        // 按 Q19 暂定，待确认态刻意硬切为只读锁定页，避免过渡期间仍暴露结束操作。
         // 结束结果待确认：整页只读。核对完成或账单显示已结束后才清理会话。
         val summaryMatches = summary?.let { s ->
             (s.orderSn.isNotBlank() && s.orderSn == session.orderSn) ||
@@ -268,7 +269,10 @@ fun ShowerSessionScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "${session.buildingName} ${session.areaName}".trim(),
+                        listOf(session.buildingName, session.areaName)
+                            .map { it.trim() }
+                            .filter { it.isNotBlank() }
+                            .joinToString(" · "),
                         style = subheadlineStyle(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -296,11 +300,7 @@ fun ShowerSessionScreen(
                     Spacer(Modifier.height(4.dp))
                     val s = summary
                     when {
-                        verifying -> Text(
-                            "正在读取账单摘要…",
-                            style = subheadlineStyle(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        verifying -> ShowerLoadingRow("正在读取账单摘要")
                         s != null -> {
                             Text(
                                 "${s.time} · ${s.deviceName}",
@@ -363,7 +363,6 @@ fun ShowerSessionScreen(
 
     ShowerLockedScaffold(
         icon = Icons.Rounded.WaterDrop,
-        title = "洗浴中",
         modifier = modifier,
         primaryMetric = {
             LockedMetricCard(
@@ -387,7 +386,10 @@ fun ShowerSessionScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "${session.buildingName} ${session.areaName}".trim(),
+                    listOf(session.buildingName, session.areaName)
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .joinToString(" · "),
                     style = subheadlineStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

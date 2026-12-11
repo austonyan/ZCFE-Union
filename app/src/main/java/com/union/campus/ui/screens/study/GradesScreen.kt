@@ -327,8 +327,7 @@ fun GradesScreen(
     val updatedAt = (state as? UiState.Ready)?.updatedAt ?: 0L
 
     UnionScreenScaffold(
-        title = "成绩",
-        subtitle = if (updatedAt > 0) "数据 ${formatUpdatedAt(updatedAt)}" else null,
+        subtitle = if (updatedAt > 0) formatUpdatedAt(updatedAt) else null,
         onBack = onBack,
         modifier = modifier,
         actions = {
@@ -385,6 +384,13 @@ fun GradesScreen(
 
             StateContent(
                 state = state,
+                // 骨架本身不带横向边距；本页内容各段自带 16dp 页边距，
+                // 只有加载态需要在这里补对称页边距，其余状态保持各自布局。
+                modifier = if (state is UiState.Loading) {
+                    Modifier.padding(horizontal = PrismSpace.Page)
+                } else {
+                    Modifier
+                },
                 emptyIcon = Icons.Rounded.Grade,
                 emptyTitle = "登录教务后查看成绩",
                 // 此页的 Empty 只会在“未绑定且无缓存”时出现，直接引导去登录。
@@ -705,8 +711,8 @@ private fun LedgerRow(summary: GpaSummary) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         LedgerCell(formatCredits(summary.credits), "学分", Modifier.weight(1f))
-        LedgerCell(summary.courseCount.toString(), "门", Modifier.weight(1f))
-        LedgerCell(summary.excellentCount.toString(), "门优秀", Modifier.weight(1f))
+        LedgerCell(summary.courseCount.toString(), "课程（门）", Modifier.weight(1f))
+        LedgerCell(summary.excellentCount.toString(), "优秀（门）", Modifier.weight(1f))
     }
 }
 
@@ -855,7 +861,7 @@ private fun GradeDistribution(grades: List<Grade>) {
         Spacer(Modifier.height(8.dp))
         Text(
             text = entries.joinToString(" · ") { (band, credits) ->
-                "${band.label} ${String.format(Locale.ROOT, "%.1f", credits)}"
+                "${band.label} ${formatCredits(credits)} 学分"
             },
             style = caption2Style(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1002,13 +1008,7 @@ private enum class GradeShareFailure {
 
 private suspend fun shareGrades(summary: GpaSummary?, data: GradesData?): GradeShareFailure? {
     if (data == null) return null
-    val text = buildString {
-        appendLine("学期成绩（学号已隐藏）")
-        appendLine("汇总绩点 ${summary?.gpa ?: "—"} · 加权平均 ${summary?.weightedAverage ?: "—"}")
-        data.grades.forEach { appendLine("${it.courseName}：${it.score} · ${it.credits} 学分") }
-        appendLine("— 来自 郑财校园")
-    }
-    return copyText(text)
+    return copyText(gradeCopyText(data.grades, summary))
 }
 
 private suspend fun copyText(text: String): GradeShareFailure? =

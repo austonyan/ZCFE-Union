@@ -53,6 +53,25 @@ object TimeText {
 
     fun time(value: LocalTime): String = TIME.format(value)
 
+    /**
+     * 时间段/区间统一写法：两端之间用无空格 en dash「–」，例如 `08:00–09:40`。
+     *
+     * 可见文案一律走这里，替代各页手拼的 `" — "`、`" - "`、`"至"` 等写法。
+     * 入参只 trim 后拼接，不补秒、不改写日期分隔符；服务器原串先过 [normalize]。
+     *
+     * 空值：两端都为空返回空串；只有一端有值时只返回那一端，不留下悬空连接符。
+     * 读屏 spoken 文案保留「至」，是唯一例外，不走本助手。
+     */
+    fun range(start: String?, end: String?): String {
+        val first = start?.trim().orEmpty()
+        val second = end?.trim().orEmpty()
+        return when {
+            first.isEmpty() -> second
+            second.isEmpty() -> first
+            else -> "$first–$second"
+        }
+    }
+
     /** `2026-09` / `2026年9月` → `2026.09`；解析不了就原样返回。 */
     fun yearMonth(raw: String): String {
         val text = raw.trim()

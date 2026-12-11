@@ -1,9 +1,12 @@
 package com.union.campus.ui.screens.study
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
+import com.union.campus.data.repo.EVALUATION_UNSUPPORTED_QUESTION_MESSAGE
 import com.union.campus.data.repo.decodeEvaluationMultiAnswer
 import com.union.campus.data.repo.EvaluationSubmissionRejected
 import com.union.campus.data.repo.encodeEvaluationMultiAnswer
@@ -61,6 +65,7 @@ import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.prism.IconBadge
+import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismButton
@@ -86,6 +91,10 @@ import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+private const val SUBMISSION_NOTICE = "提交后通常无法修改，提交前核对全部答案。"
+private const val SUBMISSION_UNCERTAIN_FOLLOW_UP = "刷新教学评价列表核对，避免重复提交。"
+private const val SUBMISSION_UNCERTAIN = "提交结果未确认。$SUBMISSION_UNCERTAIN_FOLLOW_UP"
+
 @Composable
 fun EvaluationScreen(
     onBack: () -> Unit,
@@ -99,6 +108,7 @@ fun EvaluationScreen(
     },
 ) {
     val scope = rememberCoroutineScope()
+    val messenger = LocalPrismMessenger.current
     var courses by remember { mutableStateOf<List<EvaluationItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     // C24：单独的请求守卫，避免初始 loading=true 挡住首次加载、又保证加载期间不重复触发。
@@ -128,7 +138,7 @@ fun EvaluationScreen(
                 if (!isBound()) {
                     courses = emptyList()
                     listNeedsLogin = true
-                    listError = "到「我的 → 凭证中心」登录教务"
+                    listError = "登录教务后查看教学评价"
                 } else {
                     courses = loadCourses()
                     submissionUncertain = false
@@ -176,7 +186,7 @@ fun EvaluationScreen(
         PrismAlertDialog(
             title = "提交前确认",
             body = "提交「${item?.courseName.orEmpty()}」的评价？提交后通常无法修改。",
-            confirmText = "确认提交",
+            confirmText = "提交评价",
             onConfirm = {
                 confirmSubmit = false
                 val currentForm = form
@@ -194,29 +204,29 @@ fun EvaluationScreen(
                             courses = courses.map { if (it == course) it.copy(courseStatusCode = "1") else it }
                             currentCourse = null
                             submissionUncertain = false
-                            submitResult = try {
+                            try {
                                 courses = loadCourses()
-                                "评价已提交。"
+                                messenger.success("评价已提交")
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
-                                "评价已提交，列表更新失败。重新打开教学评价列表核对状态。"
+                                messenger.warning("评价已提交，列表更新失败。重新打开教学评价列表核对状态。")
                             }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: AppError.Network) {
                             submissionUncertain = true
-                            submitResult = "提交结果未确认。刷新教学评价列表核对，避免重复提交。"
+                            submitResult = SUBMISSION_UNCERTAIN
                         } catch (e: EvaluationSubmissionRejected) {
-                            submitResult = e.message ?: "教务未接受本次评价"
+                            messenger.error(ensureSentencePeriod(e.message ?: "教务未接受本次评价"))
                         } catch (e: AppError.Validation) {
-                            submitResult = e.userMessage
+                            messenger.error(ensureSentencePeriod(e.userMessage))
                         } catch (e: AppError) {
                             submissionUncertain = true
-                            submitResult = "提交结果未确认（${e.userMessage}）。刷新教学评价列表核对，避免重复提交。"
+                            submitResult = "提交结果未确认（${e.userMessage}）。$SUBMISSION_UNCERTAIN_FOLLOW_UP"
                         } catch (e: Exception) {
                             submissionUncertain = true
-                            submitResult = "提交结果未确认。刷新教学评价列表核对，避免重复提交。"
+                            submitResult = SUBMISSION_UNCERTAIN
                         } finally {
                             submitting = false
                         }
@@ -229,7 +239,7 @@ fun EvaluationScreen(
 
     submitResult?.let { message ->
         PrismAlertDialog(
-            title = "教学评价结果",
+            title = if (submissionUncertain) "提交结果未确认" else "教学评价结果",
             body = message,
             confirmText = "关闭",
             dismissText = null,
@@ -279,7 +289,6 @@ fun EvaluationScreen(
     }
 
     UnionScreenScaffold(
-        title = "教学评价",
         onBack = ::goBack,
         modifier = modifier,
         actions = {
@@ -353,7 +362,7 @@ fun EvaluationScreen(
                                                 Text(
                                                     listOf(round.startsAt, round.endsAt)
                                                         .filter(String::isNotBlank)
-                                                        .joinToString(" — ") { TimeText.normalize(it) },
+                                                        .joinToString("–") { TimeText.normalize(it) },
                                                     style = subheadlineStyle(),
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
@@ -407,7 +416,7 @@ fun EvaluationScreen(
                                     Text(
                                         listOf(item.startsAt, item.endsAt)
                                             .filter(String::isNotBlank)
-                                            .joinToString(" — ") { TimeText.normalize(it) },
+                                            .joinToString("–") { TimeText.normalize(it) },
                                         style = footnoteStyle(),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -469,7 +478,7 @@ fun EvaluationScreen(
                                                 },
                                                 modifier = Modifier.fillMaxWidth(),
                                             ) { Text("重试") }
-                                            Text("提交后通常无法修改，提交前核对全部答案。", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(SUBMISSION_NOTICE, style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         // 其余情况由页底粘性提交条承载校验提示与提交按钮。
                                     }
@@ -479,7 +488,13 @@ fun EvaluationScreen(
                         Spacer(Modifier.height(12.dp))
                     }
             }
-            if (showSubmitBar) {
+            AnimatedVisibility(
+                visible = showSubmitBar,
+                enter = fadeIn(motion.tween(PrismMotion.Fast)) +
+                    expandVertically(motion.spec(PrismMotion.springSmooth())),
+                exit = fadeOut(motion.tween(PrismMotion.Fast)) +
+                    shrinkVertically(motion.spec(PrismMotion.springSmooth())),
+            ) {
                 EvaluationSubmitBar(
                     validation = draftValidation,
                     submitting = submitting,
@@ -516,7 +531,7 @@ private fun EvaluationSubmitBar(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                validation ?: "提交后通常无法修改，提交前核对全部答案。",
+                validation ?: SUBMISSION_NOTICE,
                 style = footnoteStyle(),
                 color = if (validation != null) MaterialTheme.colorScheme.error
                 else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -641,7 +656,7 @@ internal fun EvaluationQuestionEditor(
                 )
             }
             else -> Text(
-                "暂不支持的题型，无法提交评价。",
+                EVALUATION_UNSUPPORTED_QUESTION_MESSAGE,
                 color = MaterialTheme.colorScheme.error,
             )
         }
@@ -649,6 +664,11 @@ internal fun EvaluationQuestionEditor(
 }
 
 private fun answerKey(item: EvaluationItem, question: EvaluationQuestion): String = "${item.courseKey}\u001e${question.key}"
+
+private fun ensureSentencePeriod(text: String): String {
+    val trimmed = text.trimEnd()
+    return if (trimmed.endsWith("。")) trimmed else "$trimmed。"
+}
 
 private fun answerDraftsFor(
     item: EvaluationItem,

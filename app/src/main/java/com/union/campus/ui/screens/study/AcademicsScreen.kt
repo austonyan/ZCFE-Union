@@ -167,7 +167,6 @@ fun AcademicsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             PrismPageHeader(
-                title = "教务",
                 subtitle = listOfNotNull(
                     week?.let { "第 $it 周" },
                     "本周 $courseCount 次课".takeIf { courseCount > 0 },
@@ -175,7 +174,8 @@ fun AcademicsScreen(
                 actions = {
                     PrismRefreshButton(
                         refreshing = refreshing,
-                        contentDescription = "刷新教务首页",
+                        contentDescription = "刷新教务",
+                        enabled = loaded,
                         onClick = { refresh() },
                     )
                 },
@@ -229,7 +229,7 @@ fun AcademicsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     AcademicAction(
-                        title = "成绩查询",
+                        title = "成绩",
                         subtitle = "学分与绩点",
                         icon = Icons.Rounded.Grade,
                         modifier = Modifier.weight(1f),
@@ -245,8 +245,8 @@ fun AcademicsScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     AcademicAction(
-                        title = "选课",
-                        subtitle = "可选课程预览",
+                        title = "选课预览",
+                        subtitle = "可选课程",
                         icon = Icons.AutoMirrored.Rounded.Assignment,
                         modifier = Modifier.weight(1f),
                         onClick = { onOpen("select") },
@@ -301,7 +301,7 @@ fun AcademicsScreen(
                 PrismSection(
                     title = "最近通知",
                     action = {
-                        PrismTextButton(onClick = { onOpen("notices") }) { Text("全部") }
+                        PrismTextButton(onClick = { onOpen("notices") }) { Text("全部通知") }
                     },
                 ) {
                     PrismGroupedList {

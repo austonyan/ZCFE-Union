@@ -2,8 +2,10 @@ package com.union.campus.ui.screens.me
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +31,6 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.platform.LocalContext
@@ -43,9 +44,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.union.campus.BuildConfig
@@ -335,7 +340,6 @@ fun AboutScreen(
     }
 
     UnionScreenScaffold(
-        title = "关于",
         onBack = onBack,
         modifier = modifier,
     ) { padding ->
@@ -420,13 +424,13 @@ fun AboutScreen(
                 PrismGroupedList {
                     PrismRow(
                         title = "发布与更新日志",
-                        subtitle = "GitHub Releases",
+                        subtitle = "查看发布与更新日志",
                         leading = { IconBadge(Icons.Outlined.SystemUpdate) },
                         onClick = { openUrl(UpdateChecker.ReleasesPage) },
                     )
                     PrismRow(
                         title = "问题反馈",
-                        subtitle = "GitHub Issues",
+                        subtitle = "在 GitHub 提交问题反馈",
                         leading = { IconBadge(Icons.Outlined.BugReport) },
                         onClick = { openUrl(ExternalLinks.Feedback) },
                     )
@@ -443,7 +447,7 @@ fun AboutScreen(
                 PrismGroupedList {
                     PrismRow(
                         title = "版本",
-                        subtitle = "${normalizeVersion(BuildConfig.VERSION_NAME)}（构建 ${BuildConfig.VERSION_CODE}）",
+                        subtitle = "v${normalizeVersion(BuildConfig.VERSION_NAME)}（构建 ${BuildConfig.VERSION_CODE}）",
                         leading = { IconBadge(Icons.Outlined.Info) },
                     )
                     PrismRow(
@@ -453,13 +457,13 @@ fun AboutScreen(
                     )
                     PrismRow(
                         title = "版权",
-                        subtitle = "© 2026 Auston. 保留所有权利。",
+                        subtitle = "© 2026 Auston，保留所有权利。",
                         leading = { IconBadge(Icons.Outlined.Lock) },
                     )
                 }
             }
 
-            PrismSection("开放源代码") {
+            PrismSection("开源许可") {
                 PrismGroupedList {
                     PrismRow(
                         title = "开源许可",
@@ -568,10 +572,11 @@ private fun UpdateReleaseSheet(
         cancelling -> "正在取消…"
         else -> null
     }
+    // 短/全分档（同 Q03 / 08-C03）：按钮用短档「暂无安装包」，正文用全档说明。
     val buttonText = when {
         release.apkUrl.isNullOrBlank() -> "暂无安装包"
         downloading -> "正在下载"
-        cancelling -> "正在取消…"
+        cancelling -> "正在取消"
         failureReason != null -> "重试"
         else -> "下载并安装"
     }
@@ -630,8 +635,8 @@ private fun UpdateReleaseSheet(
         }
         // 确定进度条只画在 total 已知的下载上：进度与百分比文字同一数据源，不会各说各话。
         if (knownProgress) {
-            LinearProgressIndicator(
-                progress = { (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) },
+            AboutDownloadProgress(
+                progress = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -643,7 +648,7 @@ private fun UpdateReleaseSheet(
             )
         } else if (release.apkUrl.isNullOrBlank()) {
             Text(
-                "本次更新没有可用的安装包。",
+                "本次更新暂无可用的安装包。",
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -672,9 +677,41 @@ private fun UpdateReleaseSheet(
                 enabled = downloading,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (cancelling) "正在取消…" else "取消下载")
+                Text(if (cancelling) "正在取消" else "取消下载")
             }
         }
+    }
+}
+
+/** 下载百分比条遵循 Prism 动效开关：启用时短暂补间，减少动效时直接显示当前进度。 */
+@Composable
+private fun AboutDownloadProgress(
+    progress: Float,
+    modifier: Modifier = Modifier,
+) {
+    val motion = rememberPrismMotion()
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress,
+        animationSpec = motion.tween(PrismMotion.Quick),
+        label = "about-download-progress",
+    )
+    val displayedProgress = if (motion.enabled) animatedProgress else progress
+    val indicator = MaterialTheme.colorScheme.primary
+    val track = indicator.copy(alpha = 0.24f)
+    Canvas(
+        modifier = modifier
+            .height(4.dp)
+            .semantics {
+                progressBarRangeInfo = ProgressBarRangeInfo(displayedProgress, 0f..1f)
+            },
+    ) {
+        val radius = CornerRadius(size.height / 2f)
+        drawRoundRect(color = track, cornerRadius = radius)
+        drawRoundRect(
+            color = indicator,
+            size = Size(width = size.width * displayedProgress, height = size.height),
+            cornerRadius = radius,
+        )
     }
 }
 

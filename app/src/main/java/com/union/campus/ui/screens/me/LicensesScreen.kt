@@ -29,7 +29,6 @@ fun LicensesScreen(
     modifier: Modifier = Modifier,
 ) {
     UnionScreenScaffold(
-        title = "开源许可",
         subtitle = "第三方库与许可证",
         onBack = onBack,
         modifier = modifier,

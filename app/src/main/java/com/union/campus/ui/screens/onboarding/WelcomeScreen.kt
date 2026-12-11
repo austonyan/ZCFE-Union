@@ -45,6 +45,7 @@ fun WelcomeScreen(
     onExplore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // 本页刻意零局部入场，入场由页面转场承担；如后续观感验证决定补 stagger 再改此处（09-M8/Q19）。
     Column(
         modifier = modifier
             .pageWidth()
@@ -62,7 +63,7 @@ fun WelcomeScreen(
         PrismProgressRail(
             step = 1,
             total = 5,
-            labels = listOf("欢迎", "教务", "学习通", "洗浴", "电费"),
+            labels = OnboardingCopy.StepLabels,
         )
 
         Spacer(Modifier.height(8.dp))
@@ -99,7 +100,7 @@ fun WelcomeScreen(
         ) {
             Icon(Icons.Rounded.Explore, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("暂不绑定")
+            Text("跳过，进入应用")
         }
     }
 }

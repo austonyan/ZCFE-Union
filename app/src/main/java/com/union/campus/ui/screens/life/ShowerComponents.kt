@@ -1,33 +1,26 @@
 package com.union.campus.ui.screens.life
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shower
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,17 +29,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,10 +42,7 @@ import com.union.campus.domain.ShowerArea
 import com.union.campus.domain.ShowerBuilding
 import com.union.campus.domain.ShowerDevice
 import com.union.campus.domain.ShowerOrg
-import com.union.campus.domain.ShowerReservation
 import com.union.campus.ui.prism.NullStatus
-import com.union.campus.ui.prism.PrismAlpha
-import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismActionRow
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCheckMark
@@ -66,8 +51,6 @@ import com.union.campus.ui.prism.PrismLoadingIndicator
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismMotion
-import com.union.campus.ui.prism.PrismStatus
-import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismValueChip
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.IconBadge
@@ -78,9 +61,7 @@ import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.rememberPrismMotion
-import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
-import com.union.campus.ui.prism.withAlpha
 import java.util.Locale
 
 internal const val SHOWER_STATUS_IDLE = "空闲"
@@ -88,12 +69,15 @@ internal const val SHOWER_STATUS_IN_USE = "使用中"
 internal const val SHOWER_STATUS_RESERVED = "已预约"
 internal const val SHOWER_STATUS_FAULT = "故障"
 
+/** 楼栋名为空时的统一兜底：仅用于独立楼栋字段/标题，不塞进拼接描述句。 */
+internal const val SHOWER_UNNAMED_BUILDING = "未命名楼栋"
+
 internal const val SHOWER_RESERVATION_EXPIRED_MESSAGE =
-    "预约已超时，已尝试取消，请稍后查看预约状态"
+    "预约已超时，已尝试取消，请稍后查看预约状态。"
 private const val SHOWER_START_FAILURE_TEMPLATE =
-    "启动失败：%s。请确认设备与预约状态后再操作"
+    "启动失败：%s。请确认设备与预约状态后再操作。"
 private const val SHOWER_RESERVATION_CONFIRM_TEMPLATE =
-    "设备 %s · %s %s\n请在倒计时内启动，超时会尝试取消。"
+    "设备 %s · %s · %s\n请在倒计时内启动，超时会尝试取消。"
 
 internal fun showerDeviceStatusText(state: Int): String = when (state) {
     0 -> SHOWER_STATUS_IDLE
@@ -120,7 +104,7 @@ internal fun showerReservationConfirmBody(
 internal fun buildingLabel(name: String): String {
     val n = name.trim()
     return when {
-        n.isBlank() -> "未命名楼栋"
+        n.isBlank() -> SHOWER_UNNAMED_BUILDING
         n.contains("楼") -> n
         n.endsWith("#") -> "${n.dropLast(1)}号楼"
         n.endsWith("号") -> "${n}楼"
@@ -163,6 +147,7 @@ internal fun ShowerLocationSheet(
     onSelectArea: (String) -> Unit,
 ) {
     val haptics = rememberPrismHaptics()
+    val motion = rememberPrismMotion()
     // 默认落在第一个未选层级；点上方已选摘要可回到任意已完成层级修改。
     val autoLevel = when {
         selectedOrgId.isBlank() -> 0
@@ -208,38 +193,50 @@ internal fun ShowerLocationSheet(
                     }
                 }
             }
-            SectionHeader(levelLabels[editLevel])
-            when (editLevel) {
-                0 -> LocationOptionList(
-                    options = orgs.map { it.id to it.name },
-                    selectedId = selectedOrgId,
-                    loading = loading,
-                    onPick = { haptics.select(); onSelectOrg(it); editLevel = 1 },
-                )
-                1 -> LocationOptionList(
-                    options = orgAreas.map { it.id to it.name },
-                    selectedId = selectedOrgAreaId,
-                    loading = loading,
-                    onPick = { haptics.select(); onSelectOrgArea(it); editLevel = 2 },
-                )
-                2 -> LocationOptionList(
-                    options = buildings.map { it.id to buildingLabel(it.name) },
-                    selectedId = selectedBuildingId,
-                    loading = loading,
-                    onPick = { haptics.select(); onSelectBuilding(it); editLevel = 3 },
-                )
-                else -> if (areas.isEmpty()) {
-                    // 加载中显示骨架/加载文案，不把"还没回来"误报成"暂无可选项"。
-                    if (loading) LocationLoading() else LocationEmpty()
-                } else {
-                    PrismGroupedList {
-                        areas.forEach { area ->
-                            LocationOption(
-                                title = areaLabel(area),
-                                subtitle = "空闲 ${area.idleNum}/${area.totalNum} · 排队 ${area.queueNum} 人",
-                                selected = area.id == selectedAreaId,
-                                onClick = { haptics.select(); onSelectArea(area.id) },
-                            )
+            AnimatedContent(
+                targetState = editLevel,
+                contentKey = { it },
+                transitionSpec = {
+                    fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
+                        fadeOut(motion.tween(PrismMotion.Fast))
+                },
+                label = "shower-location-level",
+            ) { level ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeader(levelLabels[level])
+                    when (level) {
+                        0 -> LocationOptionList(
+                            options = orgs.map { it.id to it.name },
+                            selectedId = selectedOrgId,
+                            loading = loading,
+                            onPick = { haptics.select(); onSelectOrg(it); editLevel = 1 },
+                        )
+                        1 -> LocationOptionList(
+                            options = orgAreas.map { it.id to it.name },
+                            selectedId = selectedOrgAreaId,
+                            loading = loading,
+                            onPick = { haptics.select(); onSelectOrgArea(it); editLevel = 2 },
+                        )
+                        2 -> LocationOptionList(
+                            options = buildings.map { it.id to buildingLabel(it.name) },
+                            selectedId = selectedBuildingId,
+                            loading = loading,
+                            onPick = { haptics.select(); onSelectBuilding(it); editLevel = 3 },
+                        )
+                        else -> if (areas.isEmpty()) {
+                            // 加载中显示骨架/加载文案，不把"还没回来"误报成"暂无可选项"。
+                            if (loading) LocationLoading() else LocationEmpty()
+                        } else {
+                            PrismGroupedList {
+                                areas.forEach { area ->
+                                    LocationOption(
+                                        title = areaLabel(area),
+                                        subtitle = "空闲 ${area.idleNum}/${area.totalNum} · 排队 ${area.queueNum} 人",
+                                        selected = area.id == selectedAreaId,
+                                        onClick = { haptics.select(); onSelectArea(area.id) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -288,6 +285,11 @@ private fun LocationEmpty() {
 /** 选项列表加载态：小环 + 文案，替代会误导的空态「暂无可选项」。 */
 @Composable
 private fun LocationLoading() {
+    ShowerLoadingRow("正在加载")
+}
+
+@Composable
+internal fun ShowerLoadingRow(label: String) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -295,7 +297,7 @@ private fun LocationLoading() {
     ) {
         PrismLoadingIndicator(size = 16.dp)
         Text(
-            "正在加载…",
+            label,
             style = footnoteStyle(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -323,37 +325,6 @@ private fun LocationOption(
     )
 }
 
-@Composable
-private fun SelectorRow(
-    label: String,
-    value: String,
-    options: List<Pair<String, String>>,
-    enabled: Boolean = true,
-    onSelect: (String) -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.weight(1f))
-        Box {
-            PrismTextButton(onClick = { open = true }, enabled = enabled && options.isNotEmpty()) {
-                Text(value.ifBlank { "请选择" }, style = subheadlineStyle())
-                Icon(Icons.Rounded.ArrowDropDown, contentDescription = "选择$label")
-            }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                options.forEach { (id, text) ->
-                    DropdownMenuItem(
-                        text = { Text(text) },
-                        onClick = {
-                            open = false
-                            onSelect(id)
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
 /**
  * 设备与统计标签共用主题四态色：空闲 = 主色、已预约 = 次色、使用中 = 第三色。
  * 故障使用错误色，与正常设备状态区分。
@@ -458,97 +429,3 @@ internal fun rememberReservationRemaining(expiresAt: Long): Int {
     }
     return ((expiresAt - now) / 1000).toInt().coerceAtLeast(0)
 }
-
-/** 预约卡片：显示服务端下发的剩余时间，超时自动取消。 */
-@Composable
-internal fun ReservationCard(
-    reservation: ShowerReservation,
-    busy: Boolean,
-    onStart: () -> Unit,
-    onCancel: () -> Unit,
-    onExpired: () -> Unit,
-) {
-    val remaining = rememberReservationRemaining(reservation.expiresAt)
-    LaunchedEffect(remaining) {
-        if (remaining <= 0) onExpired()
-    }
-    val motion = rememberPrismMotion()
-    val urgent = remaining <= 60
-    val timerColor = if (urgent) PrismStatus.warning() else MaterialTheme.colorScheme.secondary
-    val trackColor = MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Track)
-    val ringColor by animateColorAsState(
-        targetValue = timerColor,
-        animationSpec = motion.tween(PrismMotion.Standard),
-        label = "reservation-ring",
-    )
-    val total = reservation.maxWaitSeconds.coerceAtLeast(1)
-    val fraction = (remaining.toFloat() / total).coerceIn(0f, 1f)
-    PrismCard(
-        modifier = Modifier.fillMaxWidth(),
-        containerColor = surfaceColorOf(SurfaceLevel.Card),
-        corner = 28f,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val stroke = 5.dp.toPx()
-                    val inset = stroke / 2f
-                    drawArc(
-                        color = trackColor,
-                        startAngle = -90f,
-                        sweepAngle = 360f,
-                        useCenter = false,
-                        topLeft = Offset(inset, inset),
-                        size = Size(size.width - stroke, size.height - stroke),
-                        style = Stroke(width = stroke, cap = StrokeCap.Round),
-                    )
-                    drawArc(
-                        color = ringColor,
-                        startAngle = -90f,
-                        sweepAngle = 360f * fraction,
-                        useCenter = false,
-                        topLeft = Offset(inset, inset),
-                        size = Size(size.width - stroke, size.height - stroke),
-                        style = Stroke(width = stroke, cap = StrokeCap.Round),
-                    )
-                }
-                Text(
-                    text = "%d:%02d".format(remaining / 60, remaining % 60),
-                    style = caption2Style().copy(fontFeatureSettings = "tnum"),
-                    color = if (urgent) PrismStatus.warning() else MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "已预约 ${reservation.deviceName} · 等待启动",
-                    style = headlineStyle(),
-                    color = if (urgent) PrismStatus.warning() else MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    if (remaining > 0) {
-                        "在倒计时内手动启动设备，超时会尝试取消 · ${reservation.areaName.ifBlank { "当前区域" }}"
-                    } else {
-                        "预约已超时，取消结果待确认，勿重复预约"
-                    },
-                    style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        PrismActionRow {
-            PrismButton(onClick = onStart, enabled = remaining > 0 && !busy, loading = busy) {
-                Icon(Icons.Rounded.PlayArrow, null)
-                Spacer(Modifier.width(6.dp))
-                Text("启动设备", maxLines = 1, softWrap = false)
-            }
-            PrismTextButton(onClick = onCancel, enabled = !busy) {
-                Text("取消预约", maxLines = 1, softWrap = false)
-            }
-        }
-    }
-}
-
-private fun Modifier.align2(): Modifier = this.then(Modifier)

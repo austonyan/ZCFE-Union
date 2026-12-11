@@ -103,6 +103,7 @@ import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.pageTitleStyle
+import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.surfaceColorOf
@@ -137,6 +138,34 @@ internal fun formatElectricUnitPrice(raw: String?): String {
     return parseServerNumber(raw)?.let { "¥${ElectricStats.formatMoney(it)}/度" } ?: text.ifEmpty { "—" }
 }
 
+private const val BIND_ROOM_LABEL = "绑定房间"
+private const val NO_ELECTRIC_PRICE = "暂无电价，暂不估算费用"
+internal const val ELECTRIC_UNBOUND_TITLE = "电费未绑定"
+internal const val ELECTRIC_UNBOUND_SUBTITLE = "绑定本人宿舍后查看剩余电量与用量"
+private const val ELECTRIC_USAGE_UNBOUND_SUBTITLE = "到「生活 → 电费」绑定房间后查看每日用量与费用估算"
+// 消费记录空态：钱包最近记录与消费记录页共用，两处不能各说各话。
+private const val NO_RECORDS_TITLE = "暂无消费记录"
+private const val NO_RECORDS_SUBTITLE = "洗浴结束后显示账单"
+
+@Composable
+private fun TopUpDialog(
+    url: String,
+    onDismiss: () -> Unit,
+) {
+    val messenger = LocalPrismMessenger.current
+    PrismAlertDialog(
+        title = "充值",
+        body = ExternalLinks.TopUpTip,
+        confirmText = "去充值",
+        dismissText = null,
+        onConfirm = {
+            onDismiss()
+            openExternalLink(url, onFailure = { messenger.error("无法打开充值页面") })
+        },
+        onDismiss = onDismiss,
+    )
+}
+
 /** 洗浴钱包与账单：余额、押金、最近 10 条订单与充值入口。 */
 @Composable
 fun WalletScreen(
@@ -145,7 +174,6 @@ fun WalletScreen(
     modifier: Modifier = Modifier,
 ) {
     val shower = ServiceLocator.showerRepository
-    val messenger = LocalPrismMessenger.current
     val motion = rememberPrismMotion()
     var wallet by remember { mutableStateOf<ShowerWallet?>(null) }
     var orders by remember { mutableStateOf<List<ShowerOrder>>(emptyList()) }
@@ -172,19 +200,11 @@ fun WalletScreen(
     LaunchedEffect(Unit) { loadWallet() }
 
     if (topUpVisible) {
-        PrismAlertDialog(
-            title = "充值",
-            body = ExternalLinks.TopUpTip,
-            confirmText = "去充值", dismissText = null,
-            onConfirm = {
-                topUpVisible = false
-                openExternalLink(ExternalLinks.ShowerTopUp, onFailure = { messenger.error("无法打开充值页面") })
-            },
-            onDismiss = { topUpVisible = false },
-        )
+        // 与电费侧共用同一个充值弹窗：标题/提示/「去充值」/失败兜底只有一份。
+        TopUpDialog(url = ExternalLinks.ShowerTopUp, onDismiss = { topUpVisible = false })
     }
 
-    UnionScreenScaffold(title = "钱包与账单", onBack = onBack, modifier = modifier) { padding ->
+    UnionScreenScaffold(onBack = onBack, modifier = modifier) { padding ->
         Column(
             Modifier
                 .fillMaxSize()
@@ -248,7 +268,7 @@ fun WalletScreen(
                         },
                     ) {
                         if (orders.isEmpty()) {
-                            NullStatus(Icons.AutoMirrored.Rounded.ReceiptLong, "暂无消费记录", subtitle = "洗浴结束后显示账单")
+                            NullStatus(Icons.AutoMirrored.Rounded.ReceiptLong, NO_RECORDS_TITLE, subtitle = NO_RECORDS_SUBTITLE)
                         } else {
                             PrismRecordTable(
                                 entries = orders.map { o ->
@@ -318,7 +338,7 @@ fun ShowerOrdersScreen(
         loadNext()
     }
 
-    UnionScreenScaffold(title = "消费记录", onBack = onBack, modifier = modifier) { padding ->
+    UnionScreenScaffold(onBack = onBack, modifier = modifier) { padding ->
         // 分页会不断追加记录：整页改由 LazyColumn 承载统计、明细行和尾项，
         // 只组合可见行；不再把整表放进 verticalScroll、也不再对整表做高度动画。
         // 行是同一集合的成员（原 PrismRecordTable 会自动补集合语义），
@@ -364,8 +384,8 @@ fun ShowerOrdersScreen(
                 LifeContentPhase.NoData -> item {
                     NullStatus(
                         Icons.AutoMirrored.Rounded.ReceiptLong,
-                        "暂无消费记录",
-                        subtitle = "洗浴结束后显示账单",
+                        NO_RECORDS_TITLE,
+                        subtitle = NO_RECORDS_SUBTITLE,
                     )
                 }
                 else -> {
@@ -443,6 +463,7 @@ fun ElectricScreen(
     val settings = ServiceLocator.settings
     val messenger = LocalPrismMessenger.current
     val motion = rememberPrismMotion()
+    val haptics = rememberPrismHaptics()
     val lowThreshold by settings.lowElectricThreshold.collectAsState(initial = ElectricLowState.DefaultThreshold)
     var rooms by remember { mutableStateOf<List<ElectricRoom>>(emptyList()) }
     var currentRoom by remember { mutableStateOf<ElectricRoom?>(null) }
@@ -597,16 +618,7 @@ fun ElectricScreen(
             onConfirm = { result = null }, onDismiss = { result = null })
     }
     if (topUpVisible) {
-        PrismAlertDialog(
-            title = "充值",
-            body = ExternalLinks.TopUpTip,
-            confirmText = "去充值", dismissText = null,
-            onConfirm = {
-                topUpVisible = false
-                openExternalLink(ExternalLinks.ElectricTopUp, onFailure = { messenger.error("无法打开充值页面") })
-            },
-            onDismiss = { topUpVisible = false },
-        )
+        TopUpDialog(url = ExternalLinks.ElectricTopUp, onDismiss = { topUpVisible = false })
     }
 
     PrismSnapSheet(visible = roomMenu, onDismiss = { roomMenu = false }, paneTitle = "切换房间") {
@@ -662,7 +674,6 @@ fun ElectricScreen(
     }
 
     UnionScreenScaffold(
-        title = "电费",
         onBack = onBack,
         modifier = modifier,
         actions = {
@@ -679,12 +690,15 @@ fun ElectricScreen(
                 onClick = { menuOpen = true },
             )
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(text = { Text("添加房间") }, onClick = { menuOpen = false; onOpenBind() })
+                DropdownMenuItem(
+                    text = { Text(BIND_ROOM_LABEL) },
+                    onClick = { haptics.tap(); menuOpen = false; onOpenBind() },
+                )
                 // 没有当前房间时没有可解绑对象：禁用而不是点了无事发生。
                 DropdownMenuItem(
                     text = { Text("解绑房间") },
                     enabled = currentRoom != null,
-                    onClick = { menuOpen = false; unbindConfirm = true },
+                    onClick = { haptics.tap(); menuOpen = false; unbindConfirm = true },
                 )
             }
         },
@@ -744,11 +758,11 @@ fun ElectricScreen(
                     onRetry = { refresh() },
                 )
                 phaseState is LifeContentPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    NullStatus(Icons.Rounded.Bolt, "电费未绑定", subtitle = "绑定本人宿舍后查看剩余电量与用量")
+                    NullStatus(Icons.Rounded.Bolt, ELECTRIC_UNBOUND_TITLE, subtitle = ELECTRIC_UNBOUND_SUBTITLE)
                     PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.Link, null)
                         Spacer(Modifier.width(8.dp))
-                        Text("绑定房间")
+                        Text(BIND_ROOM_LABEL)
                     }
                 }
                 phaseState is LifeContentPhase.NoData -> NullStatus(Icons.Rounded.Bolt, "暂无剩余电量数据", subtitle = "检查房间绑定状态")
@@ -776,11 +790,12 @@ fun ElectricScreen(
                         location = b.fullName.ifBlank { currentRoom?.fullName ?: "当前房间" },
                         value = formatElectricKwh(b.kwh),
                         detail = buildString {
-                            append("预计可用 $days 天 · 今日 ${formatElectricKwh(b.todayUse)}")
+                            if (days != "—") append("预计可用 $days 天 · ")
+                            append("今日 ${formatElectricKwh(b.todayUse)}")
                             if (price != null && remainingValue != null) {
-                                append("\n单价 ¥${ElectricStats.formatMoney(price)}/度 · 剩余估值 ¥${ElectricStats.formatMoney(remainingValue)}")
+                                append("\n单价 ¥${ElectricStats.formatMoney(price)}/度 · 估算 ¥${ElectricStats.formatMoney(remainingValue)}")
                             } else {
-                                append("\n暂无电价，暂不估算费用")
+                                append("\n$NO_ELECTRIC_PRICE")
                             }
                         },
                         icon = Icons.Rounded.Bolt,
@@ -796,7 +811,7 @@ fun ElectricScreen(
                             Text("充值", maxLines = 1, softWrap = false)
                         }
                         PrismTextButton(onClick = onOpenUsage) {
-                            Text("查看用量", maxLines = 1, softWrap = false)
+                            Text("查看用量明细", maxLines = 1, softWrap = false)
                         }
                     }
 
@@ -823,7 +838,7 @@ fun ElectricScreen(
                         }
                     } else {
                         Text(
-                            text = "更新于 ${TimeText.dateTime(b.fetchedAt)}",
+                            text = formatUpdatedAt(b.fetchedAt),
                             style = footnoteStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -878,7 +893,7 @@ fun ElectricScreen(
                             }
                             Spacer(Modifier.height(6.dp))
                             if (weekDays.isEmpty()) {
-                                Text("暂无每日用量数据", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("暂无用量数据", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             } else {
                                 ElectricBarChart(
                                     bars = weekDays.map { day ->
@@ -902,7 +917,7 @@ fun ElectricScreen(
                             if (weekTotal > 0 && price != null) {
                                 Spacer(Modifier.height(6.dp))
                                 Text(
-                                    "近 7 天合计 ${ElectricStats.formatKwh(weekTotal)} 度 · 约 ¥${ElectricStats.formatMoney(weekCost ?: 0.0)}",
+                                    "近 7 天合计 ${ElectricStats.formatKwh(weekTotal)} 度 · 估算 ¥${ElectricStats.formatMoney(weekCost ?: 0.0)}",
                                     style = footnoteStyle(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1097,7 +1112,6 @@ fun UsageDetailScreen(
 
     val hasRangeData = usage != null && loadedRange == range
     UnionScreenScaffold(
-        title = "用量明细",
         onBack = onBack,
         modifier = modifier,
         actions = {
@@ -1167,21 +1181,15 @@ fun UsageDetailScreen(
                 LifeContentPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     NullStatus(
                         Icons.Rounded.Bolt,
-                        "电费未绑定",
-                        subtitle = "绑定本人宿舍后查看每日用量与费用估算",
+                        ELECTRIC_UNBOUND_TITLE,
+                        subtitle = ELECTRIC_USAGE_UNBOUND_SUBTITLE,
                     )
                     if (onOpenBind != null) {
                         PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Rounded.Link, null)
                             Spacer(Modifier.width(8.dp))
-                            Text("绑定房间")
+                            Text(BIND_ROOM_LABEL)
                         }
-                    } else {
-                        Text(
-                            "先到「生活 → 电费」绑定房间，再回来看每日用量",
-                            style = footnoteStyle(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
                 // L13：首屏或换区间（还没有该区间的数据）才铺骨架；
@@ -1240,7 +1248,7 @@ fun UsageDetailScreen(
                                 if (totalCost != null && avgCost != null) {
                                     append("\n估算 ¥${ElectricStats.formatMoney(totalCost)} · 日均 ¥${ElectricStats.formatMoney(avgCost)}")
                                 } else {
-                                    append("\n暂无电价，暂不估算费用")
+                                    append("\n$NO_ELECTRIC_PRICE")
                                 }
                             },
                             style = subheadlineStyle(),
@@ -1257,7 +1265,7 @@ fun UsageDetailScreen(
                         if (updatedAt > 0) {
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "更新于 ${TimeText.dateTime(updatedAt)}",
+                                formatUpdatedAt(updatedAt),
                                 style = footnoteStyle(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1302,7 +1310,7 @@ fun UsageDetailScreen(
                     }
 
                     PrismSection(
-                        title = "每日明细",
+                        title = "用量明细",
                         action = {
                             if (u.days.size > 7) {
                                 PrismTextButton(onClick = { showAll = !showAll }) {

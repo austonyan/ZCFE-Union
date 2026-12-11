@@ -62,7 +62,7 @@ fun ShowerReservationScreen(
         PrismAlertDialog(
             title = "已预约",
             body = "请先启动设备或取消预约。",
-            confirmText = "知道了",
+            confirmText = "关闭",
             dismissText = null,
             onConfirm = { backAttempted = false },
             onDismiss = { backAttempted = false },
@@ -90,7 +90,7 @@ fun ShowerReservationScreen(
                 supporting = if (remaining > 0) {
                     "请在倒计时内启动设备。"
                 } else {
-                    "预约已过期，请取消预约。"
+                    "预约已超时，请取消预约。"
                 },
                 supportingAccent = if (urgent) PrismStatus.warning() else null,
             )
@@ -139,6 +139,6 @@ fun ShowerReservationScreen(
     )
 }
 
-/** 只在楼栋名有效时做展示规范化，空名不强行补“未命名楼栋”。 */
+/** 空楼栋只在拼接描述里整段省略，不补兜底文案（独立楼栋字段才用 SHOWER_UNNAMED_BUILDING）。 */
 private fun String.buildingLabelOrEmpty(): String =
     if (isBlank()) "" else buildingLabel(this)

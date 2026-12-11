@@ -48,10 +48,10 @@ fun <T> PrismScreenStateContent(
     state: PrismScreenState<T>,
     modifier: Modifier = Modifier,
     emptyIcon: ImageVector? = null,
-    emptyTitle: String = "暂无数据",
+    emptyTitle: String = PrismCopy.EmptyDefault,
     emptyAction: (@Composable () -> Unit)? = null,
     authAction: (@Composable () -> Unit)? = null,
-    retryText: String = "重试",
+    retryText: String = PrismCopy.Retry,
     onRetry: () -> Unit = {},
     ready: @Composable (T) -> Unit,
 ) {

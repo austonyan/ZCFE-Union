@@ -140,7 +140,7 @@ class XxtRepository constructor(
         }
         if (cred.xxtPassword.isBlank()) {
             _sessionState.value = SessionState.EXPIRED
-            throw AppError.AuthExpired(AppError.Module.XXT, "会话已失效，请重新登录学习通")
+            throw AppError.AuthExpired(AppError.Module.XXT, "会话已失效，请登录学习通")
         }
         client.login(cred.xxtAccount, cred.xxtPassword)
         persistSession()

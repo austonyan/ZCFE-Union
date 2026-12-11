@@ -1,6 +1,11 @@
 package com.union.campus.ui.screens.today
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -69,7 +74,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.union.campus.core.AppError
-import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
 import com.union.campus.data.repo.TodoSnapshot
 import com.union.campus.data.repo.TodoSourceError
@@ -105,6 +109,7 @@ import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismSkeletonList
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SurfaceLevel
@@ -122,6 +127,8 @@ import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.withAlpha
 import com.union.campus.ui.screens.study.displayLocation
 import com.union.campus.widget.UnionWidgetRefreshWorker
+import com.union.campus.widget.formatWidgetRemainingMinutes
+import com.union.campus.widget.formatWidgetTodayUse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -182,7 +189,7 @@ fun TodayScreen(
     var semesterDm by remember { mutableStateOf("") }
     // 分钟级时钟：页头、课程行、current/next 与待办文案都只依赖它（不随秒跳动）。
     var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    // 秒级时钟：只喂 Hero 的进度条与“距下课”秒数，范围限制在 Hero 一张卡内。
+    // 秒级时钟：只喂 Hero 的进度条，范围限制在 Hero 一张卡内。
     var heroTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var resumedBefore by remember { mutableStateOf(false) }
 
@@ -466,16 +473,16 @@ fun TodayScreen(
     val currentInfo = current?.let { scheduleOf[it.id] }
     val nextInfo = next?.let { scheduleOf[it.id] }
     val hasOngoingClass = current != null
-    // Hero 的秒级进度：只有正在上课时才用秒级时钟，其余一律用分钟级。
+    // Hero 的秒级进度：只有正在上课且允许动效时才用秒级时钟，其余一律用分钟级。
     // 秒级时钟只在「正在上课」期间推进，刚开课或刚回到前台时它可能比 nowTick 旧一截，
     // 取较新的那个，避免首帧把倒计时/进度画成上一次上课的残留值。
-    val heroNow = if (hasOngoingClass) maxOf(heroTick, nowTick) else nowTick
+    val heroNow = if (hasOngoingClass && motion.enabled) maxOf(heroTick, nowTick) else nowTick
 
     val classReminder = if (remindEnabled && remindClass) {
         nextInfo?.let { info ->
             val startMs = SemesterCalc.timeToMillisToday(info.start, nowTick)
             val minutes = startMs?.let { ((it - nowTick) / 60_000L).toInt() }
-            if (next != null && minutes != null && minutes in 0..classLead) next to minutes else null
+            if (next != null && minutes != null && minutes in 0..classLead) next else null
         }
     } else {
         null
@@ -496,8 +503,8 @@ fun TodayScreen(
             }
         }
     }
-    LaunchedEffect(lifecycleOwner, hasOngoingClass) {
-        if (!hasOngoingClass) return@LaunchedEffect
+    LaunchedEffect(lifecycleOwner, hasOngoingClass, motion.enabled) {
+        if (!hasOngoingClass || !motion.enabled) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 heroTick = System.currentTimeMillis()
@@ -559,14 +566,18 @@ fun TodayScreen(
             modifier = Modifier
                 .pageWidth()
                 .fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(
+                start = PrismSpace.Page,
+                end = PrismSpace.Page,
+                top = 4.dp,
+                bottom = PrismSpace.Bottom,
+            ),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             item(key = "header") {
                 // 与生活、我的同一套滚动页头：大标题 + 一行说明 + 右侧 48dp 动作，
                 // 刷新和提醒不再只藏在下拉手势里；页头随内容滚动，不另加折叠顶栏。
                 PrismPageHeader(
-                    title = "今天",
                     subtitle = todaySubtitle(today, nowTick),
                     actions = {
                         PrismRefreshButton(
@@ -583,10 +594,10 @@ fun TodayScreen(
                     ),
                 )
             }
-            classReminder?.let { (cell, minutes) ->
+            classReminder?.let { cell ->
                 item(key = "classReminder") {
                     PrismNoticeBanner(
-                        title = if (minutes <= 0) "即将上课" else "距上课 $minutes 分钟",
+                        title = countdownText(nextInfo, nowTick).orEmpty(),
                         message = listOfNotNull(
                             cell.name,
                             displayLocation(cell.location).takeIf { it.isNotBlank() },
@@ -677,7 +688,7 @@ fun TodayScreen(
                 item(key = "staleWeek") {
                     PrismNoticeBanner(
                         title = "课表不是本周的",
-                        message = "当前显示第 ${data?.week} 周 · 现在第 $weekNow 周，重新打开或下拉刷新即可同步",
+                        message = "当前显示第 ${data?.week} 周 · 现在第 $weekNow 周，重新打开或下拉刷新即可同步。",
                         tone = PrismNoticeTone.Warning,
                         actionLabel = "重试",
                         onAction = { refresh() },
@@ -790,37 +801,6 @@ private data class TodaySource<T>(
 /** 单个来源一次加载的结果：只有 Success/Failure 才计入刷新的 attempted。 */
 private enum class LoadOutcome { NotAttempted, Success, Failure }
 
-// ---------------- 顶部标题（居中 + 右侧圆形 tonal 按钮） ----------------
-
-@Composable
-private fun TodayPageHeader(
-    day: Int,
-    nowTick: Long,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier.fillMaxWidth().padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = todayWeekLabel(day),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            // 与 PrismPageHeader 一致：TalkBack 可按标题跳转到今天页标题。
-            modifier = Modifier.semantics { heading() },
-        )
-        Text(
-            text = todayDateLine(nowTick),
-            style = footnoteStyle(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-        )
-    }
-}
-
 // ---------------- Hero 卡：上课态 / 无课态 ----------------
 
 /** 有课态的最小高度（内容容器高度下限；大字号下可以长高，不裁内容）。 */
@@ -831,6 +811,15 @@ private val idleHeight = 104.dp
 
 /** 字号大到 1.3 倍以上时，把“状态 / 倒计时”拆成上下两行，避免互相挤压。 */
 private const val HERO_STACK_FONT_SCALE = 1.3f
+
+/** 只保存 Hero 的状态内容，不含秒级进度；状态转场不能被每秒 tick 重新触发。 */
+private data class HeroContent(
+    val course: CourseCell?,
+    val info: CourseScheduleInfo?,
+    val isCurrent: Boolean,
+    val idleTitle: String,
+    val idleSubtitle: String?,
+)
 
 @Composable
 private fun NextClassHero(
@@ -845,11 +834,25 @@ private fun NextClassHero(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val hasCourse = current != null || next != null
+    val motion = rememberPrismMotion()
+    val content = HeroContent(
+        course = current ?: next,
+        info = if (current != null) currentInfo else nextInfo,
+        isCurrent = current != null,
+        // 没有可识别的当前/下一节课不等于全部已结束：仍有未知作息时单独说明。
+        idleTitle = when {
+            hasClassesToday && hasUnknownClassTime -> "今天的课程时间未知"
+            hasClassesToday -> "今天的课已结束"
+            !hasTimetable -> "课表未同步"
+            else -> "今天没有课"
+        },
+        idleSubtitle = if (!hasTimetable) "查看本周课表" else null,
+    )
     val containerColor = if (current != null) prismCourseContainer(current.name) else surfaceColorOf(SurfaceLevel.Card)
-    val onContainer = if (current != null) prismCourseOnContainer(current.name) else MaterialTheme.colorScheme.onSurface
     val railShape = prismShape(PrismCorner.Sm)
     val stacked = LocalDensity.current.fontScale >= HERO_STACK_FONT_SCALE
+    // 进度不补间；减少动效时显式按分钟取整，也不再由上层秒级时钟驱动。
+    val progressNow = if (motion.enabled) now else now - now % 60_000L
 
     PrismCard(
         modifier = modifier.fillMaxWidth(),
@@ -858,125 +861,98 @@ private fun NextClassHero(
         corner = PrismCorner.Xxl,
         contentPadding = PaddingValues(20.dp),
     ) {
-        // heightIn(min) 而不是固定高度：2.0 字号下课程名/地点可以换行把卡片撑高，
-        // 常规字号下仍保持 150/104dp 的稳定高度，秒级刷新不跳变。
-        // 进度轨用 Box 的 BottomStart 对齐，不依赖 weight（LazyColumn 里高度无上限，
-        // weight 拿不到剩余空间，进度条会被挤到文案下面）。
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = if (hasCourse) inClassHeight else idleHeight),
-        ) {
-            if (current != null) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.TopStart)
-                        .padding(bottom = 16.dp),
-                ) {
-                HeroHeadline(
-                        status = "正在上课",
-                        countdown = currentRemainingText(currentInfo, now) ?: "时间未知",
-                        stacked = stacked,
-                        color = onContainer,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = current.name,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = onContainer,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val subtitle = listOfNotNull(
-                        displayLocation(current.location).takeIf { it.isNotBlank() },
-                        current.teacher.takeIf { it.isNotBlank() },
-                    ).joinToString(" · ")
-                    if (subtitle.isNotEmpty()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = subtitle,
-                            style = subheadlineStyle(),
-                            color = prismTextMuted(onContainer),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                HeroProgress(classProgress(currentInfo, true, now), onContainer, railShape)
-            } else if (next != null) {
-                // 当前没有未结束的课，但今天还有下一节：Hero 直接展示下一节与倒计时。
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.TopStart)
-                        .padding(bottom = 16.dp),
-                ) {
-                HeroHeadline(
-                        status = "下一节",
-                        countdown = countdownText(nextInfo, now) ?: "时间未知",
-                        stacked = stacked,
-                        color = onContainer,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = next.name,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = onContainer,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val subtitle = listOfNotNull(
-                        nextInfo?.let { "${it.start} - ${it.end}" },
-                        displayLocation(next.location).takeIf { it.isNotBlank() },
-                        next.teacher.takeIf { it.isNotBlank() },
-                    ).joinToString(" · ")
-                    if (subtitle.isNotEmpty()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = subtitle,
-                            style = subheadlineStyle(),
-                            color = prismTextMuted(onContainer),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                HeroProgress(classProgress(nextInfo, false, now), onContainer, railShape)
-            } else {
-                // 没有可识别的当前/下一节课不等于全部已结束：仍有未知作息时单独说明。
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.CenterStart),
-                ) {
-                val title = when {
-                    hasClassesToday && hasUnknownClassTime -> "今天的课程时间未知"
-                    hasClassesToday -> "今天的课已结束"
-                    !hasTimetable -> "课表未同步"
-                    else -> "今天没有课"
-                }
-                val subtitle = if (!hasTimetable) "查看本周课表" else null
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = onContainer,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+        AnimatedContent(
+            targetState = content,
+            contentKey = { hero -> hero.course?.let { it.id to hero.isCurrent } ?: hero.idleTitle },
+            transitionSpec = {
+                (fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
+                    fadeOut(motion.tween(PrismMotion.Fast))).using(
+                    SizeTransform { _, _ -> motion.tween(PrismMotion.Quick) },
                 )
-                if (subtitle != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = subtitle,
-                        style = subheadlineStyle(),
-                        color = prismTextMuted(onContainer),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            },
+            label = "today-hero-state",
+            modifier = Modifier.fillMaxWidth(),
+        ) { hero ->
+            val course = hero.course
+            val onContainer = if (hero.isCurrent && course != null) {
+                prismCourseOnContainer(course.name)
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            }
+            // heightIn(min) 而不是固定高度：大字号可以长高，常规字号保持 150/104dp。
+            // 进度轨底对齐，不依赖 LazyColumn 中无剩余高度可分配的 weight。
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = if (course != null) inClassHeight else idleHeight),
+            ) {
+                if (course != null) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopStart)
+                            .padding(bottom = 16.dp),
+                    ) {
+                        HeroHeadline(
+                            status = if (hero.isCurrent) "正在上课" else "下一节",
+                            countdown = when {
+                                hero.isCurrent -> currentRemainingText(hero.info, now)
+                                else -> countdownText(hero.info, now)
+                            } ?: "时间未知",
+                            stacked = stacked,
+                            color = onContainer,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = course.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = onContainer,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val subtitle = listOfNotNull(
+                            hero.info?.takeIf { !hero.isCurrent }?.let { "${it.start}–${it.end}" },
+                            displayLocation(course.location).takeIf { it.isNotBlank() },
+                            course.teacher.takeIf { it.isNotBlank() },
+                        ).joinToString(" · ")
+                        if (subtitle.isNotEmpty()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = subtitle,
+                                style = subheadlineStyle(),
+                                color = prismTextMuted(onContainer),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    HeroProgress(classProgress(hero.info, hero.isCurrent, progressNow), onContainer, railShape)
+                } else {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.CenterStart),
+                    ) {
+                        Text(
+                            text = hero.idleTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = onContainer,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        hero.idleSubtitle?.let { subtitle ->
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = subtitle,
+                                style = subheadlineStyle(),
+                                color = prismTextMuted(onContainer),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1021,12 +997,7 @@ private fun HeroHeadline(
                 color = color,
                 maxLines = 1,
             )
-            Text(
-                text = countdown,
-                style = footnoteStyle().copy(fontFeatureSettings = "tnum"),
-                color = color,
-                maxLines = 1,
-            )
+            HeroCountdown(countdown, color)
         }
     } else {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1038,13 +1009,31 @@ private fun HeroHeadline(
                 maxLines = 1,
             )
             Spacer(Modifier.weight(1f))
-            Text(
-                text = countdown,
-                style = footnoteStyle().copy(fontFeatureSettings = "tnum"),
-                color = color,
-                maxLines = 1,
-            )
+            HeroCountdown(countdown, color)
         }
+    }
+}
+
+/** 文案只按分钟变化时淡变；不对秒级数值或进度加补间，减少动效时连尺寸转场一起 snap。 */
+@Composable
+private fun HeroCountdown(countdown: String, color: Color) {
+    val motion = rememberPrismMotion()
+    AnimatedContent(
+        targetState = countdown,
+        transitionSpec = {
+            (fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
+                fadeOut(motion.tween(PrismMotion.Fast))).using(
+                SizeTransform { _, _ -> motion.tween(PrismMotion.Quick) },
+            )
+        },
+        label = "today-hero-countdown",
+    ) { text ->
+        Text(
+            text = text,
+            style = footnoteStyle().copy(fontFeatureSettings = "tnum"),
+            color = color,
+            maxLines = 1,
+        )
     }
 }
 
@@ -1083,7 +1072,7 @@ private fun TodayCourseGroup(
                     },
                 )
                 if (index < cells.lastIndex) {
-                    RowDivider(horizontal = 14.dp)
+                    RowDivider(horizontal = PrismSpace.RowHorizontal)
                 }
             }
         }
@@ -1119,11 +1108,11 @@ private fun TodayCourseRow(
     }
     val statusColor = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     val detail = listOfNotNull(
-        cell.sections.takeIf { it.isNotBlank() }?.let { "第$it" },
+        todaySectionsText(cell.sections),
         displayLocation(cell.location).takeIf { it.isNotBlank() },
         cell.teacher.takeIf { it.isNotBlank() },
     ).joinToString(" · ")
-    val timeText = info?.let { "${it.start} - ${it.end}" }.orEmpty()
+    val timeText = info?.let { "${it.start}–${it.end}" }.orEmpty()
     val interaction = remember { MutableInteractionSource() }
     val fontScale = LocalDensity.current.fontScale
 
@@ -1137,7 +1126,7 @@ private fun TodayCourseRow(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = PrismSpace.RowHorizontal, vertical = 12.dp),
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val compact = maxWidth >= COMPACT_ROW_WIDTH && fontScale < COMPACT_ROW_FONT_SCALE
@@ -1325,7 +1314,7 @@ private fun TodayLifeSection(
                         balance != null -> {
                             buildString {
                                 if (low) append("剩余电量低于 $lowElectricThreshold 度 · 及时充值 · ")
-                                append("今日 ${todayKwhText(balance.todayUse)} 度")
+                                append(formatWidgetTodayUse(todayKwhText(balance.todayUse)))
                             }
                         }
                         electricLoading -> "正在读取余额"
@@ -1407,7 +1396,7 @@ private fun TodayLifeCell(
     Column(
         modifier
             .then(pressModifier)
-            .padding(14.dp),
+            .padding(horizontal = PrismSpace.RowHorizontal, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -1517,26 +1506,31 @@ when {
                                 collectionItemInfo = CollectionItemInfo(index, 1, 0, 1)
                             },
                         )
-                        RowDivider(horizontal = 16.dp)
+                        RowDivider(horizontal = PrismSpace.RowHorizontal)
                     }
                     if (hiddenCount > 0 || expanded) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = PrismSpace.RowHorizontal),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Spacer(Modifier.weight(1f))
                             PrismTextButton(onClick = { expanded = !expanded }) {
                                 Text(if (expanded) "收起" else "展开全部（还有 $hiddenCount 项）")
                             }
                         }
-                        RowDivider(horizontal = 16.dp)
+                        RowDivider(horizontal = PrismSpace.RowHorizontal)
                     }
                 }
                 todos.loading -> {
                     PrismLoadingBlock(label = "正在读取待办")
-                    RowDivider(horizontal = 16.dp)
+                    RowDivider(horizontal = PrismSpace.RowHorizontal)
                 }
                 todoFailureText != null -> {
                     // 加载失败 ≠ 没有待办：说明原因并就地重试。
                     Row(
-                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = PrismSpace.RowHorizontal, end = 8.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -1547,7 +1541,7 @@ when {
                         )
                         PrismTextButton(onClick = onRetry) { Text("重试") }
                     }
-                    RowDivider(horizontal = 16.dp)
+                    RowDivider(horizontal = PrismSpace.RowHorizontal)
                 }
                 else -> {
                     // 只有确实没有待办才是真空态：待办只剩学习通作业时它已经并进下面的
@@ -1557,9 +1551,9 @@ when {
                             text = "暂无待办",
                             style = footnoteStyle(),
                             color = prismTextMuted(),
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier.padding(PrismSpace.Card),
                         )
-                        RowDivider(horizontal = 16.dp)
+                        RowDivider(horizontal = PrismSpace.RowHorizontal)
                     }
                 }
             }
@@ -1569,9 +1563,9 @@ when {
                     text = todoFailureText,
                     style = footnoteStyle(),
                     color = PrismStatus.warning(),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = PrismSpace.RowHorizontal, vertical = 8.dp),
                 )
-                RowDivider(horizontal = 16.dp)
+                RowDivider(horizontal = PrismSpace.RowHorizontal)
             }
             TodayStudyTongRow(
                 xxt = xxt,
@@ -1620,7 +1614,7 @@ private fun TodayStudyTongRow(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = PrismSpace.RowHorizontal, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconBadge(Icons.AutoMirrored.Rounded.Assignment)
@@ -1695,7 +1689,7 @@ private fun TodayTodoRow(
         modifier
             .fillMaxWidth()
             .then(pressModifier)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = PrismSpace.RowHorizontal, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconBadge(icon)
@@ -1746,6 +1740,17 @@ private fun todoSubtitle(todo: TodoItem, now: Long): String {
 
 // ---------------- 文案 / 分组辅助 ----------------
 
+/** 兼容教务原串有/无「节」后缀；未知说明原样保留，不套上「第…节」假定为节次。 */
+private fun todaySectionsText(raw: String): String? {
+    val text = raw.trim().takeIf { it.isNotBlank() } ?: return null
+    val sections = text.removePrefix("第").removeSuffix("节").trim()
+    if (sections.none(Char::isDigit)) return text
+    val normalized = sections
+        .replace(Regex("\\s*[-–至]\\s*"), "–")
+        .replace(Regex("\\s*[·,，、]\\s*"), "、")
+    return "第 $normalized 节"
+}
+
 /** 度数保留一位小数；缺失或不可解析时保留单位前的占位，不把未知量冒充 0。 */
 private fun todayKwhText(value: String?): String = value
     ?.trim()
@@ -1759,8 +1764,6 @@ private fun todayWeekLabel(day: Int): String {
     val chars = listOf("一", "二", "三", "四", "五", "六", "日")
     return "周" + chars[(day - 1).coerceIn(0, 6)]
 }
-
-private fun todayDateLine(now: Long): String = TimeText.date(now)
 
 /** 页头副标题：星期在前、日期在后，两者都用统一时间格式。 */
 private fun todaySubtitle(day: Int, now: Long): String =
@@ -1849,7 +1852,7 @@ private fun currentRemainingText(info: CourseScheduleInfo?, now: Long): String? 
     val endMs = info?.end?.let { SemesterCalc.timeToMillisToday(it, now) } ?: return null
     val totalSec = ((endMs - now) / 1000).coerceAtLeast(0)
     val minutes = totalSec / 60
-    return if (minutes > 0) "距下课 %d 分钟".format(minutes) else "距下课不足 1 分钟"
+    return formatWidgetRemainingMinutes(minutes.toInt())
 }
 
 private fun classProgress(

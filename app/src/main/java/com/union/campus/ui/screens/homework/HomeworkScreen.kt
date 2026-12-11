@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -83,12 +84,14 @@ import com.union.campus.ui.prism.PrismLoadingBlock
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismScreenState
 import com.union.campus.ui.prism.PrismMotion
+import com.union.campus.ui.prism.PrismMotionConfig
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSkeletonList
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismTextRole
@@ -105,6 +108,7 @@ import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 /**
  * 学习通作业提醒：未交清单按截止压力排序，倒计时分级配色沿用语义状态色。
@@ -143,7 +147,6 @@ fun HomeworkScreen(
         if (!repo.isBound()) {
             bound = false
             failure = null
-            screen = screen.withPhase(UiState.Empty("未绑定学习通"))
             return
         }
         bound = true
@@ -160,7 +163,7 @@ fun HomeworkScreen(
                     snapshot.errors.size >= snapshot.courseCount.coerceAtLeast(1)
                 screen = screen.withPhase(
                     if (!displayable && allCoursesFailed) {
-                        UiState.Failed(reason ?: "作业同步失败")
+                        UiState.Failed(reason ?: HomeworkSyncFailure)
                     } else {
                         UiState.Ready(snapshot, snapshot.syncedAt)
                     },
@@ -171,7 +174,7 @@ fun HomeworkScreen(
                     if (failed == 0) {
                         messenger.success("作业已同步")
                     } else {
-                        messenger.info(
+                        messenger.warning(
                             "同步结束 · ${failed} 条同步错误" +
                                 (reason?.let { "（$it）" } ?: ""),
                         )
@@ -185,7 +188,7 @@ fun HomeworkScreen(
             } catch (e: AppError) {
                 applyFailure(UiFailure(e.userMessage))
             } catch (e: Exception) {
-                applyFailure(UiFailure("作业同步失败"))
+                applyFailure(UiFailure(HomeworkSyncFailure))
             } finally {
                 screen = screen.withRefreshing(false)
                 progress = ""
@@ -197,9 +200,8 @@ fun HomeworkScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { load(refresh = false) }
 
     UnionScreenScaffold(
-        title = "学习通作业",
         onBack = onBack,
-        subtitle = if (bound) null else "未绑定账号",
+        subtitle = if (bound) null else "未绑定学习通",
         actions = {
             if (bound) {
                 PrismRefreshButton(
@@ -236,9 +238,13 @@ fun HomeworkScreen(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             )
                         }
+                        // 骨架不再自带横向边距：这里补上与就绪态列表一致的页边距
+                        // （PrismSpace.Page = 16dp），否则加载态会贴住屏幕两侧。
                         PrismSkeletonList(
+                            modifier = Modifier.padding(horizontal = PrismSpace.Page),
                             rows = 5,
-                            modifier = Modifier.padding(horizontal = 16.dp),
+                            showHero = true,
+                            showMetricRow = false,
                         )
                     }
                 }
@@ -258,7 +264,7 @@ fun HomeworkScreen(
                             onRetry = { load(refresh = true) },
                         )
                         if (s.isAuth) {
-                            GoLoginButton(onClick = onLogin, text = "重新登录学习通")
+                            GoLoginButton(onClick = onLogin, text = "登录学习通")
                         }
                     }
                 }
@@ -322,15 +328,14 @@ private fun BindHomeworkCard(onLogin: () -> Unit, modifier: Modifier = Modifier)
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "按截止时间列出未交作业，截止前提醒；只读，不改学习通数据。" +
-                    "提醒需在「我的 → 提醒中心」开启总开关和作业提醒，并允许系统通知。",
+                "按截止时间列出未交作业，截止前提醒；${HomeworkCopy.ReadOnly}${HomeworkCopy.Reminder}",
                 style = subheadlineStyle(),
                 color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
             )
             Spacer(Modifier.height(16.dp))
             GoLoginButton(
                 onClick = onLogin,
-                text = "绑定学习通账号",
+                text = "登录学习通",
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -384,7 +389,7 @@ private fun HomeworkHero(
                     )
                 } else if (snapshot.errors.isNotEmpty()) {
                     Text(
-                        "部分内容未同步，结果可能不完整",
+                        "部分内容未同步，结果可能不完整。",
                         style = subheadlineStyle(),
                         color = content,
                     )
@@ -416,17 +421,12 @@ private fun HomeworkHero(
 @Composable
 private fun HomeworkEmpty(
     snapshot: XxtHomeworkSnapshot,
-    showAll: Boolean,
     modifier: Modifier = Modifier,
 ) {
     PrismCard(modifier = modifier) {
         Text(
-            when {
-                // 作业区自己判断空态：同步成功但没有作业，和「未交已清空」不是同一件事。
-                snapshot.items.isEmpty() -> "课程里还没有作业"
-                !showAll -> "暂无未交作业"
-                else -> "这里还没有作业"
-            },
+            // 作业区自己判断空态：同步成功但没有作业，和「未交已清空」不是同一件事。
+            if (snapshot.items.isEmpty()) "课程里还没有作业" else "暂无未交作业",
             style = headlineStyle(),
             color = PrismTextRole.Primary.color(),
         )
@@ -447,7 +447,7 @@ private fun HomeworkEmpty(
 }
 
 /** 分组：按截止压力分桶，桶名本身就是信息，不做装饰性编号。 */
-internal data class HomeworkGroup(val title: String, val items: List<XxtHomework>)
+internal data class HomeworkGroup(val key: String, val title: String, val items: List<XxtHomework>)
 
 internal fun homeworkGroups(items: List<XxtHomework>, now: Long = System.currentTimeMillis()): List<HomeworkGroup> {
     val buckets = linkedMapOf(
@@ -472,6 +472,7 @@ internal fun homeworkGroups(items: List<XxtHomework>, now: Long = System.current
     }
     return buckets.mapNotNull { (title, list) ->
         if (list.isEmpty()) null else HomeworkGroup(
+            key = title,
             title = "$title · ${list.size}",
             items = list.sortedBy { if (it.deadlineAt == 0L) Long.MAX_VALUE else it.deadlineAt },
         )
@@ -491,14 +492,7 @@ private fun HomeworkRow(item: XxtHomework, expanded: Boolean, onToggle: () -> Un
     val remain = XxtHomeworkRules.remainHours(item.deadlineAt)
     PrismRow(
         title = item.title,
-        subtitle = when {
-            item.done && item.status.isNotBlank() -> listOfNotNull(
-                item.courseName.takeIf { it.isNotBlank() },
-                item.status,
-            ).joinToString(" · ")
-            item.courseName.isBlank() -> "课程名称未知"
-            else -> item.courseName
-        },
+        subtitle = item.courseName.ifBlank { "课程名称未知" },
         leading = { DeadlineBadge(item) },
         onClick = onToggle,
         trailing = {
@@ -507,7 +501,7 @@ private fun HomeworkRow(item: XxtHomework, expanded: Boolean, onToggle: () -> Un
                 if (!item.done) {
                     Text(
                         text = if (item.deadlineAt <= 0L) "截止未知"
-                        else XxtHomeworkRules.formatDeadline(item.deadlineAt),
+                        else "截止 ${XxtHomeworkRules.formatDeadline(item.deadlineAt)}",
                         style = footnoteStyle(),
                         color = if (item.deadlineAt <= 0L) PrismTextRole.Secondary.color()
                         else if ((remain ?: 999.0) <= 6) PrismTextRole.Danger.color()
@@ -534,15 +528,16 @@ private fun HomeworkRow(item: XxtHomework, expanded: Boolean, onToggle: () -> Un
 /** 行内展开详情：只陈列已有字段，空值不占行；链接沿用外部浏览器打开。 */
 @Composable
 private fun HomeworkExpandedDetail(item: XxtHomework) {
+    val messenger = LocalPrismMessenger.current
     val lines = buildList {
         if (item.courseName.isNotBlank()) add("课程：${item.courseName}")
         if (item.deadlineAt > 0L) {
-            add("截止时间：${XxtHomeworkRules.formatDeadline(item.deadlineAt)}")
+            add("截止 ${XxtHomeworkRules.formatDeadline(item.deadlineAt)}")
         }
         if (item.status.isNotBlank()) add("状态：${item.status}")
         if (item.questionCount > 0) add("共 ${item.questionCount} 题")
-        if (item.fullScore.isNotBlank()) add("总分：${item.fullScore}")
-        if (item.startRaw.isNotBlank()) add("开始时间：${item.startRaw}")
+        if (item.fullScore.isNotBlank()) add("总分：${item.fullScore} 分")
+        if (item.startRaw.isNotBlank()) add("开始时间：${formatHomeworkStart(item.startRaw)}")
     }
     if (lines.isEmpty() && item.url.isBlank()) return
     Column(
@@ -559,7 +554,11 @@ private fun HomeworkExpandedDetail(item: XxtHomework) {
             )
         }
         if (item.url.isNotBlank()) {
-            PrismTextButton(onClick = { openExternalLink(item.url) }) {
+            PrismTextButton(
+                onClick = {
+                    openExternalLink(item.url, onFailure = { messenger.error("无法打开作业页面") })
+                },
+            ) {
                 Text("在浏览器打开作业")
             }
         }
@@ -589,7 +588,7 @@ internal fun deadlineBadgeSpoken(deadlineAt: Long, remainHours: Double?, done: B
     val label = deadlineBadgeLabel(deadlineAt, remainHours, done)
     return when {
         label == "未知" -> "截止时间未知"
-        label == "已交" -> "已提交"
+        label == "已交" -> "已交"
         else -> label
     }
 }
@@ -633,7 +632,7 @@ private fun DeadlineBadge(item: XxtHomework) {
 }
 
 /**
- * 内容树的跨刷新状态：列表滚动位置、当前展开项、通知是否已「查看全部」。
+ * 内容树的跨刷新状态：列表滚动位置、当前展开项、通知是否已展开全部。
  *
  * 三者都放在状态切换（[AnimatedContent]）之外持有，同步成功时内容树被复用，
  * 不会把用户带回顶部，也不会收起正在阅读的作业/通知。
@@ -656,12 +655,19 @@ internal fun rememberHomeworkContentState(): HomeworkContentState {
     }
 }
 
-/** 通知预览条数：默认只铺这么多，剩下的靠「查看全部通知」一次展开，不做隐性截断。 */
+/** 通知预览条数：默认只铺这么多，剩下的靠「展开全部」一次展开，不做隐性截断。 */
 private const val NoticePreviewLimit = 5
+private const val HomeworkSyncFailure = "作业同步失败，请稍后重试"
+
+/** 作业入口与登录页共用的说明文案，避免只读承诺和提醒路径漂移。 */
+internal object HomeworkCopy {
+    const val Reminder = "提醒需在「我的 → 提醒中心」开启总开关和作业提醒，并允许系统通知。"
+    const val ReadOnly = "只读同步 · 登录凭证仅加密保存在本机，不改学习通数据。"
+}
 
 /**
  * 通知列表的可见条数：默认视图只预览 [NoticePreviewLimit] 条，
- * 「全部」筛选或用户点过「查看全部通知」后不再截断——7 条未读也全部可达。
+ * 「全部」筛选或用户点过「展开全部」后不再截断——7 条未读也全部可达。
  * 抽成纯函数，单测直接核对条数与剩余数量。
  */
 internal fun previewNotices(
@@ -709,11 +715,7 @@ internal fun HomeworkReadyContent(
                 snapshot = snapshot,
                 syncing = syncing,
                 progress = progress,
-                modifier = Modifier.animateItem(
-                    fadeInSpec = motion.tween(PrismMotion.Quick),
-                    placementSpec = motion.springSmooth(),
-                    fadeOutSpec = motion.tween(PrismMotion.Fast),
-                ),
+                modifier = homeworkAnimateItem(Modifier, motion),
             )
         }
         stickyHeader(key = "filters") {
@@ -744,11 +746,7 @@ internal fun HomeworkReadyContent(
                     failure = activeFailure,
                     onRetry = onRetry,
                     onLogin = onLogin,
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = motion.tween(PrismMotion.Quick),
-                        placementSpec = motion.springSmooth(),
-                        fadeOutSpec = motion.tween(PrismMotion.Fast),
-                    ),
+                    modifier = homeworkAnimateItem(Modifier, motion),
                 )
             }
         }
@@ -756,14 +754,14 @@ internal fun HomeworkReadyContent(
             item(key = "errors") {
                 PrismNoticeBanner(
                     title = "${snapshot.errors.size} 条同步错误",
-                    message = snapshot.errors.take(2).joinToString("；") +
-                        if (snapshot.errors.size > 2) "；等" else "",
+                    message = buildString {
+                        append(snapshot.errors.take(2).joinToString("；"))
+                        if (snapshot.errors.size > 2) {
+                            append("；还有 ${snapshot.errors.size - 2} 条错误")
+                        }
+                    },
                     tone = PrismNoticeTone.Warning,
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = motion.tween(PrismMotion.Quick),
-                        placementSpec = motion.springSmooth(),
-                        fadeOutSpec = motion.tween(PrismMotion.Fast),
-                    ),
+                    modifier = homeworkAnimateItem(Modifier, motion),
                 )
             }
         }
@@ -771,24 +769,15 @@ internal fun HomeworkReadyContent(
             item(key = "empty") {
                 HomeworkEmpty(
                     snapshot = snapshot,
-                    showAll = showAll,
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = motion.tween(PrismMotion.Quick),
-                        placementSpec = motion.springSmooth(),
-                        fadeOutSpec = motion.tween(PrismMotion.Fast),
-                    ),
+                    modifier = homeworkAnimateItem(Modifier, motion),
                 )
             }
         } else {
             homeworkGroups(visible).forEach { group ->
-                item(key = "group-${group.title}") {
+                item(key = "group-${group.key}") {
                     PrismSection(
                         title = group.title,
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = motion.tween(PrismMotion.Quick),
-                            placementSpec = motion.springSmooth(),
-                            fadeOutSpec = motion.tween(PrismMotion.Fast),
-                        ),
+                        modifier = homeworkAnimateItem(Modifier, motion),
                     ) {
                         PrismGroupedList(
                             modifier = Modifier
@@ -830,11 +819,7 @@ internal fun HomeworkReadyContent(
                     } else {
                         "学习通通知 · ${unreadNotices.size} 条未读"
                     },
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = motion.tween(PrismMotion.Quick),
-                        placementSpec = motion.springSmooth(),
-                        fadeOutSpec = motion.tween(PrismMotion.Fast),
-                    ),
+                    modifier = homeworkAnimateItem(Modifier, motion),
                 ) {
                     if (visibleNotices.isEmpty()) {
                         Text(
@@ -872,12 +857,17 @@ internal fun HomeworkReadyContent(
                             }
                         }
                         // 预览之外还有通知时给出带剩余数量的入口，标题统计和列表可见数量才对得上。
-                        if (hiddenNoticeCount > 0) {
+                        if (!showAll && (hiddenNoticeCount > 0 || contentState.noticesExpanded.value)) {
                             PrismTextButton(
-                                onClick = { contentState.noticesExpanded.value = true },
+                                onClick = {
+                                    contentState.noticesExpanded.value = !contentState.noticesExpanded.value
+                                },
                                 modifier = Modifier.padding(horizontal = 8.dp),
                             ) {
-                                Text("查看全部通知（还有 $hiddenNoticeCount 条）")
+                                Text(
+                                    if (contentState.noticesExpanded.value) "收起"
+                                    else "展开全部（还有 $hiddenNoticeCount 条）",
+                                )
                             }
                         }
                     }
@@ -892,15 +882,20 @@ internal fun HomeworkReadyContent(
                 ).joinToString(" · "),
                 style = footnoteStyle(),
                 color = PrismTextRole.Secondary.color(),
-                modifier = Modifier.animateItem(
-                    fadeInSpec = motion.tween(PrismMotion.Quick),
-                    placementSpec = motion.springSmooth(),
-                    fadeOutSpec = motion.tween(PrismMotion.Fast),
-                ),
+                modifier = homeworkAnimateItem(Modifier, motion),
             )
         }
     }
 }
+
+private fun LazyItemScope.homeworkAnimateItem(
+    modifier: Modifier,
+    motion: PrismMotionConfig,
+): Modifier = modifier.animateItem(
+    fadeInSpec = motion.tween(PrismMotion.Quick),
+    placementSpec = motion.springSmooth(),
+    fadeOutSpec = motion.tween(PrismMotion.Fast),
+)
 
 /** 通知行：未读标出来，正文压成一行副标题；点击展开全文，再点收起。 */
 @Composable
@@ -982,4 +977,9 @@ private fun NoticeExpandedDetail(notice: XxtNotice) {
 private fun formatNoticeTime(raw: String): String {
     val millis = raw.toLongOrNull() ?: return ""
     return TimeText.dateTime(millis)
+}
+
+private fun formatHomeworkStart(raw: String): String {
+    val parsed = XxtHomeworkRules.nearestDeadline(raw, LocalDate.now())
+    return if (parsed > 0L) XxtHomeworkRules.formatDeadline(parsed) else raw
 }

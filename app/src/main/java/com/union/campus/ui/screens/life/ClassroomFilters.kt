@@ -42,7 +42,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.union.campus.core.TimeText
 import com.union.campus.domain.TeachingBuilding
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismButton
@@ -78,12 +77,6 @@ private val SectionPresets = listOf(
     "晚上" to (9..10).toSet(),
     "全天" to (1..10).toSet(),
 )
-
-private fun dateChipLabel(date: LocalDate, today: LocalDate): String {
-    val weekday = "周" + WeekdayLabels[date.dayOfWeek.value - 1]
-    val monthDay = TimeText.monthDay(date)
-    return if (date == today) "今天 · $weekday $monthDay" else "$weekday $monthDay"
-}
 
 internal fun LocalDate.toUtcMillis(): Long =
     atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
@@ -305,7 +298,7 @@ internal fun SectionFilterSheet(
     onApply: (List<Int>) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    PrismSnapSheet(visible = visible, onDismiss = onDismiss, paneTitle = "选择节次") {
+    PrismSnapSheet(visible = visible, onDismiss = onDismiss, paneTitle = SectionFilterTitle) {
         val motion = rememberPrismMotion()
         var draft by remember { mutableStateOf(selected.toSet()) }
         Column(
@@ -316,9 +309,9 @@ internal fun SectionFilterSheet(
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("选择节次", style = pageTitleStyle())
+            Text(SectionFilterTitle, style = pageTitleStyle())
             Text(
-                "所选节次须同时空闲。",
+                "所选节次须同时空闲",
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -384,7 +377,7 @@ internal fun BuildingFilterSheet(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    PrismSnapSheet(visible = visible, onDismiss = onDismiss, paneTitle = "选择教学楼") {
+    PrismSnapSheet(visible = visible, onDismiss = onDismiss, paneTitle = BuildingFilterTitle) {
         val motion = rememberPrismMotion()
         val current = buildings.firstOrNull { it.dm == selectedId }
         val rest = buildings.filter { it.dm != selectedId }
@@ -396,7 +389,7 @@ internal fun BuildingFilterSheet(
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("选择教学楼", style = pageTitleStyle())
+            Text(BuildingFilterTitle, style = pageTitleStyle())
             PrismGroupedList {
                 PrismRow(
                     title = "全部教学楼",
@@ -441,3 +434,6 @@ internal fun BuildingFilterSheet(
         }
     }
 }
+
+private const val SectionFilterTitle = "选择节次"
+private const val BuildingFilterTitle = "选择教学楼"

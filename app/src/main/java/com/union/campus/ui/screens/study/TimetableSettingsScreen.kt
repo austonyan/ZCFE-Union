@@ -1,5 +1,10 @@
 package com.union.campus.ui.screens.study
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,8 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +51,7 @@ import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismButton
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismRecordEntry
 import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRow
@@ -56,8 +60,8 @@ import com.union.campus.ui.prism.PrismSkeleton
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.footnoteStyle
-import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.IconBadge
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 
 /** 课表设置：教学楼作息与完整节次时间预览。 */
@@ -68,6 +72,7 @@ fun TimetableSettingsScreen(
 ) {
     val settings = ServiceLocator.settings
     val jw = ServiceLocator.jwRepository
+    val motion = rememberPrismMotion()
     val savedSemesterDm by settings.timetableSemesterDm.collectAsState(initial = "")
     // 学期列表单独维护加载状态：加载异常不再被转成空列表，失败保留旧列表并可重试。
     var semesterListState by remember { mutableStateOf<SemesterListState>(SemesterListState.Loading) }
@@ -88,11 +93,26 @@ fun TimetableSettingsScreen(
         SemesterListState.Loading -> ""
     }
     val currentSemesterLabel = semesters.firstOrNull { it.dm == currentSemesterDm }?.name
-        ?: currentSemesterDm.ifBlank { "未同步" }
+        ?: currentSemesterDm.ifBlank { SemesterNotSynced }
     val activeSemesterDm = savedSemesterDm.ifBlank { currentSemesterDm }
     val activeSemesterLabel = semesters.firstOrNull { it.dm == activeSemesterDm }?.name
-        ?: activeSemesterDm.ifBlank { "未同步" }
+        ?: activeSemesterDm.ifBlank { SemesterNotSynced }
     val semesterListFailure = semesterListState as? SemesterListState.Failed
+    // 内容也要随状态保留快照：退场卡不能再读取最新状态，否则新旧两层会一起瞬切。
+    val semesterCardContent = when {
+        semesterListState is SemesterListState.Loading -> SemesterCardContent.Loading
+        semesters.isEmpty() -> SemesterCardContent.Empty(
+            if ((semesterListState as? SemesterListState.Ready)?.bound == false) {
+                "登录教务后选择学期。当前：$activeSemesterLabel。"
+            } else {
+                "暂未获取到学期列表。当前：$activeSemesterLabel。"
+            },
+        )
+        else -> SemesterCardContent.Ready(
+            title = if (savedSemesterDm.isBlank()) FollowAcademicSemester else activeSemesterLabel,
+            subtitle = if (savedSemesterDm.isBlank()) currentSemesterDetail(currentSemesterLabel) else "已固定此学期",
+        )
+    }
 
     /** 读学期列表：绑定状态与列表结果一起提交，失败保留旧列表。 */
     suspend fun loadSemesters(forceRefresh: Boolean = false) {
@@ -135,7 +155,6 @@ fun TimetableSettingsScreen(
     val (dinnerStart, dinnerEnd) = TimetableSchedule.dinnerRange()
 
     UnionScreenScaffold(
-        title = "课表设置",
         onBack = onBack,
         modifier = modifier,
     ) { padding ->
@@ -148,48 +167,54 @@ fun TimetableSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SectionHeader("学期")
-            if (semesterListState is SemesterListState.Loading) {
-                PrismCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    Column(
-                        Modifier.semantics(mergeDescendants = true) {
-                            contentDescription = "正在加载学期列表"
-                            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
-                        },
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+            AnimatedContent(
+                targetState = semesterCardContent,
+                contentKey = { it::class },
+                transitionSpec = {
+                    (fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
+                        fadeOut(motion.tween(PrismMotion.Fast))).using(
+                        SizeTransform { _, _ -> motion.tween(PrismMotion.Quick) },
+                    )
+                },
+                label = "semester-list-state",
+            ) { content ->
+                when (content) {
+                    SemesterCardContent.Loading -> PrismCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     ) {
-                        PrismSkeleton(Modifier.fillMaxWidth(0.62f).height(16.dp), corner = 6f)
-                        PrismSkeleton(Modifier.fillMaxWidth(0.38f).height(12.dp), corner = 4f)
+                        Column(
+                            Modifier.semantics(mergeDescendants = true) {
+                                contentDescription = "正在加载学期列表"
+                                progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                            },
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PrismSkeleton(Modifier.fillMaxWidth(0.62f).height(16.dp), corner = 6f)
+                            PrismSkeleton(Modifier.fillMaxWidth(0.38f).height(12.dp), corner = 4f)
+                        }
                     }
-                }
-            } else if (semesters.isEmpty()) {
-                PrismCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    Text(
-                        if ((semesterListState as? SemesterListState.Ready)?.bound == false) {
-                            "登录教务后选择学期。当前：$activeSemesterLabel"
-                        } else {
-                            "暂未获取到学期列表。当前：$activeSemesterLabel"
-                        },
-                        style = subheadlineStyle(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                PrismCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(0.dp),
-                ) {
-                    PrismRow(
-                        title = activeSemesterLabel,
-                        subtitle = if (savedSemesterDm.isBlank()) "跟随教务当前学期" else "已固定此学期",
-                        leading = { IconBadge(Icons.Rounded.Event) },
-                        onClick = { semesterSheetOpen = true },
-                    )
+                    is SemesterCardContent.Empty -> PrismCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        Text(
+                            text = content.message,
+                            style = subheadlineStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    is SemesterCardContent.Ready -> PrismCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(0.dp),
+                    ) {
+                        PrismRow(
+                            title = content.title,
+                            subtitle = content.subtitle,
+                            leading = { IconBadge(Icons.Rounded.Event) },
+                            onClick = { semesterSheetOpen = true },
+                        )
+                    }
                 }
             }
             // 失败可重试：保留已显示的学期列表，只在下方给一行明确的失败与重试。
@@ -227,16 +252,7 @@ fun TimetableSettingsScreen(
             )
 
             Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Rounded.Schedule,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text("其余节次", style = headlineStyle())
-            }
+            SectionHeader("其余节次")
             PrismCard(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -265,7 +281,6 @@ fun TimetableSettingsScreen(
                             )
                         }
                         Spacer(Modifier.width(12.dp))
-                        Text("第 ${time.section} 节", style = subheadlineStyle(), maxLines = 1)
                         Spacer(Modifier.weight(1f))
                         Text(
                             "${time.start}–${time.end}",
@@ -289,9 +304,9 @@ fun TimetableSettingsScreen(
         val semesterEntries = buildList {
             add(
                 PrismRecordEntry(
-                    title = "跟随教务",
+                    title = FollowAcademicSemester,
                     // 只显示教务当前学期，不能混用已固定学期。
-                    detail = "当前：$currentSemesterLabel",
+                    detail = currentSemesterDetail(currentSemesterLabel),
                     selected = savedSemesterDm.isBlank(),
                     key = "",
                 ),
@@ -322,7 +337,7 @@ fun TimetableSettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "跟随教务使用当前学期：$currentSemesterLabel",
+                    text = currentSemesterLabel,
                     style = footnoteStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -394,4 +409,16 @@ private sealed interface SemesterListState {
         val previous: List<Semester>,
         val currentDm: String,
     ) : SemesterListState
+}
+
+private const val SemesterNotSynced = "学期未同步"
+private const val FollowAcademicSemester = "跟随教务"
+
+private fun currentSemesterDetail(label: String): String = "当前：$label"
+
+/** 学期卡的渲染快照；状态键只分三档，同档内容更新不重复播放整卡转场。 */
+private sealed interface SemesterCardContent {
+    data object Loading : SemesterCardContent
+    data class Empty(val message: String) : SemesterCardContent
+    data class Ready(val title: String, val subtitle: String) : SemesterCardContent
 }

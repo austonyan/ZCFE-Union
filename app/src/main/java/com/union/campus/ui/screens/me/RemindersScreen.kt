@@ -189,7 +189,6 @@ fun RemindersCenterScreen(
     }
 
     UnionScreenScaffold(
-        title = "提醒中心",
         onBack = onBack,
         modifier = modifier,
     ) { padding ->

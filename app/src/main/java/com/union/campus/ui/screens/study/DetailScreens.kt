@@ -39,7 +39,10 @@ import com.union.campus.core.TimeText
 import com.union.campus.domain.CourseCell
 import com.union.campus.domain.Exam
 import com.union.campus.domain.Grade
+import com.union.campus.domain.GradeBand
+import com.union.campus.domain.GpaSummary
 import com.union.campus.domain.assessmentText
+import com.union.campus.domain.gradeBandOf
 import com.union.campus.ui.common.GoLoginButton
 import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiFailure
@@ -82,7 +85,6 @@ fun CourseDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     UnionScreenScaffold(
-        title = "课程详情",
         onBack = onBack,
         modifier = modifier,
     ) { padding ->
@@ -241,7 +243,7 @@ private fun addExamToCalendar(exam: Exam): ExamCalendarResult {
     if (range == null) return ExamCalendarResult.NeedsTime("请补填考试时间后重试")
     val location = exam.location.takeIf { it.isNotBlank() && it != "以教务通知为准" }
     val detail = "${exam.time} ${exam.location}" +
-        (if (exam.seatNo.isNotBlank()) " · 座位 ${exam.seatNo}" else "")
+        (if (exam.seatNo.isNotBlank()) " · 座位号 ${exam.seatNo}" else "")
     val intent = Intent(Intent.ACTION_INSERT).apply {
         data = android.provider.CalendarContract.Events.CONTENT_URI
         putExtra(android.provider.CalendarContract.Events.TITLE, exam.courseName)
@@ -262,6 +264,26 @@ private fun addExamToCalendar(exam: Exam): ExamCalendarResult {
 
 // ---------------- 成绩详情 ----------------
 
+/** 成绩复制文本的单门与全学期模板，共用课程行格式和落款。 */
+private fun gradeCopyLine(courseName: String, score: String, credits: String): String =
+    "$courseName：$score · ${credits.trim()} 学分"
+
+private const val GRADE_COPY_SOURCE_LINE = "— 来自郑财校园"
+
+internal fun gradeCopyText(grade: Grade): String = buildString {
+    append(gradeCopyLine(grade.courseName, grade.score, grade.credits))
+    append("（学号已隐藏）")
+    appendLine()
+    append(GRADE_COPY_SOURCE_LINE)
+}
+
+internal fun gradeCopyText(grades: List<Grade>, summary: GpaSummary?): String = buildString {
+    appendLine("学期成绩（学号已隐藏）")
+    appendLine("汇总绩点 ${summary?.gpa ?: "—"} · 加权平均 ${summary?.weightedAverage ?: "—"}")
+    grades.forEach { appendLine(gradeCopyLine(it.courseName, it.score, it.credits)) }
+    append(GRADE_COPY_SOURCE_LINE)
+}
+
 /** 成绩详情：单门成绩与绩点解释。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -273,7 +295,6 @@ fun GradeDetailScreen(
     val motion = rememberPrismMotion()
     val messenger = LocalPrismMessenger.current
     UnionScreenScaffold(
-        title = "成绩详情",
         onBack = onBack,
         modifier = modifier,
         actions = {
@@ -281,7 +302,7 @@ fun GradeDetailScreen(
                 icon = Icons.Outlined.Share,
                 contentDescription = "复制成绩",
                 onClick = {
-                    val text = "${grade.courseName}：${grade.score} · ${grade.credits} 学分（学号已隐藏）— 来自 郑财校园"
+                    val text = gradeCopyText(grade)
                     val clipboard = UnionApplicationHolder.clipboard
                     if (clipboard == null) {
                         messenger.error("复制失败，系统剪贴板不可用")
@@ -326,12 +347,11 @@ fun GradeDetailScreen(
                 PrismRow(title = "考核方式", subtitle = grade.assessmentText().ifBlank { "—" })
             }
 
-            if (grade.score.toDoubleOrNull()?.let { it < 60 } == true) {
+            if (gradeBandOf(grade.score, grade.gpa) == GradeBand.Fail) {
                 PrismNoticeBanner(
                     title = "课程成绩低于 60 分",
                     message = "补考或重修安排见教务通知",
                     tone = PrismNoticeTone.Error,
-                    icon = Icons.Rounded.Info,
                 )
             }
             Spacer(Modifier.height(12.dp))
@@ -357,7 +377,6 @@ fun ExamsScreen(
     onOpenCredentials: (() -> Unit)? = null,
 ) {
     UnionScreenScaffold(
-        title = "考试",
         onBack = onBack,
         modifier = modifier,
         actions = {
@@ -365,7 +384,7 @@ fun ExamsScreen(
             PrismRefreshButton(
                 refreshing = refreshing,
                 contentDescription = "刷新考试安排",
-                enabled = !loading && !refreshing,
+                enabled = !loading,
                 onClick = onRetry,
             )
         },
@@ -438,7 +457,7 @@ fun ExamsScreen(
                         Text(first.courseName, style = pageTitleStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "${first.time}\n${first.location}" + (if (first.seatNo.isNotBlank()) " · 座位 ${first.seatNo}" else ""),
+                            "${first.time}\n${first.location}" + (if (first.seatNo.isNotBlank()) " · 座位号 ${first.seatNo}" else ""),
                             style = subheadlineStyle(),
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
@@ -530,10 +549,8 @@ fun ExamDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val motion = rememberPrismMotion()
     val messenger = LocalPrismMessenger.current
     UnionScreenScaffold(
-        title = "考试详情",
         onBack = onBack,
         modifier = modifier,
     ) { padding ->
@@ -542,7 +559,6 @@ fun ExamDetailScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .animateContentSize(motion.tween(PrismMotion.Quick))
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -553,7 +569,7 @@ fun ExamDetailScreen(
             ) {
                 Text(exam.courseName, style = pageTitleStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Spacer(Modifier.height(4.dp))
-                Text("${TimeText.normalize(exam.time)}\n${exam.location}" + (if (exam.seatNo.isNotBlank()) " · 座位 ${exam.seatNo}" else ""), style = subheadlineStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text("${TimeText.normalize(exam.time)}\n${exam.location}" + (if (exam.seatNo.isNotBlank()) " · 座位号 ${exam.seatNo}" else ""), style = subheadlineStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
             }
             PrismSection(title = "考试信息") {
                 PrismGroupedList {

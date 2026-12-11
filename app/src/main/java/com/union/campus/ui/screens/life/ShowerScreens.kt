@@ -70,6 +70,7 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismRefreshButton
+import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SectionHeader
@@ -94,6 +95,8 @@ private data class ShowerEmptyState(
     val title: String,
     val subtitle: String,
 )
+
+private const val SHOWER_NO_ORG_MESSAGE = "未找到所属学校。到「我的 → 凭证中心」登录大白U帮。"
 
 /** 洗浴：位置/设备、预约等待、排队叫号与钱包入口；启动必须经过预约。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -166,7 +169,7 @@ fun ShowerScreen(
                         orgId = savedOrg
                         error = null
                     } else {
-                        error = "未找到所属学校。到「我的 → 凭证中心」登录大白U帮"
+                        error = SHOWER_NO_ORG_MESSAGE
                         loading = false
                     }
                     return@launchUi
@@ -647,7 +650,7 @@ fun ShowerScreen(
                     state = 2,
                 )
                 startConfirmArea = latest.areaName.ifBlank { selectedArea?.name ?: "当前区域" }
-                startConfirmBuilding = selectedBuilding?.let { buildingLabel(it.name) } ?: "当前楼栋"
+                startConfirmBuilding = selectedBuilding?.let { buildingLabel(it.name) } ?: SHOWER_UNNAMED_BUILDING
                 // 只在成功时刷新浏览列表，不再用“列表里没有该设备”拦截启动。
                 runCatching { shower.devices(areaId, forceRefresh = true) }
                     .getOrNull()
@@ -714,7 +717,7 @@ fun ShowerScreen(
     if (reserveTarget != null) {
         val device = reserveTarget!!
         val areaText = selectedArea?.name ?: "当前区域"
-        val buildingText = selectedBuilding?.let { buildingLabel(it.name) } ?: "当前楼栋"
+        val buildingText = selectedBuilding?.let { buildingLabel(it.name) } ?: SHOWER_UNNAMED_BUILDING
         PrismAlertDialog(
             title = "预约洗浴设备",
             body = showerReservationConfirmBody(device.name, buildingText, areaText),
@@ -731,11 +734,11 @@ fun ShowerScreen(
         // 确认文案使用预约位置，而不是当前浏览区域。
         val areaText = startConfirmArea.ifBlank { selectedArea?.name ?: "当前区域" }
         val buildingText = startConfirmBuilding.ifBlank {
-            selectedBuilding?.let { buildingLabel(it.name) } ?: "当前楼栋"
+            selectedBuilding?.let { buildingLabel(it.name) } ?: SHOWER_UNNAMED_BUILDING
         }
         PrismAlertDialog(
             title = "启动设备",
-            body = "设备 ${device.name} · $buildingText $areaText\n启动设备将开始计费。",
+            body = "设备 ${device.name} · $buildingText · $areaText\n启动设备将开始计费。",
             confirmText = "启动设备",
             onConfirm = {
                 // 确认提交时同步置 busy，整段启动请求 finally 才释放；
@@ -801,6 +804,7 @@ fun ShowerScreen(
     // 启动仍复用 startReserved()（先向服务端核对预约，再进入启动确认）。
     val lockedReservation = reservation ?: repoReservation
     if (lockedReservation != null) {
+        // 按 Q19 暂定，锁定页接管时刻意硬切：立即移除可操作的设备列表，观感复核后再统一决定是否淡变。
         ShowerReservationScreen(
             reservation = lockedReservation,
             buildingName = selectedBuilding?.name.orEmpty(),
@@ -814,7 +818,6 @@ fun ShowerScreen(
     }
 
     UnionScreenScaffold(
-        title = "洗浴",
         onBack = onBack,
         modifier = modifier,
         actions = {
@@ -833,10 +836,14 @@ fun ShowerScreen(
             )
         },
     ) { padding ->
+        PrismRefreshContainer(
+            refreshing = refreshing,
+            onRefresh = { refresh() },
+            modifier = Modifier.padding(padding),
+        ) {
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .animateContentSize(motion.tween(PrismMotion.Quick))
                 .padding(horizontal = 16.dp),
@@ -1035,7 +1042,19 @@ fun ShowerScreen(
                 dp is ShowerDevicesPhase.Loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4, showHero = false)
                 dp is ShowerDevicesPhase.Error -> PrismErrorState(
                     message = dp.message,
+                    hint = if (dp.message == SHOWER_NO_ORG_MESSAGE) "登录入口：「我的 → 凭证中心」" else null,
                     onRetry = { reload() },
+                    action = if (dp.message == SHOWER_NO_ORG_MESSAGE) {
+                        {
+                            PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Rounded.Shower, null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("登录大白U帮")
+                            }
+                        }
+                    } else {
+                        null
+                    },
                 )
                 dp is ShowerDevicesPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     NullStatus(Icons.Rounded.Shower, "洗浴未绑定", subtitle = "登录大白U帮后查看空闲设备与排队状态")
@@ -1109,6 +1128,7 @@ fun ShowerScreen(
             }
             }
             Spacer(Modifier.height(12.dp))
+        }
         }
     }
 
