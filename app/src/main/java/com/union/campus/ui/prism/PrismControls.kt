@@ -89,7 +89,7 @@ fun PrismChip(
             selected -> PrismShapeRole.SelectedControl
             else -> 24f
         },
-        animationSpec = motion.springSnappy(),
+        animationSpec = motion.fastSpatial(),
         label = "chip-shape",
     )
     val pill = prismShape(radius)
@@ -99,7 +99,7 @@ fun PrismChip(
             selected -> MaterialTheme.colorScheme.secondaryContainer
             else -> surfaceColorOf(SurfaceLevel.Inset)
         },
-        animationSpec = motion.tween(PrismMotion.Fast),
+        animationSpec = motion.defaultEffects(),
         label = "chip-container",
     )
     val content by animateColorAsState(
@@ -108,13 +108,18 @@ fun PrismChip(
             selected -> MaterialTheme.colorScheme.onSecondaryContainer
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
-        animationSpec = motion.tween(PrismMotion.Fast),
+        animationSpec = motion.defaultEffects(),
         label = "chip-content",
     )
-    // 对勾进度随选中态淡入缩放，首次组合直接落目标值，不在页面入场时重播。
+    // 对勾微状态成对取格：alpha 用 effects、缩放用 spatial；首次组合不重播入场。
+    val checkAlpha by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = motion.fastEffects(),
+        label = "chip-check-alpha",
+    )
     val checkProgress by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
-        animationSpec = motion.springSnappy(),
+        animationSpec = motion.fastSpatial(),
         label = "chip-check",
     )
     WithPressLook(PressLook.Tint) {
@@ -156,7 +161,7 @@ fun PrismChip(
                         modifier = Modifier
                             .size(14.dp)
                             .graphicsLayer {
-                                alpha = checkProgress
+                                alpha = checkAlpha
                                 val s = 0.6f + 0.4f * checkProgress
                                 scaleX = s
                                 scaleY = s
@@ -204,7 +209,7 @@ fun PrismValueChip(
         } else {
             MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Disabled)
         },
-        animationSpec = motion.tween(PrismMotion.Fast),
+        animationSpec = motion.defaultEffects(),
         label = "value-chip-content",
     )
     val container by animateColorAsState(
@@ -213,7 +218,7 @@ fun PrismValueChip(
         } else {
             MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Track)
         },
-        animationSpec = motion.tween(PrismMotion.Fast),
+        animationSpec = motion.defaultEffects(),
         label = "value-chip-container",
     )
     val named = purpose?.takeIf { it.isNotBlank() }
@@ -516,12 +521,12 @@ fun PrismCheckMark(
     val motion = rememberPrismMotion()
     val scale by animateFloatAsState(
         targetValue = if (checked) 1f else 0.72f,
-        animationSpec = motion.springSnappy(),
+        animationSpec = motion.fastSpatial(),
         label = "check-scale",
     )
     val alpha by animateFloatAsState(
         targetValue = if (checked) 1f else 0.28f,
-        animationSpec = motion.tween(PrismMotion.Fast),
+        animationSpec = motion.fastEffects(),
         label = "check-alpha",
     )
     Icon(

@@ -113,7 +113,7 @@ fun PrismCard(
     }
     val fill by animateColorAsState(
         targetValue = containerColor,
-        animationSpec = motion.tween(PrismMotion.Standard),
+        animationSpec = motion.defaultEffects(),
         label = "card-container",
     )
     if (click != null) {
@@ -686,7 +686,7 @@ fun PrismToggleRow(
         content = {
             if (leading != null) leading()
             // 副标题增减/换行时标题列高度同步缓动，避免整行高度硬跳。
-            Column(Modifier.animateContentSize(motion.tween(PrismMotion.Quick))) {
+            Column(Modifier.animateContentSize(motion.defaultSpatial())) {
                 Text(
                     title,
                     style = bodyStyle(),
@@ -814,7 +814,7 @@ fun PrismToggleRow(
 }
 
 /**
- * 开关行行内动作的条件显隐：淡入/淡出（Fast）+ 横向展开/收缩（springSmooth）。
+ * 开关行行内动作的条件显隐：淡入/淡出取 effects，横向展开/收缩取 spatial。
  * 供 [PrismToggleRow] 的 inlineAction 收口使用；关闭动效时规格退化为 snap。
  */
 @Composable
@@ -827,10 +827,10 @@ fun PrismInlineActionReveal(
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = fadeIn(motion.tween(PrismMotion.Fast)) +
-            expandHorizontally(motion.spec(PrismMotion.springSmooth())),
-        exit = fadeOut(motion.tween(PrismMotion.Fast)) +
-            shrinkHorizontally(motion.spec(PrismMotion.springSmooth())),
+        enter = fadeIn(motion.defaultEffects()) +
+            expandHorizontally(motion.defaultSpatial()),
+        exit = fadeOut(motion.defaultEffects()) +
+            shrinkHorizontally(motion.defaultSpatial()),
     ) {
         content()
     }
@@ -850,7 +850,7 @@ fun PrismIconButton(
     val motion = rememberPrismMotion()
     val animatedTint by animateColorAsState(
         targetValue = if (enabled) tint else tint.withAlpha(PrismAlpha.Disabled),
-        animationSpec = motion.tween(PrismMotion.Standard),
+        animationSpec = motion.defaultEffects(),
         label = "icon-button-tint",
     )
     IconButton(
@@ -1002,7 +1002,7 @@ fun PrismButton(
     val pressed by interaction.collectIsPressedAsState()
     val radius by animateFloatAsState(
         targetValue = if (pressed && enabled && !loading) PrismShapeRole.SelectedControl else 28f,
-        animationSpec = motion.springSnappy(),
+        animationSpec = motion.fastSpatial(),
         label = "button-shape",
     )
     val pill = prismShape(radius)
@@ -1037,7 +1037,7 @@ fun PrismButton(
     // loading 进出时标签与转圈交叉淡入淡出，避免标签硬切消失。
     val contentAlpha by animateFloatAsState(
         targetValue = if (loading) 0f else 1f,
-        animationSpec = motion.tween(PrismMotion.Fast),
+        animationSpec = motion.defaultEffects(),
         label = "button-loading-content",
     )
     val buttonContent: @Composable RowScope.() -> Unit = {

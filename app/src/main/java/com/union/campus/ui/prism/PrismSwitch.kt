@@ -75,7 +75,7 @@ fun PrismSwitch(
     }
     val trackColor by animateColorAsState(
         targetValue = targetTrack,
-        animationSpec = motion.tween(PrismMotion.Standard),
+        animationSpec = motion.defaultEffects(),
         label = "switch-track",
     )
 
@@ -87,13 +87,13 @@ fun PrismSwitch(
     }
     val thumbColor by animateColorAsState(
         targetValue = targetThumb,
-        animationSpec = motion.tween(PrismMotion.Standard),
+        animationSpec = motion.defaultEffects(),
         label = "switch-thumb",
     )
 
     val iconColor by animateColorAsState(
         targetValue = if (enabled) colors.checkedIconColor else colors.disabledCheckedIconColor,
-        animationSpec = motion.tween(PrismMotion.Standard),
+        animationSpec = motion.defaultEffects(),
         label = "switch-icon",
     )
     val borderColor by animateColorAsState(
@@ -103,7 +103,7 @@ fun PrismSwitch(
             checked -> colors.checkedBorderColor
             else -> colors.uncheckedBorderColor
         },
-        animationSpec = motion.tween(PrismMotion.Standard),
+        animationSpec = motion.defaultEffects(),
         label = "switch-border",
     )
 
@@ -111,18 +111,23 @@ fun PrismSwitch(
     val targetThumbSize = if (showPressed) 28.dp else 24.dp
     val thumbSize by animateDpAsState(
         targetValue = targetThumbSize,
-        animationSpec = motion.springSnappy(),
+        animationSpec = motion.fastSpatial(),
         label = "switch-thumb-size",
     )
     val thumbOffset by animateDpAsState(
         targetValue = switchThumbOffsetDp(checked, targetThumbSize),
-        animationSpec = motion.springSnappy(),
+        animationSpec = motion.fastSpatial(),
         label = "switch-thumb-offset",
     )
-    // 对勾进度与滑块同用 snappy 弹簧同步淡入缩放；首次组合直接落到目标值，不重播入场。
+    // 对勾微状态成对取格：alpha 用 effects、缩放用 spatial；首次组合直接落目标，不重播入场。
+    val checkAlpha by animateFloatAsState(
+        targetValue = if (thumbIcon && checked) 1f else 0f,
+        animationSpec = motion.fastEffects(),
+        label = "switch-thumb-icon-alpha",
+    )
     val checkProgress by animateFloatAsState(
         targetValue = if (thumbIcon && checked) 1f else 0f,
-        animationSpec = motion.springSnappy(),
+        animationSpec = motion.fastSpatial(),
         label = "switch-thumb-icon",
     )
     val density = LocalDensity.current
@@ -181,7 +186,7 @@ fun PrismSwitch(
                         modifier = Modifier
                             .size(SwitchDefaults.IconSize)
                             .graphicsLayer {
-                                alpha = checkProgress
+                                alpha = checkAlpha
                                 val s = 0.6f + 0.4f * checkProgress
                                 scaleX = s
                                 scaleY = s
