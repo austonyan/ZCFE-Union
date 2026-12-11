@@ -1,15 +1,21 @@
 package com.union.campus
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -24,10 +30,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.union.campus.ui.prism.PrismDropdownField
 import com.union.campus.ui.theme.UnionTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,6 +68,8 @@ class PrismDropdownFieldSemanticsTest {
         composeRule.onNode(anchor).assertHeightIsAtLeast(48.dp).performClick()
         composeRule.onNode(hasText("春季") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
             .assertIsSelected()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithText("秋季").assertIsNotSelected().performClick()
         composeRule.runOnIdle { assertEquals(listOf(1), selections) }
         composeRule.onNode(anchor).assert(hasText("秋季"))
@@ -93,5 +104,55 @@ class PrismDropdownFieldSemanticsTest {
         composeRule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList))
             .assertCountEquals(0)
         composeRule.onAllNodes(hasSetTextAction(), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun nativeSingleSelection_keepsExpandedStateReadable_andTargetsAt320dpWithTwoTimesFont() {
+        val options = listOf("早间作息", "晚间作息")
+        var selected by mutableStateOf(options.first())
+        val selections = mutableListOf<Int>()
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2f)) {
+                UnionTheme(dynamicColor = false) {
+                    Box(Modifier.width(288.dp)) {
+                        PrismDropdownField(
+                            label = "作息",
+                            options = options,
+                            selected = selected,
+                            onSelected = { selections += it; selected = options[it] },
+                        )
+                    }
+                }
+            }
+        }
+        val anchor = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList)
+        val radio = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        val closedDescription = composeRule.onNode(anchor).fetchSemanticsNode()
+            .config[SemanticsProperties.StateDescription]
+        assertTrue(closedDescription.isNotBlank())
+        composeRule.onNode(anchor).assertHeightIsAtLeast(48.dp).performClick()
+        val expandedDescription = composeRule.onNode(anchor).fetchSemanticsNode()
+            .config[SemanticsProperties.StateDescription]
+        assertTrue(expandedDescription.isNotBlank())
+        assertNotEquals(closedDescription, expandedDescription)
+        composeRule.onAllNodes(radio).assertCountEquals(2)
+        options.forEach { option ->
+            composeRule.onNode(hasText(option) and radio)
+                .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        }
+        composeRule.onNode(hasText("早间作息") and radio).assertIsSelected()
+        composeRule.onNode(hasText("晚间作息") and radio).assertIsNotSelected().performClick()
+        composeRule.runOnIdle { assertEquals(listOf(1), selections) }
+        composeRule.onAllNodes(radio).assertCountEquals(0)
+        composeRule.onNode(anchor).assert(hasText("晚间作息"))
+        assertEquals(closedDescription, composeRule.onNode(anchor).fetchSemanticsNode()
+            .config[SemanticsProperties.StateDescription])
+        // Reopening must expose exactly the new selection, not a stale manually drawn checkmark.
+        composeRule.onNode(anchor).performClick()
+        composeRule.onNode(hasText("晚间作息") and radio).assertIsSelected()
+        composeRule.onNode(hasText("早间作息") and radio).assertIsNotSelected()
+        composeRule.onAllNodes(radio and isFocusable()).assertCountEquals(2)
+        composeRule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.SelectableGroup, Unit))
+            .assertCountEquals(1)
     }
 }

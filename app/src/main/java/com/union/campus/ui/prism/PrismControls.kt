@@ -16,15 +16,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExposedDropdownMenu
@@ -34,6 +35,8 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
@@ -456,8 +459,10 @@ fun PrismReveal(
 
 /**
  * Prism 下拉字段：外观与 PrismTextField 一致，点整块打开选项。
- * 原生 M3 减少动效例外（10-M7）：菜单进出场与尾部图标仍用 M3 默认动画，
- * 尚未接入 [PrismMotionConfig]；系统动画缩放为零及运行期切换的真机验证待完成。
+ * S7d 仅试点原生单选菜单项；锚点/关闭行为不变，选中底色替代手写对勾。
+ * S6 已登记：菜单进出场保留③（没有 spec 参数，未接入 [PrismMotionConfig]）；
+ * 尾部图标为直接 rotate 的①销账项，不能与菜单本体混算。新单选项的有限形状/颜色过渡
+ * 使用原生 scheme，减少动效运行时待验收；不以 S6 的旧菜单结论冒充新增项已验证。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -494,14 +499,20 @@ fun PrismDropdownField(
         ExposedDropdownMenu(
             expanded = expanded && canExpand,
             onDismissRequest = { expanded = false },
+            modifier = Modifier.selectableGroup(),
         ) {
             options.forEachIndexed { index, option ->
-                DropdownMenuItem(
+                SelectableDropdownMenuItem(
+                    selected = option == selected,
                     text = { Text(option) },
-                    modifier = Modifier.semantics { this.selected = option == selected },
-                    trailingIcon = if (option == selected) {
-                        { Icon(Icons.Rounded.Check, contentDescription = null) }
-                    } else null,
+                    shapes = MenuDefaults.itemShape(index = index, count = options.size),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    colors = MenuDefaults.selectableItemColors(
+                        containerColor = Color.Transparent,
+                        textColor = MaterialTheme.colorScheme.onSurface,
+                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
                     onClick = {
                         expanded = false
                         onSelected(index)
