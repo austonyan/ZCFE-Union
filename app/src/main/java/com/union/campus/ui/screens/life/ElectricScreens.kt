@@ -1352,17 +1352,15 @@ fun UsageDetailScreen(
                     }
 
                     PrismCard(modifier = Modifier.fillMaxWidth()) {
-                        // L18：标题独占一行，切换器另起一行并复用可重排的 PrismSegmented：
-                        // 大字号/窄屏放不下时它自己改成上下两段，不再和标题抢宽度，
-                        // 完整标签与 48dp 触达目标都保留。
+                        // S7a：固定两个短标签独占整行；ButtonGroup 试点不影响其他 PrismSegmented。
+                        // 320dp / 2x 字号及按压压缩的完整标签、48dp 目标由专项契约覆盖。
                         Text(
                             if (effectiveMetric == "cost") "每日费用" else "每日用量",
                             style = headlineStyle(),
                         )
                         if (price != null) {
                             Spacer(Modifier.height(10.dp))
-                            PrismSegmented(
-                                options = listOf("用量", "费用"),
+                            ElectricUsageMetricSelector(
                                 selectedIndex = if (effectiveMetric == "cost") 1 else 0,
                                 onSelect = { index -> metric = if (index == 0) "use" else "cost" },
                             )
