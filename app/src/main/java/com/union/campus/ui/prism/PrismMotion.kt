@@ -27,6 +27,8 @@ import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -90,6 +92,7 @@ object PrismMotion {
     /**
      * 非组合入口：读取系统「动画时长缩放」与「过渡动画缩放」。
      * 任一为 0 即视为用户关闭动画（开发者选项 / 无障碍减少动效）。
+     * 本配置只认开闭，不额外按 0.5×/2× 等倍率改写时长或弹簧参数。
      * 组件内优先使用 [rememberPrismMotion]，以便同一处读取、统一退化。
      */
     fun animationsEnabled(context: Context): Boolean {
@@ -227,6 +230,9 @@ object PrismSpec {
         spring<Float>(dampingRatio = EntranceDampingRatio, stiffness = EntranceStiffness)
 }
 
+// 仅供没有根部 Provider 的独立预览/测试兜底；正式链路必须消费主题提供的 scheme。
+private val FallbackPrismMotionScheme = MotionScheme.expressive()
+
 /**
  * 组合内动效配置：系统关闭动画时，本工厂输出的 Prism spec 统一退化为 [snap]。
  *
@@ -239,7 +245,7 @@ object PrismSpec {
  * ContentObserver，额外读取与注册数量不再随组件数增长。
  *
  * 原生 M3 减少动效已知例外（10-M7，以下均未宣称接入本配置）：
- * - `ui/theme/Theme.kt` 的 `MotionScheme.expressive()` 仍是独立的原生动效方案。
+ * - 主题与 Prism 桥虽共用 scheme，原生组件仍不经过本配置的 snap 闸。
  * - `PrismDock.kt` 的 `NavigationRailItem` 选中指示器仍走 M3 默认动画。
  * - [PrismSlider] 的原生 Slider、[PrismDropdownField] 的菜单/尾部图标仍走 M3 默认动画。
  * - [PrismRefreshContainer] 使用 M3 默认 indicator（与此前今日页直用原生下拉刷新容器一致），
@@ -249,14 +255,34 @@ object PrismSpec {
  * 不得以 Prism 自定义动效已 snap 推断原生组件也已停止动画。
  */
 @Immutable
+@Suppress("UNCHECKED_CAST")
 class PrismMotionConfig internal constructor(
     /** 系统是否允许播放动画；为 false 时所有 spec 均为 [snap]。 */
     val enabled: Boolean,
+    private val scheme: MotionScheme = FallbackPrismMotionScheme,
 ) {
+    // Provider 以 remember(scheme, enabled) 缓存配置；六格在配置内各求值一次，
+    // 即使自定义 scheme 每次返回新 spec，反复取用也不改变实例身份。
+    // 与 MotionScheme 本身的泛型契约一致：值类型留到 vectorize(TwoWayConverter) 时确定。
+    private val fastEffectsSpec = if (enabled) scheme.fastEffectsSpec<Any>() else snap()
+    private val defaultEffectsSpec = if (enabled) scheme.defaultEffectsSpec<Any>() else snap()
+    private val slowEffectsSpec = if (enabled) scheme.slowEffectsSpec<Any>() else snap()
+    private val fastSpatialSpec = if (enabled) scheme.fastSpatialSpec<Any>() else snap()
+    private val defaultSpatialSpec = if (enabled) scheme.defaultSpatialSpec<Any>() else snap()
+    private val slowSpatialSpec = if (enabled) scheme.slowSpatialSpec<Any>() else snap()
+
+    fun <T> fastEffects(): FiniteAnimationSpec<T> = fastEffectsSpec as FiniteAnimationSpec<T>
+    fun <T> defaultEffects(): FiniteAnimationSpec<T> = defaultEffectsSpec as FiniteAnimationSpec<T>
+    fun <T> slowEffects(): FiniteAnimationSpec<T> = slowEffectsSpec as FiniteAnimationSpec<T>
+    fun <T> fastSpatial(): FiniteAnimationSpec<T> = fastSpatialSpec as FiniteAnimationSpec<T>
+    fun <T> defaultSpatial(): FiniteAnimationSpec<T> = defaultSpatialSpec as FiniteAnimationSpec<T>
+    fun <T> slowSpatial(): FiniteAnimationSpec<T> = slowSpatialSpec as FiniteAnimationSpec<T>
+
     /** 包装一个已有 spec：关闭动画时直接 snap，否则原样返回。 */
     fun <T> spec(normalSpec: FiniteAnimationSpec<T>): FiniteAnimationSpec<T> =
         if (enabled) normalSpec else snap()
 
+    // 迁移期保留以下旧工厂及参数语义；调用点迁完后再收敛，不在接桥步改变手感。
     fun <T> tween(
         durationMillis: Int = PrismMotion.Standard,
         delayMillis: Int = 0,
@@ -293,7 +319,8 @@ val LocalPrismMotionConfig = compositionLocalOf<PrismMotionConfig?> { null }
 @Composable
 fun PrismMotionProvider(content: @Composable () -> Unit) {
     val enabled = prismAnimationsEnabled()
-    val config = remember(enabled) { PrismMotionConfig(enabled) }
+    val scheme = MaterialTheme.motionScheme
+    val config = remember(scheme, enabled) { PrismMotionConfig(enabled, scheme) }
     CompositionLocalProvider(LocalPrismMotionConfig provides config, content = content)
 }
 
@@ -303,6 +330,7 @@ fun rememberPrismMotion(): PrismMotionConfig {
     // 根部已观察过系统设置：这里只读同一份配置，不再重复读设置/注册观察者。
     val shared = LocalPrismMotionConfig.current
     if (shared != null) return shared
+    // 独立预览/测试没有 Provider：沿用自己观察系统开关 + 共享默认 scheme 的兼容路径。
     val enabled = prismAnimationsEnabled()
     return remember(enabled) { PrismMotionConfig(enabled) }
 }

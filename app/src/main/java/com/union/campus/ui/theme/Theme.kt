@@ -61,6 +61,7 @@ fun UnionTheme(
 ) {
     val context = LocalContext.current
     val messenger = remember { PrismMessenger() }
+    val motionScheme = remember { MotionScheme.expressive() }
     // 字号策略见 [PrismFontScale]：正文放开到 2.0 倍，固定网格/图表另按 1.6 锁死。
     val density = LocalDensity.current
     val clampedDensity = remember(density) {
@@ -98,16 +99,15 @@ fun UnionTheme(
         LocalPressLook provides PressLook.Ink,
         LocalPrismMessenger provides messenger,
     ) {
-        // 系统动效开关在这里观察一次，经 CompositionLocal 下发：
-        // 控件、按压指示与骨架读同一份配置，不再每个组件各注册一遍 ContentObserver。
-        PrismMotionProvider {
-            MaterialTheme(
-                colorScheme = colorScheme,
-                typography = UnionTypography,
-                shapes = PrismMaterialShapes,
-                motionScheme = MotionScheme.expressive(),
-                content = content,
-            )
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = UnionTypography,
+            shapes = PrismMaterialShapes,
+            motionScheme = motionScheme,
+        ) {
+            // Provider 必须在主题内读取 scheme；系统开关仍只观察一次，
+            // 控件、按压指示与骨架共用同一份配置及 ContentObserver。
+            PrismMotionProvider(content = content)
         }
     }
 }
