@@ -38,11 +38,9 @@ import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.WaterDrop
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -108,6 +106,7 @@ import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRefreshButton
+import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismStatus
@@ -152,7 +151,6 @@ import java.time.LocalDate
  * 3. **先刷新来源、再派生待办**：下拉刷新按顺序刷新明确纳入范围的来源，然后用同一批
  *    最新数据重新聚合待办，实际发起的请求计入 attempted/failed。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(
     onOpenTimetable: () -> Unit,
@@ -556,12 +554,12 @@ fun TodayScreen(
     }
     val timetableLoading = timetable.status == TodaySourceStatus.Loading && timetable.data == null
 
-    PullToRefreshBox(
-        isRefreshing = refreshing,
+    PrismRefreshContainer(
+        refreshing = refreshing,
         onRefresh = { refresh() },
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier,
     ) {
-        // 限宽只加在列表内容上；PullToRefreshBox 仍保持整屏，不用限宽容器包住刷新容器。
+        // 限宽只加在列表内容上；刷新容器仍保持整屏，不用限宽容器包住刷新容器。
         LazyColumn(
             modifier = Modifier
                 .pageWidth()

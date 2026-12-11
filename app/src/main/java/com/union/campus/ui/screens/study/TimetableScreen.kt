@@ -166,7 +166,7 @@ fun TimetableScreen(
     // 组合分支与点击处理都只读内存值，不再同步读凭证（A16）。null = 还没读出来。
     var bound by remember { mutableStateOf<Boolean?>(null) }
     var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    // 顶栏刷新与下拉刷新共用同一个标记：页面只出现一种刷新进度。
+    // 顶栏刷新与下拉刷新共用同一个标记：下拉指示器与顶栏旋转同步显示进度。
     var refreshing by remember { mutableStateOf(false) }
     // 横向拖动位移：0 表示当前周居中，-一页宽表示已滑到下一周。放在这里是因为
     // 标题栏的周次和日期也要跟着它走，不能藏在拖动区内部。

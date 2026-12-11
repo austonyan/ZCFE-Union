@@ -218,7 +218,7 @@ fun LifeScreen(
                 subtitle = "剩余电量与洗浴状态",
                 actions = {
                     PrismRefreshButton(
-                        // 与下拉容器共用状态，顶栏是唯一的刷新进度出口。
+                        // 与下拉容器共用状态，下拉指示器与顶栏旋转同步显示同一份进度。
                         refreshing = refreshing,
                         enabled = !refreshing && !initialLoading,
                         contentDescription = "刷新",

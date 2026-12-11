@@ -93,8 +93,8 @@ private const val STUDENT_RECORD_CACHE_KEY = "jw.record"
 private const val NOTICES_CACHE_KEY = "jw.notices.v2"
 
 /**
- * 教务详情页的下拉刷新容器：顶栏刷新按钮与下拉共用同一个 `refreshing`，
- * 全局只有一种刷新进度反馈；内容仍是可滚动的 Column，刷新失败时原样保留。
+ * 教务详情页的下拉刷新容器：顶栏刷新按钮与下拉指示器共用同一个 `refreshing`，
+ * 两处进度同步；内容仍是可滚动的 Column，刷新失败时原样保留。
  */
 @Composable
 private fun AffairRefreshColumn(
@@ -182,7 +182,7 @@ fun StudentRecordScreen(
     // 连 entry 的 updatedAt 一起留下，页头「xx 更新」直接用，不改数据流。
     var bound by remember { mutableStateOf(false) }
     var screen by remember { mutableStateOf(PrismScreenState<StudentRecord>()) }
-    // 已显示内容时，刷新只在顶栏图标转圈，不把整页换成骨架屏。
+    // 已显示内容时，刷新不把整页换成骨架屏；顶栏按钮与下拉指示器同步表示进行中。
 
     /** 凭证解密是磁盘 IO：组合期与加载前都放到 IO，主线程只拿布尔结果。 */
     suspend fun boundOffMain(): Boolean = withContext(Dispatchers.IO) { jw.isBound() }
@@ -335,7 +335,7 @@ fun NoticesScreen(
     // 搜索词与类型筛选用 rememberSaveable：从通知详情返回时不会丢掉刚才的定位条件。
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var kindFilter by rememberSaveable { mutableStateOf("") }
-    // 已显示内容时，刷新只在顶栏图标转圈，不把整页换成骨架屏。
+    // 已显示内容时，刷新不把整页换成骨架屏；顶栏按钮与下拉指示器同步表示进行中。
 
     /** 凭证解密是磁盘 IO：组合期与加载前都放到 IO，主线程只拿布尔结果。 */
     suspend fun boundOffMain(): Boolean = withContext(Dispatchers.IO) { jw.isBound() }

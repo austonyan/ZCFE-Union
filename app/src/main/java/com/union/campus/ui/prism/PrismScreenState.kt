@@ -69,12 +69,13 @@ fun <T> PrismScreenStateContent(
 }
 
 /**
- * 刷新容器：只提供下拉手势，必须与顶栏 [PrismRefreshButton] 共用同一个 refreshing。
- * 隐藏 M3 默认下拉指示器，只保留顶栏旋转；减少动效时由顶栏的忙碌语义反馈进度。
+ * 刷新容器：提供下拉刷新，必须与顶栏 [PrismRefreshButton] 共用同一个 refreshing。
+ * 下拉时呈现 M3 默认指示器（与此前今日页直用 M3 原生下拉刷新容器的默认参数一致，
+ * 不自定义颜色/偏移/阈值）；顶栏按钮的旋转与忙碌语义读同一份 refreshing，两处进度同步。
  * 内容自带的滚动/列表照旧，骨架与错误态由 [PrismScreenStateContent] 处理。
  *
- * 原生 M3 减少动效例外（10-M7）：默认 indicator 已移除，但 PullToRefreshBox 的
- * 手势/回位实现尚未接入 [PrismMotionConfig]；系统动画缩放为零及运行期切换待真机验证。
+ * 原生 M3 减少动效例外（10-M7）：默认 indicator 与原生下拉刷新容器的手势/回位
+ * 实现均未接入 [PrismMotionConfig]；系统动画缩放为零及运行期切换待真机验证。
  */
 @Composable
 fun PrismRefreshContainer(
@@ -87,7 +88,6 @@ fun PrismRefreshContainer(
         isRefreshing = refreshing,
         onRefresh = onRefresh,
         modifier = modifier.fillMaxSize(),
-        indicator = {},
     ) {
         content()
     }

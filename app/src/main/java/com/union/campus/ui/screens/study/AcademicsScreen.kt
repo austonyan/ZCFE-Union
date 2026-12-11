@@ -93,7 +93,7 @@ fun AcademicsScreen(
     var notices by remember { mutableStateOf<List<JwNotice>>(emptyList()) }
     // 学习通行只读本地缓存：未绑定或还没同步过时给登录提示，不触发网络。
     var homeworkHint by remember { mutableStateOf(HOMEWORK_UNBOUND_SUMMARY) }
-    // 顶栏刷新与下拉刷新共用同一个标记：页面只出现一种刷新进度。
+    // 顶栏刷新与下拉刷新共用同一个标记：下拉指示器与顶栏旋转同步显示进度。
     var refreshing by remember { mutableStateOf(false) }
 
     /** 读本页所需的学期、周次、课次与最近通知；返回网络部分是否全部成功。 */

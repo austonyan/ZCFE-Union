@@ -242,8 +242,9 @@ object PrismSpec {
  * - `ui/theme/Theme.kt` 的 `MotionScheme.expressive()` 仍是独立的原生动效方案。
  * - `PrismDock.kt` 的 `NavigationRailItem` 选中指示器仍走 M3 默认动画。
  * - [PrismSlider] 的原生 Slider、[PrismDropdownField] 的菜单/尾部图标仍走 M3 默认动画。
- * - [PrismRefreshContainer] 已隐藏默认 indicator，刷新进度由 [PrismRefreshButton] 承担；
- *   原生 PullToRefreshBox 的手势/回位实现本身尚未注入本配置。
+ * - [PrismRefreshContainer] 使用 M3 默认 indicator（与此前今日页直用原生下拉刷新容器一致），
+ *   该指示器与 [PrismRefreshButton] 的旋转同读 refreshing；原生下拉刷新容器的
+ *   指示器动画与手势/回位实现本身尚未注入本配置。
  * 真机验证状态：上述原生例外尚未验证。需逐项检查系统两项动画缩放为零及运行期切换，
  * 不得以 Prism 自定义动效已 snap 推断原生组件也已停止动画。
  */

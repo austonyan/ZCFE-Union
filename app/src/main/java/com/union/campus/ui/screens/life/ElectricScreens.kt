@@ -678,7 +678,7 @@ fun ElectricScreen(
         modifier = modifier,
         actions = {
             PrismRefreshButton(
-                // 保留内容时由顶栏显示唯一进度，首屏只显示骨架。
+                // 保留内容时顶栏旋转与下拉指示器同步显示进度，首屏只显示骨架。
                 refreshing = loading && balance != null,
                 enabled = !loading,
                 contentDescription = "刷新",

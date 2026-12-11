@@ -18,14 +18,14 @@ import androidx.compose.ui.semantics.stateDescription
 /**
  * 顶栏刷新按钮：刷新进行中时，按钮内的刷新图标自己无限旋转。
  *
- * 不叠加第二层加载指示；减少动效时保持静态，忙碌状态改由语义承担：
+ * 按钮只旋转自身图标，不额外叠加加载指示；减少动效时保持静态，忙碌状态改由语义承担：
  * 刷新中统一附带「正在刷新」状态描述和不确定进度，读屏不会只听到一个被禁用的按钮；
  * 刷新结束后随状态一起撤销，恢复成普通「刷新」动作。
  *
  * [contentDescription] 传稳定的动作标签（如「刷新成绩」），不要自己按 refreshing 改文案，
  * 否则忙碌状态会被读两遍。
- * 与 [PrismRefreshContainer] 共用 refreshing 时，本按钮是唯一的刷新进度出口，
- * 容器只提供下拉手势，不再叠加原生下拉指示器。
+ * 与 [PrismRefreshContainer] 共用 refreshing 时，本按钮与下拉刷新时出现的 M3 默认
+ * 指示器同步显示同一份刷新进度。
  */
 @Composable
 fun PrismRefreshButton(
