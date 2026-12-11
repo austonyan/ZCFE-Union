@@ -63,6 +63,55 @@
 
 屏幕结构：导航枚举 `navigation/Routes.kt` 共 **42 屏**（枚举注释与实际一致；简单按行首正则数会数到 41，因为 `Timetable` 的 route 写在下一行，别被误导），5 个 tab（Today/Timetable/Academics/Life/Profile）+ 详情/二级路由，屏幕文件分布在 `ui/screens/{today,study,life,me,onboarding,homework}`（43 文件），共享组件层在 `ui/prism/`（33 文件）+ `ui/common/`。无动画 token 的 UI 文件（继承导航转场或共享组件动画、自身零规格）包括：`WelcomeScreen`、`HomeworkLoginScreen`、`CourseSelectScreen`、`AffairsScreens`、`RouteWrappers`、`ShowerReservationScreen`、`ShowerSessionScreens`、`ShowerLockedScaffold`、`PrismTextField`、`PrismScreenState` 等——覆盖矩阵（§6）逐个标注“继承/需补”。
 
+### 2.3a S9 增补对账（2026-12-11；旧表及附录 A 原数字保留为历史基线）
+
+本节是 `2224c55`（S8d）之后 S9 工作树的**重新执行结果**，不是覆写 `b5619d0` 的旧盘点。附录 A 的 1–12 条全部复跑，包含命令中隐含的 AnimatedContent/Crossfade、animateItem、MotionScheme 两组替换及宽/严 tween 两口径；完整原命令、退出码和输出归档于 `/tmp/opencode/motion-s9/appendix-a.json`，逐行/文件明细为同目录 `inventory-details.json`。计数只限 `app/src/main/java/**/*.kt`，默认是 grep **命中行数**（含 import、定义、注释），不能直接当运行实例数。
+
+| 附录项 / 类别 | 设计基线 raw | S9 raw / 文件数 | 对账与边界 |
+|---|---:|---:|---|
+| A1 `animate*AsState` | 77 | 86 / 20 | +9：S3 对勾分离 alpha +2；S7a 新辅助的四处动画及两条 import +6；S8c 服务卡 alpha/位移分离 +1。去 import/注释后实际调用 55 处，不是 86 个驱动 |
+| A2 AnimatedVisibility | 7 | 7 / 6 | 点位保留 |
+| A2 AnimatedContent | 21 | 21 / 15 | target/key 与状态结构保留，仅换格及显式接入尺寸规格 |
+| A2 Crossfade | 9 | 9 / 7 | S8d 九处均保留，单一 effects spec 供进出两侧共用 |
+| A3 核心 `spring` raw | 6 | 5 / 1 | S9 删除零调用的底层 springSnappy 后 -1；5 行含一条解释 `spring()` 的注释，真实核心构造 4 处，仍仅 PrismMotion.kt |
+| `tween` raw（含带前缀与定义） | 183 | 16 / 7 | 六格迁移后明显下降；其中定义 4 行、调用 12 行（含桥内转发），不是 16 处核心直调 |
+| A4 核心 tween 严口径 / 桥外数字 tween-spring | 0 / 0 | 0 / 0 | 仍无散落核心直调/魔数；额外核查桥外 spring 与 CubicBezier 也均 0 |
+| A4 宽口径 tween 余项 | 2 | 1 / 1 | 只剩 PrismPress.kt 的 `currentPrismMotion().tween(duration)`；SnapSheet 退场已改为 config.tween，不能再照抄旧两项清单 |
+| A5 infinite 链 raw | 13 | 13 / 4 | 自研真正 transition/repeat 建点各 3（Skeleton/Refresh/About）；原生 LoadingIndicator/Wavy 内部循环不在此 grep 内，不能据此声称全应用只有 3 个循环 |
+| A6 animateContentSize | 49 | 49 / 18 | 点位保留，不新增整屏包装 |
+| A6 animateItem | 15 | 15 / 4 | 原列表点位保留，fade/placement 成对入格 |
+| A7 rememberPrismMotion raw | 81 | 82 / 51 | raw 含函数定义及调用样式注释；去注释/定义后实际调用 81 处，不能与 raw 混比 |
+| A7 PrismSpec raw | 20 | 18 / 8 | 调用来源收口后 -2；不是删除了导航或状态动画 |
+| A8 MaterialTheme.motionScheme | 0 | 1 / 1 | 仅 PrismMotionProvider 桥内读取；屏幕不散调 |
+| A8 MotionScheme. | 2 | 2 / 2 | 主题与预览/测试兜底各一次；正式链路 scheme remember、Provider 在 MaterialTheme 内 |
+| A9 原正则 Expressive 组件 | 2 | 11 / 6 | 真调用为 ButtonGroup、FilledTonalToggleButton、LinearWavyProgressIndicator、LoadingIndicator 各 1；其余为 import/注释。该旧正则漏列 SelectableDropdownMenuItem，另查为 import+调用 2 行；试点 d 仅组件层，无生产页调用 |
+| A10 Kotlin 主源码 / Screen 枚举 | 150 / 42 | 151 / 42 | +1 为 S7a ElectricUsageMetricSelector.kt；路由仍 42，未改导航结构 |
+| A11 MaterialTheme 入口 | 1 真调用 | 1 真调用 | Theme.kt 唯一调用；PrismTokens.kt 另有一条注释命中，不计入口 |
+| A12 `1c562be` | 5 文件，131+/61- | 原提交输出不变 | Privacy/Reminders 三处行内揭示的完整块在 S8d 逐字保留，visible 条件另与 1c562be 比对 |
+
+ShowerComponents 冗余 core tween import 复跑 **0**。历史 §4.1 对 expressive()“每次新实例”的推测已由 S1 的 1.5.0 sources 校正为上游单例；现有 remember 仍保留，不据旧推测复制 scheme 参数。Life 目录现在 14 文件（原 13 + S7a 专用辅助），不是漏迁一文件。
+
+**S9 单测与旧入口处置**：新增 `PrismMotionConfigTest` 10 条（disabled 六格 SnapSpec/立即终值/不读 scheme，enabled 六格映射与缓存，expressive/standard 的 effects/spatial 三档非 snap 且可区分，多类型 vectorize、保留 tween 与 spec 闸）和 `PrismAnimationScalesTest` 7 条（双开关四格真值表、0.5×/1×/2×、负值/负零、NaN/无穷的原比较语义），定向 **17/17 纯 JVM 通过**；只抽 `>0 && >0` 判定层，不动 Settings 的两次读取、1f 默认值、观察者或读取时机。最终强制全量 **315 = 历史298 + 新增17** 全过（51 suites，失败/错误/跳过均0），命令与证据见 §6；不把定向 17 个误作全量。
+
+- S9 删除 `PrismMotionConfig.springSmooth/springSnappy`（配置包装均零调用）、底层 `PrismMotion.springSnappy`（唯一引用是已删除的零调用包装）及 `DialogExitExtra`（仅定义，无引用）；删除后主/测试 Kotlin grep 均无这些死入口。删除前证据在 `/tmp/opencode/motion-s9/legacy-before.json`。
+- 保留两种 tween 重载，注释列实存调用文件：PrismControls.kt 的 PrismReveal 错峰/退场、PrismPress.kt 的交互时序；PrismSkeleton.kt、PrismRefreshButton.kt、AboutScreen.kt 的周期；PrismSnapSheet.kt 的共享进度退场。PrismReveal 既有 fade/slide 共用时长尚保留，不在补测批改规格/编排，也不宣称“所有 tween 都清零”。
+- 保留底层 springSmooth：TimetableScreen 手势、PrismSpec.sheetIn（SnapSheet）/wheelSettle（WheelPicker）仍调用并经 spec snap 闸；DragSnap 本层不建规格。Dock/GPA 已入格，不再把旧 DockIndicatorStiffness/pointerLand 当现用手感例外；这两个及 entranceBouncy 的历史定义仅补无调用注释，本批不扩大历史 token 清扫范围。
+
+**S5 多实例循环基线债务（S9 按当前源码重数，未在本批修复）**：
+
+| 场景 | 当前结构计数 | 口径与待办 |
+|---|---:|---|
+| TimetablePagePlaceholder | 每占位 26 个独立 Skeleton：1+5+5+5×3 | 无共享列表 Provider；邻周离屏占位也可能组合，不等于同屏只渲染 26。待专项共享驱动去重 |
+| ClassroomSkeleton | 每占位 36 个独立 Skeleton：3×(2+10) | ClassroomColumns=10；待专项共享驱动去重 |
+| 凭证中心全绑定且全部 Checking | 小 LoadingIndicator 结构上限 ≤9：4 平台徽标+4 结论+1 总指示 | 不含转场双层重叠；实际视口可见数/性能未实测，不因短暂显示而声称已可接受 |
+| Profile 账号体检 | 小 LoadingIndicator 结构上限 ≤5：4 徽标+1 总指示 | 同上，属于原有逐项反馈，不是本轮新增 |
+| LifeServiceCard 加载态 | 每卡 2 个独立 Skeleton | 总览两卡同时加载可到 4；学期卡也有两个独立占位。待专项合并 |
+| 其他已有叠加 | About 扫光+临时检查/下载 loading；刷新按钮+原生下拉指示 | 自研 enabled 闸不等于原生都 snap；S7c 新增原生 Wavy 需单独记账 |
+
+**“同屏循环 ≤1”是目标，当前基线未达，登记待专项去重批次**。PrismSkeletonList 的子项共享一条驱动只证明该容器内有效，不能外推以上独立 Skeleton 或原生加载器。S5 无独立提交，停建审计及债务已随 S4 `3eda085` 正文登记；本节补入可追溯文档，不伪造 S5 修复提交。
+
+**S8 app 级仪器基线失败登记**：采用批次5验收者逐条核对口径，而非 S9 新复现或“全仪器绿”：WelcomeFlow 仍找旧文案“暂不绑定”（Welcome 在 S8 未改），HomeworkContent 的两条 assertExists 为夹具/节点预期漂移，ShowerReady 自有 stub 等设备节点超时、Reminders scrollTo 脆弱断言，以及 AppLaunch/AppTab 在离线/未认证/无数据/限1核的 600s 超时；结合相关 S8 整文件/纯规格 diff 无文案、节点或业务变化及组件级动效/可达 Today smoke 通过，验收归为陈旧用例/环境基线问题，**不是证明这些 app 级用例已修复或真实全屏路径已通过**。依据为 `/tmp/opencode/acceptance-s8-notes.md` 与 `s8-diag-*.log`；本批不逐条修测试，不启动 redroid。
+
 ### 2.4 `1c562be` 意图（必须继承，不得回退）
 
 该提交（`PrismComponents.kt`/`PrismControls.kt`/`PrismSwitch.kt` + `PrivacyScreen`/`RemindersScreen` 两页调用方）确立了三条规矩，本设计全程遵守：
@@ -334,45 +383,51 @@
 
 ## 6. 全应用覆盖矩阵（验收者逐项勾销）
 
-说明：状态列初始 `☐`，执行完一步由验收者改 `☑` 并注明步号/提交短 hash。验证列 `T`=`:app:testDebugUnitTest`，`A`=`:app:assembleDebug`，`L`=`:app:lintDebug`，`M`=手工真机项（须写结论）。
+S9 回填口径：`☑` 仅表示已验收的代码/审计或继承/出范围判定，**不表示实体设备 M 完成**。`T`=`:app:testDebugUnitTest`，`A`=`:app:assembleDebug`，`L`=`:app:lintDebug`，`AT`=`:app:assembleDebugAndroidTest`（只编译）。各行 `☑T/A/L` 引用相应步骤及当前全量构建门禁，不表示每页都有独立 JVM 行为测试。`P` 是已归档的容器仪器/像素或语义证据，**不等于真机、TalkBack 真人走读或主观手感**；所有这些未在实体设备完成的项保留 **M 待真机**。
 
-| # | 屏幕/组件 | 现电动效（证据） | 计划动效 | MotionScheme 规格 | 步 | 验证 |
+| # | 屏幕/组件 | 设计基线（历史证据） | 落地结果 / 边界 | MotionScheme 规格 | 状态 / 步骤 / 提交 | 验证（分层） |
 |---|---|---|---|---|---|---|
-| 1 | 主题 `UnionTheme`（`Theme.kt`） | `expressive()` 已接入但 `remember` 未做、无人读 | scheme remember；provider 移入主题内 | 全局 expressive | S1 | T+A |
-| 2 | 桥 `PrismMotionConfig` | 手写 tween/spring 平行体系 | 六工厂 + snap 闸 + 兜底注释 | 六格齐 | S1,S9 | T+A，单测 |
-| 3 | 导航转场（`UnionApp` tab/push/pop） | `PrismSpec` val 直捕 tween；调用点硬兜底 | 函数化、成对取格、保留比例/时序 | effects+spatial | S2 | T+A+L+M |
-| 4 | 底部 Dock `PrismDock`（含 Rail 中等宽） | 胶囊弹簧 560 + 内容色；Rail 走原生（未测） | 胶囊/内容色入格；Rail 项 S6 销账 | spatial+effects | S4,S6 | T+A+M（Rail 宽度下） |
-| 5 | 按压系统 `PrismPress` + `prismPressScale` | Animatable 三路（press/hover/focus） | 保留手势例外，只确认 snap 闸 | 例外（§4.4） | S4 | T+A+M |
-| 6 | 开关 `PrismSwitch` + `PrismToggleRow` | thumb/对勾/轨道色（1c562be 后齐） | 只换格，点位不动 | effects+spatial | S3 | T+A+M |
-| 7 | 行内展开 `PrismInlineActionReveal` | fade+横向展开，已收口三处 | 只换格，不许页面再手写 | effects+spatial | S3 | T+A |
-| 8 | 按钮组：`PrismButton`/`PrismIconButton`/`PrismChip`/`PrismValueChip` | loading 交叉淡、对勾缩放、启停色动画齐 | 只换格；Sync 试点见行 30-32 | effects+spatial | S3（试点 S7） | T+A+M |
-| 9 | 分段 `PrismSegmented` | 形变 morph+双色，竖排回退，RadioButton 语义 | 先入格；ButtonGroup 试点独立裁决 | spatial+effects | S4（试点 S7a） | T+A+M |
-| 10 | 对话框/轻提示 `PrismSpec.dialog*/snackbar*`、`PrismMessenger` | 已是 config 函数 | 结算段换 spatial 格 | effects+spatial | S2 | T+A+M |
-| 11 | 底部弹层 `PrismSnapSheet`/`PrismDragSnap` | 自研拖拽吸附 settle | 手势例外保留，只核 snap 闸 | 例外 | S4 | T+A+M |
-| 12 | 轮盘 `PrismWheelPicker` | settle 中低刚度 | 手势例外保留 | 例外 | S4 | T+A+M |
-| 13 | 状态容器 `StateContent`（`ScreenScaffold.kt`） | Loading/Failed/Empty/Ready 淡入淡出 | 换格（成对 fade） | effects | S4 | T+A |
-| 14 | 骨架/进度：`PrismSkeleton`、`PrismProgressRail`、`PrismRefreshButton`、`PrismLoading*` | shimmer/旋转无限动画；LoadingIndicator 已包一层 | 审计停建闸；轨本体保留（试点见行 32） | effects（fade 部分） | S5（试点 S7c） | T+A+M |
-| 15 | 数字文本 `PrismAnimatedText`、下拉 `PrismDropdownField` | 文本滑入淡；菜单/尾图标走原生 | 文本换格；下拉原生项 S6 销账、试点 S7d | effects | S4,S6,S7d | T+A+M |
-| 16 | Today 页（`TodayScreen.kt`） | animateItem×10、AnimatedContent×2 | 换格；残留硬切改 StateContent | spatial+effects | S8a | T+A+M |
-| 17 | Homework 页 | 状态/列表动画已铺 | 换格核对 | effects+spatial | S8a | T+A |
-| 18 | HomeworkLogin 页 | 零页内动画 | 继承 push 转场（判定后勾销，不强加） | 继承 S2 | S8a | A+M |
-| 19 | 课表 `TimetableScreen` | 跟手拖动+松手 settle（标杆） | **只换 settle 段规格来源，逻辑禁区** | spatial（仅 settle）/例外 | S8b | T+A+M |
-| 20 | Academics/Grades/Evaluation/CourseSelect | AnimatedContent/展开动画部分站点 | 换格；硬切补 StateContent | effects+spatial | S8b | T+A+M |
-| 21 | Study 其余（Affairs/Detail/Notice/TimetableSettings/选课确认） | Affairs/CourseSelect/RouteWrappers 零动画 | 逐页判继承或补状态切换 | 继承或 effects | S8b | T+A |
-| 22 | Life 总览 + LifeServiceCard | 数值 AnimatedContent×2 | 换格 | effects | S8c | T+A |
-| 23 | Electric（页+柱状图） | AnimatedContent×4、柱生长 Animatable | 柱高入格、ChartStagger 步进保留 | spatial（柱高） | S8c | T+A+M |
-| 24 | Shower（列表/设备/锁定/预约/进行中） | 列表动画有；预约/进行中/锁定页零动画 | 有动画者换格；零动画页判定继承/补 | effects+spatial/继承 | S8c | T+A+M |
-| 25 | FreeClassrooms + ClassroomFilters/Components | 筛选结果过渡、面板展开 | 换格；试点 ToggleButton 见行 31 | effects+spatial | S8c（试点 S7b） | T+A+M |
-| 26 | Me：Profile/AccountStatus/CredentialScreens | Crossfade×2、状态动画 | 成对 fade 换格 | effects | S8d | T+A |
-| 27 | Settings/Reminders/Privacy | Crossfade×2；展开已收口（1c562be） | 只核对+换格，结构不动 | effects+spatial | S8d | T+A+M |
-| 28 | About/Licenses/Help | 品牌扫光无限动画；FAQ 展开 | 扫光停建审计；展开换格 | effects | S5,S8d | T+A+M |
-| 29 | Onboarding（Welcome/Intro/登录×3/Bind×2/BindDone） | Intro 多步链、登录页部分动画 | 保序列换格；欢迎 hero 可 slowSpatial（一处） | spatial+effects | S8d | T+A+M |
-| 30 | 试点：ButtonGroup（分段场景一处） | — | `animateWidth` 形变 + 溢出菜单 | 组件内置（吃 scheme） | S7a | A+L+M 五判据 |
-| 31 | 试点：ToggleButton（筛选一处） | — | 三态形变切换按钮 | 组件内置 | S7b | A+L+M 五判据 |
-| 32 | 试点：LinearWavyProgress（进度轨一条） | — | 确定性波形轨 | 组件内置 | S7c | A+M 五判据 |
-| 33 | 试点：SelectableDropdownMenuItem（一处单选菜单） | — | 单选菜单项语义 | 组件内置 | S7d | A+L+M 五判据 |
-| 34 | Glance 小组件（课表/生活） | 系统远端视图，无 Compose 动画 API | **出范围**：不适用 MotionScheme，仅刷新 | — | — | A（不回归即可） |
-| 35 | 锁屏门 `LockGate` | 零动画 | 继承转场判定 | 继承 | S8d 附带核对 | A |
+| 1 | 主题 UnionTheme | expressive 已接入但无人读 | remember scheme；Provider 在主题内；S0 解析版本 1.5.0 | 全局 expressive | ☑ S0 `abafcd6`；S1 `eac76f8` | ☑T/A/L；主题静态核验 |
+| 2 | 桥 PrismMotionConfig | 手写 tween/spring 平行体系 | 六格缓存/snap 闸；S9 新增 17 纯 JVM 用例、只抽双缩放判定层 | 六格齐 | ☑ S1 `eac76f8`；S9 本提交（测试待独立验收） | ☑T/A/L/AT；S9 定向17/17+全量315/315，无设备 |
+| 3 | UnionApp tab/push/pop | val 直捕 tween、硬兜底 | 函数化；保留 /12、/24、tab 微缩及 fadeThrough 先退后入；NavHost None 兜底保留 | effects+spatial | ☑ S2 `81b036a` | ☑T/A/L；M 待真机：tab/push/pop、快速切换及运行期缩放 |
+| 4 | PrismDock（含 Rail） | 胶囊 560、内容色；Rail 原生 | 离散胶囊/内容色入格，offset{} 不动；Rail S6 为③保留，非销账 | spatial+effects；Rail 原生例外 | ☑ S4 `3eda085`；S6 `c4a1864` | ☑T/A/L；P Rail 五缩放组；M 待真机：中等宽 Rail/五 tab 手感 |
+| 5 | PrismPress / pressScale | hover/focus/press 三路 | 原具名时序/按压参数保留，仍过 spec/tween 闸 | §4.4 手势例外 | ☑ S4 `3eda085` | ☑T/A/L；M 待真机：按压/hover/focus 主观与停动 |
+| 6 | PrismSwitch / ToggleRow | 1c562be 的 thumb/对勾/色与副标题 | 点位不删；alpha 与缩放分属两格 | effects+spatial | ☑ S3 `a6ba827` | ☑T/A/L；P 组件回归；M 待真机：完整开关过程/TalkBack |
+| 7 | PrismInlineActionReveal | 三处横向展开已收口 | 共享组件换格；Privacy/Reminders 三完整调用块不改 | effects+spatial | ☑ S3 `a6ba827`；S8d `2224c55` | ☑T/A/L；M 待真机：三处展开观感/走读 |
+| 8 | Button/IconButton/Chip/ValueChip | loading 交叉淡、对勾/启停色齐 | 只换源，不改回 if 硬切；加载器多实例债务另记 | effects+spatial | ☑ S3 `a6ba827` | ☑T/A/L；P 组件回归；M 待真机：loading/对勾全程与触控 |
+| 9 | PrismSegmented | morph、双色、竖排回退/RadioButton | 本体规格入格、语义/竖排不动；专用试点见30 | spatial+effects | ☑ S4 `3eda085` | ☑T/A/L；M 待真机：横竖布局/大字号/主观形变 |
+| 10 | dialog/snackbar / Messenger | 已是 config 函数 | 成对取格；dialog 实际退场结束再卸载，不再靠固定延时 | effects+spatial；dialog hero slowSpatial | ☑ S2 `81b036a`；S4 `3eda085` | ☑T/A/L；M 待真机：时序/方向/卸载观感 |
+| 11 | SnapSheet / DragSnap | 自研拖拽吸附 | sheetIn 原弹簧/共享进度退场保留；DragSnap 不建规格 | 手势例外+具名时长 | ☑ S4 `3eda085` | ☑T/A/L；M 待真机：跟手/取消/吸附/退出 |
+| 12 | WheelPicker | 中低刚度 settle | 原 wheelSettle，经 spec 闸、关闭直接落位 | 手势例外 | ☑ S4 `3eda085` | ☑T/A/L；M 待真机：滚动/取消/松手 |
+| 13 | StateContent | 四态淡入淡出 | effects 成对+显式 spatial 尺寸，关闭 None/null | effects+spatial | ☑ S4 `3eda085` | ☑T/A/L；M 待真机：各宿主四态整屏回归 |
+| 14 | Skeleton/ProgressRail/Refresh/Loading | 自研循环三站点、原生加载器 | 停建闸审计成立；ProgressRail/StepBar 入格；多实例≤1未达，不声称全局满足 | effects/spatial；周期时长保留 | ☑ S4 `3eda085`；S5 无独立提交、审计随S4；S7c见32 | ☑T/A/L；P 减少动效组件回归；M 待真机：循环停动/性能；去重债务见2.3a |
+| 15 | AnimatedText / DropdownField | 文本滑入淡、菜单原生 | 文本位移/alpha/尺寸入格；S6 尾图标①、菜单③；S7d 仅组件层 | effects+spatial；原生例外 | ☑ S4 `3eda085`；S6 `c4a1864`；S7d `812b804` | ☑T/A/L；P 菜单3/3；M 待真机：文本/菜单/TalkBack，非生产页覆盖 |
+| 16 | Today | animateItem×10、AnimatedContent×2 | 成对换格、保留稳定键和独立数据源，不添加整页状态重排 | spatial+effects | ☑ S8a `0fe6bfd` | ☑T/A/L/AT；P 关缩放可达Today smoke；M 待真机：待办增删/排序/刷新整屏 |
+| 17 | Homework | 已有 phase/列表动画 | 规格迁移、状态/键不变；app夹具失败另登记 | effects+spatial | ☑ S8a `0fe6bfd` | ☑T/A/L/AT；M 待真机：作业全屏/列表回归 |
+| 18 | HomeworkLogin | 零自有规格 | 两条登录路由继承 NavHost push+共享表单控件，不强加入场 | 继承S2 | ☑ S8a `0fe6bfd`（S8d复核） | ☑T/A/L/AT；M 待真机：登录与返回 |
+| 19 | TimetableScreen | 跟手+settle 标杆 | S8b 整文件仅两处fade替换；S4具名settle例外/snap闸保留，跟手/取消/邻周/换周逐字不变 | effects+手势例外（settle不入格） | ☑ S4 `3eda085`；S8b `2716ea3` | ☑T/A/L/AT；M 待真机：左右跟手/落点/取消/跳周，不以整文件断言冒充手感 |
+| 20 | Academics/Grades/Evaluation/CourseSelect | 状态/展开部分站点 | 尺寸/箭头入格；Evaluation双层target/key/并行时序不动；选课已有StateContent继承 | effects+spatial | ☑ S8b `2716ea3` | ☑T/A/L/AT；P Evaluation编辑器4/4；M 待真机：成绩筛选/评教全程 |
+| 21 | Study其他四零规格文件及详情 | Affairs/CourseSelect/RouteWrappers/NoticeBody无自有规格 | 事务/通知详情/选课确认静态继承导航；学籍/通知已有PrismScreenStateContent，考试包装委托已有StateContent的ExamsScreen；正文不逐段入场；Detail/Settings仅换格 | 继承+effects/spatial | ☑ S8b `2716ea3` | ☑T/A/L/AT；M 待真机：各详情/事务/通知/课程整屏回归 |
+| 22 | Life + LifeServiceCard | 两服务状态AnimatedContent及数值切换 | effects淡变、spatial尺寸/位移；原入场进度拆alpha/位移，保留graphicsLayer读取 | effects+spatial | ☑ S8c `ff2be19` | ☑T/A/L/AT；M 待真机：两卡四态/数值；每卡2 Skeleton债务 |
+| 23 | Electric+BarChart | 页内AnimatedContent×4、柱生长 | 柱高defaultSpatial；ChartStagger=30及180上限原样属于等待时长；配置变化取消旧驱动 | effects+spatial，步进不入格 | ☑ S8c `ff2be19` | ☑T/A/L/AT；P Chart标签2/2、Electric布局1/1；M 待真机：图表入场/数据切换/整屏 |
+| 24 | Shower列表/设备/锁定/预约/会话 | 列表有动画，锁定三文件零自有规格 | 三件套换格；Reservation/Session/LockedScaffold继承共享控件；Q19锁定接管/结束待确认安全硬切与秒级直达保留，不硬塞StateContent | effects+spatial/安全直切 | ☑ S8c `ff2be19` | ☑T/A/L/AT；M 待真机：设备/预约/会话全路径；ShowerReady stub超时另记 |
+| 25 | FreeClassrooms / Filters / Components | 筛选/面板/列表动画 | fadeThrough编排保留、列表成对换格，数字网格/草稿逻辑不动 | effects+spatial | ☑ S8c `ff2be19`；S7b见31 | ☑T/A/L/AT；M 待真机：真实筛选/重排/教务登录后整屏 |
+| 26 | Profile/AccountStatus/Credentials | 既有Crossfade/状态动画 | 九处总账内Profile1/徽标1/凭证2；effects双向共用，尺寸spatial | effects+spatial | ☑ S8d `2224c55` | ☑T/A/L/AT；M 待真机：账号体检/凭证整屏，≤5/≤9多实例债务 |
+| 27 | Settings/Reminders/Privacy | Settings两Crossfade；三处揭示已收口 | 只换格；Privacy整文件不改，三处揭示条件与1c562be一致 | effects+spatial/共享继承 | ☑ S8d `2224c55` | ☑T/A/L/AT；M 待真机：主题/开关/三处揭示/TalkBack；scrollTo基线另记 |
+| 28 | About/Licenses/Help | 品牌扫光、FAQ、读取Crossfade | About扫光周期/停建分支原样，下载进度与FAQ尺寸spatial；许可/结果effects | effects+spatial；周期保留 | ☑ S5 审计随S4 `3eda085`；S8d `2224c55` | ☑T/A/L/AT；M 待真机：扫光运行期停动/FAQ/许可整屏 |
+| 29 | Welcome/Intro/登录×3/BindElectric两路由/BindDone | Intro组合链，表单部分动画 | 保留expand+fade+slide并行与/12、异步读取顺序；Welcome零品牌入场继承导航，不用slowSpatial；Wavy另见32 | effects+spatial/继承 | ☑ S8d `2224c55`；第三登录继承S8a `0fe6bfd` | ☑T/A/L/AT；M 待真机：引导各步/登录/绑定端到端；旧WelcomeFlow另记 |
+| 30 | ButtonGroup试点 | 原电费用量详情二选一 | 专用ElectricUsageMetricSelector；保留两短标签/48dp/单选；仅enabled挂animateWidth，原Segmented不动 | 原生FastSpatial+桥effects/spatial | ☑ S7a `356dce6`；测试修正 `37f78c9` | ☑T/A/L/AT；P 修正后6/6；M 待真机：真人TalkBack/视觉/按住中缩放及认证后整屏 |
+| 31 | ToggleButton试点 | 空教室节次快捷预设 | 仅FilledTonal档，草稿/应用/布局不动；原生有限形变不假装接桥 | 原生FastSpatial/DefaultEffects | ☑ S7b `55612a1`；测试修正 `e0ef38c` | ☑T/A/L/AT；P 修正后6/6；M 待真机：五判据未实测部分、运行期缩放/整屏 |
+| 32 | LinearWavyProgress试点 | 欢迎页1/5完成度轨 | 确定性、幅度0.15；关闭零速/零幅并重建节点；不扩到数据图或列表 | 原生波形，显式停动（非六格曲线） | ☑ S7c `d0f49b5` | ☑T/A/L/AT；P 12/12及111/000/101/110/011帧证据；M 待真机：真人走读/观感/整屏 |
+| 33 | SelectableDropdownMenuItem试点 | PrismDropdownField菜单项 | 组件层单选语义/48dp/回调/关闭；**无生产调用页，无生产屏幕覆盖**，不是课表已采用 | 原生shape/color；菜单例外保留 | ☑ S7d `812b804`；测试修正 `3cf13cf` | ☑T/A/L/AT；P 修正后3/3；M 待真机：组件真人TalkBack/停动，未来生产采用另验 |
+| 34 | Glance课表/生活小组件 | 系统远端视图 | ☑出范围：不适用Compose MotionScheme，仅保留刷新；未将编译称为桌面功能回归 | 不适用 | ☑ S9范围复核；S0 `abafcd6`至S8d `2224c55`构建覆盖 | ☑A；M 待真机：桌面刷新/点击，不属于本次动效迁移 |
+| 35 | LockGate | 零页内规格 | ☑继承共享按钮/提示；安全门控刻意硬切（源码Q19），锁定时业务子树不组合，不强加导航fade或尺寸动画 | 共享继承/安全直切 | ☑ S8d `2224c55`范围判定；S9源码复核 | ☑A；M 待真机：锁定/验证/恢复整屏，不宣称已有转场 |
+
+**步骤/门禁收口记录**：S0 `abafcd6`、S1 `eac76f8`、S2 `81b036a`、S3 `a6ba827`、S4 `3eda085`、S5 无独立提交审计、S6 `c4a1864`、S7a `356dce6`、S7b `55612a1`、S7c `d0f49b5`、S7d `812b804`、S8a `0fe6bfd`、S8b `2716ea3`、S8c `ff2be19`、S8d `2224c55` 均有提交/验收依据；S7测试侧补正 `37f78c9/3cf13cf/e0ef38c` 不改试点生产实现。S9 为本提交（标题 `test(motion): MotionScheme 桥单测与文档收口`，hash 以 git log 追溯，避免在提交内自引用）。S9 定向17/17后，执行 `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug :app:assembleDebugAndroidTest --rerun-tasks --no-build-cache --console=plain`：**BUILD SUCCESSFUL in 8m45s，88 actionable tasks 全88 executed，51 suites / 315 tests，0 failures / 0 errors / 0 skipped，lint文本 No issues found / XML 0 issue，Debug与AndroidTest APK重建成功**。非actionable的preBuild/空assets任务仍显示UP-TO-DATE，不将其当可执行任务未跑；主/测试编译、单测、三组lint分析与四门禁均实际执行，无FROM-CACHE。日志 `/tmp/opencode/motion-s9/full-gates.log`，XML聚合与产物大小见同目录 `full-gates-summary.json`。本次 **未启动redroid、未运行设备仪器**；编译仍有35条既有空安全/copy可见性/Compose测试v1弃用等提示及两so未strip、配置期classpath提示，不把lint0误写成“编译零告警”。
+
+**S6 原生例外持久登记（与 PrismMotion.kt 的 `c4a1864` 注释一致）**：原证据是 Android14/API34 redroid 容器、限1核，W/T/A=111/000/101/110/011均读回确认；不是实体真机。①Slider默认Thumb/Track与Dropdown尾图标是“当前实现无自主时间动画”的销账，不是“原生都注入Prism”。②本批没有可仅通过公开spec参数补snap的项目。③NavigationRailItem指示器、ExposedDropdownMenu、默认PullToRefresh指示/回位、Checkbox/RadioButton、OutlinedTextField、DatePicker、普通DropdownMenu仍登记：101（T=0,A=1）有原生过渡且公开API无spec入口；TextField的光标变化不用于精确停动销账。主题共用scheme不等于全部原生接入snap。PullToRefreshDefaults.LoadingIndicator仅登记、**未启用且reduced-motion未实测**。S7b/d新增的原生有限形变也不外推S6旧组件证据，运行期真机项继续待办。原JSON/三组仪器日志在 `/tmp/opencode/motion-s6/`，处置要点已同时入本节和桥KDoc，不依赖临时路径才能辨识结论。
+
+**P 的可追溯边界**：S7修正后最终组件回归37/37（6+6+3+12+5+5），记录 `/tmp/opencode/b4-repair-summary.md`；S7c真实缩放帧记录 `/tmp/opencode/acceptance-b4-notes.md`；S8组件组17/17及Today关缩放smoke、app级失败归因在 `/tmp/opencode/acceptance-s8-notes.md`。早期S7失败记录不删除：节点计数、重建Text段落测量与不存在的StateDescription均已在测试侧据源修正后重跑，不把旧失败悄悄冒充通过。以上全部不是M真人TalkBack或所有认证页面端到端覆盖。
 
 42 屏路由与本表映射：行 16-29 覆盖全部 `Screen` 枚举（Welcome/Login*/Bind*→29；Today→16；Timetable→19；Academics/CourseSelect 等→20-21；Life/Shower*/Electric*/FreeClassrooms→22-25；Profile/Credentials/Reminders/Settings/Privacy/About/Licenses/Help→26-28）；详情页走 push 转场（行 3）+ 页内状态动画（所在行）。验收时按 `Routes.kt` 枚举逐个 route 在本表找到行号，找不到行即矩阵缺行、判不通过。
 
@@ -401,6 +456,8 @@
 ### 完成判据（设计层面）
 
 本设计“完成”≠代码全改完，而是：§5 每步有提交或判废记录、§6 矩阵 35 行全勾销（继承/出范围行也要写判定依据）、附录 A 复跑计数已对账、S6 实测表归档、S9 三绿。任一缺失，验收结论只能给“未完成”，不能以“动画看起来更顺了”代偿。
+
+S9 回填补充：本轮 `☑` 只结算代码迁移/审计和自动门禁，P 只引用已归档的容器证据。矩阵全部技术行有结论不等于 M 全通过；**实体真机主观手感、真人 TalkBack、各屏端到端与循环去重目标仍未完成**，不得用本次补测收口宣称“全部体验验收完成”。
 
 ## 附录 A：盘点命令（DeepSeek 可原样复跑，计数已于 2026-12-11 在 `b5619d0` 实测）
 

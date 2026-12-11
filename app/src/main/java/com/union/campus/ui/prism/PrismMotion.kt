@@ -65,7 +65,6 @@ object PrismMotion {
     const val MessageDwell = 3200L
     const val ActionDwell = 5000L
     const val StaggerStep = 50
-    const val DialogExitExtra = 20
     // 品牌扫光与消息停留即使同值，也各自维护独立语义。
     const val BrandScan = 3200
     /** 图表逐柱入场步进（ElectricBarChart.kt 由生活图表组接入）。 */
@@ -75,24 +74,23 @@ object PrismMotion {
     val Decelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
     val Accelerate = CubicBezierEasing(0.3f, 0f, 1f, 1f)
 
+    /** 剩余时长入口由配置包装：PrismControls 的错峰入场、PrismPress 的交互时序。 */
     fun <T> tween(
         durationMillis: Int = Standard,
         delayMillis: Int = 0,
     ): TweenSpec<T> =
         tween(durationMillis = durationMillis, delayMillis = delayMillis, easing = StandardEasing)
 
-    /** 指定缓动的补间：进场用 Decelerate，退场用 Accelerate。 */
+    /** 显式缓动周期/退场：Skeleton、RefreshButton、About 扫光与 SnapSheet 共用进度。 */
     fun <T> tween(
         durationMillis: Int,
         easing: Easing,
     ): TweenSpec<T> =
         androidx.compose.animation.core.tween(durationMillis = durationMillis, easing = easing)
 
+    /** 手势例外：TimetableScreen、sheetIn/wheelSettle 保留原参数，调用方仍须经配置 spec 闸。 */
     fun <T> springSmooth(stiffness: Float = 380f): FiniteAnimationSpec<T> =
         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = stiffness)
-
-    fun <T> springSnappy(stiffness: Float = 720f): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 0.82f, stiffness = stiffness)
 
     /**
      * 非组合入口：读取系统「动画时长缩放」与「过渡动画缩放」。
@@ -112,9 +110,13 @@ object PrismMotion {
             Settings.Global.TRANSITION_ANIMATION_SCALE,
             1f,
         )
-        return animator > 0f && transition > 0f
+        return animationScalesEnabled(animator, transition)
     }
 }
+
+/** 仅抽取判定层供无设备测试；读取时机/默认值/观察者不变，正倍率只认开闭。 */
+internal fun animationScalesEnabled(animatorScale: Float, transitionScale: Float): Boolean =
+    animatorScale > 0f && transitionScale > 0f
 
 /**
  * 语义化动效规格：页面/标签/面板/按压统一从这里取，
@@ -122,7 +124,7 @@ object PrismMotion {
  */
 object PrismSpec {
     // 按压/入场弹簧参数仅收编命名（数值保留，不得借收编改值）；
-    // 阻尼与 springSmooth(1f)/springSnappy(0.82f) 均不同，故仍走 spring() 并具名引用。
+    // 阻尼不同于 springSmooth 的无回弹，故仍走 spring() 并具名引用。
     private const val PressDownDampingRatio = 0.7f
     private const val PressDownStiffness = 900f
     private const val PressUpDampingRatio = 0.9f
@@ -134,7 +136,7 @@ object PrismSpec {
     /** 课表跟手松手吸附例外（§4.4）：与手势时序耦合，只命名原刚度，不离散入格。 */
     const val TimetableSettleStiffness = Spring.StiffnessMediumLow
 
-    /** Compact Dock 指示胶囊的弹簧刚度；保留原有 560f 手感。 */
+    /** 历史 Dock 刚度记录（S4 已入格、当前无调用）；本次不顺带改历史参数。 */
     const val DockIndicatorStiffness = 560f
 
     /** 居中确认框进场：淡入 + 轻微缩放。 */
@@ -181,7 +183,7 @@ object PrismSpec {
     val sheetIn: FiniteAnimationSpec<Float> = PrismMotion.springSmooth(420f)
 
     /**
-     * GPA 指针落位：复刻此前借用 [sheetIn] 的临界阻尼 420 规格（数值保留），
+     * 历史 GPA 指针规格（S4 已入格、当前无调用）：复刻此前借用 [sheetIn] 的临界阻尼 420，
      * 独立语义避免指针借用面板进场规格；不复用阻尼 0.7/刚度 320 的 [entranceBouncy] 以免改变手感。
      */
     val pointerLand: FiniteAnimationSpec<Float> = PrismMotion.springSmooth(420f)
@@ -195,7 +197,7 @@ object PrismSpec {
     val pressUp: FiniteAnimationSpec<Float> =
         spring<Float>(dampingRatio = PressUpDampingRatio, stiffness = PressUpStiffness)
 
-    /** 入场强调：轻微过冲的落位（引导完成勾选等），比 [pressDown] 软。 */
+    /** 历史入场强调（S8d 已入格、当前无调用）：保留原参数，不作为新调用入口。 */
     val entranceBouncy: FiniteAnimationSpec<Float> =
         spring<Float>(dampingRatio = EntranceDampingRatio, stiffness = EntranceStiffness)
 }
@@ -286,7 +288,7 @@ private val FallbackPrismMotionScheme = MotionScheme.expressive()
 /**
  * 组合内动效配置：系统关闭动画时，本工厂输出的 Prism spec 统一退化为 [snap]。
  *
- * 方案说明：`PrismMotion.tween/spring*` 是普通函数，读系统设置需要 Context，无法直接感知开关。
+ * 方案说明：底层 tween/手势弹簧是普通函数，读系统设置需要 Context，无法直接感知开关。
  * 因此由 [PrismMotionProvider] 在应用根部观察一次系统设置，把配置经 [LocalPrismMotionConfig]
  * 下发；组件统一调用 [rememberPrismMotion] 取同一份配置，再把 spec 交给动画 API。
  * [prismAnimationsEnabled] 通过 ContentObserver 监听设置变化，开关切换后随重组自动生效。
@@ -365,7 +367,9 @@ class PrismMotionConfig internal constructor(
     fun <T> spec(normalSpec: FiniteAnimationSpec<T>): FiniteAnimationSpec<T> =
         if (enabled) normalSpec else snap()
 
-    // 迁移期保留以下旧工厂及参数语义；调用点迁完后再收敛，不在接桥步改变手感。
+    // S9 保留有调用的时长入口：PrismControls.kt 的 PrismReveal 错峰与退场、
+    // PrismPress.kt 的 hover/focus/press 时序；无调用的配置 spring 包装已删除。
+    // PrismReveal 的既有 fade/slide 仍共用时长，未在补测批次另改编排或规格语义。
     fun <T> tween(
         durationMillis: Int = PrismMotion.Standard,
         delayMillis: Int = 0,
@@ -374,6 +378,8 @@ class PrismMotionConfig internal constructor(
 
     /**
      * 显式缓动入口；保留时长型规格，供线性扫光/旋转的 infiniteRepeatable 使用。
+     * 剩余调用：PrismSkeleton.kt、PrismRefreshButton.kt、AboutScreen.kt 的周期，
+     * PrismSnapSheet.kt 的共享进度退场（Quick + Accelerate）；不是六格迁移遗漏的自由数值。
      * 无限动画调用方仍须按 [enabled] 停建驱动，不能无限重复关闭动效后的零时长 snap。
      */
     fun <T> tween(
@@ -381,12 +387,6 @@ class PrismMotionConfig internal constructor(
         easing: Easing,
     ): DurationBasedAnimationSpec<T> =
         if (enabled) PrismMotion.tween(durationMillis, easing) else snap()
-
-    fun <T> springSmooth(stiffness: Float = 380f): FiniteAnimationSpec<T> =
-        if (enabled) PrismMotion.springSmooth(stiffness) else snap()
-
-    fun <T> springSnappy(stiffness: Float = 720f): FiniteAnimationSpec<T> =
-        if (enabled) PrismMotion.springSnappy(stiffness) else snap()
 }
 
 /**
