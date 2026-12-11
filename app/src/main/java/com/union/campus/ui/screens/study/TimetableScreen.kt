@@ -5,7 +5,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -112,6 +111,7 @@ import com.union.campus.ui.prism.prismTextFaint
 import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.rememberPrismMotion
+import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.settleTarget
 import com.union.campus.ui.prism.withAlpha
 import com.union.campus.ui.theme.PrismFontScale
@@ -389,7 +389,8 @@ fun TimetableScreen(
      * @return true 滑到位；false 说明被新的手势/按钮动画打断（此时不应提交换页）。
      *   动画器是共用的，后来者会 cancel 前者，这里把取消当成「让位」而不是异常。
      */
-    suspend fun animateSlideTo(dest: Float, stiffness: Float = Spring.StiffnessMediumLow): Boolean {
+    // §4.4 跟手例外：只收编默认刚度名，保留原弹簧参数、snap 闸及逐帧镜像写入。
+    suspend fun animateSlideTo(dest: Float, stiffness: Float = PrismSpec.TimetableSettleStiffness): Boolean {
         if (!motion.enabled) {
             // 减少动效：停掉可能还在跑的旧动画，位移与页号直接落位。
             weekSlide.stop()

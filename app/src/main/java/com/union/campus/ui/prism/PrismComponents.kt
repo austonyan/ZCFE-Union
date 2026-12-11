@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -55,6 +56,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,7 +84,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.constrainHeight
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 // 字号角色已收口到 PrismTokens.kt（pageTitle / headline / body / subheadline /
@@ -1149,15 +1151,16 @@ fun PrismAlertDialog(
 ) {
     val motion = rememberPrismMotion()
     val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { open = true }
+    val visibility = remember { MutableTransitionState(false) }
+    LaunchedEffect(Unit) { visibility.targetState = true }
 
     // 先播放收回动画，再卸载对话框窗口；按钮/返回键都走这里，退出不再是硬切。
     fun close(action: () -> Unit) {
-        if (!open) return
-        open = false
+        if (!visibility.targetState) return
+        visibility.targetState = false
         scope.launch {
-            if (motion.enabled) delay((PrismMotion.Quick + PrismMotion.DialogExitExtra).toLong())
+            // S2 退出曲线已由 scheme 决定，不能仍按旧 tween 的固定时长截断弹簧。
+            if (motion.enabled) snapshotFlow { visibility.isIdle && !visibility.currentState }.first { it }
             action()
         }
     }
@@ -1166,7 +1169,7 @@ fun PrismAlertDialog(
         val density = LocalDensity.current
         val shape = remember(density.density) { PrismShape(PrismCorner.Alert * density.density) }
         AnimatedVisibility(
-            visible = open,
+            visibleState = visibility,
             modifier = modifier.fillMaxWidth(0.92f).widthIn(max = 348.dp),
             enter = PrismSpec.dialogEnter(motion),
             exit = PrismSpec.dialogExit(motion),

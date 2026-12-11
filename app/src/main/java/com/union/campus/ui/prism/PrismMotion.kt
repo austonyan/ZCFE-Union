@@ -18,12 +18,17 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.AnimationVector
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.DurationBasedAnimationSpec
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.TwoWayConverter
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.VectorizedFiniteAnimationSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -126,61 +131,36 @@ object PrismSpec {
     private const val EntranceStiffness = 320f
     private const val WheelSettleStiffness = Spring.StiffnessMediumLow
 
+    /** 课表跟手松手吸附例外（§4.4）：与手势时序耦合，只命名原刚度，不离散入格。 */
+    const val TimetableSettleStiffness = Spring.StiffnessMediumLow
+
     /** Compact Dock 指示胶囊的弹簧刚度；保留原有 560f 手感。 */
     const val DockIndicatorStiffness = 560f
 
     /** 居中确认框进场：淡入 + 轻微缩放。 */
-    fun dialogEnter(motion: PrismMotionConfig): EnterTransition =
-        fadeIn(motion.tween(PrismMotion.Fast)) +
-            scaleIn(
-                initialScale = 0.92f,
-                animationSpec = motion.springSnappy(),
-            )
+    fun dialogEnter(motion: PrismMotionConfig): EnterTransition = motion.transitions.dialogEnter
 
-    /** 居中确认框退场：淡出 + 缩小，保留原有缓动与时长。 */
-    fun dialogExit(motion: PrismMotionConfig): ExitTransition =
-        fadeOut(motion.tween(PrismMotion.Quick, PrismMotion.Accelerate)) +
-            scaleOut(
-                targetScale = 0.94f,
-                animationSpec = motion.tween(PrismMotion.Quick, PrismMotion.Accelerate),
-            )
+    /** 居中确认框退场：effects 淡出 + spatial 缩小。 */
+    fun dialogExit(motion: PrismMotionConfig): ExitTransition = motion.transitions.dialogExit
 
     /** 轻提示进场规格；仅动效开启时使用，关闭时由宿主直接禁用转场。 */
-    fun snackbarEnter(motion: PrismMotionConfig): EnterTransition =
-        slideInVertically(
-            animationSpec = motion.springSmooth(Spring.StiffnessMediumLow),
-            initialOffsetY = { it },
-        ) + fadeIn(motion.tween(PrismMotion.Quick))
+    fun snackbarEnter(motion: PrismMotionConfig): EnterTransition = motion.transitions.snackbarEnter
 
     /** 轻提示退场规格；仅动效开启时使用，关闭时由宿主直接禁用转场。 */
-    fun snackbarExit(motion: PrismMotionConfig): ExitTransition =
-        slideOutVertically(
-            animationSpec = motion.springSmooth(Spring.StiffnessMediumLow),
-            targetOffsetY = { it },
-        ) + fadeOut(motion.tween(PrismMotion.Fast))
+    fun snackbarExit(motion: PrismMotionConfig): ExitTransition = motion.transitions.snackbarExit
 
     /** 标签页：fade-through + 0.98→1 微缩放，退场略微放大避免画面塌陷。 */
-    val tabEnter: EnterTransition =
-        fadeIn(PrismMotion.tween(PrismMotion.NavEnter, PrismMotion.Decelerate)) +
-            scaleIn(
-                initialScale = 0.98f,
-                animationSpec = PrismMotion.tween(PrismMotion.NavEnter, PrismMotion.Decelerate),
-            )
-    val tabExit: ExitTransition =
-        fadeOut(PrismMotion.tween(PrismMotion.Instant, PrismMotion.Accelerate)) +
-            scaleOut(
-                targetScale = 1.01f,
-                animationSpec = PrismMotion.tween(PrismMotion.Instant, PrismMotion.Accelerate),
-            )
+    fun tabEnter(motion: PrismMotionConfig): EnterTransition = motion.transitions.tabEnter
+    fun tabExit(motion: PrismMotionConfig): ExitTransition = motion.transitions.tabExit
 
     /**
      * 内容替换：先退场、再延迟淡入，无 tab 的微缩放。
-     * 保留空教室结果区的原有时序与 StandardEasing，减少动效时连尺寸转场一起取消。
+     * 延迟保留具名时长下限，并至少等 fastEffects 退场结束；曲线取 scheme，
+     * 减少动效时连尺寸转场一起取消。
      */
     fun fadeThrough(motion: PrismMotionConfig): ContentTransform =
         if (motion.enabled) {
-            fadeIn(motion.tween(PrismMotion.NavEnter, delayMillis = PrismMotion.Instant)) togetherWith
-                fadeOut(motion.tween(PrismMotion.Instant))
+            motion.transitions.fadeThroughEnter togetherWith motion.transitions.fadeThroughExit
         } else {
             ContentTransform(
                 targetContentEnter = EnterTransition.None,
@@ -190,22 +170,12 @@ object PrismSpec {
         }
 
     /** 详情页 push：约 24dp 位移，不再满屏横滑。 */
-    val pushEnter: EnterTransition =
-        slideInHorizontally(animationSpec = PrismMotion.springSmooth(420f)) { it / 12 } +
-            fadeIn(PrismMotion.tween(PrismMotion.PushFade))
-    val pushExit: ExitTransition =
-        slideOutHorizontally(
-            animationSpec = PrismMotion.tween(PrismMotion.PushFade, PrismMotion.Decelerate),
-        ) { -it / 24 } + fadeOut(PrismMotion.tween(PrismMotion.PushFade))
+    fun pushEnter(motion: PrismMotionConfig): EnterTransition = motion.transitions.pushEnter
+    fun pushExit(motion: PrismMotionConfig): ExitTransition = motion.transitions.pushExit
 
     /** pop：push 的对称方向。 */
-    val popEnter: EnterTransition =
-        slideInHorizontally(
-            animationSpec = PrismMotion.tween(PrismMotion.PushFade, PrismMotion.Decelerate),
-        ) { -it / 24 } + fadeIn(PrismMotion.tween(PrismMotion.PushFade))
-    val popExit: ExitTransition =
-        slideOutHorizontally(animationSpec = PrismMotion.springSmooth(420f)) { it / 12 } +
-            fadeOut(PrismMotion.tween(PrismMotion.PushFade))
+    fun popEnter(motion: PrismMotionConfig): EnterTransition = motion.transitions.popEnter
+    fun popExit(motion: PrismMotionConfig): ExitTransition = motion.transitions.popExit
 
     /** 面板：临界阻尼，避免过冲露出底部缝隙。进场与拖拽吸附共用此规格。 */
     val sheetIn: FiniteAnimationSpec<Float> = PrismMotion.springSmooth(420f)
@@ -228,6 +198,86 @@ object PrismSpec {
     /** 入场强调：轻微过冲的落位（引导完成勾选等），比 [pressDown] 软。 */
     val entranceBouncy: FiniteAnimationSpec<Float> =
         spring<Float>(dampingRatio = EntranceDampingRatio, stiffness = EntranceStiffness)
+}
+
+/** 每份配置缓存一组成对转场，避免重组/快速切页时重建 slide lambda 与延迟包装。 */
+internal class PrismTransitionSpecs(motion: PrismMotionConfig) {
+    // 普通转场用 default × effects/spatial；tab 退场是快速让位，两段同取 fast。
+    val tabEnter = fadeIn(motion.defaultEffects()) +
+        scaleIn(initialScale = 0.98f, animationSpec = motion.defaultSpatial())
+    val tabExit = fadeOut(motion.fastEffects()) +
+        scaleOut(targetScale = 1.01f, animationSpec = motion.fastSpatial())
+
+    // 保留原几何比例与 push/pop 对称方向：前景 /12，背景 /24，不是时长 token。
+    val pushEnter = slideInHorizontally(animationSpec = motion.defaultSpatial()) { it / 12 } +
+        fadeIn(motion.defaultEffects())
+    val pushExit = slideOutHorizontally(animationSpec = motion.defaultSpatial()) { -it / 24 } +
+        fadeOut(motion.defaultEffects())
+    val popEnter = slideInHorizontally(animationSpec = motion.defaultSpatial()) { -it / 24 } +
+        fadeIn(motion.defaultEffects())
+    val popExit = slideOutHorizontally(animationSpec = motion.defaultSpatial()) { it / 12 } +
+        fadeOut(motion.defaultEffects())
+
+    // dialog 是允许 slowSpatial 的 hero 入场；alpha 仍走非空间的 defaultEffects。
+    val dialogEnter = fadeIn(motion.defaultEffects()) +
+        scaleIn(initialScale = 0.92f, animationSpec = motion.slowSpatial())
+    val dialogExit = fadeOut(motion.defaultEffects()) +
+        scaleOut(targetScale = 0.94f, animationSpec = motion.defaultSpatial())
+    val snackbarEnter = slideInVertically(animationSpec = motion.defaultSpatial()) { it } +
+        fadeIn(motion.defaultEffects())
+    val snackbarExit = slideOutVertically(animationSpec = motion.defaultSpatial()) { it } +
+        fadeOut(motion.defaultEffects())
+
+    val fadeThroughExit = fadeOut(motion.fastEffects())
+    val fadeThroughEnter = fadeIn(
+        if (motion.enabled) {
+            // 弹簧没有 delayMillis 入口：只包装时间轴，不复制/反推 scheme 的参数。
+            val exit = motion.fastEffects<Float>().vectorize(Float.VectorConverter)
+            val zero = AnimationVector1D(0f)
+            val one = AnimationVector1D(1f)
+            val delayNanos = maxOf(
+                PrismMotion.Instant * 1_000_000L,
+                exit.getDurationNanos(one, zero, zero),
+            )
+            DelayedPrismSpec(motion.defaultEffects(), delayNanos)
+        } else {
+            motion.defaultEffects()
+        },
+    )
+}
+
+/** 仅编排“何时开始”；实际曲线、总时长与结束速度仍由主题规格决定。 */
+private class DelayedPrismSpec<T>(
+    private val spec: FiniteAnimationSpec<T>,
+    private val delayNanos: Long,
+) : FiniteAnimationSpec<T> {
+    override fun <V : AnimationVector> vectorize(
+        converter: TwoWayConverter<T, V>,
+    ): VectorizedFiniteAnimationSpec<V> {
+        val animation = spec.vectorize(converter)
+        return object : VectorizedFiniteAnimationSpec<V> by animation {
+            override fun getDurationNanos(initialValue: V, targetValue: V, initialVelocity: V): Long =
+                delayNanos + animation.getDurationNanos(initialValue, targetValue, initialVelocity)
+
+            override fun getValueFromNanos(
+                playTimeNanos: Long,
+                initialValue: V,
+                targetValue: V,
+                initialVelocity: V,
+            ): V = if (playTimeNanos < delayNanos) initialValue else animation.getValueFromNanos(
+                playTimeNanos - delayNanos, initialValue, targetValue, initialVelocity,
+            )
+
+            override fun getVelocityFromNanos(
+                playTimeNanos: Long,
+                initialValue: V,
+                targetValue: V,
+                initialVelocity: V,
+            ): V = if (playTimeNanos < delayNanos) initialVelocity else animation.getVelocityFromNanos(
+                playTimeNanos - delayNanos, initialValue, targetValue, initialVelocity,
+            )
+        }
+    }
 }
 
 // 仅供没有根部 Provider 的独立预览/测试兜底；正式链路必须消费主题提供的 scheme。
@@ -270,6 +320,8 @@ class PrismMotionConfig internal constructor(
     private val fastSpatialSpec = if (enabled) scheme.fastSpatialSpec<Any>() else snap()
     private val defaultSpatialSpec = if (enabled) scheme.defaultSpatialSpec<Any>() else snap()
     private val slowSpatialSpec = if (enabled) scheme.slowSpatialSpec<Any>() else snap()
+
+    internal val transitions by lazy(LazyThreadSafetyMode.NONE) { PrismTransitionSpecs(this) }
 
     fun <T> fastEffects(): FiniteAnimationSpec<T> = fastEffectsSpec as FiniteAnimationSpec<T>
     fun <T> defaultEffects(): FiniteAnimationSpec<T> = defaultEffectsSpec as FiniteAnimationSpec<T>
