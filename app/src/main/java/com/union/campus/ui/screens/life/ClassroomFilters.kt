@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,8 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledTonalToggleButton
+import androidx.compose.material3.FilledTonalToggleButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -315,22 +318,7 @@ internal fun SectionFilterSheet(
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SectionPresets.forEach { (label, sections) ->
-                    Box(Modifier.weight(1f)) {
-                        FilterPill(
-                            label = label,
-                            selected = draft == sections,
-                            onClick = { draft = if (draft == sections) emptySet() else sections },
-                            fillWidth = true,
-                            toggleable = true,
-                        )
-                    }
-                }
-            }
+            SectionPresetFilters(draft = draft, onDraftChange = { draft = it })
             listOf(1..5, 6..10).forEach { rowSections ->
                 Row(
                     Modifier.fillMaxWidth(),
@@ -363,6 +351,38 @@ internal fun SectionFilterSheet(
                 ) {
                     Text("应用筛选")
                 }
+            }
+        }
+    }
+}
+
+/** S7b: only the preset row changes; numbered sections and the explicit Apply action stay intact. */
+@Composable
+internal fun SectionPresetFilters(
+    draft: Set<Int>,
+    onDraftChange: (Set<Int>) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = rememberPrismHaptics()
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionPresets.forEach { (label, sections) ->
+            FilledTonalToggleButton(
+                checked = draft == sections,
+                onCheckedChange = { checked ->
+                    haptics.select()
+                    onDraftChange(if (checked) sections else emptySet())
+                },
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                // Keep the existing pill palette/padding; shapes intentionally remain native defaults.
+                colors = FilledTonalToggleButtonDefaults.colors(
+                    containerColor = surfaceColorOf(SurfaceLevel.Inset),
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text(label, style = caption1Style(), textAlign = TextAlign.Center, maxLines = 2)
             }
         }
     }
