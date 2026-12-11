@@ -24,19 +24,29 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.PrismButton
-import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
+import com.union.campus.ui.prism.prismTextFaint
+import com.union.campus.ui.prism.rememberPrismMotion
 
 /** 欢迎页：说明 Union 把教务、洗浴、电费合成一个入口。 */
 @Composable
@@ -60,11 +70,7 @@ fun WelcomeScreen(
             color = MaterialTheme.colorScheme.onSurface,
         )
 
-        PrismProgressRail(
-            step = 1,
-            total = 5,
-            labels = OnboardingCopy.StepLabels,
-        )
+        WelcomeBindingProgress()
 
         Spacer(Modifier.height(8.dp))
 
@@ -101,6 +107,49 @@ fun WelcomeScreen(
             Icon(Icons.Rounded.Explore, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text("跳过，进入应用")
+        }
+    }
+}
+
+/** S7c: one determinate onboarding-completion rail, never an indeterminate list-loading signal. */
+@Composable
+internal fun WelcomeBindingProgress(modifier: Modifier = Modifier) {
+    val motion = rememberPrismMotion()
+    val labels = OnboardingCopy.StepLabels
+    Column(
+        modifier.semantics(mergeDescendants = true) {
+            // Preserve PrismProgressRail's 1/5 (20%), not 0% from the range 1..5.
+            progressBarRangeInfo = ProgressBarRangeInfo(1f, 0f..labels.size.toFloat())
+            contentDescription = "第 1 步，共 ${labels.size} 步，当前为${labels.first()}"
+        },
+    ) {
+        // Native wave offset/amplitude animations do not consume Prism specs. Zero speed cancels
+        // the infinite offset job; rebuilding its node also avoids an amplitude fade-out tail.
+        key(motion.enabled) {
+            LinearWavyProgressIndicator(
+                progress = { 1f / labels.size },
+                modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                // 15% of native amplitude: a subtle completion cue without obscuring the step labels.
+                amplitude = { if (motion.enabled) 0.15f else 0f },
+                waveSpeed = if (motion.enabled) {
+                    WavyProgressIndicatorDefaults.LinearDeterminateWavelength / 2f
+                } else 0.dp,
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp).clearAndSetSemantics {},
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            labels.forEachIndexed { index, label ->
+                Text(
+                    label,
+                    style = footnoteStyle(),
+                    color = if (index == 0) MaterialTheme.colorScheme.onSurface else prismTextFaint(),
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }
