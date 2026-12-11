@@ -87,10 +87,10 @@ class AccountStatusCopyTest {
     }
 
     @Test
-    fun toastSaysUnboundHintWhenNothingIsBound() {
+    fun toastUsesSharedUnboundMessageWhenNothingIsBound() {
         val results = AccountPlatform.All.map { it to AccountCheck(AccountCheckState.UNBOUND) }
-        val toast = accountCheckToastMessage(results, unboundHint = "还没有绑定平台账号")
-        assertEquals("还没有绑定平台账号", toast.text)
+        val toast = accountCheckToastMessage(results)
+        assertEquals("还没有绑定平台账号，去凭证中心登录", toast.text)
         assertEquals(PrismMessageTone.Info, toast.tone)
     }
 
@@ -102,7 +102,7 @@ class AccountStatusCopyTest {
             AccountPlatform.Shower to AccountCheck(AccountCheckState.UNAVAILABLE, "网络连接失败"),
             AccountPlatform.Electric to AccountCheck(AccountCheckState.UNBOUND),
         )
-        val toast = accountCheckToastMessage(results, unboundHint = "未绑定平台账号，去凭证中心登录")
+        val toast = accountCheckToastMessage(results)
         assertEquals(PrismMessageTone.Warning, toast.tone)
         assertEquals(true, toast.text.contains("学习通：登录已失效，重新登录"))
         assertEquals(true, toast.text.contains("洗浴：网络连接失败"))
@@ -112,7 +112,7 @@ class AccountStatusCopyTest {
     @Test
     fun toastCongratulatesWhenAllHealthy() {
         val results = AccountPlatform.All.map { it to AccountCheck(AccountCheckState.OK) }
-        val toast = accountCheckToastMessage(results, unboundHint = "未绑定平台账号，去凭证中心登录")
+        val toast = accountCheckToastMessage(results)
         assertEquals("四个平台账号均正常", toast.text)
         assertEquals(PrismMessageTone.Success, toast.tone)
     }
@@ -125,7 +125,7 @@ class AccountStatusCopyTest {
             AccountPlatform.Shower to AccountCheck(AccountCheckState.UNBOUND),
             AccountPlatform.Electric to AccountCheck(AccountCheckState.UNBOUND),
         )
-        val toast = accountCheckToastMessage(results, unboundHint = "未绑定平台账号，去凭证中心登录")
+        val toast = accountCheckToastMessage(results)
         assertEquals("已保存的账号正常", toast.text)
         assertEquals(PrismMessageTone.Success, toast.tone)
     }

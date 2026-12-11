@@ -1,5 +1,6 @@
 package com.union.campus.ui.screens.today
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -79,6 +80,7 @@ import com.union.campus.domain.CourseCell
 import com.union.campus.domain.CourseScheduleInfo
 import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.ElectricLowState
+import com.union.campus.domain.ElectricStats
 import com.union.campus.domain.MorningSlot
 import com.union.campus.domain.SemesterCalc
 import com.union.campus.domain.ShowerArea
@@ -242,7 +244,7 @@ fun TodayScreen(
                 return@runCatching LoadOutcome.NotAttempted
             }
             val balance = electric.balance(room.roomVerify, forceRefresh = force)
-                ?: throw AppError.Upstream(userMessage = "电费余额未返回，稍后重试")
+                ?: throw AppError.Upstream(userMessage = "电费余额未返回，请稍后重试")
             electricBalance = TodaySource(TodaySourceStatus.Ready, balance, System.currentTimeMillis())
             LoadOutcome.Success
         }
@@ -449,6 +451,12 @@ fun TodayScreen(
     val scheduleOf = remember(todayCells, scheduleConfig) {
         todayCells.associate { it.id to TimetableSchedule.courseSchedule(it, scheduleConfig) }
     }
+    val hasUnknownClassTime = todayCells.any { cell ->
+        val info = scheduleOf[cell.id]
+        val startMs = info?.start?.let { SemesterCalc.timeToMillisToday(it, nowTick) }
+        val endMs = info?.end?.let { SemesterCalc.timeToMillisToday(it, nowTick) }
+        startMs == null || endMs == null || endMs <= startMs
+    }
     val (current, next) = remember(todayCells, scheduleOf, nowTick) {
         computeCurrentNext(todayCells, scheduleOf, nowTick)
     }
@@ -604,6 +612,11 @@ fun TodayScreen(
                         tone = PrismNoticeTone.Info,
                         actionLabel = "去登录",
                         onAction = onOpenTimetable,
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = motion.tween(PrismMotion.Quick),
+                            placementSpec = motion.springSmooth(),
+                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                        ),
                     )
                 }
             } else if (!timetableLoading && timetable.status == TodaySourceStatus.Failed) {
@@ -617,15 +630,30 @@ fun TodayScreen(
                         tone = PrismNoticeTone.Warning,
                         actionLabel = "重试",
                         onAction = { refresh() },
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = motion.tween(PrismMotion.Quick),
+                            placementSpec = motion.springSmooth(),
+                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                        ),
                     )
                 }
             }
             if (timetableLoading) {
                 // 只有课表主区还没就绪时才显示骨架；电费/洗浴/待办各自补齐，不拖住课表。
                 item(key = "timetableSkeleton") {
-                    PrismSkeletonList(modifier = Modifier.fillMaxWidth(), rows = 4)
+                    PrismSkeletonList(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem(
+                                fadeInSpec = motion.tween(PrismMotion.Quick),
+                                placementSpec = motion.springSmooth(),
+                                fadeOutSpec = motion.tween(PrismMotion.Fast),
+                            ),
+                        rows = 4,
+                    )
                 }
-            } else {
+            } else if (timetable.status != TodaySourceStatus.Unbound && !staleWeek) {
+                // 未绑定和旧周状态只由横幅说明并给动作，Hero 不再同屏重复空态。
                 item(key = "hero") {
                     NextClassHero(
                         current = current,
@@ -634,7 +662,7 @@ fun TodayScreen(
                         nextInfo = nextInfo,
                         hasTimetable = weekCovered,
                         hasClassesToday = todayCells.isNotEmpty(),
-                        timetableStale = staleWeek,
+                        hasUnknownClassTime = hasUnknownClassTime,
                         now = heroNow,
                         onClick = onOpenTimetable,
                         modifier = Modifier.animateItem(
@@ -651,8 +679,13 @@ fun TodayScreen(
                         title = "课表不是本周的",
                         message = "当前显示第 ${data?.week} 周 · 现在第 $weekNow 周，重新打开或下拉刷新即可同步",
                         tone = PrismNoticeTone.Warning,
-                        actionLabel = "刷新",
+                        actionLabel = "重试",
                         onAction = { refresh() },
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = motion.tween(PrismMotion.Quick),
+                            placementSpec = motion.springSmooth(),
+                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                        ),
                     )
                 }
             }
@@ -807,7 +840,7 @@ private fun NextClassHero(
     nextInfo: CourseScheduleInfo?,
     hasTimetable: Boolean,
     hasClassesToday: Boolean,
-    timetableStale: Boolean,
+    hasUnknownClassTime: Boolean,
     now: Long,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -913,23 +946,19 @@ private fun NextClassHero(
                 }
                 HeroProgress(classProgress(nextInfo, false, now), onContainer, railShape)
             } else {
-                // 只有确实没有下一节课时才落到空态；旧周数据单独说明，避免看起来像“今天没课”。
+                // 没有可识别的当前/下一节课不等于全部已结束：仍有未知作息时单独说明。
                 Column(
                     Modifier
                         .fillMaxWidth()
                         .align(Alignment.CenterStart),
                 ) {
                 val title = when {
-                    timetableStale -> "课表不是本周的"
-                    hasClassesToday -> "今日课程已结束"
+                    hasClassesToday && hasUnknownClassTime -> "今天的课程时间未知"
+                    hasClassesToday -> "今天的课已结束"
                     !hasTimetable -> "课表未同步"
                     else -> "今天没有课"
                 }
-                val subtitle = when {
-                    timetableStale -> "下拉刷新获取本周课程"
-                    !hasTimetable -> "查看本周课表"
-                    else -> null
-                }
+                val subtitle = if (!hasTimetable) "查看本周课表" else null
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
@@ -1288,13 +1317,16 @@ private fun TodayLifeSection(
                         .fillMaxHeight()
                         .semantics { collectionItemInfo = CollectionItemInfo(0, 1, 0, 1) },
                     icon = Icons.Rounded.Bolt,
-                    label = if (low) "电费 · 余量偏低" else "电费",
+                    label = "电费",
                     accent = if (low) warn else MaterialTheme.colorScheme.onSurfaceVariant,
-                    value = balance?.let { "${it.kwh} 度" } ?: "—",
+                    value = balance?.let { "${todayKwhText(it.kwh)} 度" } ?: "—",
                     valueColor = if (low) warn else MaterialTheme.colorScheme.onSurface,
                     subtitle = when {
                         balance != null -> {
-                            if (balance.todayUse.isBlank()) "今日用量未知" else "今日 ${balance.todayUse} 度"
+                            buildString {
+                                if (low) append("剩余电量低于 $lowElectricThreshold 度 · 及时充值 · ")
+                                append("今日 ${todayKwhText(balance.todayUse)} 度")
+                            }
                         }
                         electricLoading -> "正在读取余额"
                         else -> "查看余额与用量"
@@ -1315,10 +1347,11 @@ private fun TodayLifeSection(
                     icon = Icons.Rounded.WaterDrop,
                     label = "洗浴",
                     accent = MaterialTheme.colorScheme.onSurfaceVariant,
-                    value = area?.let { "${it.idleNum} / ${it.totalNum}" } ?: "—",
+                    value = area?.let { "${it.idleNum} 个空闲" } ?: "—",
                     subtitle = when {
                         area != null -> {
-                            if (area.queueNum > 0) "空闲 · 排队 ${area.queueNum} 人" else "空闲"
+                            "共 ${area.totalNum} 个位置 · " +
+                                if (area.queueNum > 0) "排队 ${area.queueNum} 人" else "暂无人排队"
                         }
                         showerLoading -> "正在读取空闲设备"
                         else -> "查看空闲设备与排队"
@@ -1412,7 +1445,7 @@ private fun TodayLifeCell(
     }
 }
 
-/** 待办预览条数：首屏只露最紧急的几条，其余点“查看全部”就地展开。 */
+/** 待办预览条数：首屏只露最紧急的几条，其余点“展开全部”就地展开。 */
 private const val TODO_PREVIEW_LIMIT = 3
 
 /**
@@ -1435,6 +1468,7 @@ private fun TodayTodoSection(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val motion = rememberPrismMotion()
     var expanded by remember { mutableStateOf(false) }
     val homeworkTodo = visibleTodos.firstOrNull { it.deepLink == "homework" }
     // 学习通作业待办合并进常驻入口：同一条信息不在卡里出现两次、点两次都跳同一个页面。
@@ -1451,13 +1485,12 @@ private fun TodayTodoSection(
     }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        TodaySectionLabel(
-            if (visibleTodos.isEmpty()) "今日待办" else "今日待办 · ${visibleTodos.size}",
-        )
+        TodaySectionLabel("今日待办")
         PrismCard(
             // 空态不是集合：只有真有待办时才报「共 N 条」和行位置。
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize(motion.tween(PrismMotion.Quick))
                 .then(
                     if (shown.isEmpty()) {
                         Modifier
@@ -1488,15 +1521,9 @@ when {
                     }
                     if (hiddenCount > 0 || expanded) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                // 展开态由右侧按钮表达“收起”，这里不要重复同一个词。
-                                text = if (expanded) "共 ${rows.size} 项" else "还有 $hiddenCount 项",
-                                style = footnoteStyle(),
-                                color = prismTextMuted(),
-                                modifier = Modifier.weight(1f),
-                            )
+                            Spacer(Modifier.weight(1f))
                             PrismTextButton(onClick = { expanded = !expanded }) {
-                                Text(if (expanded) "收起" else "查看全部")
+                                Text(if (expanded) "收起" else "展开全部（还有 $hiddenCount 项）")
                             }
                         }
                         RowDivider(horizontal = 16.dp)
@@ -1579,7 +1606,7 @@ private fun TodayStudyTongRow(
         else -> buildString {
             append("未读通知 $unread")
             if (pending > 0) append(" · 作业 $pending 项待交")
-            if (xxt.updatedAt > 0) append(" · 同步于 ${TimeText.time(xxt.updatedAt)}")
+            if (xxt.updatedAt > 0) append(" · ${formatUpdatedAt(xxt.updatedAt)}")
         }
     }
     val interaction = remember { MutableInteractionSource() }
@@ -1719,6 +1746,15 @@ private fun todoSubtitle(todo: TodoItem, now: Long): String {
 
 // ---------------- 文案 / 分组辅助 ----------------
 
+/** 度数保留一位小数；缺失或不可解析时保留单位前的占位，不把未知量冒充 0。 */
+private fun todayKwhText(value: String?): String = value
+    ?.trim()
+    ?.replace(",", "")
+    ?.toDoubleOrNull()
+    ?.takeIf { it.isFinite() }
+    ?.let { ElectricStats.formatKwh(it) }
+    ?: "—"
+
 private fun todayWeekLabel(day: Int): String {
     val chars = listOf("一", "二", "三", "四", "五", "六", "日")
     return "周" + chars[(day - 1).coerceIn(0, 6)]
@@ -1821,10 +1857,11 @@ private fun classProgress(
     isCurrent: Boolean,
     now: Long,
 ): Float {
-    val startMs = info?.start?.let { SemesterCalc.timeToMillisToday(it, now) } ?: return 0.2f
-    val endMs = info?.end?.let { SemesterCalc.timeToMillisToday(it, now) } ?: return 0.2f
+    val startMs = info?.start?.let { SemesterCalc.timeToMillisToday(it, now) } ?: return 0f
+    val endMs = info?.end?.let { SemesterCalc.timeToMillisToday(it, now) } ?: return 0f
+    if (endMs <= startMs) return 0f
     return if (isCurrent) {
-        if (endMs <= startMs) 0.2f else ((now - startMs).toFloat() / (endMs - startMs)).coerceIn(0f, 1f)
+        ((now - startMs).toFloat() / (endMs - startMs)).coerceIn(0f, 1f)
     } else {
         // 下一节课：把“最近一小时”作为倒计时轨道，超过一小时显示 0。
         val diff = (startMs - now).coerceAtLeast(0L)

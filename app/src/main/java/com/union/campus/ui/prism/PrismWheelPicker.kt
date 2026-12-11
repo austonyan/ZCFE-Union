@@ -1,7 +1,6 @@
 package com.union.campus.ui.prism
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
@@ -308,7 +307,7 @@ private fun NumberWheel(
                 // 甩动时按速度多走一点，落点仍然吸附到整格。
                 val target = wheelSnapIndex(offset.value, velocity, itemPx, lastIndex) * itemPx
                 if (motion.enabled) {
-                    offset.animateTo(target, motion.springSmooth(Spring.StiffnessMediumLow))
+                    offset.animateTo(target, motion.spec(PrismSpec.wheelSettle))
                 } else {
                     // 减少动效：停掉可能还在跑的旧吸附，直接落到目标格。
                     offset.stop()

@@ -725,8 +725,11 @@ private fun <T : Any> RestoredDetail(
         }
     }
     when (val state = restored) {
-        // 快照读取只是一次小文件读，这一帧几乎看不到；宁可留一帧空白也不闪退。
-        DetailValue.Loading -> Box(Modifier.fillMaxSize())
+        // 快照恢复也明确展示加载态，慢设备上不留空白；骨架自带不确定进度语义。
+        DetailValue.Loading -> com.union.campus.ui.prism.PrismSkeletonList(
+            modifier = Modifier.fillMaxSize().padding(top = 12.dp),
+            showMetricRow = false,
+        )
         DetailValue.Expired -> ExpiredDetailScreen(onBack = onBack)
         is DetailValue.Ready -> content(state.value)
     }

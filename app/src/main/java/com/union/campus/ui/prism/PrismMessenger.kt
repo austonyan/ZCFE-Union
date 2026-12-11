@@ -143,7 +143,7 @@ fun PrismSnackbarHost(
     LaunchedEffect(message?.id) {
         val current = message ?: return@LaunchedEffect
         performFeedback(haptics, current.tone)
-        val baseTimeout = if (current.actionLabel != null) 5000L else 3200L
+        val baseTimeout = if (current.actionLabel != null) PrismMotion.ActionDwell else PrismMotion.MessageDwell
         val timeout = accessibility?.calculateRecommendedTimeoutMillis(
             baseTimeout, containsIcons = true, containsText = true, containsControls = current.actionLabel != null,
         ) ?: baseTimeout

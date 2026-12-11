@@ -43,8 +43,8 @@ fun PrismAnimatedText(
     AnimatedContent(
         targetState = text,
         transitionSpec = {
-            (slideInVertically { it / 3 } + fadeIn(motion.tween(160))) togetherWith
-                (slideOutVertically { -it / 3 } + fadeOut(motion.tween(160)))
+            (slideInVertically { it / 3 } + fadeIn(motion.tween(PrismMotion.TextSwap))) togetherWith
+                (slideOutVertically { -it / 3 } + fadeOut(motion.tween(PrismMotion.TextSwap)))
         },
         contentAlignment = contentAlignment,
         label = "prism-animated-text",

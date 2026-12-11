@@ -4,7 +4,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
@@ -25,6 +24,8 @@ import androidx.compose.ui.semantics.stateDescription
  *
  * [contentDescription] 传稳定的动作标签（如「刷新成绩」），不要自己按 refreshing 改文案，
  * 否则忙碌状态会被读两遍。
+ * 与 [PrismRefreshContainer] 共用 refreshing 时，本按钮是唯一的刷新进度出口，
+ * 容器只提供下拉手势，不再叠加原生下拉指示器。
  */
 @Composable
 fun PrismRefreshButton(
@@ -40,7 +41,7 @@ fun PrismRefreshButton(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 900, easing = LinearEasing),
+                animation = motion.tween(PrismMotion.RefreshRotation, LinearEasing),
             ),
             label = "prism-refresh-rotation",
         )

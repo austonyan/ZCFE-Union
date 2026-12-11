@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
@@ -14,7 +15,9 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.DurationBasedAnimationSpec
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
@@ -46,6 +49,16 @@ object PrismMotion {
     const val Emphasized = 300
     const val Slow = 500
     const val Shimmer = 1500
+
+    // 既有组件节奏只收编命名，不并入相邻时长档，以保留原有手感。
+    const val TextSwap = 160
+    const val RefreshRotation = 900
+    const val MessageDwell = 3200L
+    const val ActionDwell = 5000L
+    const val StaggerStep = 50
+    const val DialogExitExtra = 20
+    // 品牌扫光与消息停留即使同值，也各自维护独立语义。
+    const val BrandScan = 3200
 
     val StandardEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val Decelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
@@ -104,6 +117,7 @@ object PrismSpec {
     private const val PressUpStiffness = 500f
     private const val EntranceDampingRatio = 0.7f
     private const val EntranceStiffness = 320f
+    private const val WheelSettleStiffness = Spring.StiffnessMediumLow
 
     /** 标签页：fade-through + 0.98→1 微缩放，退场略微放大避免画面塌陷。 */
     val tabEnter: EnterTransition =
@@ -118,6 +132,22 @@ object PrismSpec {
                 targetScale = 1.01f,
                 animationSpec = PrismMotion.tween(PrismMotion.Instant, PrismMotion.Accelerate),
             )
+
+    /**
+     * 内容替换：先退场、再延迟淡入，无 tab 的微缩放。
+     * 保留空教室结果区的原有时序与 StandardEasing，减少动效时连尺寸转场一起取消。
+     */
+    fun fadeThrough(motion: PrismMotionConfig): ContentTransform =
+        if (motion.enabled) {
+            fadeIn(motion.tween(PrismMotion.NavEnter, delayMillis = PrismMotion.Instant)) togetherWith
+                fadeOut(motion.tween(PrismMotion.Instant))
+        } else {
+            ContentTransform(
+                targetContentEnter = EnterTransition.None,
+                initialContentExit = ExitTransition.None,
+                sizeTransform = null,
+            )
+        }
 
     /** 详情页 push：约 24dp 位移，不再满屏横滑。 */
     val pushEnter: EnterTransition =
@@ -146,6 +176,9 @@ object PrismSpec {
      */
     val pointerLand: FiniteAnimationSpec<Float> = PrismMotion.springSmooth(420f)
 
+    /** 滚轮松手吸附：保留原中低刚度与无回弹阻尼，组件不再透传 Compose 刚度常量。 */
+    val wheelSettle: FiniteAnimationSpec<Float> = PrismMotion.springSmooth(WheelSettleStiffness)
+
     /** 按压：按下快、回弹略慢。 */
     val pressDown: FiniteAnimationSpec<Float> =
         spring<Float>(dampingRatio = PressDownDampingRatio, stiffness = PressDownStiffness)
@@ -158,7 +191,7 @@ object PrismSpec {
 }
 
 /**
- * 组合内动效配置：系统关闭动画时，所有 spec 统一退化为 [snap]。
+ * 组合内动效配置：系统关闭动画时，本工厂输出的 Prism spec 统一退化为 [snap]。
  *
  * 方案说明：`PrismMotion.tween/spring*` 是普通函数，读系统设置需要 Context，无法直接感知开关。
  * 因此由 [PrismMotionProvider] 在应用根部观察一次系统设置，把配置经 [LocalPrismMotionConfig]
@@ -167,6 +200,15 @@ object PrismSpec {
  *
  * 根部只观察一次的好处：同屏几十个卡片/按钮/指示不再各自读两次系统设置、各注册两个
  * ContentObserver，额外读取与注册数量不再随组件数增长。
+ *
+ * 原生 M3 减少动效已知例外（10-M7，以下均未宣称接入本配置）：
+ * - `ui/theme/Theme.kt` 的 `MotionScheme.expressive()` 仍是独立的原生动效方案。
+ * - `PrismDock.kt` 的 `NavigationRailItem` 选中指示器仍走 M3 默认动画。
+ * - [PrismSlider] 的原生 Slider、[PrismDropdownField] 的菜单/尾部图标仍走 M3 默认动画。
+ * - [PrismRefreshContainer] 已隐藏默认 indicator，刷新进度由 [PrismRefreshButton] 承担；
+ *   原生 PullToRefreshBox 的手势/回位实现本身尚未注入本配置。
+ * 真机验证状态：上述原生例外尚未验证。需逐项检查系统两项动画缩放为零及运行期切换，
+ * 不得以 Prism 自定义动效已 snap 推断原生组件也已停止动画。
  */
 @Immutable
 class PrismMotionConfig internal constructor(
@@ -182,6 +224,16 @@ class PrismMotionConfig internal constructor(
         delayMillis: Int = 0,
     ): FiniteAnimationSpec<T> =
         if (enabled) PrismMotion.tween(durationMillis, delayMillis) else snap()
+
+    /**
+     * 显式缓动入口；保留时长型规格，供线性扫光/旋转的 infiniteRepeatable 使用。
+     * 无限动画调用方仍须按 [enabled] 停建驱动，不能无限重复关闭动效后的零时长 snap。
+     */
+    fun <T> tween(
+        durationMillis: Int,
+        easing: Easing,
+    ): DurationBasedAnimationSpec<T> =
+        if (enabled) PrismMotion.tween(durationMillis, easing) else snap()
 
     fun <T> springSmooth(stiffness: Float = 380f): FiniteAnimationSpec<T> =
         if (enabled) PrismMotion.springSmooth(stiffness) else snap()

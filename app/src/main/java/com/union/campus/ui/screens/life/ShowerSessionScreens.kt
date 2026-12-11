@@ -34,6 +34,7 @@ import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
 import com.union.campus.data.repo.formatShowerEpoch
 import com.union.campus.di.ServiceLocator
+import com.union.campus.domain.ElectricStats
 import com.union.campus.domain.ShowerOrder
 import com.union.campus.domain.ShowerSessionState
 import com.union.campus.ui.common.launchUi
@@ -53,6 +54,21 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 
 // ---------------- 洗浴会话 ----------------
+
+/** 能解析时去重币种并走两位金额格式；不能解析时只去空白，保留服务端原文。 */
+private fun formatShowerAmount(raw: String): String {
+    val compact = raw.filterNot(Char::isWhitespace)
+    if (compact.isBlank()) return ""
+
+    val amount = compact
+        .dropWhile { it == '¥' || it == '￥' }
+        .removeSuffix("元")
+        .replace(",", "")
+        .toDoubleOrNull()
+        ?.takeIf { it.isFinite() }
+        ?: return compact
+    return "¥${ElectricStats.formatMoney(amount)}"
+}
 
 /**
  * 洗浴中全屏页：计时、屏幕常亮与结束洗浴。
@@ -293,7 +309,9 @@ fun ShowerSessionScreen(
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                listOf(s.durationText, s.amount).filter { it.isNotBlank() }.joinToString(" · ")
+                                listOf(s.durationText, formatShowerAmount(s.amount))
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" · ")
                                     .ifBlank { "记录已生成" },
                                 style = footnoteStyle(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

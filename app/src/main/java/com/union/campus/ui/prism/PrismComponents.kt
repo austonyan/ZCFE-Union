@@ -852,7 +852,7 @@ fun IconBadge(
 }
 
 /**
- * 空状态：插图 + 文案 stagger 入场（60ms 步进 + 12dp 上浮）。
+ * 空状态：插图 + 文案 stagger 入场（[PrismMotion.StaggerStep] 步进 + 12dp 上浮）。
  */
 @Composable
 fun NullStatus(
@@ -1107,7 +1107,7 @@ fun PrismAlertDialog(
         if (!open) return
         open = false
         scope.launch {
-            if (motion.enabled) delay((PrismMotion.Quick + 20).toLong())
+            if (motion.enabled) delay((PrismMotion.Quick + PrismMotion.DialogExitExtra).toLong())
             action()
         }
     }

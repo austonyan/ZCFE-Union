@@ -248,7 +248,11 @@ fun PrismValueChip(
     }
 }
 
-/** Prism 滑杆：主色轨道 + 等宽数值，松手时给一次轻触感。 */
+/**
+ * Prism 滑杆：主色轨道 + 等宽数值，松手时给一次轻触感。
+ * 原生 M3 减少动效例外（10-M7）：Slider 内部动画尚未接入 [PrismMotionConfig]。
+ * 真机待验证：系统动画缩放为零及运行期切换时的滑块/轨道表现；不视为已适配。
+ */
 @Composable
 fun PrismSlider(
     value: Float,
@@ -388,7 +392,7 @@ fun PrismErrorState(
     }
 }
 
-/** 内容入场：60ms 步进 + 轻微上浮；系统关闭动画时直接展示。 */
+/** 内容入场：[PrismMotion.StaggerStep] 步进 + 轻微上浮；系统关闭动画时直接展示。 */
 @Composable
 fun PrismReveal(
     visible: Boolean,
@@ -402,15 +406,21 @@ fun PrismReveal(
     }
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(motion.tween(PrismMotion.Standard, delayMillis = 50 * index)) +
-            slideInVertically(motion.tween(PrismMotion.Standard, delayMillis = 50 * index)) { it / 3 },
+        enter = fadeIn(motion.tween(PrismMotion.Standard, delayMillis = PrismMotion.StaggerStep * index)) +
+            slideInVertically(
+                motion.tween(PrismMotion.Standard, delayMillis = PrismMotion.StaggerStep * index),
+            ) { it / 3 },
         exit = fadeOut(motion.tween(PrismMotion.Fast)),
     ) {
         content()
     }
 }
 
-/** Prism 下拉字段：外观与 PrismTextField 一致，点整块打开选项。 */
+/**
+ * Prism 下拉字段：外观与 PrismTextField 一致，点整块打开选项。
+ * 原生 M3 减少动效例外（10-M7）：菜单进出场与尾部图标仍用 M3 默认动画，
+ * 尚未接入 [PrismMotionConfig]；系统动画缩放为零及运行期切换的真机验证待完成。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PrismDropdownField(

@@ -197,7 +197,7 @@ fun DeviceDetailScreen(
             try {
                 runCatching { shower.cancelReserve(r.deviceUuid) }
                 reservation = runCatching { shower.refreshReservation() }.getOrNull()
-                messenger.warning("预约已超时，已尝试取消。请稍后查看预约状态")
+                messenger.warning(SHOWER_RESERVATION_EXPIRED_MESSAGE)
             } finally {
                 reservationBusy = false
             }
@@ -235,10 +235,10 @@ fun DeviceDetailScreen(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: AppError) {
-                result = e.userMessage
+                result = showerStartFailureMessage(e.userMessage)
                 reservation = runCatching { shower.refreshReservation() }.getOrNull()
             } catch (e: Exception) {
-                result = "启动失败：${e.userFacingMessage()}"
+                result = showerStartFailureMessage(e.userFacingMessage())
                 reservation = runCatching { shower.refreshReservation() }.getOrNull()
             } finally {
                 reservationBusy = false
@@ -247,9 +247,10 @@ fun DeviceDetailScreen(
     }
 
     if (reserveConfirm) {
+        val buildingText = buildingName.takeIf { it.isNotBlank() }?.let(::buildingLabel) ?: "当前楼栋"
         PrismAlertDialog(
             title = "预约洗浴设备",
-            body = "设备 ${device.name}。请在倒计时内启动，超时会尝试取消。",
+            body = showerReservationConfirmBody(device.name, buildingText, areaName),
             confirmText = "预约",
             onConfirm = {
                 // 提交前同步检查并置 reserving：请求在途时再次确认会被忽略，
@@ -343,11 +344,9 @@ fun DeviceDetailScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "$areaName · " + when {
-                        reservedHere -> "已预约 · 等待启动"
-                        deviceState.state == 0 -> "空闲 · 可预约"
-                        deviceState.state == 1 -> "使用中"
-                        deviceState.state == 2 -> "已预约"
-                        else -> "故障/维护"
+                        reservedHere -> "$SHOWER_STATUS_RESERVED · 等待启动"
+                        deviceState.state == 0 -> "$SHOWER_STATUS_IDLE · 可预约"
+                        else -> showerDeviceStatusText(deviceState.state)
                     },
                     style = subheadlineStyle(),
                     color = deviceOnContainer,
@@ -393,11 +392,9 @@ fun DeviceDetailScreen(
             }
             PrismGroupedList {
                 PrismRow(title = "当前状态", subtitle = when {
-                    reservedHere -> "已预约 · 请在倒计时内启动"
-                    deviceState.state == 0 -> "空闲 · 可预约"
-                    deviceState.state == 1 -> "使用中"
-                    deviceState.state == 2 -> "已预约"
-                    else -> "故障"
+                    reservedHere -> "$SHOWER_STATUS_RESERVED · 请在倒计时内启动"
+                    deviceState.state == 0 -> "$SHOWER_STATUS_IDLE · 可预约"
+                    else -> showerDeviceStatusText(deviceState.state)
                 }, leading = { IconBadge(Icons.Rounded.WaterDrop) })
                 if (remainingLabel != null && deviceState.remainingText.isNotBlank()) {
                     PrismRow(

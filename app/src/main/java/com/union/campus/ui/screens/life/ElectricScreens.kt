@@ -48,7 +48,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
@@ -64,7 +63,10 @@ import com.union.campus.domain.ElectricUsageDay
 import com.union.campus.domain.ShowerOrder
 import com.union.campus.domain.ShowerWallet
 import com.union.campus.ui.common.ExternalLinks
+import com.union.campus.ui.common.UiFailure
+import com.union.campus.ui.common.UiFailureBanner
 import com.union.campus.ui.common.UnionScreenScaffold
+import com.union.campus.ui.common.formatUpdatedAt
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.openExternalLink
 import com.union.campus.ui.prism.IconBadge
@@ -87,6 +89,7 @@ import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRecordEntry
 import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRefreshButton
+import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.prismRecordGroup
 import com.union.campus.ui.prism.prismRecordItems
 import com.union.campus.ui.prism.PrismRow
@@ -113,6 +116,27 @@ import java.util.Locale
 
 // ---------------- 钱包与账单 ----------------
 
+private fun compactServerValue(raw: String?): String = raw.orEmpty().filterNot { it.isWhitespace() }
+
+private fun parseServerNumber(raw: String?): Double? =
+    raw?.trim()?.replace(",", "")?.toDoubleOrNull()?.takeIf { it.isFinite() }
+
+// Q02：只给可解析的纯数值加币符/单位；已带 ¥、元、度或其它不可解析文本只去空格，避免重复。
+internal fun formatLifeMoney(raw: String?): String {
+    val text = compactServerValue(raw)
+    return parseServerNumber(raw)?.let { "¥${ElectricStats.formatMoney(it)}" } ?: text.ifEmpty { "—" }
+}
+
+internal fun formatElectricKwh(raw: String?): String {
+    val text = compactServerValue(raw)
+    return parseServerNumber(raw)?.let { "${ElectricStats.formatKwh(it)} 度" } ?: text.ifEmpty { "—" }
+}
+
+internal fun formatElectricUnitPrice(raw: String?): String {
+    val text = compactServerValue(raw)
+    return parseServerNumber(raw)?.let { "¥${ElectricStats.formatMoney(it)}/度" } ?: text.ifEmpty { "—" }
+}
+
 /** 洗浴钱包与账单：余额、押金、最近 10 条订单与充值入口。 */
 @Composable
 fun WalletScreen(
@@ -122,6 +146,7 @@ fun WalletScreen(
 ) {
     val shower = ServiceLocator.showerRepository
     val messenger = LocalPrismMessenger.current
+    val motion = rememberPrismMotion()
     var wallet by remember { mutableStateOf<ShowerWallet?>(null) }
     var orders by remember { mutableStateOf<List<ShowerOrder>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -168,25 +193,40 @@ fun WalletScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            when {
-                loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4)
-                error != null -> PrismErrorState(
-                    message = error ?: "",
+            val phase: LifeContentPhase = when {
+                loading -> LifeContentPhase.Loading
+                error != null -> LifeContentPhase.Error(error ?: "")
+                else -> LifeContentPhase.Ready
+            }
+            AnimatedContent(
+                targetState = phase,
+                contentKey = { it::class },
+                transitionSpec = {
+                    fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
+                        fadeOut(motion.tween(PrismMotion.Fast))
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = "wallet-state",
+            ) { phaseState ->
+            when (phaseState) {
+                LifeContentPhase.Loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4)
+                is LifeContentPhase.Error -> PrismErrorState(
+                    message = phaseState.message,
                     hint = "账号未绑定或登录已失效时，到「我的 → 凭证中心」登录大白U帮",
                     onRetry = { launchUi { loadWallet() } },
                 )
-                else -> {
+                else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     val w = wallet
                     PrismCard(
                         modifier = Modifier.fillMaxWidth(),
                         containerColor = surfaceColorOf(SurfaceLevel.Card),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
                     ) {
-                        Text("余额 ¥ ${w?.balance ?: "—"}", style = pageTitleStyle(), color = MaterialTheme.colorScheme.onSurface)
+                        Text("余额 ${formatLifeMoney(w?.balance)}", style = pageTitleStyle(), color = MaterialTheme.colorScheme.onSurface)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "可用 ¥ ${w?.availableBalance ?: "—"} · 押金 ¥ ${w?.deposit ?: "—"}" +
-                                (w?.giftBalance?.takeIf { it.isNotBlank() }?.let { " · 赠送 ¥ $it" } ?: ""),
+                            "可用 ${formatLifeMoney(w?.availableBalance)} · 押金 ${formatLifeMoney(w?.deposit)}" +
+                                (w?.giftBalance?.takeIf { it.isNotBlank() }?.let { " · 赠送 ${formatLifeMoney(it)}" } ?: ""),
                             style = subheadlineStyle(),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -215,7 +255,7 @@ fun WalletScreen(
                                     PrismRecordEntry(
                                         title = o.time,
                                         detail = "${o.deviceName} · ${o.durationText.ifBlank { "时长 —" }}",
-                                        amount = "¥ ${o.amount}",
+                                        amount = formatLifeMoney(o.amount),
                                     )
                                 },
                                 leading = Icons.AutoMirrored.Rounded.ReceiptLong,
@@ -223,6 +263,7 @@ fun WalletScreen(
                         }
                     }
                 }
+            }
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -239,6 +280,7 @@ fun ShowerOrdersScreen(
     modifier: Modifier = Modifier,
 ) {
     val shower = ServiceLocator.showerRepository
+    val motion = rememberPrismMotion()
     var orders by remember { mutableStateOf<List<ShowerOrder>>(emptyList()) }
     // 分页序号用 rememberSaveable：从详情返回后继续从已加载到的页码往后翻。
     var page by rememberSaveable { mutableIntStateOf(0) }
@@ -286,25 +328,40 @@ fun ShowerOrdersScreen(
         } else {
             Modifier.prismRecordGroup(count = orders.size, selectable = false)
         }
+        val phase: LifeContentPhase = when {
+            orders.isEmpty() && loading -> LifeContentPhase.Loading
+            orders.isEmpty() && error != null -> LifeContentPhase.Error(error ?: "")
+            orders.isEmpty() -> LifeContentPhase.NoData
+            else -> LifeContentPhase.Ready
+        }
+        AnimatedContent(
+            targetState = phase,
+            contentKey = { it::class },
+            transitionSpec = {
+                fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
+                    fadeOut(motion.tween(PrismMotion.Fast))
+            },
+            modifier = Modifier.fillMaxSize().padding(padding),
+            label = "shower-orders-state",
+        ) { phaseState ->
         LazyColumn(
             Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .padding(horizontal = 16.dp)
                 .then(recordGroup),
         ) {
-            when {
-                orders.isEmpty() && loading -> item {
+            when (phaseState) {
+                LifeContentPhase.Loading -> item {
                     PrismSkeletonList(Modifier.fillMaxWidth(), rows = 6)
                 }
-                orders.isEmpty() && error != null -> item {
+                is LifeContentPhase.Error -> item {
                     PrismErrorState(
-                        message = error ?: "",
+                        message = phaseState.message,
                         hint = "账号未绑定或登录已失效时，到「我的 → 凭证中心」登录大白U帮",
                         onRetry = { loadNext() },
                     )
                 }
-                orders.isEmpty() -> item {
+                LifeContentPhase.NoData -> item {
                     NullStatus(
                         Icons.AutoMirrored.Rounded.ReceiptLong,
                         "暂无消费记录",
@@ -325,7 +382,7 @@ fun ShowerOrdersScreen(
                         leading = Icons.AutoMirrored.Rounded.ReceiptLong,
                         title = { it.time },
                         detail = { "${it.deviceName} · ${it.durationText.ifBlank { "时长 —" }}" },
-                        amount = { "¥ ${it.amount}" },
+                        amount = { formatLifeMoney(it.amount) },
                         // 订单号 + 时间才是唯一标识：同一订单可能有多条记录，追加后不能按位置重排。
                         key = { "${it.orderSn}·${it.time}" },
                     )
@@ -358,18 +415,19 @@ fun ShowerOrdersScreen(
             }
             item { Spacer(Modifier.height(12.dp)) }
         }
+        }
     }
 }
 
 // ---------------- 电费首页 ----------------
 
-/** 电费首页的呈现阶段：仅用于状态淡入淡出，不承载业务判断。 */
-private sealed interface ElectricPhase {
-    data object Loading : ElectricPhase
-    data class Error(val message: String) : ElectricPhase
-    data object Unbound : ElectricPhase
-    data object NoData : ElectricPhase
-    data object Ready : ElectricPhase
+/** 本文件各生活详情页的呈现阶段：仅用于状态淡入淡出，不承载业务判断。 */
+private sealed interface LifeContentPhase {
+    data object Loading : LifeContentPhase
+    data class Error(val message: String) : LifeContentPhase
+    data object Unbound : LifeContentPhase
+    data object NoData : LifeContentPhase
+    data object Ready : LifeContentPhase
 }
 
 /** 电费：余额、预计可用天数、近 7 天用量与充值引导。 */
@@ -394,8 +452,8 @@ fun ElectricScreen(
     // 是否已绑定：凭证解密是磁盘 IO，不在组合里读，由房间查询协程在 IO 上取一次。
     var bound by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    // 已有内容时刷新失败的原因：保留 Ready，只在页内标注「本次未更新」。
-    var staleNote by remember { mutableStateOf<String?>(null) }
+    // 已有内容时刷新失败：保留 Ready，由统一横幅展示原因并区分鉴权失效。
+    var staleNote by remember { mutableStateOf<UiFailure?>(null) }
     // 查询代数：房间列表与余额各自一条。点刷新/解绑后 +1 会让对应的 LaunchedEffect
     // 以新键重启，旧协程被取消，慢响应无法再写回数据。
     var roomsTick by remember { mutableIntStateOf(0) }
@@ -407,12 +465,11 @@ fun ElectricScreen(
     var result by remember { mutableStateOf<String?>(null) }
     var topUpVisible by remember { mutableStateOf(false) }
 
-    // 已有内容时刷新失败不回退成整页错误态：保留当前余额，只用 snackbar 提示；
+    // 已有内容时刷新失败不回退成整页错误态：保留当前剩余电量，只用页内提示；
     // 只有完全没有任何内容（首屏失败）才交给 PrismErrorState。
-    fun reportLoadFailure(message: String) {
+    fun reportLoadFailure(message: String, isAuth: Boolean = false) {
         if (balance != null) {
-            staleNote = message
-            messenger.error(message)
+            staleNote = UiFailure(message = message, isAuth = isAuth)
         } else {
             error = message
         }
@@ -420,6 +477,7 @@ fun ElectricScreen(
 
     /** 刷新入口：两条查询的代数一起 +1，房间与余额都强制重取。 */
     fun refresh() {
+        if (loading) return
         roomsTick += 1
         balanceTick += 1
     }
@@ -456,9 +514,9 @@ fun ElectricScreen(
         } catch (e: CancellationException) {
             throw e
         } catch (e: AppError) {
-            reportLoadFailure(e.userMessage)
+            reportLoadFailure("剩余电量加载失败：${e.userFacingMessage()}", isAuth = e is AppError.AuthExpired)
         } catch (e: Exception) {
-            reportLoadFailure("电费加载失败：${e.userFacingMessage()}")
+            reportLoadFailure("剩余电量加载失败：${e.userFacingMessage()}")
         } finally {
             roomsLoading = false
         }
@@ -486,9 +544,11 @@ fun ElectricScreen(
         } catch (e: CancellationException) {
             throw e
         } catch (e: AppError) {
-            if (currentRoom?.roomVerify == key) reportLoadFailure(e.userMessage)
+            if (currentRoom?.roomVerify == key) {
+                reportLoadFailure("剩余电量加载失败：${e.userFacingMessage()}", isAuth = e is AppError.AuthExpired)
+            }
         } catch (e: Exception) {
-            if (currentRoom?.roomVerify == key) reportLoadFailure("电量加载失败：${e.userFacingMessage()}")
+            if (currentRoom?.roomVerify == key) reportLoadFailure("剩余电量加载失败：${e.userFacingMessage()}")
         } finally {
             if (currentRoom?.roomVerify == key) balanceLoading = false
         }
@@ -497,7 +557,7 @@ fun ElectricScreen(
     if (unbindConfirm) {
         PrismAlertDialog(
             title = "解绑房间",
-            body = "解绑后将无法查看该房间的余额与用量。",
+            body = "解绑后将无法查看该房间的剩余电量与用量。",
             confirmText = "解绑", destructive = true,
             onConfirm = {
                 unbindConfirm = false
@@ -607,7 +667,9 @@ fun ElectricScreen(
         modifier = modifier,
         actions = {
             PrismRefreshButton(
-                refreshing = loading,
+                // 保留内容时由顶栏显示唯一进度，首屏只显示骨架。
+                refreshing = loading && balance != null,
+                enabled = !loading,
                 contentDescription = "刷新",
                 onClick = { refresh() },
             )
@@ -627,10 +689,14 @@ fun ElectricScreen(
             }
         },
     ) { padding ->
+        PrismRefreshContainer(
+            refreshing = loading && balance != null,
+            onRefresh = { refresh() },
+            modifier = Modifier.padding(padding),
+        ) {
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -651,16 +717,16 @@ fun ElectricScreen(
                 }
             }
 
-            val phase: ElectricPhase = when {
+            val phase: LifeContentPhase = when {
                 // L13：只有首屏（还没有任何余额）才铺骨架。已有内容时刷新保持 Ready，
-                // 进度由标题栏的刷新按钮显示，图表、指标切换和滚动位置都不会被卸载。
-                loading && balance == null -> ElectricPhase.Loading
+                // 进度由下拉容器显示，图表、指标切换和滚动位置都不会被卸载。
+                loading && balance == null -> LifeContentPhase.Loading
                 // 未绑定时优先引导去绑定（error 里记的是同一件事）。
-                !bound -> ElectricPhase.Unbound
-                // 只有「完全没有内容」的错误才切整页错误态；已有余额时错误已在页内标注 + snackbar 提示。
-                error != null && balance == null -> ElectricPhase.Error(error ?: "")
-                balance == null -> ElectricPhase.NoData
-                else -> ElectricPhase.Ready
+                !bound -> LifeContentPhase.Unbound
+                // 只有「完全没有内容」的错误才切整页错误态；已有内容时只保留页内标注。
+                error != null && balance == null -> LifeContentPhase.Error(error ?: "")
+                balance == null -> LifeContentPhase.NoData
+                else -> LifeContentPhase.Ready
             }
             AnimatedContent(
                 targetState = phase,
@@ -672,20 +738,20 @@ fun ElectricScreen(
                 label = "electric-state",
             ) { phaseState ->
             when {
-                phaseState is ElectricPhase.Loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4)
-                phaseState is ElectricPhase.Error -> PrismErrorState(
+                phaseState is LifeContentPhase.Loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4)
+                phaseState is LifeContentPhase.Error -> PrismErrorState(
                     message = phaseState.message,
                     onRetry = { refresh() },
                 )
-                phaseState is ElectricPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    NullStatus(Icons.Rounded.Bolt, "电费未绑定", subtitle = "绑定本人宿舍后查看余额与用量")
+                phaseState is LifeContentPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    NullStatus(Icons.Rounded.Bolt, "电费未绑定", subtitle = "绑定本人宿舍后查看剩余电量与用量")
                     PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.Link, null)
                         Spacer(Modifier.width(8.dp))
                         Text("绑定房间")
                     }
                 }
-                phaseState is ElectricPhase.NoData -> NullStatus(Icons.Rounded.Bolt, "暂无电量数据", subtitle = "检查房间绑定状态")
+                phaseState is LifeContentPhase.NoData -> NullStatus(Icons.Rounded.Bolt, "暂无剩余电量数据", subtitle = "检查房间绑定状态")
                 else -> {
                     val b = balance
                     if (b != null) {
@@ -708,9 +774,9 @@ fun ElectricScreen(
                     LifeServiceCard(
                         title = "剩余电量",
                         location = b.fullName.ifBlank { currentRoom?.fullName ?: "当前房间" },
-                        value = "${b.kwh} 度",
+                        value = formatElectricKwh(b.kwh),
                         detail = buildString {
-                            append("预计可用 $days 天 · 今日 ${b.todayUse.ifBlank { "—" }} 度")
+                            append("预计可用 $days 天 · 今日 ${formatElectricKwh(b.todayUse)}")
                             if (price != null && remainingValue != null) {
                                 append("\n单价 ¥${ElectricStats.formatMoney(price)}/度 · 剩余估值 ¥${ElectricStats.formatMoney(remainingValue)}")
                             } else {
@@ -720,8 +786,6 @@ fun ElectricScreen(
                         icon = Icons.Rounded.Bolt,
                         container = if (isLow) PrismStatus.warningContainer() else surfaceColorOf(SurfaceLevel.Card),
                         onContainer = if (isLow) PrismStatus.onWarningContainer() else MaterialTheme.colorScheme.onSurface,
-                        status = if (isLow) "剩余电量低于 $lowThreshold 度" else null,
-                        statusIcon = Icons.Rounded.WarningAmber,
                         modifier = Modifier.fillMaxWidth(),
                     )
 
@@ -736,25 +800,26 @@ fun ElectricScreen(
                         }
                     }
 
-                    // L13：刷新失败不清内容，但要说清「这是什么时候的数据」。
-                    // Page 上普通小字不用固定 warning 实色（浅色不足4.5:1）；状态色只作图标，正文用 onSurfaceVariant。
-                    if (staleNote != null) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                Icons.Rounded.WarningAmber,
-                                contentDescription = null,
-                                tint = PrismStatus.warning(),
-                                modifier = Modifier.size(18.dp),
+                    // C07：保留内容型失败只走统一横幅，对象说明与更新时间分两行。
+                    val balanceFailure = staleNote
+                    if (balanceFailure != null) {
+                        Column(Modifier.fillMaxWidth()) {
+                            UiFailureBanner(
+                                failure = balanceFailure.copy(
+                                    message = listOf(balanceFailure.message, formatUpdatedAt(b.fetchedAt))
+                                        .filter { it.isNotBlank() }.joinToString("\n"),
+                                ),
+                                onRetry = { refresh() },
+                                onLogin = null,
+                                modifier = Modifier.fillMaxWidth(),
                             )
-                            Text(
-                                text = "本次刷新失败，仍显示 ${TimeText.dateTime(b.fetchedAt)} 的数据",
-                                style = footnoteStyle(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
+                            // 页面没有凭证入口：与 StateContent(authAction = null) 一样只给真实重试，
+                            // 不把刷新伪装成「去登录」；鉴权标题仍由 isAuth 保留。
+                            if (balanceFailure.isAuth) {
+                                PrismTextButton(onClick = { refresh() }, modifier = Modifier.align(Alignment.End)) {
+                                    Text("重试")
+                                }
+                            }
                         }
                     } else {
                         Text(
@@ -893,6 +958,7 @@ fun ElectricScreen(
             }
             Spacer(Modifier.height(12.dp))
         }
+        }
     }
 }
 
@@ -945,15 +1011,19 @@ fun UsageDetailScreen(
     var price by remember { mutableStateOf<Double?>(null) }
     var updatedAt by remember { mutableLongStateOf(0L) }
     var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<UiFailure?>(null) }
     // 刷新代数：重试时 +1，让查询协程以新键重启并取消旧请求。
     var reloadTick by remember { mutableIntStateOf(0) }
 
     val fmt = remember { SimpleDateFormat("yyyy-MM-dd", Locale.CHINA) }
 
     // 已有内容时刷新失败不清图表：只叠加提示；只有完全没有数据才整页错误。
-    fun reportFailure(message: String) {
-        error = message
+    fun reportFailure(message: String, isAuth: Boolean = false) {
+        error = UiFailure(message = message, isAuth = isAuth)
+    }
+
+    fun refresh() {
+        if (!loading) reloadTick += 1
     }
 
     // L06：查询键 = 房间 + 区间 + 代数。键变化时 LaunchedEffect 取消旧协程，
@@ -978,7 +1048,7 @@ fun UsageDetailScreen(
             val lastVerify = settings.lastElectricRoom.first()
             // 房间列表先读落盘缓存（阻塞文件读），缓存未命中才打网络：与 isBound 一样放 IO 上取，
             // 不在主线程上读盘。
-            val rooms = withContext(Dispatchers.IO) { electric.rooms() }
+            val rooms = withContext(Dispatchers.IO) { electric.rooms(forceRefresh = tickKey > 0) }
             val selected = pickElectricRoom(
                 rooms = rooms,
                 lastVerify = requestedRoom?.takeIf { it.isNotBlank() } ?: lastVerify,
@@ -995,7 +1065,7 @@ fun UsageDetailScreen(
             val start = fmt.format(Date(System.currentTimeMillis() - rangeKey.toLong() * 24 * 3600_000))
             val loaded = electric.usageRange(selected.roomVerify, start, end)
             val unitPrice = try {
-                ElectricStats.unitPrice(electric.balance(selected.roomVerify))
+                ElectricStats.unitPrice(electric.balance(selected.roomVerify, forceRefresh = tickKey > 0))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -1013,21 +1083,40 @@ fun UsageDetailScreen(
         } catch (e: CancellationException) {
             throw e
         } catch (e: AppError) {
-            if (rangeKey == range && tickKey == reloadTick) reportFailure(e.userMessage)
+            if (rangeKey == range && tickKey == reloadTick) {
+                reportFailure("用量加载失败：${e.userFacingMessage()}", isAuth = e is AppError.AuthExpired)
+            }
         } catch (e: Exception) {
             if (rangeKey == range && tickKey == reloadTick) {
-                reportFailure("用量获取失败：${e.userFacingMessage()}")
+                reportFailure("用量加载失败：${e.userFacingMessage()}")
             }
         } finally {
             if (rangeKey == range && tickKey == reloadTick) loading = false
         }
     }
 
-    UnionScreenScaffold(title = "用量明细", onBack = onBack, modifier = modifier) { padding ->
+    val hasRangeData = usage != null && loadedRange == range
+    UnionScreenScaffold(
+        title = "用量明细",
+        onBack = onBack,
+        modifier = modifier,
+        actions = {
+            PrismRefreshButton(
+                refreshing = loading && hasRangeData,
+                enabled = !loading,
+                contentDescription = "刷新用量",
+                onClick = { refresh() },
+            )
+        },
+    ) { padding ->
+        PrismRefreshContainer(
+            refreshing = loading && hasRangeData,
+            onRefresh = { refresh() },
+            modifier = Modifier.padding(padding),
+        ) {
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1056,10 +1145,26 @@ fun UsageDetailScreen(
                     )
                 }
             }
-            val hasRangeData = usage != null && loadedRange == range
-            when {
+            val phase: LifeContentPhase = when {
+                loading && !hasRangeData -> LifeContentPhase.Loading
+                unbound -> LifeContentPhase.Unbound
+                error != null && !hasRangeData -> LifeContentPhase.Error(error?.message.orEmpty())
+                usage == null || usage!!.days.isEmpty() -> LifeContentPhase.NoData
+                else -> LifeContentPhase.Ready
+            }
+            AnimatedContent(
+                targetState = phase,
+                contentKey = { it::class },
+                transitionSpec = {
+                    fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
+                        fadeOut(motion.tween(PrismMotion.Fast))
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = "electric-usage-state",
+            ) { phaseState ->
+            when (phaseState) {
                 // 未绑定 / 一间房都没有：给绑定入口，不发空标识的用量请求。
-                unbound -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LifeContentPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     NullStatus(
                         Icons.Rounded.Bolt,
                         "电费未绑定",
@@ -1081,14 +1186,15 @@ fun UsageDetailScreen(
                 }
                 // L13：首屏或换区间（还没有该区间的数据）才铺骨架；
                 // 同区间刷新保持 Ready，图表、指标切换与「展开全部」状态都不会被卸载。
-                loading && !hasRangeData -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4)
-                error != null && !hasRangeData -> PrismErrorState(
-                    message = error ?: "",
-                    onRetry = { reloadTick += 1 },
+                LifeContentPhase.Loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4)
+                is LifeContentPhase.Error -> PrismErrorState(
+                    message = phaseState.message,
+                    onRetry = { refresh() },
                 )
-                usage == null || usage!!.days.isEmpty() -> NullStatus(Icons.Rounded.BarChart, "暂无用量数据")
-                else -> {
-                    val u = usage!!
+                LifeContentPhase.NoData -> NullStatus(Icons.Rounded.BarChart, "暂无用量数据")
+                LifeContentPhase.Ready -> {
+                    val u = usage ?: return@AnimatedContent
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     val effectiveMetric = if (price == null) "use" else metric
                     val totalUse = ElectricStats.totalUse(u.days)
                     val avg = ElectricStats.dailyAverage(u.days)
@@ -1096,17 +1202,25 @@ fun UsageDetailScreen(
                     val avgCost = ElectricStats.averageCost(u.days, price)
                     val maxDay = u.days.maxByOrNull { ElectricStats.useValue(it.use) }
 
-                    // L13：刷新失败不清内容，但要说明「这份数据是什么时候的、本次没更新」。
+                    // C07：标题由通用横幅生成，用量失败原因与成功更新时间分两行。
                     error?.let { failure ->
-                        PrismNoticeBanner(
-                            title = "刷新失败，仍显示上次结果",
-                            message = failure,
-                            tone = PrismNoticeTone.Warning,
-                            icon = Icons.Rounded.WarningAmber,
-                            actionLabel = "重试",
-                            onAction = { reloadTick += 1 },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        Column(Modifier.fillMaxWidth()) {
+                            UiFailureBanner(
+                                failure = failure.copy(
+                                    message = listOf(failure.message, formatUpdatedAt(updatedAt))
+                                        .filter { it.isNotBlank() }.joinToString("\n"),
+                                ),
+                                onRetry = { refresh() },
+                                onLogin = null,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            // 无凭证回调时只提供重试，不为「去登录」接入错误目的地。
+                            if (failure.isAuth) {
+                                PrismTextButton(onClick = { refresh() }, modifier = Modifier.align(Alignment.End)) {
+                                    Text("重试")
+                                }
+                            }
+                        }
                     }
 
                     PrismCard(
@@ -1135,7 +1249,7 @@ fun UsageDetailScreen(
                         if (maxDay != null) {
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "用量最高 ${monthDayLabel(maxDay.date)} · ${ElectricStats.formatKwh(ElectricStats.useValue(maxDay.use))} 度",
+                                "用量最高 ${monthDayLabel(maxDay.date)} · ${formatElectricKwh(maxDay.use)}",
                                 style = footnoteStyle(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1210,8 +1324,8 @@ fun UsageDetailScreen(
                                 PrismRecordEntry(
                                     title = TimeText.normalize(d.date),
                                     detail = buildString {
-                                        append("${d.use} 度")
-                                        if (d.balance.isNotBlank()) append(" · 剩余电量 ${d.balance} 度")
+                                        append(formatElectricKwh(d.use))
+                                        if (d.balance.isNotBlank()) append(" · 剩余电量 ${formatElectricKwh(d.balance)}")
                                     },
                                     amount = dayCost?.let { "¥${ElectricStats.formatMoney(it)}" },
                                 )
@@ -1221,8 +1335,11 @@ fun UsageDetailScreen(
                         }
                     }
                 }
+                }
+            }
             }
             Spacer(Modifier.height(12.dp))
+        }
         }
     }
 }

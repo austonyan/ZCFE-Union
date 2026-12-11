@@ -2,6 +2,7 @@ package com.union.campus.ui.screens.homework
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,10 +45,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -142,10 +148,10 @@ fun HomeworkScreen(
         }
         bound = true
         screen = screen.withRefreshing(true)
-        progress = if (refresh) "正在同步作业…" else ""
+        progress = ""
         scope.launch {
             try {
-                val snapshot = repo.snapshot(refresh)
+                val snapshot = repo.snapshot(refresh, onProgress = { progress = it })
                 val reason = snapshot.errors.firstOrNull()?.substringAfter("：", "")?.ifBlank { null }
                 // 只要同步拿到结果就保留完整快照：没有作业也带着通知、课程数和同步时间进 Ready，
                 // 空态由作业区与通知区各自判断；只有「完全无可展示结果且请求失败」才整页 Failed。
@@ -222,15 +228,31 @@ fun HomeworkScreen(
                     onLogin = onLogin,
                     modifier = Modifier.padding(padding),
                 )
-                s is UiState.Loading -> PrismSkeletonList(
-                    rows = 5,
-                    modifier = Modifier.padding(padding).padding(horizontal = 16.dp),
-                )
+                s is UiState.Loading -> {
+                    Column(Modifier.fillMaxSize().padding(padding)) {
+                        if (screen.refreshing && progress.isNotBlank()) {
+                            HomeworkSyncProgress(
+                                progress = progress,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                        PrismSkeletonList(
+                            rows = 5,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                }
                 s is UiState.Failed -> {
                     Column(
                         Modifier.fillMaxSize().padding(padding),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
+                        if (screen.refreshing && progress.isNotBlank()) {
+                            HomeworkSyncProgress(
+                                progress = progress,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
                         PrismErrorState(
                             message = s.message,
                             onRetry = { load(refresh = true) },
@@ -260,6 +282,21 @@ fun HomeworkScreen(
             }
         }
     }
+}
+
+/** 所有页面阶段共享的同步状态行：直接展示仓库阶段文案，不用静态提示代替真实进度。 */
+@Composable
+private fun HomeworkSyncProgress(
+    progress: String,
+    modifier: Modifier = Modifier,
+    color: Color = PrismTextRole.Secondary.color(),
+) {
+    Text(
+        text = progress,
+        style = footnoteStyle(),
+        color = color,
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 /** 未绑定：一张卡说明用途并给出绑定动作。 */
@@ -371,7 +408,7 @@ private fun HomeworkHero(
         }
         if (syncing && progress.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
-            Text(progress, style = footnoteStyle(), color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            HomeworkSyncProgress(progress = progress, color = content)
         }
     }
 }
@@ -418,7 +455,7 @@ internal fun homeworkGroups(items: List<XxtHomework>, now: Long = System.current
         "3 天内" to mutableListOf<XxtHomework>(),
         "更晚" to mutableListOf<XxtHomework>(),
         "截止未知" to mutableListOf<XxtHomework>(),
-        "已过期" to mutableListOf<XxtHomework>(),
+        "已截止" to mutableListOf<XxtHomework>(),
         "已交" to mutableListOf<XxtHomework>(),
     )
     items.forEach { item ->
@@ -426,7 +463,7 @@ internal fun homeworkGroups(items: List<XxtHomework>, now: Long = System.current
         val key = when {
             item.done -> "已交"
             item.deadlineAt <= 0L -> "截止未知"
-            remain != null && remain <= 0 -> "已过期"
+            remain != null && remain <= 0 -> "已截止"
             remain != null && remain <= 24 -> "24 小时内"
             remain != null && remain <= 72 -> "3 天内"
             else -> "更晚"
@@ -443,6 +480,12 @@ internal fun homeworkGroups(items: List<XxtHomework>, now: Long = System.current
 
 @Composable
 private fun HomeworkRow(item: XxtHomework, expanded: Boolean, onToggle: () -> Unit) {
+    val motion = rememberPrismMotion()
+    val arrowAngle by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = motion.spec(PrismMotion.springSmooth()),
+        label = "homework-arrow",
+    )
     // 倒计时在徽标与顶部概览里已经各有一份，行尾只保留“什么时候截止”，
     // 副标题只留课程名，避免 “高等数学 · 截止 11-2…” 被 ellipsis 截断。
     val remain = XxtHomeworkRules.remainHours(item.deadlineAt)
@@ -479,7 +522,7 @@ private fun HomeworkRow(item: XxtHomework, expanded: Boolean, onToggle: () -> Un
                     tint = PrismTextRole.Secondary.color(),
                     modifier = Modifier
                         .size(16.dp)
-                        .rotate(if (expanded) 180f else 0f),
+                        .rotate(arrowAngle),
                 )
             }
         },
@@ -534,29 +577,24 @@ internal fun deadlineBadgeLabel(deadlineAt: Long, remainHours: Double?, done: Bo
         deadlineAt <= 0L -> "未知"
         remainHours == null -> "未知"
         remainHours <= 0 -> "已截止"
-        minutesLeft != null && minutesLeft < 1 -> "不足1分"
-        remainHours < 1 -> "${minutesLeft}分钟"
-        remainHours < 24 -> "${remainHours.toInt()}小时"
-        else -> "${(remainHours / 24).toInt()}天"
+        minutesLeft != null && minutesLeft < 1 -> "不到 1 分钟"
+        remainHours < 1 -> "$minutesLeft 分钟"
+        remainHours < 24 -> "${remainHours.toInt()} 小时"
+        else -> "${(remainHours / 24).toInt()} 天"
     }
 }
 
-/** 徽标的读屏文案：数值单位必须和可见文字一致，并补“剩余”说明语境。 */
+/** 倒计时读屏直接复用可见标签，逐字一致；已交与未知状态保留原有说明。 */
 internal fun deadlineBadgeSpoken(deadlineAt: Long, remainHours: Double?, done: Boolean): String {
     val label = deadlineBadgeLabel(deadlineAt, remainHours, done)
     return when {
         label == "未知" -> "截止时间未知"
         label == "已交" -> "已提交"
-        label == "已截止" -> "已过截止时间"
-        label == "不足1分" -> "剩余不足 1 分钟"
-        label.endsWith("分钟") -> "剩余 ${(remainHours ?: 0.0).times(60).toInt()} 分钟"
-        label.endsWith("小时") -> "剩余 ${(remainHours ?: 0.0).toInt()} 小时"
-        label.endsWith("天") -> "剩余 ${((remainHours ?: 0.0) / 24).toInt()} 天"
         else -> label
     }
 }
 
-/** 倒计时徽标：形状固定 44dp，颜色只表达"还有多久"，与文字倒计时同一套语义。 */
+/** 倒计时徽标：宽 44dp、高至少 44dp，完整单位折行显示，颜色沿用倒计时语义。 */
 @Composable
 private fun DeadlineBadge(item: XxtHomework) {
     val remain = XxtHomeworkRules.remainHours(item.deadlineAt)
@@ -580,11 +618,16 @@ private fun DeadlineBadge(item: XxtHomework) {
         color = container,
         contentColor = content,
         modifier = Modifier
-            .size(44.dp)
+            .width(44.dp)
+            .heightIn(min = 44.dp)
             .semantics { stateDescription = deadlineBadgeSpoken(item.deadlineAt, remain, item.done) },
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(label, style = caption2Style().copy(fontWeight = FontWeight.Bold), maxLines = 1)
+        Box(modifier = Modifier.padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+            Text(
+                label,
+                style = caption2Style().copy(fontWeight = FontWeight.Bold),
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -862,6 +905,12 @@ internal fun HomeworkReadyContent(
 /** 通知行：未读标出来，正文压成一行副标题；点击展开全文，再点收起。 */
 @Composable
 private fun NoticeRow(notice: XxtNotice, expanded: Boolean, onToggle: () -> Unit) {
+    val motion = rememberPrismMotion()
+    val arrowAngle by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = motion.spec(PrismMotion.springSmooth()),
+        label = "homework-notice-arrow",
+    )
     PrismRow(
         title = notice.title,
         subtitle = listOfNotNull(
@@ -888,7 +937,7 @@ private fun NoticeRow(notice: XxtNotice, expanded: Boolean, onToggle: () -> Unit
                     tint = PrismTextRole.Secondary.color(),
                     modifier = Modifier
                         .size(16.dp)
-                        .rotate(if (expanded) 180f else 0f),
+                        .rotate(arrowAngle),
                 )
             }
         },

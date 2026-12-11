@@ -80,7 +80,7 @@ class AppVisualAuditTest {
                                 .fetchSemanticsNodes().isNotEmpty()
                         }
                     } else {
-                        val heading = if (label == "课表") "课程表" else label
+                        val heading = label
                         composeRule.waitUntil(15_000) {
                             composeRule.onAllNodes(hasText(heading)).fetchSemanticsNodes().size >=
                                 if (heading == label) 2 else 1

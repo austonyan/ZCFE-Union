@@ -1,6 +1,7 @@
 package com.union.campus.ui.screens.study
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -97,6 +98,7 @@ import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.metricSmallStyle
+import com.union.campus.ui.prism.prismFocusRing
 import com.union.campus.ui.prism.prismPressScale
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.rememberPrismMotion
@@ -186,7 +188,7 @@ fun GradesScreen(
             val cached = entities.read(cacheKey, GradesData.serializer())
             if ("$semesterDm/${effective}" == requestKey) {
                 state = cached?.let { UiState.Ready(it.data, it.updatedAt) }
-                    ?: UiState.Empty("到「我的 → 凭证中心」登录教务")
+                    ?: UiState.Empty("我的 → 凭证中心")
             }
             return if (cached != null) GradesLoadSource.Cache else GradesLoadSource.None
         }
@@ -262,15 +264,15 @@ fun GradesScreen(
                 when {
                     // 未登录但有缓存：不冒充“已刷新”。
                     source == GradesLoadSource.Cache && !jw.isBound() ->
-                        messenger.info("登录教务后才能同步成绩")
+                        messenger.info("登录教务后才能刷新成绩")
                     // 保留快照的失败已由横幅说明、整页失败已由错误态展示，不再发同义 Toast 双写。
                     else -> when (val current = state) {
                         is UiState.Failed -> Unit
                         is UiState.Ready ->
-                            if (current.failedMessage == null) messenger.success("成绩已刷新")
-                        // 空态也要有反馈：未登录说清楚原因，已登录说明这门课还没出分。
+                            if (current.failedMessage == null) messenger.success("已刷新")
+                        // 空态也保留刷新反馈：未登录说明原因，已登录统一结论。
                         is UiState.Empty -> messenger.info(
-                            if (jw.isBound()) "已刷新，暂无成绩" else "登录教务后才能同步成绩",
+                            if (jw.isBound()) "已刷新" else "登录教务后才能刷新成绩",
                         )
                         else -> Unit
                     }
@@ -340,7 +342,16 @@ fun GradesScreen(
                 icon = Icons.Outlined.Share,
                 contentDescription = "复制成绩",
                 enabled = !data?.grades.isNullOrEmpty(),
-                onClick = { /* 分享：生成脱敏成绩卡片文本 */ launchUi { shareGrades(summary, data) } },
+                onClick = {
+                    launchUi {
+                        when (shareGrades(summary, data)) {
+                            GradeShareFailure.ClipboardUnavailable ->
+                                messenger.error("复制失败，系统剪贴板不可用")
+                            GradeShareFailure.CopyFailed -> messenger.error("复制失败，可重试")
+                            null -> Unit
+                        }
+                    }
+                },
             )
         },
     ) { padding ->
@@ -355,6 +366,7 @@ fun GradesScreen(
             SemesterRow(
                 semesterName = semesterName,
                 effective = effective,
+                pickerOpen = sheetOpen,
                 onPickSemester = { if (semesters.isNotEmpty()) sheetOpen = true },
                 // 只改口径状态：对外请求统一由 LaunchedEffect(semesterDm, effective) 触发一次，
                 // 避免回调里再 load() 造成的同一份成绩并发加载。
@@ -457,9 +469,16 @@ fun GradesScreen(
 private fun SemesterRow(
     semesterName: String,
     effective: Boolean,
+    pickerOpen: Boolean,
     onPickSemester: () -> Unit,
     onToggleMode: () -> Unit,
 ) {
+    val motion = rememberPrismMotion()
+    val arrowAngle by animateFloatAsState(
+        targetValue = if (pickerOpen) 180f else 0f,
+        animationSpec = motion.spec(PrismMotion.springSmooth<Float>()),
+        label = "grades-semester-arrow",
+    )
     Column(
         Modifier
             .fillMaxWidth()
@@ -472,6 +491,7 @@ private fun SemesterRow(
                 .fillMaxWidth()
                 .clip(prismShape(PrismCorner.Sm))
                 .prismPressScale(interaction)
+                .prismFocusRing(interaction, RoundedCornerShape(6.dp))
                 .clickable(
                     interactionSource = interaction,
                     indication = LocalIndication.current,
@@ -495,7 +515,7 @@ private fun SemesterRow(
                 Icons.Rounded.ArrowDropDown,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(20.dp).rotate(arrowAngle),
             )
         }
         PrismSegmented(
@@ -507,7 +527,7 @@ private fun SemesterRow(
 }
 
 /**
- * 搜索与及格/挂科筛选。筛选只影响课程列表，绩点尺与学分账本仍描述整个学期。
+ * 搜索与成绩档位筛选。筛选只影响课程列表，绩点尺与学分账本仍描述整个学期。
  */
 @Composable
 private fun GradesFilterBar(
@@ -600,6 +620,12 @@ private fun GradesContent(
     }
     groupGrades(visibleGrades).forEach { (title, grades) ->
         val expanded = title !in collapsedGroups
+        val interaction = remember { MutableInteractionSource() }
+        val arrowAngle by animateFloatAsState(
+            targetValue = if (expanded) 0f else -90f,
+            animationSpec = motion.spec(PrismMotion.springSmooth<Float>()),
+            label = "grades-group-arrow",
+        )
         Column(
             Modifier
                 .fillMaxWidth()
@@ -624,17 +650,22 @@ private fun GradesContent(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .size(18.dp)
-                                .rotate(if (expanded) 0f else -90f),
+                                .rotate(arrowAngle),
                         )
                     }
                 },
-                modifier = Modifier.clickable(
-                    role = Role.Button,
-                    onClickLabel = if (expanded) "收起分段" else "展开分段",
-                    onClick = {
-                        collapsedGroups = if (expanded) collapsedGroups + title else collapsedGroups - title
-                    },
-                ),
+                modifier = Modifier
+                    .prismPressScale(interaction)
+                    .prismFocusRing(interaction, RoundedCornerShape(6.dp))
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                        onClickLabel = if (expanded) "收起分段" else "展开分段",
+                        onClick = {
+                            collapsedGroups = if (expanded) collapsedGroups + title else collapsedGroups - title
+                        },
+                    ),
             )
             if (expanded) {
                 PrismGroupedList {
@@ -710,6 +741,7 @@ private fun GradeRow(grade: Grade, makeup: Boolean, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .prismPressScale(interaction)
+            .prismFocusRing(interaction, RoundedCornerShape(6.dp))
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
@@ -850,11 +882,11 @@ private val DistributionBands = listOf(
     GradeBand.Fail,
 )
 
-/** 筛选口径：全部 / 及格（不含缺考等无法判定的）/ 挂科。 */
+/** 筛选口径：全部 / 及格（不含缺考等无法判定的）/ 不及格。 */
 private enum class GradeScoreFilter(val label: String) {
     All("全部"),
     Passed("及格"),
-    Failed("挂科"),
+    Failed("不及格"),
 }
 
 /**
@@ -909,9 +941,9 @@ private val SemesterListSaver = listSaver<List<Semester>, String>(
     },
 )
 
-private val CategoryOrder = listOf("必修", "选修", "通识", "其他")
+private val CategoryOrder = listOf("必修", "选修", "通识")
 
-/** 按课程类别分组：必修 → 选修 → 通识 → 其他；类别全空时退回单组「全部课程」。 */
+/** 按课程类别分组：必修 → 选修 → 通识；类别全空时退回单组「全部课程」。 */
 private fun groupGrades(grades: List<Grade>): List<Pair<String, List<Grade>>> {
     if (grades.all { it.category.isBlank() }) {
         return listOf("全部课程" to sortGrades(grades))
@@ -927,7 +959,9 @@ private fun groupGrades(grades: List<Grade>): List<Pair<String, List<Grade>>> {
 }
 
 private fun categoryGroupOf(category: String): String =
-    // 教务只有「公共课/任选课」算选修，其余（必修/限选/公共/专业课）统一算必修。
+    // 仓内无真实类别样本，仅识别「通识」子串，不推断别名；其余历史口径不变。
+    if (category.contains("通识")) "通识" else
+    // 历史口径：任选→选修，其余（必修/限选/公共/专业课）→必修。
     if (category.contains("任选")) "选修" else "必修"
 
 /** 组内排序：分数降序，同分按学分降序，无法识别的成绩落底。 */
@@ -961,21 +995,35 @@ private fun gradeSubtitle(grade: Grade, band: GradeBand): String = buildList {
 private fun formatCredits(value: Double): String =
     String.format(Locale.ROOT, "%.1f", value).removeSuffix(".0")
 
-private suspend fun shareGrades(summary: GpaSummary?, data: GradesData?) {
-    if (data == null) return
+private enum class GradeShareFailure {
+    ClipboardUnavailable,
+    CopyFailed,
+}
+
+private suspend fun shareGrades(summary: GpaSummary?, data: GradesData?): GradeShareFailure? {
+    if (data == null) return null
     val text = buildString {
         appendLine("学期成绩（学号已隐藏）")
         appendLine("汇总绩点 ${summary?.gpa ?: "—"} · 加权平均 ${summary?.weightedAverage ?: "—"}")
         data.grades.forEach { appendLine("${it.courseName}：${it.score} · ${it.credits} 学分") }
         appendLine("— 来自 郑财校园")
     }
-    shareText(text)
+    return copyText(text)
 }
 
-suspend fun shareText(text: String) {
+private suspend fun copyText(text: String): GradeShareFailure? =
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-        // 通过剪贴板分享（跨应用分享 intent 需 Activity 上下文，MVP 用剪贴板 + 系统分享入口）
+        // 本轮沿用剪贴板，只补失败反馈；分享图标与系统分享入口留待产品定义。
         val clipboard = com.union.campus.UnionApplicationHolder.clipboard
-        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("union", text))
+            ?: return@withContext GradeShareFailure.ClipboardUnavailable
+        runCatching {
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("union", text))
+        }.fold(
+            onSuccess = { null },
+            onFailure = { GradeShareFailure.CopyFailed },
+        )
     }
+
+suspend fun shareText(text: String) {
+    copyText(text)
 }

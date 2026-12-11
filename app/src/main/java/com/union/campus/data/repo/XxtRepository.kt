@@ -151,18 +151,22 @@ class XxtRepository constructor(
 
     fun cached(): XxtHomeworkSnapshot? = store.read(KEY_SNAPSHOT, XxtHomeworkSnapshot.serializer())?.data
 
-    /** 有缓存先用缓存（页面首次进入不空窗）；refresh=true 强制拉取。 */
-    suspend fun snapshot(refresh: Boolean = false): XxtHomeworkSnapshot {
+    /** 有缓存先用缓存（页面首次进入不空窗）；refresh=true 强制拉取，同步时透传阶段进度。 */
+    suspend fun snapshot(
+        refresh: Boolean = false,
+        onProgress: (String) -> Unit = {},
+    ): XxtHomeworkSnapshot {
         val entry = store.read(KEY_SNAPSHOT, XxtHomeworkSnapshot.serializer())
         if (!refresh && entry != null &&
             System.currentTimeMillis() - entry.updatedAt < CacheTtl.XXT_HOMEWORK
         ) {
             return entry.data
         }
-        return sync()
+        return sync(onProgress)
     }
 
     suspend fun sync(onProgress: (String) -> Unit = {}): XxtHomeworkSnapshot {
+        onProgress("正在检查学习通登录状态…")
         ensureLogin()
         val now = System.currentTimeMillis()
         val previous = cached()
@@ -215,6 +219,7 @@ class XxtRepository constructor(
         }
 
         fillDetails(items, now, onProgress, errors)
+        onProgress("正在同步学习通通知…")
         val notices = syncNotices(previous, errors)
 
         val snapshot = XxtHomeworkSnapshot(

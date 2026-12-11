@@ -143,7 +143,7 @@ internal fun ClassroomLegend(
     ) {
         if (showFree) LegendItem(ClassroomCellState.Free, "空闲")
         if (showOccupied) LegendItem(ClassroomCellState.Occupied, "有课")
-        if (showMine) LegendItem(ClassroomCellState.Mine, "我有课")
+        if (showMine) LegendItem(ClassroomCellState.Mine, "我的课")
     }
 }
 
@@ -526,9 +526,9 @@ internal fun FilteredEmptyState(onClear: () -> Unit) {
         NullStatus(
             icon = Icons.Rounded.MeetingRoom,
             title = "暂无符合条件的教室",
-            subtitle = "调整节次或更换教学楼",
+            subtitle = ClassroomEmptySubtitle,
         )
-        PrismButton(filled = false, onClick = onClear) { Text("清空筛选") }
+        PrismButton(filled = false, onClick = onClear) { Text("清除筛选") }
     }
 }
 
@@ -542,11 +542,13 @@ internal fun NoClassroomsState(
     ) {
         NullStatus(
             icon = Icons.Rounded.CalendarMonth,
-            title = if (allBuildings) "所选教学楼暂无教室数据" else "该教学楼暂无教室数据",
-            subtitle = "请更换日期或教学楼",
+            title = if (allBuildings) "暂无教室数据" else "该教学楼暂无教室数据",
+            subtitle = ClassroomEmptySubtitle,
         )
     }
 }
+
+private const val ClassroomEmptySubtitle = "更换日期、节次或教学楼"
 
 @Composable
 internal fun AllFreeCard(

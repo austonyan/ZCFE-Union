@@ -55,6 +55,7 @@ import com.union.campus.domain.ShowerBuilding
 import com.union.campus.domain.ShowerDevice
 import com.union.campus.domain.ShowerOrg
 import com.union.campus.domain.ShowerReservation
+import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismActionRow
@@ -80,6 +81,41 @@ import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.withAlpha
+import java.util.Locale
+
+internal const val SHOWER_STATUS_IDLE = "空闲"
+internal const val SHOWER_STATUS_IN_USE = "使用中"
+internal const val SHOWER_STATUS_RESERVED = "已预约"
+internal const val SHOWER_STATUS_FAULT = "故障"
+
+internal const val SHOWER_RESERVATION_EXPIRED_MESSAGE =
+    "预约已超时，已尝试取消，请稍后查看预约状态"
+private const val SHOWER_START_FAILURE_TEMPLATE =
+    "启动失败：%s。请确认设备与预约状态后再操作"
+private const val SHOWER_RESERVATION_CONFIRM_TEMPLATE =
+    "设备 %s · %s %s\n请在倒计时内启动，超时会尝试取消。"
+
+internal fun showerDeviceStatusText(state: Int): String = when (state) {
+    0 -> SHOWER_STATUS_IDLE
+    1 -> SHOWER_STATUS_IN_USE
+    2 -> SHOWER_STATUS_RESERVED
+    else -> SHOWER_STATUS_FAULT
+}
+
+internal fun showerStartFailureMessage(detail: String): String =
+    String.format(Locale.ROOT, SHOWER_START_FAILURE_TEMPLATE, detail)
+
+internal fun showerReservationConfirmBody(
+    deviceName: String,
+    buildingName: String,
+    areaName: String,
+): String = String.format(
+    Locale.ROOT,
+    SHOWER_RESERVATION_CONFIRM_TEMPLATE,
+    deviceName,
+    buildingName,
+    areaName.ifBlank { "当前区域" },
+)
 
 internal fun buildingLabel(name: String): String {
     val n = name.trim()
@@ -194,11 +230,7 @@ internal fun ShowerLocationSheet(
                 )
                 else -> if (areas.isEmpty()) {
                     // 加载中显示骨架/加载文案，不把"还没回来"误报成"暂无可选项"。
-                    if (loading) LocationLoading() else Text(
-                        "暂无可选项",
-                        style = footnoteStyle(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    if (loading) LocationLoading() else LocationEmpty()
                 } else {
                     PrismGroupedList {
                         areas.forEach { area ->
@@ -228,11 +260,7 @@ private fun LocationOptionList(
         if (loading) {
             LocationLoading()
         } else {
-            Text(
-                "暂无可选项",
-                style = footnoteStyle(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            LocationEmpty()
         }
         return
     }
@@ -245,6 +273,16 @@ private fun LocationOptionList(
             )
         }
     }
+}
+
+/** 位置级联没有可选项时统一使用带图标的空态，避免与加载文本混用。 */
+@Composable
+private fun LocationEmpty() {
+    NullStatus(
+        Icons.Rounded.Shower,
+        "暂无可选项",
+        subtitle = "切换位置或稍后重试",
+    )
 }
 
 /** 选项列表加载态：小环 + 文案，替代会误导的空态「暂无可选项」。 */
@@ -317,8 +355,8 @@ private fun SelectorRow(
     }
 }
 /**
- * 设备与统计标签共用主题三态色：空闲 = 主色、预约 = 次色、洗浴中 = 第三色。
- * 故障/维护使用错误色，与正常洗浴状态区分。
+ * 设备与统计标签共用主题四态色：空闲 = 主色、已预约 = 次色、使用中 = 第三色。
+ * 故障使用错误色，与正常设备状态区分。
  */
 @Composable
 internal fun deviceStatusColors(state: Int, reservedByMe: Boolean): Triple<Color, Color, ImageVector> = when {
@@ -354,13 +392,8 @@ internal fun DeviceCard(
     val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
     val (targetBadgeBg, targetBadgeTint, statusIcon) = deviceStatusColors(device.state, reservedByMe)
-    // 卡片只保留三态：空闲 / 预约 / 洗浴。计时与剩余时间等细节留在设备详情页。
-    val statusText = when {
-        reservedByMe || device.state == 2 -> "预约"
-        device.state == 0 -> "空闲"
-        device.state == 1 -> "洗浴"
-        else -> "故障"
-    }
+    // 卡片与详情共用四词设备状态；计时与剩余时间等细节留在设备详情页。
+    val statusText = showerDeviceStatusText(if (reservedByMe) 2 else device.state)
     val bg by animateColorAsState(
         targetValue = targetBadgeBg,
         animationSpec = motion.tween(PrismMotion.Standard),

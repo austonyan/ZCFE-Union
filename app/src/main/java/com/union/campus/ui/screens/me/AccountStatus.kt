@@ -87,7 +87,7 @@ internal fun accountStatusText(
         "登录已失效"
     }
     AccountCheckUi.Unavailable -> if (style == AccountStatusStyle.Full) {
-        detail?.takeIf { it.isNotBlank() } ?: "网络或服务暂不可用，稍后重试"
+        detail?.takeIf { it.isNotBlank() } ?: "网络或服务暂不可用，请稍后重试"
     } else {
         "暂不可用"
     }
@@ -124,18 +124,16 @@ internal data class AccountCheckToast(val text: String, val tone: PrismMessageTo
 
 /**
  * 把一次体检结果转成轻提示：四条结论固定为「全未绑定 / 有可处理失败 / 全正常 / 其余」，
- * 语气也随之固定。我的页与凭证中心共用这一份逻辑，只有「全未绑定」那句文案不同，
- * 由 [unboundHint] 传入。
+ * 语气也随之固定。我的页与凭证中心共用同一条全未绑定提示文案。
  */
 internal fun accountCheckToastMessage(
     results: List<Pair<AccountPlatform, AccountCheck>>,
-    unboundHint: String,
 ): AccountCheckToast {
     val failures = results.filterNot { it.second.isOk }
     val actionable = failures.filter { it.second.state != AccountCheckState.UNBOUND }
     return when {
         results.all { it.second.state == AccountCheckState.UNBOUND } ->
-            AccountCheckToast(unboundHint, PrismMessageTone.Info)
+            AccountCheckToast("还没有绑定平台账号，去凭证中心登录", PrismMessageTone.Info)
         actionable.isNotEmpty() ->
             AccountCheckToast(accountCheckSummary(actionable), PrismMessageTone.Warning)
         failures.isEmpty() ->

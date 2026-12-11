@@ -205,7 +205,7 @@ fun CredentialsCenterScreen(
             UnionNotifications.shouldRequestPostNotificationPermission(context)
         ) {
             // 文案说明为什么要通知：上课、作业提醒依赖系统通知。
-            messenger.info("开启通知权限后，上课与作业提醒才能送达。")
+            messenger.info("开启通知权限后，上课与作业提醒才能送达")
             UnionNotifications.requestPostNotificationPermissionOnce(context)
         }
     }
@@ -303,7 +303,7 @@ fun CredentialsCenterScreen(
                             } else {
                                 PrismTextButton(onClick = {
                                     health.check(scope) { results ->
-                                        val toast = accountCheckToastMessage(results, "还没有绑定平台账号")
+                                        val toast = accountCheckToastMessage(results)
                                         messenger.show(toast.text, toast.tone)
                                     }
                                 }, enabled = !health.checking) {
@@ -490,6 +490,11 @@ private fun CheckResultTrailing(state: AccountCheckUi, bound: Boolean, detail: S
             PrismStatus.warning(),
             text,
         )
+        AccountCheckUi.Checking -> Row(verticalAlignment = Alignment.CenterVertically) {
+            PrismLoadingIndicator(size = 12.dp)
+            Spacer(Modifier.width(6.dp))
+            Text("检查中", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         else -> Text(text, style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -1,5 +1,6 @@
 package com.union.campus.ui.screens.onboarding
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
@@ -47,7 +50,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.maskAccount
-import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.BindWizardNode
 import com.union.campus.domain.ElectricRoom
@@ -62,6 +64,7 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismMessageTone
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
@@ -75,6 +78,7 @@ import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.prismRecordGroup
 import com.union.campus.ui.prism.prismRecordItems
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.surfaceColorOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -101,8 +105,8 @@ private sealed interface BindLevelState {
     /** 请求成功但确实没有选项。 */
     data object Empty : BindLevelState
 
-    /** 请求失败：保留可读原因，并让这一级自己可以重试。 */
-    data class Failed(val message: String) : BindLevelState
+    /** 请求失败：让这一级自己可以重试，具体原因统一显示在页面错误条。 */
+    data object Failed : BindLevelState
 }
 
 /** 当前这一级的选项；只有 Ready 才有内容。 */
@@ -131,10 +135,17 @@ fun BindElectricScreen(
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val messenger = LocalPrismMessenger.current
+    val motion = rememberPrismMotion()
+    val accountFocus = remember { FocusRequester() }
 
     var account by rememberSaveable { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var requestError by rememberSaveable { mutableStateOf<String?>(null) }
+    var accountError by rememberSaveable { mutableStateOf<String?>(null) }
+    var zoneError by rememberSaveable { mutableStateOf<String?>(null) }
+    var buildError by rememberSaveable { mutableStateOf<String?>(null) }
+    var floorError by rememberSaveable { mutableStateOf<String?>(null) }
+    var roomError by rememberSaveable { mutableStateOf<String?>(null) }
     var helpVisible by rememberSaveable { mutableStateOf(false) }
     var confirmBind by remember { mutableStateOf(false) }
 
@@ -179,6 +190,9 @@ fun BindElectricScreen(
                 build = null
                 floor = null
                 room = null
+                buildError = null
+                floorError = null
+                roomError = null
                 buildState = BindLevelState.Idle
                 floorState = BindLevelState.Idle
                 roomState = BindLevelState.Idle
@@ -186,11 +200,14 @@ fun BindElectricScreen(
             BindPick.Build -> {
                 floor = null
                 room = null
+                floorError = null
+                roomError = null
                 floorState = BindLevelState.Idle
                 roomState = BindLevelState.Idle
             }
             BindPick.Floor -> {
                 room = null
+                roomError = null
                 roomState = BindLevelState.Idle
             }
             BindPick.Room -> Unit
@@ -219,6 +236,7 @@ fun BindElectricScreen(
         val a = account.trim()
         boundRooms = emptyList()
         boundFailed = null
+        requestError = null
         boundLoading = a.length >= 6
         if (a.length < 6) {
             return@LaunchedEffect
@@ -229,8 +247,9 @@ fun BindElectricScreen(
             boundRooms = electric.boundRooms(a)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            boundFailed = e.userFacingMessage()
+        } catch (_: Exception) {
+            boundFailed = "已绑定房间查询失败，请稍后重试"
+            requestError = boundFailed
         } finally {
             boundLoading = false
         }
@@ -243,6 +262,7 @@ fun BindElectricScreen(
             return@LaunchedEffect
         }
         zoneState = BindLevelState.Loading
+        requestError = null
         try {
             val options = electric.zones()
             zoneState = if (options.isEmpty()) BindLevelState.Empty else BindLevelState.Ready(options)
@@ -250,8 +270,9 @@ fun BindElectricScreen(
             if (zone != null && options.none { it.id == zone?.id }) zone = null
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            zoneState = BindLevelState.Failed(e.userFacingMessage())
+        } catch (_: Exception) {
+            zoneState = BindLevelState.Failed
+            requestError = "园区加载失败，请稍后重试"
         }
     }
 
@@ -264,14 +285,16 @@ fun BindElectricScreen(
             return@LaunchedEffect
         }
         buildState = BindLevelState.Loading
+        requestError = null
         try {
             val options = electric.builds(z.id)
             buildState = if (options.isEmpty()) BindLevelState.Empty else BindLevelState.Ready(options)
             if (build != null && options.none { it.id == build?.id }) build = null
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            buildState = BindLevelState.Failed(e.userFacingMessage())
+        } catch (_: Exception) {
+            buildState = BindLevelState.Failed
+            requestError = "楼栋加载失败，请稍后重试"
         }
     }
 
@@ -283,14 +306,16 @@ fun BindElectricScreen(
             return@LaunchedEffect
         }
         floorState = BindLevelState.Loading
+        requestError = null
         try {
             val options = electric.floors(b.id)
             floorState = if (options.isEmpty()) BindLevelState.Empty else BindLevelState.Ready(options)
             if (floor != null && options.none { it.id == floor?.id }) floor = null
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            floorState = BindLevelState.Failed(e.userFacingMessage())
+        } catch (_: Exception) {
+            floorState = BindLevelState.Failed
+            requestError = "楼层加载失败，请稍后重试"
         }
     }
 
@@ -302,22 +327,24 @@ fun BindElectricScreen(
             return@LaunchedEffect
         }
         roomState = BindLevelState.Loading
+        requestError = null
         try {
             val options = electric.roomNums(f.id)
             roomState = if (options.isEmpty()) BindLevelState.Empty else BindLevelState.Ready(options)
             if (room != null && options.none { it.id == room?.id }) room = null
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            roomState = BindLevelState.Failed(e.userFacingMessage())
+        } catch (_: Exception) {
+            roomState = BindLevelState.Failed
+            requestError = "房间加载失败，请稍后重试"
         }
     }
 
     fun chooseBoundRoom(bound: ElectricRoom) {
         if (loading || boundLoading) return
-        if (account.isBlank()) { error = "请输入学号"; return }
+        if (account.isBlank()) { accountError = "请输入学号"; accountFocus.requestFocus(); return }
         loading = true
-        error = null
+        requestError = null
         focusManager.clearFocus()
         scope.launch {
             try {
@@ -327,9 +354,9 @@ fun BindElectricScreen(
                 onNext()
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 messenger.feedback(PrismMessageTone.Error)
-                error = "选择房间失败：${e.userFacingMessage()}"
+                requestError = "选择房间失败，请稍后重试"
             } finally {
                 loading = false
             }
@@ -338,21 +365,30 @@ fun BindElectricScreen(
 
     fun doBind() {
         if (loading || boundLoading) return
-        val z = zone ?: run { error = "请选择园区"; return }
-        val b = build ?: run { error = "请选择楼栋"; return }
-        val f = floor ?: run { error = "请选择楼层"; return }
-        val r = room ?: run { error = "请选择房间"; return }
-        if (account.isBlank()) { error = "请输入学号"; return }
+        requestError = null
+        accountError = if (account.isBlank()) "请输入学号" else null
+        zoneError = if (zone == null) "请选择园区" else null
+        buildError = if (build == null) "请选择楼栋" else null
+        floorError = if (floor == null) "请选择楼层" else null
+        roomError = if (room == null) "请选择房间" else null
+        if (accountError != null || zoneError != null || buildError != null || floorError != null || roomError != null) {
+            if (accountError != null) accountFocus.requestFocus()
+            return
+        }
+        val z = zone ?: return
+        val b = build ?: return
+        val f = floor ?: return
+        val r = room ?: return
         // 已在绑定列表中：不重复写上游，直接引导用户选择
         val duplicate = boundRooms.any { bound ->
             bound.fullName.contains(r.name) || (r.id.isNotBlank() && bound.roomVerify.contains(r.id))
         }
         if (duplicate) {
-            error = "房间已绑定，请在上方选择「使用」"
+            roomError = "房间已绑定，请在上方选择「使用」"
             return
         }
         loading = true
-        error = null
+        requestError = null
         focusManager.clearFocus()
         scope.launch {
             try {
@@ -371,10 +407,10 @@ fun BindElectricScreen(
                 throw e
             } catch (e: AppError) {
                 messenger.feedback(PrismMessageTone.Error)
-                error = e.userMessage
-            } catch (e: Exception) {
+                requestError = e.userMessage
+            } catch (_: Exception) {
                 messenger.feedback(PrismMessageTone.Error)
-                error = "绑定失败：${e.userFacingMessage()}"
+                requestError = "绑定失败，请稍后重试"
             } finally {
                 loading = false
             }
@@ -419,11 +455,23 @@ fun BindElectricScreen(
             }
         }
         // 用户刚补齐的就是这条提示对应的选择：不清掉的话「请选择园区」会留在已经选好的表单上。
-        error = null
+        requestError = null
+        when (level) {
+            BindPick.Zone -> zoneError = null
+            BindPick.Build -> buildError = null
+            BindPick.Floor -> floorError = null
+            BindPick.Room -> roomError = null
+        }
         focusManager.clearFocus()
     }
 
     fun openPicker(level: BindPick) {
+        when (level) {
+            BindPick.Zone -> zoneError = null
+            BindPick.Build -> buildError = null
+            BindPick.Floor -> floorError = null
+            BindPick.Room -> roomError = null
+        }
         pickLevel = level
         pickerVisible = true
     }
@@ -486,7 +534,7 @@ fun BindElectricScreen(
         }
         // 当前层级可选项（状态机 Ready 才有内容，其余为空列表）。
         val options = state.options
-val onRetry = when (level) {
+        val onRetry = when (level) {
             BindPick.Zone -> retryZone
             BindPick.Build -> retryBuild
             BindPick.Floor -> retryFloor
@@ -505,32 +553,44 @@ val onRetry = when (level) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(title, style = pageTitleStyle())
-                // 选项可能上百条（楼栋/房间）：交给 LazyColumn 逐项组合，
-                // 不再一次 map 成整表、也不外套 verticalScroll。
-                LazyColumn(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .prismRecordGroup(count = options.size, selectable = true),
+                Box(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
                 ) {
-prismRecordItems(
-                        items = options,
-                        leading = icon,
-                        title = { it.name },
-                        selected = { it.id == selectedId },
-                        key = { it.id },
-                        onItemClick = { node ->
-                            selectNode(level, node.id)
-                            closePicker()
-                        },
-                    )
+                    when (state) {
+                        BindLevelState.Loading -> BindSheetHint("${title.removePrefix("选择")}加载中…")
+                        BindLevelState.Empty -> BindSheetHint("暂无可选${title.removePrefix("选择")}")
+                        BindLevelState.Idle -> BindSheetHint("请先完成前置选择")
+                        BindLevelState.Failed -> BindSheetFailure("加载失败，请稍后重试", onRetry)
+                        is BindLevelState.Ready -> {
+                            // 选项可能上百条（楼栋/房间）：交给 LazyColumn 逐项组合，
+                            // 不再一次 map 成整表、也不外套 verticalScroll。
+                            LazyColumn(
+                                Modifier
+                                    .fillMaxSize()
+                                    .prismRecordGroup(count = options.size, selectable = true),
+                            ) {
+                                prismRecordItems(
+                                    items = options,
+                                    leading = icon,
+                                    title = { it.name },
+                                    selected = { it.id == selectedId },
+                                    key = { it.id },
+                                    onItemClick = { node ->
+                                        selectNode(level, node.id)
+                                        closePicker()
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 
     UnionScreenScaffold(
-        title = "完美校园电费",
+        title = "绑定电费",
         onBack = guardedBack,
         actions = {
             PrismIconButton(
@@ -557,23 +617,33 @@ prismRecordItems(
                 )
             }
             OnboardingIntro(
-                title = "绑定宿舍电费",
+                title = "绑定电费",
                 description = "用本人学号选择宿舍房间；已绑定的房间直接选「使用」。",
                 icon = Icons.Rounded.MeetingRoom,
             )
 
-// 分区标题与间距统一交给 PrismSection，不再手写 titleMedium / top padding。
-            PrismSection(title = "完美校园账号") {
+            PrismSection(
+                title = "完美校园账号",
+                modifier = Modifier.animateContentSize(motion.tween(PrismMotion.Quick)),
+            ) {
                 PrismTextField(
                     value = account,
                     onValueChange = {
                         account = it
                         boundRooms = emptyList()
                         boundLoading = it.trim().length >= 6
-                        error = null
+                        accountError = null
+                        zoneError = null
+                        buildError = null
+                        floorError = null
+                        roomError = null
+                        requestError = null
                     },
                     label = "学号",
+                    modifier = Modifier.focusRequester(accountFocus),
                     enabled = !loading,
+                    isError = accountError != null,
+                    errorText = accountError,
                     leadingIcon = Icons.Rounded.Person,
                     supportingText = if (jwStudentNo.isNotBlank() && account.trim() == jwStudentNo) "已填入教务学号 ${maskAccount(jwStudentNo)}，请核对" else null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
@@ -585,19 +655,10 @@ prismRecordItems(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else if (boundFailed != null) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            "已绑定房间查询失败：$boundFailed",
-                            style = footnoteStyle(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
+                    boundFailed?.let { OnboardingError(it) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         PrismTextButton(onClick = { boundRequest++ }, enabled = !loading) {
-                            Text("重试", maxLines = 1)
+                            Text("重试查询已绑定房间", maxLines = 1)
                         }
                     }
                 } else if (boundRooms.isNotEmpty()) {
@@ -640,7 +701,7 @@ prismRecordItems(
                     }
                 }
             }
-PrismSection(title = "选择本人房间") {
+            PrismSection(title = "选择本人房间") {
                 PrismGroupedList {
                     BindLevelRow(
                         label = "园区",
@@ -650,6 +711,7 @@ PrismSection(title = "选择本人房间") {
                         loadingText = "园区加载中…",
                         emptyText = "暂无可选园区",
                         prerequisiteText = "输入学号后自动加载",
+                        errorText = zoneError,
                         icon = Icons.Rounded.LocationOn,
                         enabled = !loading,
                         onRetry = retryZone,
@@ -663,6 +725,7 @@ PrismSection(title = "选择本人房间") {
                         loadingText = "楼栋加载中…",
                         emptyText = "暂无可选楼栋",
                         prerequisiteText = "请先选择园区",
+                        errorText = buildError,
                         icon = Icons.Rounded.Apartment,
                         enabled = !loading,
                         onRetry = retryBuild,
@@ -676,6 +739,7 @@ PrismSection(title = "选择本人房间") {
                         loadingText = "楼层加载中…",
                         emptyText = "暂无可选楼层",
                         prerequisiteText = "请先选择楼栋",
+                        errorText = floorError,
                         icon = Icons.Rounded.Apartment,
                         enabled = !loading,
                         onRetry = retryFloor,
@@ -689,6 +753,7 @@ PrismSection(title = "选择本人房间") {
                         loadingText = "房间加载中…",
                         emptyText = "暂无可选房间",
                         prerequisiteText = "请先选择楼层",
+                        errorText = roomError,
                         icon = Icons.Rounded.MeetingRoom,
                         enabled = !loading,
                         onRetry = retryRoom,
@@ -697,7 +762,7 @@ PrismSection(title = "选择本人房间") {
                 }
             }
 
-            error?.let { OnboardingError(it) }
+            requestError?.takeIf { it != boundFailed && pickLevel == null }?.let { OnboardingError(it) }
 
             PrismButton(
                 onClick = {
@@ -726,14 +791,14 @@ PrismSection(title = "选择本人房间") {
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("只可绑定本人宿舍", style = headlineStyle())
-                Text("绑定会写入当前完美校园账号。请核对学号和房间。", style = subheadlineStyle())
+                Text("绑定会写入当前完美校园账号。账号凭证仅加密保存在本机。请核对学号和房间。", style = subheadlineStyle())
             }
             Spacer(Modifier.height(16.dp))
         }
     }
 }
 
-/** 抽屉里的状态说明：前置条件 / 加载 / 真空都用一句可读的话，而不是空白列表。 */
+/** 抽屉内的行级状态说明：不把加载/空态伪装成可选列表。 */
 @Composable
 private fun BindSheetHint(text: String) {
     Box(
@@ -746,7 +811,7 @@ private fun BindSheetHint(text: String) {
     }
 }
 
-/** 抽屉里的失败态：保留可读原因，并给一个完整宽度的重试动作。 */
+/** 抽屉内的失败态：错误条与重试动作保持在同一面板内。 */
 @Composable
 private fun BindSheetFailure(message: String, onRetry: () -> Unit) {
     Column(
@@ -755,7 +820,7 @@ private fun BindSheetFailure(message: String, onRetry: () -> Unit) {
             .padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(message, style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OnboardingError(message)
         PrismButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
             Text("重试", maxLines = 1)
         }
@@ -777,12 +842,13 @@ private fun BindLevelRow(
     loadingText: String,
     emptyText: String,
     prerequisiteText: String,
+    errorText: String?,
     icon: ImageVector,
     enabled: Boolean,
     onRetry: () -> Unit,
     onClick: () -> Unit,
 ) {
-    val failed = state is BindLevelState.Failed
+    val failed = state == BindLevelState.Failed
     // 失败和「空列表」都要能重取：空列表时抽屉里没有可点的项，园区这一级又没有上一级可重选，
     // 否则用户只能靠删掉学号再重新输入才会重新请求。
     val retryable = failed || state is BindLevelState.Empty
@@ -791,7 +857,7 @@ private fun BindLevelRow(
         BindLevelState.Loading -> loadingText
         BindLevelState.Empty -> emptyText
         is BindLevelState.Ready -> readyText
-        is BindLevelState.Failed -> "加载失败：${state.message}"
+        BindLevelState.Failed -> "加载失败"
     }
     // 失败时整行就是这一级的重试入口（只有一个园区/楼栋时也能恢复）。
     val retryIcon: (@Composable () -> Unit)? = if (retryable) {
@@ -805,15 +871,25 @@ private fun BindLevelRow(
     } else {
         null
     }
-    PrismRow(
-        title = label,
-        subtitle = subtitle,
-        leading = { IconBadge(icon) },
-        onClick = when {
-            retryable -> onRetry
-            enabled && state is BindLevelState.Ready -> onClick
-            else -> null
-        },
-        trailing = retryIcon,
-    )
+    Column(Modifier.fillMaxWidth()) {
+        PrismRow(
+            title = label,
+            subtitle = subtitle.takeUnless { errorText != null },
+            leading = { IconBadge(icon) },
+            onClick = when {
+                retryable -> onRetry
+                enabled && state is BindLevelState.Ready -> onClick
+                else -> null
+            },
+            trailing = retryIcon,
+        )
+        errorText?.let {
+            Text(
+                it,
+                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                style = footnoteStyle(),
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
 }

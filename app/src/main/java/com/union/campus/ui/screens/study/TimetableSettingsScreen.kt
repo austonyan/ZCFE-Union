@@ -31,6 +31,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
@@ -43,11 +47,12 @@ import com.union.campus.ui.common.TimetableSchedulePicker
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.PrismCard
+import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismRecordEntry
 import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSnapSheet
-import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.PrismSkeleton
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.footnoteStyle
@@ -66,6 +71,7 @@ fun TimetableSettingsScreen(
     val savedSemesterDm by settings.timetableSemesterDm.collectAsState(initial = "")
     // 学期列表单独维护加载状态：加载异常不再被转成空列表，失败保留旧列表并可重试。
     var semesterListState by remember { mutableStateOf<SemesterListState>(SemesterListState.Loading) }
+    var semesterListRefreshing by remember { mutableStateOf(false) }
     var semesterSheetOpen by remember { mutableStateOf(false) }
     // 已显示的学期列表：加载中/失败时沿用上一次结果，避免列表闪空。
     val semesters = when (val state = semesterListState) {
@@ -90,20 +96,26 @@ fun TimetableSettingsScreen(
 
     /** 读学期列表：绑定状态与列表结果一起提交，失败保留旧列表。 */
     suspend fun loadSemesters(forceRefresh: Boolean = false) {
+        if (semesterListRefreshing) return
         val previous = semesters
+        semesterListRefreshing = true
         if (previous.isEmpty()) semesterListState = SemesterListState.Loading
-        if (!jw.isBound()) {
-            // 未绑定：不拿网络结果冒充学期列表，保留旧列表交给下面的登录引导。
-            semesterListState = SemesterListState.Ready(bound = false, semesters = previous, currentDm = "")
-            return
+        try {
+            if (!jw.isBound()) {
+                // 未绑定：不拿网络结果冒充学期列表，保留旧列表交给下面的登录引导。
+                semesterListState = SemesterListState.Ready(bound = false, semesters = previous, currentDm = "")
+                return
+            }
+            val current = jw.currentSemesterDm()
+            runCatching { jw.semesterList(forceRefresh = forceRefresh) }.fold(
+                onSuccess = { list -> semesterListState = SemesterListState.Ready(true, list, current) },
+                onFailure = { e ->
+                    semesterListState = SemesterListState.Failed(e.userFacingMessage(), previous, current)
+                },
+            )
+        } finally {
+            semesterListRefreshing = false
         }
-        val current = jw.currentSemesterDm()
-        runCatching { jw.semesterList(forceRefresh = forceRefresh) }.fold(
-            onSuccess = { list -> semesterListState = SemesterListState.Ready(true, list, current) },
-            onFailure = { e ->
-                semesterListState = SemesterListState.Failed(e.userFacingMessage(), previous, current)
-            },
-        )
     }
     LaunchedEffect(Unit) { loadSemesters() }
 
@@ -136,21 +148,32 @@ fun TimetableSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SectionHeader("学期")
-            if (semesters.isEmpty()) {
+            if (semesterListState is SemesterListState.Loading) {
+                PrismCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Column(
+                        Modifier.semantics(mergeDescendants = true) {
+                            contentDescription = "正在加载学期列表"
+                            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                        },
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PrismSkeleton(Modifier.fillMaxWidth(0.62f).height(16.dp), corner = 6f)
+                        PrismSkeleton(Modifier.fillMaxWidth(0.38f).height(12.dp), corner = 4f)
+                    }
+                }
+            } else if (semesters.isEmpty()) {
                 PrismCard(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 ) {
                     Text(
-                        when (val state = semesterListState) {
-                            SemesterListState.Loading -> "正在加载学期列表…"
-                            is SemesterListState.Failed -> "暂未获取到学期列表。当前：$activeSemesterLabel"
-                            is SemesterListState.Ready ->
-                                if (state.bound) {
-                                    "暂未获取到学期列表。当前：$activeSemesterLabel"
-                                } else {
-                                    "登录教务后选择学期。当前：$activeSemesterLabel"
-                                }
+                        if ((semesterListState as? SemesterListState.Ready)?.bound == false) {
+                            "登录教务后选择学期。当前：$activeSemesterLabel"
+                        } else {
+                            "暂未获取到学期列表。当前：$activeSemesterLabel"
                         },
                         style = subheadlineStyle(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -178,7 +201,10 @@ fun TimetableSettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    PrismTextButton(
+                    PrismButton(
+                        filled = false,
+                        enabled = !semesterListRefreshing,
+                        loading = semesterListRefreshing,
                         onClick = { launchUi { loadSemesters(forceRefresh = true) } },
                     ) {
                         Text("重试")
@@ -217,7 +243,7 @@ fun TimetableSettingsScreen(
             ) {
                 commonTimes.forEach { time ->
                     if (time.section == TimetableSchedule.LUNCH_AFTER_SECTION + 1) {
-                        BreakLine("第 3、4 节见上方 · 午休 $sEnd4 / $jEnd4 起")
+                        BreakLine("第 3、4 节见上方 · 午休 S 组 $sEnd4 起、J 组 $jEnd4 起")
                     }
                     Row(
                         Modifier
@@ -242,7 +268,7 @@ fun TimetableSettingsScreen(
                         Text("第 ${time.section} 节", style = subheadlineStyle(), maxLines = 1)
                         Spacer(Modifier.weight(1f))
                         Text(
-                            "${time.start} – ${time.end}",
+                            "${time.start}–${time.end}",
                             style = subheadlineStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -306,6 +332,7 @@ fun TimetableSettingsScreen(
                     modifier = Modifier
                         .weight(1f)
                         .verticalScroll(rememberScrollState()),
+                    // 学期单选即时生效：写入后关闭面板，不再提供确认钮。
                     onEntryClick = { entry ->
                         val target = entry.key.orEmpty()
                         if (savedSemesterDm != target) {

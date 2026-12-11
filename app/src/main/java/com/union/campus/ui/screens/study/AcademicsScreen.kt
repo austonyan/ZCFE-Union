@@ -38,12 +38,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -63,7 +59,6 @@ import com.union.campus.ui.prism.PrismCorner
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
-import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRow
@@ -134,7 +129,7 @@ fun AcademicsScreen(
     fun refresh() {
         if (refreshing) return
         if (!jw.isBound()) {
-            messenger.info("登录教务后才能刷新")
+            messenger.info("登录教务后才能刷新教务首页")
             return
         }
         refreshing = true
@@ -143,7 +138,7 @@ fun AcademicsScreen(
                 if (load(forceRefresh = true)) {
                     messenger.success("已刷新")
                 } else {
-                    messenger.error("刷新失败，请稍后重试")
+                    messenger.error("刷新失败：请稍后重试")
                 }
             } catch (e: Exception) {
                 messenger.error("刷新失败：${e.userFacingMessage()}")
@@ -237,7 +232,6 @@ fun AcademicsScreen(
                         title = "成绩查询",
                         subtitle = "学分与绩点",
                         icon = Icons.Rounded.Grade,
-                        shape = academicActionShape(topStart = PrismCorner.Xl),
                         modifier = Modifier.weight(1f),
                         onClick = { onOpen("grades") },
                     )
@@ -245,7 +239,6 @@ fun AcademicsScreen(
                         title = "考试安排",
                         subtitle = "时间与考场",
                         icon = Icons.Rounded.Event,
-                        shape = academicActionShape(topEnd = PrismCorner.Xl),
                         modifier = Modifier.weight(1f),
                         onClick = { onOpen("exams") },
                     )
@@ -255,7 +248,6 @@ fun AcademicsScreen(
                         title = "选课",
                         subtitle = "可选课程预览",
                         icon = Icons.AutoMirrored.Rounded.Assignment,
-                        shape = academicActionShape(bottomStart = PrismCorner.Xl),
                         modifier = Modifier.weight(1f),
                         onClick = { onOpen("select") },
                     )
@@ -263,7 +255,6 @@ fun AcademicsScreen(
                         title = "教学评价",
                         subtitle = "待评课程",
                         icon = Icons.Rounded.RateReview,
-                        shape = academicActionShape(bottomEnd = PrismCorner.Xl),
                         modifier = Modifier.weight(1f),
                         onClick = { onOpen("evaluation") },
                     )
@@ -344,7 +335,7 @@ private const val HOMEWORK_UNBOUND_SUMMARY = "登录学习通后同步作业与�
 
 /**
  * 学习通入口的副标题：只读本地缓存快照，不发任何请求。
- * 未绑定 / 无快照 → 登录提示；有快照 → 未交条数 + 最近一条有截止时间的作业。
+ * 未绑定 / 无快照 → 登录提示；有快照 → 未交项数 + 最近截止的作业。
  */
 private fun homeworkSubtitle(): String {
     val xxt = ServiceLocator.xxtRepository
@@ -357,33 +348,32 @@ private fun homeworkSubtitle(): String {
     }
     val nearest = pending.filter { it.deadlineAt > 0 }.minByOrNull { it.deadlineAt }
     return if (nearest == null) {
-        "未交 ${pending.size} 条作业"
+        "未交 ${pending.size} 项作业"
     } else {
-        "未交 ${pending.size} 条作业 · 最早截止 ${deadlineText(nearest.deadlineAt)}"
+        "未交 ${pending.size} 项作业 · 最早截止 ${deadlineText(nearest.deadlineAt)}"
     }
 }
 
 /** 截止时间统一走 [TimeText.dateTime]：`2026.09.30 14:30`。 */
 private fun deadlineText(deadlineAt: Long): String = TimeText.dateTime(deadlineAt)
 
-/** 四个入口共用图标底与次级色调；小内角将它们连接成一组，而非四张独立卡片。 */
+/** 四个入口共用 PrismCard 按压/焦点反馈与图标底、次级色调。 */
 @Composable
 private fun AcademicAction(
     title: String,
     subtitle: String,
     icon: ImageVector,
-    shape: Shape,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    PrismCard(
+        modifier = modifier.fillMaxWidth(),
         onClick = onClick,
-        modifier = modifier,
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        corner = PrismCorner.Xl,
+        contentPadding = PaddingValues(16.dp),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Surface(
                 shape = prismShape(PrismCorner.Md),
                 color = MaterialTheme.colorScheme.secondaryContainer,
@@ -398,28 +388,5 @@ private fun AcademicAction(
                 Text(subtitle, style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-    }
-}
-
-/** Prism 分角 API 使用物理角顺序；入口布局的首尾角随 RTL 一起映射。 */
-@Composable
-private fun academicActionShape(
-    topStart: Float = PrismCorner.Sm,
-    topEnd: Float = PrismCorner.Sm,
-    bottomEnd: Float = PrismCorner.Sm,
-    bottomStart: Float = PrismCorner.Sm,
-): Shape {
-    val density = LocalDensity.current.density
-    val direction = LocalLayoutDirection.current
-    return remember(density, direction, topStart, topEnd, bottomEnd, bottomStart) {
-        val corners = if (direction == LayoutDirection.Ltr) {
-            floatArrayOf(topStart, topEnd, bottomEnd, bottomStart)
-        } else {
-            floatArrayOf(topEnd, topStart, bottomStart, bottomEnd)
-        }
-        PrismShape(
-            radius = PrismCorner.Md * density,
-            corners = FloatArray(4) { corners[it] * density },
-        )
     }
 }

@@ -188,7 +188,7 @@ private fun DateArrow(
     }
 }
 
-/** 实心/描边筛选胶囊；选中态可带 ✕ 直接清空。 */
+/** 实心/描边筛选胶囊；选中态可带 ✕ 直接清除。 */
 @Composable
 internal fun FilterPill(
     label: String,
@@ -297,6 +297,7 @@ internal fun FilterPill(
 
 // ---------------- 筛选面板 ----------------
 
+/** 节次是多选草稿：面板内修改草稿，点击「应用筛选」后提交并关闭。 */
 @Composable
 internal fun SectionFilterSheet(
     visible: Boolean,
@@ -359,7 +360,7 @@ internal fun SectionFilterSheet(
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                PrismTextButton(onClick = { draft = emptySet() }) { Text("清空") }
+                PrismTextButton(onClick = { draft = emptySet() }) { Text("清除") }
                 Spacer(Modifier.weight(1f))
                 PrismButton(
                     onClick = {
@@ -374,6 +375,7 @@ internal fun SectionFilterSheet(
     }
 }
 
+/** 教学楼是单选即时：点击一个选项立即生效并关闭面板。 */
 @Composable
 internal fun BuildingFilterSheet(
     visible: Boolean,

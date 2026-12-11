@@ -1,5 +1,9 @@
 package com.union.campus.ui.screens.life
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +21,6 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -36,12 +39,15 @@ import com.union.campus.domain.ShowerArea
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.LocalPrismMessenger
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRefreshButton
+import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SurfaceLevel
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.surfaceColorOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -77,6 +83,7 @@ fun LifeScreen(
     var electricState by remember { mutableStateOf<SourceState<ElectricBalance>>(SourceState.Loading) }
     var showerState by remember { mutableStateOf<SourceState<ShowerArea>>(SourceState.Loading) }
     var refreshing by remember { mutableStateOf(false) }
+    val initialLoading = electricState is SourceState.Loading || showerState is SourceState.Loading
 
     /** 电费：未绑定给绑定引导；已绑定失败时保留上一次成功的数据，只在没有数据时落到失败态。 */
     suspend fun loadElectric(force: Boolean): Result<*>? {
@@ -84,7 +91,7 @@ fun LifeScreen(
         val bound = runCatching { withContext(Dispatchers.IO) { electric.isBound() } }
         // 凭证本身读不出来是失败，不能当成「未绑定」去推绑定引导。
         if (bound.isFailure) {
-            electricState = SourceState.Failed("账号状态读取失败")
+            electricState = SourceState.Failed("账号状态加载失败：${bound.exceptionOrNull()?.userFacingMessage() ?: "请稍后重试"}")
             return bound
         }
         if (bound.getOrNull() != true) {
@@ -121,7 +128,7 @@ fun LifeScreen(
         val areaId = runCatching { settings.lastShowerAreaId.first() }.getOrDefault("")
         val bound = runCatching { withContext(Dispatchers.IO) { shower.isBound() } }
         if (bound.isFailure) {
-            showerState = SourceState.Failed("账号状态读取失败")
+            showerState = SourceState.Failed("账号状态加载失败：${bound.exceptionOrNull()?.userFacingMessage() ?: "请稍后重试"}")
             return bound
         }
         if (bound.getOrNull() != true || orgArea.isBlank()) {
@@ -168,7 +175,7 @@ fun LifeScreen(
     LaunchedEffect(Unit) { load(false) }
 
     fun refresh() {
-        if (refreshing) return
+        if (refreshing || initialLoading) return
         refreshing = true
         launchUi {
             try {
@@ -193,8 +200,8 @@ fun LifeScreen(
         }
     }
 
-    PullToRefreshBox(
-        isRefreshing = refreshing,
+    PrismRefreshContainer(
+        refreshing = refreshing,
         onRefresh = { refresh() },
         modifier = modifier.fillMaxSize(),
     ) {
@@ -209,11 +216,12 @@ fun LifeScreen(
             PrismPageHeader(
                 title = "生活",
                 // 与今天、我的同一套页头结构：大标题 + 一行稳定说明 + 右侧动作。
-                subtitle = "电费余额与洗浴状态",
+                subtitle = "剩余电量与洗浴状态",
                 actions = {
                     PrismRefreshButton(
+                        // 与下拉容器共用状态，顶栏是唯一的刷新进度出口。
                         refreshing = refreshing,
-                        // 只给动作标签；「正在刷新」由按钮自己在忙碌时播报，避免读两遍。
+                        enabled = !refreshing && !initialLoading,
                         contentDescription = "刷新",
                         onClick = { refresh() },
                     )
@@ -246,10 +254,21 @@ private fun ElectricServiceCard(
     onOpen: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    when (state) {
+    val motion = rememberPrismMotion()
+    AnimatedContent(
+        targetState = state,
+        contentKey = { it::class },
+        transitionSpec = {
+            fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
+                fadeOut(motion.tween(PrismMotion.Fast))
+        },
+        modifier = Modifier.fillMaxWidth(),
+        label = "electric-service-state",
+    ) { cardState ->
+    when (cardState) {
         SourceState.Loading -> LifeServiceCard(
             title = "电费",
-            location = "正在读取余额",
+            location = "正在读取剩余电量",
             value = "—",
             detail = "",
             icon = Icons.Rounded.Bolt,
@@ -261,18 +280,18 @@ private fun ElectricServiceCard(
             title = "电费",
             location = "未绑定房间",
             value = "—",
-            detail = "绑定本人宿舍后查看余额与用量",
+            detail = "绑定本人宿舍后查看剩余电量与用量",
             icon = Icons.Rounded.Bolt,
             onClick = onOpen,
         )
 
         is SourceState.Failed -> LifeServiceCard(
             title = "电费",
-            location = "余额读取失败",
+            location = "剩余电量加载失败",
             value = "—",
-            detail = state.message,
+            detail = cardState.message,
             icon = Icons.Rounded.Bolt,
-            // 失败也可能来自「账号状态读取失败」，此时无法断言已绑定。
+            // 失败也可能来自账号状态加载，此时无法断言已绑定。
             status = "可重试，或检查网络与账号状态",
             statusIcon = Icons.Rounded.ErrorOutline,
             statusAction = { PrismTextButton(onClick = onRetry) { Text("重试") } },
@@ -280,7 +299,7 @@ private fun ElectricServiceCard(
         )
 
         is SourceState.Ready -> {
-            val b = state.data
+            val b = cardState.data
             val low = ElectricLowState.isLow(b, lowThreshold)
             // 正常态用中性卡面 + 主色强调；低余额时整卡保留告警色。
             val container = if (low) PrismStatus.warningContainer() else surfaceColorOf(SurfaceLevel.Card)
@@ -291,15 +310,15 @@ private fun ElectricServiceCard(
             LifeServiceCard(
                 title = "电费",
                 location = roomName,
-                value = "${b.kwh} 度",
+                value = formatElectricKwh(b.kwh),
                 detail = buildString {
                     append("预计可用 $days 天")
-                    append(" · 今日 ${b.todayUse.ifBlank { "—" }} 度")
+                    append(" · 今日 ${formatElectricKwh(b.todayUse)}")
                     if (todayCost != null) append(" · 约 ¥${ElectricStats.formatMoney(todayCost)}")
-                    if (b.price.isNotBlank()) append(" · 单价 ${b.price} 元/度")
+                    if (b.price.isNotBlank()) append(" · 单价 ${formatElectricUnitPrice(b.price)}")
                 },
                 icon = Icons.Rounded.Bolt,
-                status = if (low) "剩余电量偏低 · 及时充值" else null,
+                status = if (low) "剩余电量低于 $lowThreshold 度" else null,
                 statusIcon = Icons.Rounded.WarningAmber,
                 onClick = onOpen,
                 container = container,
@@ -309,6 +328,7 @@ private fun ElectricServiceCard(
         }
     }
 }
+}
 
 /** 洗浴卡：等待占位 / 未连接引导 / 失败重试 / 正常读数四态互斥。 */
 @Composable
@@ -317,7 +337,18 @@ private fun ShowerServiceCard(
     onOpen: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    when (state) {
+    val motion = rememberPrismMotion()
+    AnimatedContent(
+        targetState = state,
+        contentKey = { it::class },
+        transitionSpec = {
+            fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
+                fadeOut(motion.tween(PrismMotion.Fast))
+        },
+        modifier = Modifier.fillMaxWidth(),
+        label = "shower-service-state",
+    ) { cardState ->
+    when (cardState) {
         SourceState.Loading -> LifeServiceCard(
             title = "洗浴",
             location = "正在读取空闲设备",
@@ -342,7 +373,7 @@ private fun ShowerServiceCard(
             title = "洗浴",
             location = "空闲设备读取失败",
             value = "—",
-            detail = state.message,
+            detail = cardState.message,
             icon = Icons.Rounded.WaterDrop,
             status = "可重试，或检查网络与账号状态",
             statusIcon = Icons.Rounded.ErrorOutline,
@@ -351,7 +382,7 @@ private fun ShowerServiceCard(
         )
 
         is SourceState.Ready -> {
-            val a = state.data
+            val a = cardState.data
             val queueing = a.queueNum > 0
             LifeServiceCard(
                 title = "洗浴",
@@ -368,6 +399,7 @@ private fun ShowerServiceCard(
             )
         }
     }
+}
 }
 
 /** 单个数据源的首屏状态：等待 / 未绑定 / 已绑定但失败 / 有数据。 */

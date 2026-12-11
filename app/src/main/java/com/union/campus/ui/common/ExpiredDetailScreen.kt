@@ -37,9 +37,9 @@ fun ExpiredDetailScreen(
         ) {
             NullStatus(
                 icon = Icons.Outlined.HistoryToggleOff,
-                title = "应用在后台被回收",
+                title = title,
                 action = {
-                    PrismButton(onClick = onBack) { Text("返回列表") }
+                    PrismButton(onClick = onBack) { Text("返回") }
                 },
             )
         }

@@ -73,7 +73,7 @@ class ChartAxisTest {
             ElectricBar("07-03", 5.0),
         )
         assertEquals(
-            "柱状图，共 3 项，峰值 12.3度（07-02），最低 3.1度（07-01），当前 07-03 5.0度",
+            "柱状图，共 3 项，峰值 12.3 度（07-02），最低 3.1 度（07-01），当前 07-03 5.0 度",
             electricChartSummary(bars, "度", { it.toString() }, activeIndex = 2),
         )
     }
@@ -83,7 +83,7 @@ class ChartAxisTest {
         // 当前选中的就是峰值那一根时，不重复播报「当前」。
         val bars = listOf(ElectricBar("07-02", 12.3), ElectricBar("07-01", 3.1))
         assertEquals(
-            "柱状图，共 2 项，峰值 12.3度（07-02），最低 3.1度（07-01）",
+            "柱状图，共 2 项，峰值 12.3 度（07-02），最低 3.1 度（07-01）",
             electricChartSummary(bars, "度", { it.toString() }, activeIndex = 0),
         )
     }
@@ -93,7 +93,7 @@ class ChartAxisTest {
         // 只有一个数据点时峰谷是同一根，只念一次。
         val bars = listOf(ElectricBar("07-01", 4.0))
         assertEquals(
-            "柱状图，共 1 项，峰值 4.0度（07-01）",
+            "柱状图，共 1 项，峰值 4.0 度（07-01）",
             electricChartSummary(bars, "度", { it.toString() }),
         )
     }
@@ -113,7 +113,7 @@ class ChartAxisTest {
         assertEquals(1.0, scaleMax, 0.0)
         // 读屏与数据表本来就读 0，标题必须一致（同值时峰谷同一根，只念一次峰值）。
         assertEquals(
-            "柱状图，共 2 项，峰值 0.0度（07-01）",
+            "柱状图，共 2 项，峰值 0.0 度（07-01）",
             electricChartSummary(bars, "度", { it.toString() }),
         )
     }

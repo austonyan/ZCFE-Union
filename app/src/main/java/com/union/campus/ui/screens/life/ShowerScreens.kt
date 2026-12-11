@@ -86,9 +86,14 @@ private sealed interface ShowerDevicesPhase {
     data object Loading : ShowerDevicesPhase
     data class Error(val message: String) : ShowerDevicesPhase
     data object Unbound : ShowerDevicesPhase
-    data class Empty(val deviceError: String?) : ShowerDevicesPhase
+    data class Empty(val title: String, val subtitle: String) : ShowerDevicesPhase
     data object Ready : ShowerDevicesPhase
 }
+
+private data class ShowerEmptyState(
+    val title: String,
+    val subtitle: String,
+)
 
 /** 洗浴：位置/设备、预约等待、排队叫号与钱包入口；启动必须经过预约。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -122,6 +127,7 @@ fun ShowerScreen(
     var refreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var deviceError by remember { mutableStateOf<String?>(null) }
+    var emptyState by remember { mutableStateOf<ShowerEmptyState?>(null) }
     var startConfirm by remember { mutableStateOf<ShowerDevice?>(null) }
     // 启动确认的目标位置：用预约里的区域/楼栋，避免锁定页不能换区域时仍按当前浏览区域文案。
     var startConfirmArea by remember { mutableStateOf("") }
@@ -148,6 +154,7 @@ fun ShowerScreen(
     fun loadOrgs() {
         loading = true
         error = null
+        emptyState = null
         launchUi {
             try {
                 val list = shower.orgs()
@@ -205,6 +212,7 @@ fun ShowerScreen(
         devices = emptyList()
         queueInfo = null
         queueCounts = emptyMap()
+        emptyState = null
         loadOrgs()
     }
 
@@ -240,6 +248,7 @@ fun ShowerScreen(
         try {
             loading = true
             error = null
+            emptyState = null
             val list = shower.orgAreas(orgId)
             orgAreas = list
             val saved = settings.lastShowerOrgArea.first()
@@ -253,7 +262,8 @@ fun ShowerScreen(
                     orgAreaId = fallback
                     error = null
                 } else {
-                    error = "该学校暂无洗浴校区"
+                    emptyState = ShowerEmptyState("暂无洗浴校区", "切换学校查看其他校区")
+                    error = null
                     loading = false
                 }
             } else {
@@ -291,6 +301,7 @@ fun ShowerScreen(
         try {
             loading = true
             error = null
+            emptyState = null
             val list = shower.buildings(orgAreaId)
             buildings = list
             val saved = settings.lastShowerBuildingId.first()
@@ -338,6 +349,7 @@ fun ShowerScreen(
         try {
             loading = true
             error = null
+            emptyState = null
             val list = shower.areasForBuilding(orgAreaId, buildingId)
             areas = list
             val savedId = settings.lastShowerAreaId.first()
@@ -348,7 +360,8 @@ fun ShowerScreen(
                 ?: list.firstOrNull { it.name == savedName }
                 ?: list.firstOrNull()
             if (target == null) {
-                error = "暂无可选洗浴区域"
+                emptyState = ShowerEmptyState("暂无可选洗浴区域", "返回上一级选择其他位置")
+                error = null
                 loading = false
             } else {
                 areaId = target.id
@@ -370,12 +383,13 @@ fun ShowerScreen(
         try {
             loading = true
             error = null
+            emptyState = null
             deviceError = null
             devices = runCatching { shower.devices(areaId) }.getOrElse { ex ->
                 if (ex is kotlinx.coroutines.CancellationException) throw ex
                 if (ex is AppError.AuthExpired || ex is AppError.Network) throw ex
-                // 设备接口异常（常见 code=139）不要让整页变成“数据源异常”
-                deviceError = "切换区域或稍后重试"
+                // 设备读取失败与空数据分开呈现，仍继续读取排队和保存位置。
+                deviceError = "设备加载失败：${ex.userFacingMessage()}"
                 emptyList()
             }
             queueInfo = runCatching { shower.myQueue() }.getOrNull()
@@ -476,6 +490,7 @@ fun ShowerScreen(
         devices = emptyList()
         queueInfo = null
         queueCounts = emptyMap()
+        emptyState = null
     }
 
     fun chooseOrgArea(id: String) {
@@ -487,6 +502,7 @@ fun ShowerScreen(
         areas = emptyList()
         devices = emptyList()
         queueInfo = null
+        emptyState = null
     }
 
     fun chooseBuilding(id: String) {
@@ -496,6 +512,7 @@ fun ShowerScreen(
         areas = emptyList()
         devices = emptyList()
         queueInfo = null
+        emptyState = null
     }
 
     fun chooseArea(id: String) {
@@ -503,6 +520,7 @@ fun ShowerScreen(
         areaId = id
         devices = emptyList()
         queueInfo = null
+        emptyState = null
         launchUi {
             val b = buildings.firstOrNull { it.id == buildingId }
             val a = areas.firstOrNull { it.id == id }
@@ -686,7 +704,7 @@ fun ShowerScreen(
                 runCatching { shower.devices(areaId, forceRefresh = true) }
                     .getOrNull()
                     ?.let { devices = it }
-                messenger.warning("预约已超时，已尝试取消；取消结果以预约状态为准")
+                messenger.warning(SHOWER_RESERVATION_EXPIRED_MESSAGE)
             } finally {
                 reservationBusy = false
             }
@@ -699,7 +717,7 @@ fun ShowerScreen(
         val buildingText = selectedBuilding?.let { buildingLabel(it.name) } ?: "当前楼栋"
         PrismAlertDialog(
             title = "预约洗浴设备",
-            body = "设备 ${device.name} · $buildingText $areaText\n请在倒计时内启动，超时会尝试取消。",
+            body = showerReservationConfirmBody(device.name, buildingText, areaText),
             confirmText = "预约",
             onConfirm = {
                 reserveTarget = null
@@ -740,10 +758,10 @@ fun ShowerScreen(
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: AppError) {
-                            result = e.userMessage
+                            result = showerStartFailureMessage(e.userMessage)
                             reservation = runCatching { shower.refreshReservation() }.getOrNull()
                         } catch (e: Exception) {
-                            result = "启动失败：${e.userFacingMessage()}。请确认设备与预约状态后再操作"
+                            result = showerStartFailureMessage(e.userFacingMessage())
                         } finally {
                             reservationBusy = false
                             startConfirmArea = ""
@@ -820,6 +838,7 @@ fun ShowerScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
+                .animateContentSize(motion.tween(PrismMotion.Quick))
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -889,7 +908,8 @@ fun ShowerScreen(
                         PrismActionRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                         ) {
-                            listOf(0 to "空闲", 2 to "预约", 1 to "洗浴").forEach { (state, label) ->
+                            listOf(0, 2, 1).forEach { state ->
+                                val label = showerDeviceStatusText(state)
                                 val (container, contentColor) = deviceStatusColors(state, reservedByMe = false)
                                 MetaChip(
                                     "$label ${devices.count { it.state == state }}",
@@ -994,7 +1014,12 @@ fun ShowerScreen(
                 loading -> ShowerDevicesPhase.Loading
                 error != null && shower.isBound() -> ShowerDevicesPhase.Error(error ?: "")
                 !shower.isBound() -> ShowerDevicesPhase.Unbound
-                devices.isEmpty() -> ShowerDevicesPhase.Empty(deviceError)
+                emptyState != null -> ShowerDevicesPhase.Empty(
+                    title = emptyState?.title.orEmpty(),
+                    subtitle = emptyState?.subtitle.orEmpty(),
+                )
+                devices.isEmpty() && deviceError != null -> ShowerDevicesPhase.Error(deviceError.orEmpty())
+                devices.isEmpty() -> ShowerDevicesPhase.Empty("暂无设备数据", "切换区域查看设备")
                 else -> ShowerDevicesPhase.Ready
             }
             AnimatedContent(
@@ -1022,8 +1047,8 @@ fun ShowerScreen(
                 }
                 dp is ShowerDevicesPhase.Empty -> NullStatus(
                     Icons.Rounded.Shower,
-                    if (dp.deviceError != null) "设备加载失败" else "暂无设备数据",
-                    subtitle = dp.deviceError ?: "切换区域查看设备",
+                    dp.title,
+                    subtitle = dp.subtitle,
                 )
                 else -> {
                     // AnimatedContent 的内容层是层叠容器，不继承外层 Column 的排版：

@@ -38,7 +38,7 @@ class HomeworkGroupingTest {
             now,
         )
         assertEquals(
-            listOf("24 小时内 · 1", "3 天内 · 1", "更晚 · 1", "截止未知 · 1", "已过期 · 1", "已交 · 1"),
+            listOf("24 小时内 · 1", "3 天内 · 1", "更晚 · 1", "截止未知 · 1", "已截止 · 1", "已交 · 1"),
             groups.map { it.title },
         )
         // 每组内按截止时间升序
@@ -61,16 +61,16 @@ class HomeworkGroupingTest {
                 done = done,
             )
 
-        assertEquals("不足1分", label(30))
-        assertEquals("30分钟", label(30 * 60))
-        assertEquals("59分钟", label(59 * 60))
-        assertEquals("2小时", label(2 * 3600))
+        assertEquals("不到 1 分钟", label(30))
+        assertEquals("30 分钟", label(30 * 60))
+        assertEquals("59 分钟", label(59 * 60))
+        assertEquals("2 小时", label(2 * 3600))
         assertEquals("已截止", label(-2 * 3600))
         assertEquals("未知", label(null))
         assertEquals("已交", label(3600, done = true))
-        // 读屏沿用同一单位，并补“剩余”语境
+        // 读屏与可见徽标逐字一致，不额外补“剩余”
         assertEquals(
-            "剩余 30 分钟",
+            "30 分钟",
             deadlineBadgeSpoken(now + 30 * 60_000L, 0.5, done = false),
         )
     }

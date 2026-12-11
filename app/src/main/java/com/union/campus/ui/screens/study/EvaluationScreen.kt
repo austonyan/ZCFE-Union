@@ -1,6 +1,10 @@
 package com.union.campus.ui.screens.study
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,10 +57,10 @@ import com.union.campus.domain.EvaluationForm
 import com.union.campus.domain.EvaluationItem
 import com.union.campus.domain.EvaluationQuestion
 import com.union.campus.ui.common.GoLoginButton
+import com.union.campus.ui.common.StateContent
+import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.prism.IconBadge
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismButton
@@ -64,6 +68,7 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismLoadingBlock
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRefreshButton
@@ -75,8 +80,11 @@ import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.pageTitleStyle
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.subheadlineStyle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 fun EvaluationScreen(
@@ -130,7 +138,7 @@ fun EvaluationScreen(
             } catch (e: AppError) {
                 listError = e.userMessage
             } catch (e: Exception) {
-                listError = "评教列表加载失败：${e.userFacingMessage()}"
+                listError = "教学评价列表加载失败：${e.userFacingMessage()}"
             } finally {
                 loading = false
                 requestingCourses = false
@@ -192,23 +200,23 @@ fun EvaluationScreen(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
-                                "评价已提交，列表更新失败。重新打开评教列表核对状态。"
+                                "评价已提交，列表更新失败。重新打开教学评价列表核对状态。"
                             }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: AppError.Network) {
                             submissionUncertain = true
-                            submitResult = "提交结果未确认。刷新评教列表核对，避免重复提交。"
+                            submitResult = "提交结果未确认。刷新教学评价列表核对，避免重复提交。"
                         } catch (e: EvaluationSubmissionRejected) {
                             submitResult = e.message ?: "教务未接受本次评价"
                         } catch (e: AppError.Validation) {
                             submitResult = e.userMessage
                         } catch (e: AppError) {
                             submissionUncertain = true
-                            submitResult = "提交结果未确认（${e.userMessage}）。刷新评教列表核对，避免重复提交。"
+                            submitResult = "提交结果未确认（${e.userMessage}）。刷新教学评价列表核对，避免重复提交。"
                         } catch (e: Exception) {
                             submissionUncertain = true
-                            submitResult = "提交结果未确认。刷新评教列表核对，避免重复提交。"
+                            submitResult = "提交结果未确认。刷新教学评价列表核对，避免重复提交。"
                         } finally {
                             submitting = false
                         }
@@ -221,7 +229,7 @@ fun EvaluationScreen(
 
     submitResult?.let { message ->
         PrismAlertDialog(
-            title = "评教结果",
+            title = "教学评价结果",
             body = message,
             confirmText = "关闭",
             dismissText = null,
@@ -253,6 +261,22 @@ fun EvaluationScreen(
     val showSubmitBar = draftEditable &&
         draftForm.formats.isNotEmpty() &&
         !submissionUncertain
+    val motion = rememberPrismMotion()
+    val listState: UiState<List<EvaluationItem>> = when {
+        loading && courses.isEmpty() -> UiState.Loading
+        listError != null && courses.isEmpty() -> UiState.Failed(
+            message = listError ?: "教学评价列表加载失败",
+            isAuth = listNeedsLogin,
+        )
+        courses.isEmpty() -> UiState.Empty()
+        else -> UiState.Ready(courses)
+    }
+    val formState = when {
+        formLoading -> EvaluationFormScreenState.Loading
+        formError != null -> EvaluationFormScreenState.Failed(formError ?: "问卷加载失败")
+        form == null || form?.formats.isNullOrEmpty() -> EvaluationFormScreenState.Empty
+        else -> EvaluationFormScreenState.Ready(form!!)
+    }
 
     UnionScreenScaffold(
         title = "教学评价",
@@ -262,181 +286,198 @@ fun EvaluationScreen(
             // A23/C24：顶栏常驻刷新入口，加载期间禁用重复触发。
             PrismRefreshButton(
                 refreshing = loading,
-                contentDescription = "刷新评教列表",
+                contentDescription = "刷新教学评价列表",
                 enabled = !loading,
                 onClick = ::refreshCourses,
             )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(key(currentCourse?.courseKey) { rememberScrollState() })
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                val item = currentCourse
-                if (item == null) {
-                    when {
-                        // 已有内容时刷新走顶栏转圈，不把列表换成骨架。
-                        loading && courses.isEmpty() -> PrismLoadingBlock(label = "评教列表加载中")
-                        // A23/C24：失败保留已有列表，仅无内容时才整页报错。
-                        listError != null && courses.isEmpty() -> PrismErrorState(
-                            message = listError ?: "评教列表加载失败",
-                            retryText = "重新加载",
-                            onRetry = ::refreshCourses,
-                            action = if (listNeedsLogin) {
-                                { GoLoginButton(onClick = onOpenCredentials) }
-                            } else null,
-                        )
-                        courses.isEmpty() -> NullStatus(
-                            icon = Icons.Rounded.Star,
-                            title = "暂无评教课程",
-                            action = {
-                                PrismButton(
-                                    onClick = ::refreshCourses,
-                                    enabled = !loading,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { Text("刷新评教列表") }
-                            },
-                        )
-                        else -> {
-                            if (listError != null) {
-                                PrismNoticeBanner(
-                                    title = "刷新失败，显示上次列表",
-                                    message = listError,
-                                    tone = PrismNoticeTone.Warning,
-                                    actionLabel = "重试",
-                                    onAction = ::refreshCourses,
-                                )
-                            }
-                            Text(
-                                "待评 ${courses.count { it.isPending }} 门 · 共 ${courses.size} 门",
-                                style = subheadlineStyle(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            courses.groupBy { it.roundKey }.values.forEach { roundCourses ->
-                                val round = roundCourses.first()
-                                val heading = listOf(round.semesterName, round.roundName)
-                                    .filter(String::isNotBlank).joinToString(" · ").ifBlank { "教学评价" }
-                                PrismSection(title = heading) {
-                                    if (round.startsAt.isNotBlank() || round.endsAt.isNotBlank()) {
-                                        Text(
-                                            listOf(round.startsAt, round.endsAt)
-                                                .filter(String::isNotBlank)
-                                                .joinToString(" — ") { TimeText.normalize(it) },
-                                            style = subheadlineStyle(),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            AnimatedContent(
+                    targetState = currentCourse,
+                    contentKey = { it?.courseKey ?: "evaluation-list" },
+                    transitionSpec = {
+                        fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
+                            fadeOut(motion.tween(PrismMotion.Fast))
+                    },
+                    label = "evaluation-list-form",
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+            ) { item ->
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(key(item?.courseKey) { rememberScrollState() })
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (item == null) {
+                            StateContent(
+                                state = listState,
+                                emptyIcon = Icons.Rounded.Star,
+                                emptyTitle = "暂无教学评价课程",
+                                emptyAction = {
+                                    PrismButton(
+                                        onClick = ::refreshCourses,
+                                        enabled = !loading,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) { Text("重试") }
+                                },
+                                authAction = if (listNeedsLogin) {
+                                    { GoLoginButton(onClick = onOpenCredentials) }
+                                } else null,
+                                retryText = "重试",
+                                onRetry = ::refreshCourses,
+                            ) { displayedCourses ->
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    // A23/C24：失败保留已有列表，仅无内容时才整页报错。
+                                    if (listError != null) {
+                                        PrismNoticeBanner(
+                                            title = "刷新失败，显示上次列表",
+                                            message = listError.orEmpty(),
+                                            tone = PrismNoticeTone.Warning,
+                                            actionLabel = "重试",
+                                            onAction = ::refreshCourses,
                                         )
                                     }
-                                    PrismGroupedList {
-                                        roundCourses.sortedBy { it.courseStatusCode }.forEach { course ->
-                                            val status = if (course.isPending) "评价" else "查看"
-                                            val subtitle = listOf(
-                                                course.teacher,
-                                                course.credits.takeIf(String::isNotBlank)?.let { "$it 学分" },
-                                                course.evaluationType,
-                                            ).filterNotNull().filter(String::isNotBlank).joinToString(" · ")
-                                            PrismRow(
-                                                title = course.courseName,
-                                                subtitle = subtitle,
-                                                leading = { IconBadge(Icons.Rounded.AssignmentTurnedIn) },
-                                                trailing = { Text(status, color = MaterialTheme.colorScheme.primary) },
-                                                onClick = {
-                                                    form = null
-                                                    formError = null
-                                                    formLoading = true
-                                                    currentCourse = course
-                                                },
-                                            )
+                                    Text(
+                                        "待评 ${displayedCourses.count { it.isPending }} 门 · 共 ${displayedCourses.size} 门",
+                                        style = subheadlineStyle(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    displayedCourses.groupBy { it.roundKey }.values.forEach { roundCourses ->
+                                        val round = roundCourses.first()
+                                        val heading = listOf(round.semesterName, round.roundName)
+                                            .filter(String::isNotBlank).joinToString(" · ").ifBlank { "教学评价" }
+                                        PrismSection(title = heading) {
+                                            if (round.startsAt.isNotBlank() || round.endsAt.isNotBlank()) {
+                                                Text(
+                                                    listOf(round.startsAt, round.endsAt)
+                                                        .filter(String::isNotBlank)
+                                                        .joinToString(" — ") { TimeText.normalize(it) },
+                                                    style = subheadlineStyle(),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                            PrismGroupedList {
+                                                roundCourses.sortedBy { it.courseStatusCode }.forEach { course ->
+                                                    val status = if (course.isPending) "评价" else "查看"
+                                                    val subtitle = listOf(
+                                                        course.teacher,
+                                                        course.credits.takeIf(String::isNotBlank)?.let { "$it 学分" },
+                                                        course.evaluationType,
+                                                    ).filterNotNull().filter(String::isNotBlank).joinToString(" · ")
+                                                    PrismRow(
+                                                        title = course.courseName,
+                                                        subtitle = subtitle,
+                                                        leading = { IconBadge(Icons.Rounded.AssignmentTurnedIn) },
+                                                        trailing = { Text(status, color = MaterialTheme.colorScheme.primary) },
+                                                        onClick = {
+                                                            form = null
+                                                            formError = null
+                                                            formLoading = true
+                                                            currentCourse = course
+                                                        },
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                    }
-                } else {
-                    PrismTextButton(
-                        onClick = ::goBack,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("返回评教列表") }
-    
-                    PrismCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(item.courseName, style = pageTitleStyle())
-                        val metadata = listOfNotNull(
-                            item.credits.takeIf(String::isNotBlank)?.let { "$it 学分" },
-                            item.evaluationType.takeIf(String::isNotBlank),
-                            item.teacher.takeIf(String::isNotBlank),
-                        ).joinToString(" · ")
-                        if (metadata.isNotBlank()) Text(metadata, style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            listOf(item.semesterName, item.roundName).filter(String::isNotBlank).joinToString(" · "),
-                            style = footnoteStyle(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (item.startsAt.isNotBlank() || item.endsAt.isNotBlank()) {
-                            Text(
-                                listOf(item.startsAt, item.endsAt)
-                                    .filter(String::isNotBlank)
-                                    .joinToString(" — ") { TimeText.normalize(it) },
-                                style = footnoteStyle(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-    
-                    when {
-                        formLoading -> PrismLoadingBlock(label = "评价问卷加载中")
-                        formError != null -> {
-                            PrismErrorState(message = formError ?: "问卷加载失败")
-                            PrismButton(
-                                onClick = { formReloadNonce++ },
+                        } else {
+                            PrismTextButton(
+                                onClick = ::goBack,
                                 modifier = Modifier.fillMaxWidth(),
-                            ) { Text("重新加载问卷") }
-                        }
-                        form == null || form?.formats.isNullOrEmpty() ->
-                            NullStatus(Icons.Rounded.Star, "暂未获取到评价题目", subtitle = "返回评教列表后重新打开问卷")
-                        else -> {
-                            val currentForm = form!!
-                            val answers = draftAnswers
-                            val editable = draftEditable
-                            currentForm.formats.forEach { format ->
-                                if (format.title.isNotBlank()) Text(format.title, style = headlineStyle())
-                                format.categories.forEach { category ->
-                                    EvaluationCategoryEditor(
-                                        category = category,
-                                        answers = answers,
-                                        enabled = editable && !submitting,
-                                        onAnswerChange = { question, answer ->
-                                            answerDrafts = answerDrafts + (answerKey(item, question) to answer)
-                                        },
+                            ) { Text("返回教学评价列表") }
+
+                            PrismCard(modifier = Modifier.fillMaxWidth()) {
+                                Text(item.courseName, style = pageTitleStyle())
+                                val metadata = listOfNotNull(
+                                    item.credits.takeIf(String::isNotBlank)?.let { "$it 学分" },
+                                    item.evaluationType.takeIf(String::isNotBlank),
+                                    item.teacher.takeIf(String::isNotBlank),
+                                ).joinToString(" · ")
+                                if (metadata.isNotBlank()) Text(metadata, style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    listOf(item.semesterName, item.roundName).filter(String::isNotBlank).joinToString(" · "),
+                                    style = footnoteStyle(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (item.startsAt.isNotBlank() || item.endsAt.isNotBlank()) {
+                                    Text(
+                                        listOf(item.startsAt, item.endsAt)
+                                            .filter(String::isNotBlank)
+                                            .joinToString(" — ") { TimeText.normalize(it) },
+                                        style = footnoteStyle(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
-                            if (!editable) {
-                                Text("当前不可修改评价。", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            } else if (submissionUncertain) {
-                                Text(
-                                    "上次提交结果未确认，先刷新评教列表核对，不要重复提交。",
-                                    style = footnoteStyle(),
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                                PrismButton(
-                                    onClick = {
-                                        currentCourse = null
-                                        refreshCourses()
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { Text("刷新评教列表") }
-                                Text("提交后通常无法修改，提交前核对全部答案。", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                            AnimatedContent(
+                                targetState = formState,
+                                contentKey = { it::class },
+                                transitionSpec = {
+                                    fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
+                                        fadeOut(motion.tween(PrismMotion.Fast))
+                                },
+                                label = "evaluation-form-state",
+                            ) { state ->
+                                when (state) {
+                                    EvaluationFormScreenState.Loading ->
+                                        PrismLoadingBlock(label = "教学评价问卷加载中")
+                                    is EvaluationFormScreenState.Failed -> PrismErrorState(
+                                        message = state.message,
+                                        retryText = "重试",
+                                        onRetry = { formReloadNonce++ },
+                                    )
+                                    EvaluationFormScreenState.Empty ->
+                                        NullStatus(
+                                            Icons.Rounded.Star,
+                                            "暂未获取到教学评价题目",
+                                            subtitle = "返回教学评价列表后重新打开问卷",
+                                        )
+                                    is EvaluationFormScreenState.Ready -> {
+                                        val currentForm = state.form
+                                        val answers = draftAnswers
+                                        val editable = draftEditable
+                                        currentForm.formats.forEach { format ->
+                                            if (format.title.isNotBlank()) Text(format.title, style = headlineStyle())
+                                            format.categories.forEach { category ->
+                                                EvaluationCategoryEditor(
+                                                    category = category,
+                                                    answers = answers,
+                                                    enabled = editable && !submitting,
+                                                    onAnswerChange = { question, answer ->
+                                                        answerDrafts = answerDrafts + (answerKey(item, question) to answer)
+                                                    },
+                                                )
+                                            }
+                                        }
+                                        if (!editable) {
+                                            Text("当前不可修改评价。", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        } else if (submissionUncertain) {
+                                            Text(
+                                                "上次提交结果未确认，先刷新教学评价列表核对，不要重复提交。",
+                                                style = footnoteStyle(),
+                                                color = MaterialTheme.colorScheme.error,
+                                            )
+                                            PrismButton(
+                                                onClick = {
+                                                    currentCourse = null
+                                                    refreshCourses()
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) { Text("重试") }
+                                            Text("提交后通常无法修改，提交前核对全部答案。", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        // 其余情况由页底粘性提交条承载校验提示与提交按钮。
+                                    }
+                                }
                             }
-                            // 其余情况由页底粘性提交条承载校验提示与提交按钮。
                         }
+                        Spacer(Modifier.height(12.dp))
                     }
-                }
-                Spacer(Modifier.height(12.dp))
             }
             if (showSubmitBar) {
                 EvaluationSubmitBar(
@@ -447,6 +488,13 @@ fun EvaluationScreen(
             }
         }
     }
+}
+
+private sealed interface EvaluationFormScreenState {
+    data object Loading : EvaluationFormScreenState
+    data object Empty : EvaluationFormScreenState
+    data class Failed(val message: String) : EvaluationFormScreenState
+    data class Ready(val form: EvaluationForm) : EvaluationFormScreenState
 }
 
 @Composable

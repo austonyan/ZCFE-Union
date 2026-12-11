@@ -53,10 +53,12 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -89,11 +91,11 @@ import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismIconButton
-import com.union.campus.ui.prism.PrismLoadingBlock
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismShape
+import com.union.campus.ui.prism.PrismSkeleton
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.buttonLabelStyle
@@ -346,7 +348,7 @@ fun TimetableScreen(
             preloadCachedWeek(week)?.let { if (it.maxWeek >= 1) maxWeek = it.maxWeek }
             loadSemester(semesterDm, keepWeek = true)
         }
-        // 学期选择在「课程表设置」里完成；设置保存后这里立刻跟着换学期（周次归到 data.week）。
+        // 学期选择在「课表设置」里完成；设置保存后这里立刻跟着换学期（周次归到 data.week）。
         settings.timetableSemesterDm.collect { next ->
             val target = next.ifBlank { withContext(Dispatchers.IO) { jw.currentSemesterDm() } }
             if (target.isNotBlank() && target != semesterDm) loadSemester(target)
@@ -476,7 +478,7 @@ fun TimetableScreen(
     val livePage = pageOf(liveWeek) ?: currentPage
     val weekStartDate = runCatching { LocalDate.parse(livePage?.weekStart.orEmpty()) }.getOrNull()
     val weekRange = weekStartDate?.let {
-        "${TimeText.monthDay(it)} - ${TimeText.monthDay(it.plusDays(4))}"
+        "${TimeText.monthDay(it)}–${TimeText.monthDay(it.plusDays(4))}"
     }.orEmpty()
     // 当前显示那一周的缓存更新时间；没有缓存条目不显示，也不随时钟刷新。
     val weekUpdatedText = weekUpdatedAt[liveWeek]?.takeIf { it > 0 }?.let { formatUpdatedAt(it) }.orEmpty()
@@ -572,7 +574,7 @@ fun TimetableScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             PrismPageHeader(
-                title = "课程表",
+                title = "课表",
                 // 第一行学期，第二行日期 + 上次更新时间：学期名长，放上面读起来更稳。
                 subtitle = listOfNotNull(
                     semesterLabel.takeIf { it.isNotBlank() },
@@ -650,7 +652,7 @@ fun TimetableScreen(
                 ) {
                     when {
                         // 绑定状态还在 IO 预读：先给骨架，别闪一下“登录后查看课表”。
-                        bound == null -> TimetablePagePlaceholder(week = week)
+                        bound == null -> TimetablePagePlaceholder()
                         // 未登录且本地也没有这一周的缓存：一步到凭证中心。
                         // 有缓存仍照常显示（A11「已缓存周页继续保留」），
                         // 缺的那一周会落成带“去登录”的失败页。
@@ -673,7 +675,7 @@ fun TimetableScreen(
                                         pageWeek !in 1..maxWeek -> Unit
                                         else -> when (val state = weekPages[pageWeek]) {
                                             // 邻周还没就位：给一块轻骨架，别拿上一周的课顶替。
-                                            null, WeekPage.Loading -> TimetablePagePlaceholder(week = pageWeek)
+                                            null, WeekPage.Loading -> TimetablePagePlaceholder()
                                             // 请求失败且本地也没有这一周：原因 + 重试 + 登录（A11）。
                                             is WeekPage.Failed -> TimetablePageFailure(
                                                 week = pageWeek,
@@ -825,26 +827,54 @@ private fun TimetableFailureContent(
     )
 }
 
-/** 邻周数据未就位时的占位：给出周次和加载提示，不显示不属于这一周的课。 */
+/** 邻周数据未就位时的占位：按课表区域形状给一块轻骨架，不显示不属于这一周的课。 */
 @Composable
-private fun TimetablePagePlaceholder(week: Int, modifier: Modifier = Modifier) {
-    PrismCard(modifier = modifier.fillMaxSize()) {
+private fun TimetablePagePlaceholder(modifier: Modifier = Modifier) {
+    PrismCard(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(8.dp),
+    ) {
         Column(
-            Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
+            Modifier
+                .fillMaxSize()
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "课表加载中"
+                    progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                "第 $week 周",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "课表加载中",
-                style = caption2Style(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PrismSkeleton(Modifier.width(36.dp).height(18.dp), corner = 4f)
+                repeat(5) {
+                    PrismSkeleton(Modifier.weight(1f).height(18.dp), corner = 4f)
+                }
+            }
+            Row(
+                Modifier.weight(1f).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(
+                    Modifier.width(36.dp).fillMaxHeight(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    repeat(5) {
+                        PrismSkeleton(Modifier.fillMaxWidth().height(14.dp), corner = 4f)
+                    }
+                }
+                repeat(5) {
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        repeat(3) {
+                            PrismSkeleton(Modifier.weight(1f).fillMaxWidth(), corner = 8f)
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -927,7 +957,7 @@ internal fun WeekSwitcher(
 
 @Composable
 private fun TimetableGrid(
-    timetable: TimetableData?,
+    timetable: TimetableData,
     dayCount: Int,
     config: TimetableScheduleConfig,
     nowTick: Long,
@@ -935,13 +965,6 @@ private fun TimetableGrid(
     onOpenCourse: (CourseCell) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (timetable == null) {
-        Box(modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
-            PrismLoadingBlock(label = "课表加载中")
-        }
-        return
-    }
-
     val density = LocalDensity.current
     // 课表是固定网格例外：字号按 dp 锁死，除以实际 fontScale（主题已夹到 Min..Body），
     // 不跟着系统字号一起放大；行高/留白只放大到 [PrismFontScale.Grid]，否则 2.0 倍字号下网格被撑破。
@@ -1216,6 +1239,7 @@ private fun TimetableGrid(
                                         cell.name.takeIf { it.isNotBlank() },
                                         dayLabel,
                                         sectionLabel,
+                                        // 可见时间段统一用无空格 en dash；读屏保留「至」作为唯一例外，避免朗读歧义。
                                         scheduleInfo?.let { "${it.start} 至 ${it.end}" },
                                         shownLocation.takeIf { it.isNotBlank() }?.let { "地点 $it" },
                                         cell.teacher.takeIf { it.isNotBlank() }?.let { "教师 $it" },

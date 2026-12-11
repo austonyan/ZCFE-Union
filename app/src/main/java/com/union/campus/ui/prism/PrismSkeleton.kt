@@ -5,7 +5,6 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,16 +48,17 @@ private val LocalPrismShimmerProgress = compositionLocalOf<State<Float>?> { null
  * 单独使用时才自建。进度本身只在绘制期读取，不进入组合。
  */
 @Composable
-private fun rememberShimmerProgress(enabled: Boolean): State<Float> {
+private fun rememberShimmerProgress(motion: PrismMotionConfig): State<Float> {
     val shared = LocalPrismShimmerProgress.current
-    if (!enabled) return remember { mutableFloatStateOf(0.5f) }
+    // 无限驱动关闭时不创建；绘制侧另保留静态灰块分支，进度仍只在绘制期读取。
+    if (!motion.enabled) return remember { mutableFloatStateOf(0.5f) }
     if (shared != null) return shared
     val transition = rememberInfiniteTransition(label = "prism-skeleton")
     return transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(PrismMotion.Shimmer, easing = LinearEasing),
+            animation = motion.tween(PrismMotion.Shimmer, LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "prism-shimmer",
@@ -73,8 +73,8 @@ fun PrismSkeleton(
 ) {
     val density = LocalDensity.current
     val shape = remember(density.density, corner) { PrismShape(corner * density.density) }
-    val enabled = rememberPrismMotion().enabled
-    val shimmer = rememberShimmerProgress(enabled)
+    val motion = rememberPrismMotion()
+    val shimmer = rememberShimmerProgress(motion)
     val base = MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Skeleton)
     val highlight = MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.SkeletonHighlight)
     Box(
@@ -83,7 +83,7 @@ fun PrismSkeleton(
             // 绘制资源（配色与渐变画刷）在 drawWithCache 里只建一次；
             // 每帧变化只走到 onDrawBehind 里读进度 + 平移，不重组、不新建 Brush。
             .drawWithCache {
-                if (!enabled) {
+                if (!motion.enabled) {
                     onDrawBehind { drawRect(base) }
                 } else {
                     // 画刷几何固定在「进度 0」处，逐帧只把画布平移到当前进度。
@@ -118,8 +118,8 @@ fun PrismSkeletonList(
     showMetricRow: Boolean = true,
 ) {
     // 整组骨架共用一条扫光进度：默认七块不再各自建 InfiniteTransition、各自逐帧重组。
-    val enabled = rememberPrismMotion().enabled
-    val shimmer = rememberShimmerProgress(enabled)
+    val motion = rememberPrismMotion()
+    val shimmer = rememberShimmerProgress(motion)
     CompositionLocalProvider(LocalPrismShimmerProgress provides shimmer) {
         Column(
             modifier = modifier

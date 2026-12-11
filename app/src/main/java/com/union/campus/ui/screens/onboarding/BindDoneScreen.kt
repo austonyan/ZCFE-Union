@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.union.campus.core.maskAccount
-import com.union.campus.data.store.CredentialStore
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
@@ -69,15 +68,17 @@ fun BindDoneScreen(
 ) {
     val settings = ServiceLocator.settings
     val credentials = ServiceLocator.credentials
-    var remindOn by remember { mutableStateOf(true) }
+    var remindOn by remember { mutableStateOf<Boolean?>(null) }
     var shown by remember { mutableStateOf(false) }
+    var credentialsLoaded by remember { mutableStateOf(false) }
     // 凭证含 Keystore 解密与 JSON 解析，统一放到 IO 读一次；组合主线程不再同步读盘。
-    // 首帧用最近一次的凭证快照，避免读到真实账号前先闪一句「0 个平台账号」。
-    var cred by remember { mutableStateOf(credentials.lastSnapshot() ?: CredentialStore.Credentials()) }
+    // 先保留最近一次快照，但读取完成前用行级占位，不把默认空凭证渲染成真实状态。
+    var cred by remember { mutableStateOf(credentials.lastSnapshot()) }
 
     LaunchedEffect(Unit) {
         remindOn = settings.remindEnabled.first()
         cred = withContext(Dispatchers.IO) { credentials.load() }
+        credentialsLoaded = true
         shown = true
     }
 
@@ -154,10 +155,11 @@ fun BindDoneScreen(
         UnionNotifications.DeliveryStatus.ChannelBlocked -> "渠道设置"
     }
 
-    val jwBound = cred.jwStudentNo.isNotBlank()
-    val xxtBound = cred.xxtAccount.isNotBlank()
-    val showerBound = cred.showerToken.isNotBlank()
-    val electricBound = cred.electricAccount.isNotBlank()
+    val credSnapshot = cred
+    val jwBound = credSnapshot?.jwStudentNo?.isNotBlank() == true
+    val xxtBound = credSnapshot?.xxtAccount?.isNotBlank() == true
+    val showerBound = credSnapshot?.showerToken?.isNotBlank() == true
+    val electricBound = credSnapshot?.electricAccount?.isNotBlank() == true
     val boundCount = listOf(jwBound, xxtBound, showerBound, electricBound).count { it }
 
     UnionScreenScaffold(
@@ -190,43 +192,52 @@ fun BindDoneScreen(
                 Icon(Icons.Rounded.CheckCircle, null, Modifier.padding(20.dp).size(40.dp))
             }
             Text("设置完成", style = pageTitleStyle())
-            Text(
-                if (boundCount == 4) "四个平台账号已保存。" else "已保存 $boundCount 个平台账号，其余可在凭证中心补绑。",
-                style = subheadlineStyle(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (credentialsLoaded) {
+                Text(
+                    if (boundCount == 4) "四个平台账号已保存。" else "已保存 $boundCount 个平台账号，其余可在凭证中心补绑。",
+                    style = subheadlineStyle(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             PrismSection(title = "账号状态") {
-                PrismGroupedList {
-                    StatusRow(
-                        title = "教务",
-                        subtitle = if (jwBound) "学号 ${maskAccount(cred.jwStudentNo)}" else "在凭证中心登录",
-                        ok = jwBound, icon = Icons.Rounded.School,
-                    )
-                    StatusRow(
-                        title = "学习通",
-                        subtitle = if (xxtBound) "账号 ${maskAccount(cred.xxtAccount)}" else "在学习通作业页登录",
-                        ok = xxtBound, icon = Icons.AutoMirrored.Rounded.Assignment,
-                    )
-                    StatusRow(
-                        title = "洗浴",
-                        subtitle = if (showerBound) "手机 ${maskAccount(cred.showerMobile)}" else "可在凭证中心补绑",
-                        ok = showerBound, icon = Icons.Rounded.Shower,
-                    )
-                    StatusRow(
-                        title = "电费",
-                        subtitle = if (electricBound) "学号 ${maskAccount(cred.electricAccount)}" else "可在凭证中心补绑",
-                        ok = electricBound, icon = Icons.Rounded.Bolt,
-                    )
+                if (!credentialsLoaded) {
+                    Text("账号状态加载中…", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    PrismGroupedList {
+                        StatusRow(
+                            title = "教务",
+                            subtitle = if (jwBound) "学号 ${maskAccount(credSnapshot?.jwStudentNo.orEmpty())}" else "可在凭证中心登录",
+                            ok = jwBound, icon = Icons.Rounded.School,
+                        )
+                        StatusRow(
+                            title = "学习通",
+                            subtitle = if (xxtBound) "账号 ${maskAccount(credSnapshot?.xxtAccount.orEmpty())}" else "可在凭证中心登录",
+                            ok = xxtBound, icon = Icons.AutoMirrored.Rounded.Assignment,
+                        )
+                        StatusRow(
+                            title = "洗浴",
+                            subtitle = if (showerBound) "手机 ${maskAccount(credSnapshot?.showerMobile.orEmpty())}" else "可在凭证中心登录",
+                            ok = showerBound, icon = Icons.Rounded.Shower,
+                        )
+                        StatusRow(
+                            title = "电费",
+                            subtitle = if (electricBound) "学号 ${maskAccount(credSnapshot?.electricAccount.orEmpty())}" else "可在凭证中心绑定",
+                            ok = electricBound, icon = Icons.Rounded.Bolt,
+                        )
+                    }
                 }
             }
 
             PrismSection(title = "提醒") {
-                PrismGroupedList {
+                val remindersEnabled = remindOn
+                if (remindersEnabled == null) {
+                    Text("提醒设置加载中…", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else PrismGroupedList {
                     PrismToggleRow(
                         title = "开启提醒",
                         subtitle = "上课、考试、作业与低电量",
-                        checked = remindOn,
+                        checked = remindersEnabled,
                         onCheckedChange = { on ->
                             remindOn = on
                             launchUi { settings.setRemindEnabled(on) }
@@ -263,12 +274,13 @@ fun BindDoneScreen(
 
             PrismButton(
                 onClick = {
-                    if (remindOn && delivery == UnionNotifications.DeliveryStatus.PermissionMissing) {
+                    if (remindOn == true && delivery == UnionNotifications.DeliveryStatus.PermissionMissing) {
                         // 先叫出系统授权框，再进入应用；拒绝也不拦进入。
                         UnionNotifications.requestPostNotificationPermissionOnce(context)
                     }
                     enter()
                 },
+                enabled = remindOn != null,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("进入应用")

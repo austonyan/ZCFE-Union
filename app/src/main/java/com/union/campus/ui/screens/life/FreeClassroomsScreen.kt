@@ -2,9 +2,6 @@ package com.union.campus.ui.screens.life
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,10 +9,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableDates
@@ -33,6 +32,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -51,9 +51,13 @@ import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismAnimatedText
+import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismRefreshButton
+import com.union.campus.ui.prism.PrismSnapSheet
+import com.union.campus.ui.prism.PrismSpec
+import com.union.campus.ui.prism.SnapSheetDefaults
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.caption2Style
@@ -293,7 +297,7 @@ fun FreeClassroomsScreen(
         actions = {
             PrismRefreshButton(
                 refreshing = refreshing,
-                contentDescription = if (refreshing) "正在刷新空闲教室" else "刷新空闲教室",
+                contentDescription = "刷新空闲教室",
                 enabled = !buildingsLoading && !loading,
                 onClick = refreshAll,
             )
@@ -352,7 +356,7 @@ fun FreeClassroomsScreen(
                 }
             }
 
-            // 清空筛选供空态按钮复用；在内容层之外捕获，避免被下方同名快照遮蔽。
+            // 清除筛选供空态按钮复用；在内容层之外捕获，避免被下方同名快照遮蔽。
             val clearClassroomFilters: () -> Unit = {
                 sectionFilters = emptyList()
                 buildingId = ""
@@ -360,8 +364,7 @@ fun FreeClassroomsScreen(
             AnimatedContent(
                 targetState = ClassroomQuery(dateIso, sectionFilters, buildingId),
                 transitionSpec = {
-                    fadeIn(motion.tween(210, delayMillis = 90)) togetherWith
-                        fadeOut(motion.tween(90))
+                    PrismSpec.fadeThrough(motion)
                 },
                 modifier = Modifier
                     .weight(1f)
@@ -557,15 +560,38 @@ fun FreeClassroomsScreen(
         onDismiss = { buildingSheetOpen = false },
     )
 
-    if (datePickerOpen) {
+    // 日期与滚轮同属保存模型：面板内只改草稿，「保存」才提交；取消/返回丢弃草稿。
+    // 调用常驻，关闭时只改 visible，让 PrismSnapSheet 完成退场后再卸载草稿。
+    PrismSnapSheet(
+        visible = datePickerOpen,
+        onDismiss = { datePickerOpen = false },
+        startAt = SnapSheetDefaults.Full,
+        paneTitle = "选择日期",
+    ) {
         val pickerState = rememberDatePickerState(
             initialSelectedDateMillis = selectedDate.toUtcMillis(),
             selectableDates = selectableDates,
         )
-        DatePickerDialog(
-            onDismissRequest = { datePickerOpen = false },
-            confirmButton = {
-                PrismTextButton(
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                DatePicker(
+                    state = pickerState,
+                    showModeToggle = false,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = DatePickerDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                PrismTextButton(onClick = { datePickerOpen = false }) { Text("取消") }
+                PrismButton(
+                    enabled = pickerState.selectedDateMillis != null,
                     onClick = {
                         pickerState.selectedDateMillis?.let { millis ->
                             dateIso = utcMillisToLocalDate(millis).toString()
@@ -573,14 +599,9 @@ fun FreeClassroomsScreen(
                         datePickerOpen = false
                     },
                 ) {
-                    Text("确定")
+                    Text("保存")
                 }
-            },
-            dismissButton = {
-                PrismTextButton(onClick = { datePickerOpen = false }) { Text("取消") }
-            },
-        ) {
-            DatePicker(state = pickerState, showModeToggle = false)
+            }
         }
     }
 }

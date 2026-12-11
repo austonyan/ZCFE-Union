@@ -1,6 +1,7 @@
 package com.union.campus.ui.screens.onboarding
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -52,7 +53,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.logDebugDetail
-import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.ExternalLinks
 import com.union.campus.ui.common.UnionScreenScaffold
@@ -117,6 +117,7 @@ fun LoginAcademicScreen(
         if (studentNo.isBlank() || captchaLoading || loading) return
         val account = studentNo.trim()
         captchaLoading = true
+        error = null
         captcha = ""
         captchaBitmap = null
         scope.launch {
@@ -127,10 +128,10 @@ fun LoginAcademicScreen(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: AppError) {
-                error = e.userMessage
-            } catch (e: Exception) {
-                error = "图形验证码加载失败：${e.userFacingMessage()}"
+            } catch (_: AppError) {
+                // 图片占位区本身提供失败说明与刷新入口，避免同一失败再进错误条。
+            } catch (_: Exception) {
+                // 图片占位区本身提供失败说明与刷新入口，避免同一失败再进错误条。
             } finally {
                 captchaLoading = false
             }
@@ -192,7 +193,7 @@ fun LoginAcademicScreen(
                 error = e.userMessage
             } catch (e: Exception) {
                 messenger.feedback(PrismMessageTone.Error)
-                error = "登录失败：${e.userFacingMessage()}"
+                error = "登录失败，请稍后重试"
             } finally {
                 loading = false
             }
@@ -206,7 +207,7 @@ fun LoginAcademicScreen(
     if (helpVisible) {
         PrismAlertDialog(
             title = "教务登录帮助",
-            body = "使用学号和教务密码。出现图形验证码时按图输入；看不清可刷新验证码。",
+            body = "使用学号和教务密码。出现图形验证码时按图输入；看不清可点「刷新验证码」。",
             confirmText = "关闭帮助",
             dismissText = null,
             onConfirm = { helpVisible = false },
@@ -215,7 +216,7 @@ fun LoginAcademicScreen(
     }
 
     UnionScreenScaffold(
-        title = "登录教务系统",
+        title = "登录教务",
         onBack = guardedBack,
         actions = {
             PrismIconButton(
@@ -269,116 +270,42 @@ fun LoginAcademicScreen(
                     imeAction = ImeAction.Next,
                 ),
             )
-            PrismTextField(
-                value = password,
-                onValueChange = {
-                    password = it
-                    passwordError = null
-                    error = null
-                },
-                label = "密码",
-                contentType = ContentType.Password,
-                modifier = Modifier.focusRequester(passwordFocus),
-                enabled = !loading,
-                isError = passwordError != null,
-                errorText = passwordError,
-                leadingIcon = Icons.Rounded.Lock,
-                visualTransformation = if (passwordVisible) {
-                    VisualTransformation.None
-                } else {
-                    PasswordVisualTransformation()
-                },
-                trailingIcon = {
-                    PrismIconButton(
-                        icon = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                        contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
-                        onClick = { passwordVisible = !passwordVisible },
-                    )
-                },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    imeAction = if (needCaptcha) ImeAction.Next else ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        focusManager.clearFocus()
-                        doLogin()
-                    },
-                ),
-            )
-            if (needCaptcha) {
-                // 窄屏或大字号时状态文字与刷新按钮上下排列，恢复动作不会被长文案挤出屏幕。
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    // 这里比较的是「去掉页面 16dp 边距后的内容宽度」，不是窗口宽度：
-                    // 横排实际需要 120dp 图片 + 12dp 间距 + 「刷新验证码」按钮 ≈ 230dp（1.0 字号），
-                    // 用 360dp 判定会让最常见的 360dp 宽手机永远走上下排列。
-                    val stacked = maxWidth < 260.dp || LocalDensity.current.fontScale >= 1.3f
-                    // 图片取回来后交叉淡入替换"加载中"提示，不再闪一下。
-                    val captchaImage: @Composable (Modifier) -> Unit = { imageModifier ->
-                        Crossfade(
-                            targetState = captchaBitmap,
-                            modifier = imageModifier,
-                            animationSpec = motion.tween(PrismMotion.Fast),
-                            label = "captcha-image",
-                        ) { bmp ->
-                            if (bmp != null) {
-                                Image(
-                                    bitmap = bmp.asImageBitmap(),
-                                    contentDescription = "图形验证码",
-                                    modifier = Modifier.height(48.dp).width(120.dp),
-                                )
-                            } else {
-                                PrismAnimatedText(
-                                    text = if (captchaLoading) "图形验证码加载中…" else "图形验证码加载失败，可刷新",
-                                    style = footnoteStyle(),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                    val refreshButton: @Composable (Modifier) -> Unit = { buttonModifier ->
-                        PrismTextButton(
-                            onClick = { refreshCaptcha() },
-                            modifier = buttonModifier,
-                            enabled = !captchaLoading && !loading,
-                        ) {
-                            Text("刷新验证码", maxLines = 1)
-                        }
-                    }
-                    if (stacked) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            captchaImage(Modifier.fillMaxWidth())
-                            refreshButton(Modifier.fillMaxWidth())
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            captchaImage(Modifier.weight(1f))
-                            refreshButton(Modifier)
-                        }
-                    }
-                }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(motion.tween(PrismMotion.Quick)),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 PrismTextField(
-                    value = captcha,
+                    value = password,
                     onValueChange = {
-                        captcha = it
-                        captchaError = null
+                        password = it
+                        passwordError = null
                         error = null
                     },
-                    label = "验证码",
-                    modifier = Modifier.focusRequester(captchaFocus),
-                    enabled = !loading && !captchaLoading,
-                    isError = captchaError != null,
-                    errorText = captchaError,
-                    supportingText = if (captchaError == null) "按右侧图片输入，看不清可刷新" else null,
-                    leadingIcon = Icons.Rounded.VerifiedUser,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    label = "密码",
+                    contentType = ContentType.Password,
+                    modifier = Modifier.focusRequester(passwordFocus),
+                    enabled = !loading,
+                    isError = passwordError != null,
+                    errorText = passwordError,
+                    leadingIcon = Icons.Rounded.Lock,
+                    visualTransformation = if (passwordVisible) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    trailingIcon = {
+                        PrismIconButton(
+                            icon = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                            contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
+                            onClick = { passwordVisible = !passwordVisible },
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = if (needCaptcha) ImeAction.Next else ImeAction.Done,
+                    ),
                     keyboardActions = KeyboardActions(
                         onDone = {
                             focusManager.clearFocus()
@@ -386,6 +313,87 @@ fun LoginAcademicScreen(
                         },
                     ),
                 )
+                if (needCaptcha) {
+                    // 窄屏或大字号时状态文字与刷新按钮上下排列，恢复动作不会被长文案挤出屏幕。
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        // 这里比较的是「去掉页面 16dp 边距后的内容宽度」，不是窗口宽度：
+                        // 横排实际需要 120dp 图片 + 12dp 间距 + 「刷新验证码」按钮 ≈ 230dp（1.0 字号），
+                        // 用 360dp 判定会让最常见的 360dp 宽手机永远走上下排列。
+                        val stacked = maxWidth < 260.dp || LocalDensity.current.fontScale >= 1.3f
+                        // 图片取回来后交叉淡入替换"加载中"提示，不再闪一下。
+                        val captchaImage: @Composable (Modifier) -> Unit = { imageModifier ->
+                            Crossfade(
+                                targetState = captchaBitmap,
+                                modifier = imageModifier,
+                                animationSpec = motion.tween(PrismMotion.Fast),
+                                label = "captcha-image",
+                            ) { bmp ->
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = "图形验证码",
+                                        modifier = Modifier.height(48.dp).width(120.dp),
+                                    )
+                                } else {
+                                    PrismAnimatedText(
+                                        text = if (captchaLoading) "图形验证码加载中…" else "图形验证码加载失败，可点「刷新验证码」",
+                                        style = footnoteStyle(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                        val refreshButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                            PrismTextButton(
+                                onClick = { refreshCaptcha() },
+                                modifier = buttonModifier,
+                                enabled = !captchaLoading && !loading,
+                            ) {
+                                Text("刷新验证码", maxLines = 1)
+                            }
+                        }
+                        if (stacked) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                captchaImage(Modifier.fillMaxWidth())
+                                refreshButton(Modifier.fillMaxWidth())
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                captchaImage(Modifier.weight(1f))
+                                refreshButton(Modifier)
+                            }
+                        }
+                    }
+                    PrismTextField(
+                        value = captcha,
+                        onValueChange = {
+                            captcha = it
+                            captchaError = null
+                            error = null
+                        },
+                        label = "验证码",
+                        modifier = Modifier.focusRequester(captchaFocus),
+                        enabled = !loading && !captchaLoading,
+                        isError = captchaError != null,
+                        errorText = captchaError,
+                        supportingText = if (captchaError == null) "按图片输入，看不清可刷新验证码" else null,
+                        leadingIcon = Icons.Rounded.VerifiedUser,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                focusManager.clearFocus()
+                                doLogin()
+                            },
+                        ),
+                    )
+                }
             }
 
             error?.let {
@@ -422,7 +430,7 @@ fun LoginAcademicScreen(
             }
 
             Text(
-                "在学校统一认证页面找回密码；密码只加密保存在本机。",
+                "可在学校统一认证页面找回密码。账号凭证仅加密保存在本机。",
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

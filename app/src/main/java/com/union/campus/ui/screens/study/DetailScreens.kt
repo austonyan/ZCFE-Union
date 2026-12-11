@@ -2,7 +2,6 @@ package com.union.campus.ui.screens.study
 
 import android.content.Intent
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,14 +31,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.union.campus.UnionApplicationHolder
 import com.union.campus.core.TimeText
@@ -67,7 +60,6 @@ import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
-import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismCourseContainer
@@ -95,15 +87,7 @@ fun CourseDetailScreen(
         modifier = modifier,
     ) { padding ->
         val messenger = LocalPrismMessenger.current
-        // 只让来源色面板轻微展开，正文与操作保持稳定。
-        var entered by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { entered = true }
         val motion = rememberPrismMotion()
-        val enter by animateFloatAsState(
-            targetValue = if (entered) 1f else 0f,
-            animationSpec = motion.spec(PrismSpec.sheetIn),
-            label = "course-detail-enter",
-        )
         Column(
             Modifier
                 .fillMaxSize()
@@ -114,11 +98,7 @@ fun CourseDetailScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             PrismCard(
-                modifier = Modifier.fillMaxWidth().graphicsLayer {
-                    val scale = 0.98f + 0.02f * enter
-                    scaleX = scale
-                    scaleY = scale
-                },
+                modifier = Modifier.fillMaxWidth(),
                 containerColor = prismCourseContainer(cell.name),
                 corner = PrismCorner.Xxl,
                 contentPadding = PaddingValues(20.dp),
@@ -152,7 +132,7 @@ fun CourseDetailScreen(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        cell.weeks.ifBlank { "周次未提供" },
+                        cell.weeks.ifBlank { "—" },
                         style = subheadlineStyle(),
                         color = prismCourseOnContainer(cell.name),
                     )
@@ -163,17 +143,17 @@ fun CourseDetailScreen(
                 PrismGroupedList {
                     PrismRow(
                         title = "上课节次",
-                        subtitle = cell.sections.ifBlank { "以教务课表为准" },
+                        subtitle = cell.sections.ifBlank { "—" },
                         leading = { CourseDetailIcon(Icons.Rounded.CalendarMonth, cell.name) },
                     )
                     PrismRow(
                         title = "上课地点",
-                        subtitle = cell.location.ifBlank { "暂未提供" },
+                        subtitle = cell.location.ifBlank { "—" },
                         leading = { CourseDetailIcon(Icons.Rounded.MeetingRoom, cell.name) },
                     )
                     PrismRow(
                         title = "授课教师",
-                        subtitle = cell.teacher.ifBlank { "暂未提供" },
+                        subtitle = cell.teacher.ifBlank { "—" },
                         leading = { CourseDetailIcon(Icons.Rounded.Person, cell.name) },
                     )
                 }

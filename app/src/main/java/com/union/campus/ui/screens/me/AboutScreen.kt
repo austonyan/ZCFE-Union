@@ -4,7 +4,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,6 +66,7 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSnapSheet
@@ -166,7 +166,7 @@ fun AboutScreen(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 3_200, easing = LinearEasing),
+                animation = motion.tween(PrismMotion.BrandScan, LinearEasing),
             ),
             label = "about-brand-border-angle",
         )
@@ -175,7 +175,7 @@ fun AboutScreen(
     }
 
     fun openUrl(url: String) {
-        if (!openExternalLink(url)) messenger.error("链接未打开，检查浏览器是否可用后重试")
+        if (!openExternalLink(url)) messenger.error("链接未打开，检查浏览器是否可用后请稍后重试")
     }
 
     fun checkUpdate() {
@@ -198,7 +198,7 @@ fun AboutScreen(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                messenger.error("检查更新失败，可重试或查看「发布与更新日志」")
+                messenger.error("检查更新失败，请稍后重试，也可查看「发布与更新日志」")
             } finally {
                 checking = false
             }

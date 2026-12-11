@@ -1,5 +1,6 @@
 package com.union.campus.ui.screens.me
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,10 +53,13 @@ import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
+import com.union.campus.ui.prism.PrismLoadingIndicator
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.footnoteStyle
+import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -110,6 +114,7 @@ fun ProfileScreen(
     val messenger = LocalPrismMessenger.current
     val scope = rememberCoroutineScope()
     val health = rememberAccountHealth()
+    val motion = rememberPrismMotion()
 
     val (cred, _) = rememberCredentialSnapshot(ServiceLocator.credentials)
     val bound = mapOf(
@@ -123,7 +128,7 @@ fun ProfileScreen(
 
     fun runCheck() {
         health.check(scope) { results ->
-            val toast = accountCheckToastMessage(results, "未绑定平台账号，去凭证中心登录")
+            val toast = accountCheckToastMessage(results)
             messenger.show(toast.text, toast.tone)
         }
     }
@@ -246,8 +251,21 @@ fun ProfileScreen(
                     onClick = onOpenCredentials,
                 )
                 PrismRow(
-                    title = if (health.checking) "正在检查四个平台" else "检查全部账号",
+                    title = "检查全部账号",
                     leading = { IconBadge(Icons.Outlined.Sync) },
+                    trailing = {
+                        Crossfade(
+                            targetState = health.checking,
+                            animationSpec = motion.tween(PrismMotion.Fast),
+                            label = "profile-check-indicator",
+                        ) { checking ->
+                            if (checking) {
+                                PrismLoadingIndicator(size = 20.dp)
+                            } else {
+                                Spacer(Modifier.size(20.dp))
+                            }
+                        }
+                    },
                     onClick = if (health.checking) null else ({ runCheck() }),
                 )
             }

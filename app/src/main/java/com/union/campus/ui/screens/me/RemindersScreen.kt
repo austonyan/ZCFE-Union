@@ -1,10 +1,13 @@
 package com.union.campus.ui.screens.me
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +30,7 @@ import androidx.compose.material.icons.outlined.Shower
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -174,6 +178,15 @@ fun RemindersCenterScreen(
         UnionNotifications.DeliveryStatus.AppDisabled -> "去系统设置"
         UnionNotifications.DeliveryStatus.ChannelBlocked -> "渠道设置"
     }
+    val blockedContent = if (blockedTitle != null && blockedAction != null) {
+        Triple(blockedTitle, blockedBody, blockedAction)
+    } else {
+        null
+    }
+    var lastBlockedContent by remember { mutableStateOf<Triple<String, String, String>?>(null) }
+    LaunchedEffect(blockedContent) {
+        blockedContent?.let { lastBlockedContent = it }
+    }
 
     UnionScreenScaffold(
         title = "提醒中心",
@@ -188,20 +201,34 @@ fun RemindersCenterScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (blockedTitle != null && blockedAction != null) {
-                PrismCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(blockedTitle, style = headlineStyle())
-                            Text(
-                                blockedBody,
-                                style = footnoteStyle(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        PrismTextButton(onClick = { requestNotifications() }) {
-                            Text(blockedAction, maxLines = 1)
+            AnimatedVisibility(
+                visible = blockedContent != null,
+                enter = fadeIn(motion.tween(PrismMotion.Fast)) +
+                    expandVertically(motion.spec(PrismMotion.springSmooth())),
+                exit = fadeOut(motion.tween(PrismMotion.Fast)) +
+                    shrinkVertically(motion.spec(PrismMotion.springSmooth())),
+            ) {
+                val content = blockedContent ?: lastBlockedContent
+                if (content != null) {
+                    val (title, body, action) = content
+                    PrismCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize(motion.tween(PrismMotion.Quick)),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(title, style = headlineStyle())
+                                Text(
+                                    body,
+                                    style = footnoteStyle(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            PrismTextButton(onClick = { requestNotifications() }) {
+                                Text(action, maxLines = 1)
+                            }
                         }
                     }
                 }
@@ -308,7 +335,7 @@ fun RemindersCenterScreen(
                                 PrismValueChip(
                                     text = "$lowThreshold 度",
                                     enabled = remindEnabled,
-                                    purpose = "低电量提醒阈值",
+                                    purpose = "低电量阈值",
                                     onClick = { thresholdSheet = true },
                                 )
                             }

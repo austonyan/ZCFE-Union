@@ -1,6 +1,7 @@
 package com.union.campus.ui.screens.life
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.union.campus.domain.ElectricStats
 import com.union.campus.ui.prism.LocalPrismDark
 import com.union.campus.ui.prism.PrismAlpha
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.prismTextFaint
@@ -122,7 +124,7 @@ fun ElectricBarChart(
     val chartSummary = electricChartSummary(bars, valueSuffix, valueFormat, activeIndex) +
         if (tableExpanded) "，数据表已展开" else "，下方可展开数据表"
 
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth().animateContentSize(motion.tween(PrismMotion.Quick))) {
         // 视觉部分（柱高、轴标签、数值标签）对读屏只报一句汇总：
         // 逐条数据交给下面的数据表，避免 30 根柱子各念一遍。
         Column(
@@ -132,14 +134,14 @@ fun ElectricBarChart(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "峰值 ${valueFormat(actualMax)}$valueSuffix",
+                    "峰值 ${electricChartValue(actualMax, valueSuffix, valueFormat)}",
                     style = footnoteStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.weight(1f))
                 if (activeBar != null) {
                     Text(
-                        "${activeBar.label} · ${valueFormat(activeBar.value)}$valueSuffix",
+                        "${activeBar.label} · ${electricChartValue(activeBar.value, valueSuffix, valueFormat)}",
                         style = footnoteStyle(),
                         fontWeight = FontWeight(600),
                         color = barColor,
@@ -189,7 +191,7 @@ fun ElectricBarChart(
                         ) {
                             if (showValueLabels) {
                                 Text(
-                                    if (bar.value > 0.0) valueFormat(bar.value) else "",
+                                    if (bar.value > 0.0) electricChartValue(bar.value, valueSuffix, valueFormat) else "",
                                     style = chartLabelStyle,
                                     color = valueColor,
                                     maxLines = 1,
@@ -278,7 +280,7 @@ fun ElectricBarChart(
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            "${valueFormat(bar.value)}$valueSuffix",
+                            electricChartValue(bar.value, valueSuffix, valueFormat),
                             style = footnoteStyle(),
                             fontWeight = FontWeight(600),
                             color = MaterialTheme.colorScheme.onSurface,
@@ -316,17 +318,21 @@ internal fun electricChartSummary(
     val peak = bars.maxByOrNull { it.value } ?: return "柱状图，暂无数据"
     val low = bars.minByOrNull { it.value } ?: return "柱状图，暂无数据"
     val text = StringBuilder("柱状图，共 ${bars.size} 项")
-    text.append("，峰值 ${valueFormat(peak.value)}$valueSuffix（${peak.label}）")
+    text.append("，峰值 ${electricChartValue(peak.value, valueSuffix, valueFormat)}（${peak.label}）")
     // 只有一个数据点时峰谷同一根，不重复播报。
     if (low !== peak) {
-        text.append("，最低 ${valueFormat(low.value)}$valueSuffix（${low.label}）")
+        text.append("，最低 ${electricChartValue(low.value, valueSuffix, valueFormat)}（${low.label}）")
     }
     val active = activeIndex?.let { bars.getOrNull(it) }
     if (active != null && active !== peak) {
-        text.append("，当前 ${active.label} ${valueFormat(active.value)}$valueSuffix")
+        text.append("，当前 ${active.label} ${electricChartValue(active.value, valueSuffix, valueFormat)}")
     }
     return text.toString()
 }
+
+/** 可见标签、数据表与读屏共用格式：度数空格分隔，费用改用币符前缀。 */
+private fun electricChartValue(value: Double, suffix: String, valueFormat: (Double) -> String): String =
+    if (suffix == "元") "¥${valueFormat(value)}" else "${valueFormat(value)} $suffix".trimEnd()
 
 private fun indexAt(x: Float, width: Int, count: Int): Int {
     if (width <= 0 || count <= 0) return 0

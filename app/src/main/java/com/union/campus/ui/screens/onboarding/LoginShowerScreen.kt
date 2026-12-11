@@ -1,6 +1,7 @@
 package com.union.campus.ui.screens.onboarding
 
 import android.os.SystemClock
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -46,7 +47,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
-import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.rememberDiscardInputGuard
@@ -55,10 +55,12 @@ import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismMessageTone
+import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.footnoteStyle
+import com.union.campus.ui.prism.rememberPrismMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -75,6 +77,7 @@ fun LoginShowerScreen(
 ) {
     val shower = ServiceLocator.showerRepository
     val messenger = LocalPrismMessenger.current
+    val motion = rememberPrismMotion()
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val mobileFocus = remember { FocusRequester() }
@@ -142,7 +145,7 @@ fun LoginShowerScreen(
                 error = e.userMessage
             } catch (e: Exception) {
                 messenger.feedback(PrismMessageTone.Error)
-                error = "验证码发送失败：${e.userFacingMessage()}"
+                error = "验证码发送失败，请稍后重试"
             } finally {
                 sendingSms = false
             }
@@ -180,7 +183,7 @@ fun LoginShowerScreen(
                 error = e.userMessage
             } catch (e: Exception) {
                 messenger.feedback(PrismMessageTone.Error)
-                error = "登录失败：${e.userFacingMessage()}"
+                error = "登录失败，请稍后重试"
             } finally {
                 loading = false
             }
@@ -188,7 +191,7 @@ fun LoginShowerScreen(
     }
 
     UnionScreenScaffold(
-        title = "登录大白U帮",
+        title = "登录洗浴",
         onBack = guardedBack,
     ) { padding ->
         Column(
@@ -212,95 +215,102 @@ fun LoginShowerScreen(
                 description = "登录后可查看空闲设备、排队与账单。",
                 icon = Icons.Rounded.Phone,
             )
-            // 密码登录 ↔ 验证码登录：小标题随模式上滑淡入，和下面换掉输入框的是同一次变化。
-            PrismAnimatedText(
-                text = if (useSms) "短信验证码登录" else "密码登录",
-                style = MaterialTheme.typography.titleMedium,
-            )
-            PrismTextField(
-                value = mobile,
-                onValueChange = {
-                    mobile = it
-                    smsCode = ""
-                    mobileError = null
-                    error = null
-                },
-                label = "手机号",
-                contentType = ContentType.Username,
-                modifier = Modifier.focusRequester(mobileFocus),
-                enabled = !busy,
-                isError = mobileError != null,
-                errorText = mobileError,
-                leadingIcon = Icons.Rounded.Phone,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Phone,
-                    imeAction = ImeAction.Next,
-                ),
-            )
-            if (!useSms) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(motion.tween(PrismMotion.Quick)),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // 密码登录 ↔ 验证码登录：小标题随模式上滑淡入，和下面换掉输入框的是同一次变化。
+                PrismAnimatedText(
+                    text = if (useSms) "短信验证码登录" else "密码登录",
+                    style = MaterialTheme.typography.titleMedium,
+                )
                 PrismTextField(
-                    value = password,
+                    value = mobile,
                     onValueChange = {
-                        password = it
-                        secretError = null
+                        mobile = it
+                        smsCode = ""
+                        mobileError = null
                         error = null
                     },
-                    label = "密码",
-                    contentType = ContentType.Password,
-                    modifier = Modifier.focusRequester(secretFocus),
+                    label = "手机号",
+                    contentType = ContentType.Username,
+                    modifier = Modifier.focusRequester(mobileFocus),
                     enabled = !busy,
-                    isError = secretError != null,
-                    errorText = secretError,
-                    leadingIcon = Icons.Rounded.Lock,
-                    visualTransformation = if (passwordVisible) {
-                        VisualTransformation.None
-                    } else {
-                        PasswordVisualTransformation()
-                    },
-                    trailingIcon = {
-                        PrismIconButton(
-                            icon = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
-                            onClick = { passwordVisible = !passwordVisible },
-                        )
-                    },
+                    isError = mobileError != null,
+                    errorText = mobileError,
+                    leadingIcon = Icons.Rounded.Phone,
                     keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            focusManager.clearFocus()
-                            doLogin()
-                        },
+                        keyboardType = KeyboardType.Phone,
+                        imeAction = ImeAction.Next,
                     ),
                 )
-            } else {
-                PrismTextField(
-                    value = smsCode,
-                    onValueChange = {
-                        smsCode = it
-                        secretError = null
-                        error = null
-                    },
-                    label = "短信验证码",
-                    modifier = Modifier.focusRequester(secretFocus),
-                    enabled = !busy,
-                    isError = secretError != null,
-                    errorText = secretError,
-                    leadingIcon = Icons.Rounded.Sms,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            focusManager.clearFocus()
-                            doLogin()
+                if (!useSms) {
+                    PrismTextField(
+                        value = password,
+                        onValueChange = {
+                            password = it
+                            secretError = null
+                            error = null
                         },
-                    ),
-                    supportingText = if (smsSentToCurrent) "验证码已发送至当前手机号" else "先向当前手机号发送验证码",
-                )
+                        label = "密码",
+                        contentType = ContentType.Password,
+                        modifier = Modifier.focusRequester(secretFocus),
+                        enabled = !busy,
+                        isError = secretError != null,
+                        errorText = secretError,
+                        leadingIcon = Icons.Rounded.Lock,
+                        visualTransformation = if (passwordVisible) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        trailingIcon = {
+                            PrismIconButton(
+                                icon = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
+                                onClick = { passwordVisible = !passwordVisible },
+                            )
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                focusManager.clearFocus()
+                                doLogin()
+                            },
+                        ),
+                    )
+                } else {
+                    PrismTextField(
+                        value = smsCode,
+                        onValueChange = {
+                            smsCode = it
+                            secretError = null
+                            error = null
+                        },
+                        label = "短信验证码",
+                        modifier = Modifier.focusRequester(secretFocus),
+                        enabled = !busy,
+                        isError = secretError != null,
+                        errorText = secretError,
+                        leadingIcon = Icons.Rounded.Sms,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                focusManager.clearFocus()
+                                doLogin()
+                            },
+                        ),
+                        supportingText = if (smsSentToCurrent) "验证码已发送至当前手机号" else "发送验证码后再登录",
+                    )
+                }
             }
             error?.let { OnboardingError(it) }
 
@@ -318,7 +328,9 @@ fun LoginShowerScreen(
             PrismTextButton(
                 onClick = {
                     if (!useSms) {
-                        sendSms()
+                        useSms = true
+                        secretError = null
+                        error = null
                     } else {
                         focusManager.clearFocus()
                         useSms = false
@@ -331,17 +343,24 @@ fun LoginShowerScreen(
             ) {
                 Icon(Icons.Rounded.Sms, null)
                 Spacer(Modifier.width(8.dp))
-                Text(if (sendingSms) "正在发送验证码…" else if (useSms) "密码登录" else "短信登录（发送验证码）")
+                Text(if (useSms) "密码登录" else "短信登录")
             }
 
             if (useSms) {
                 val coolingDown = smsSentToCurrent && resendSeconds > 0
+                if (sendingSms) {
+                    Text(
+                        "验证码发送中…",
+                        style = footnoteStyle(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 PrismTextButton(
                     onClick = { sendSms() },
                     enabled = !busy && !coolingDown,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(if (coolingDown) "${resendSeconds} 秒后重新发送" else "发送验证码")
+                    Text(if (coolingDown) "${resendSeconds} 秒后可发送验证码" else "发送验证码")
                 }
             }
 
@@ -356,7 +375,7 @@ fun LoginShowerScreen(
             }
 
             Text(
-                "登录状态仅存本机；查询与启停只作用于本人账号。",
+                "账号凭证仅加密保存在本机。",
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

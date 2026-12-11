@@ -1,6 +1,8 @@
 package com.union.campus.ui.screens.me
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -60,6 +62,8 @@ import com.union.campus.ui.prism.PrismSegmented
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.prismFocusRing
+import com.union.campus.ui.prism.prismPressScale
+import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.theme.ThemePresetMetadata
@@ -149,7 +153,7 @@ fun SettingsScreen(
                             )
                         } else {
                             Text(
-                                "预设主题 · 当前使用",
+                                "预设主题",
                                 style = subheadlineStyle(),
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
@@ -176,9 +180,9 @@ fun SettingsScreen(
                                     )
                                     Text(
                                         if (resolvedTheme.presetIsKnown) {
-                                            "已保存的预设：${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}，切回预设时恢复。"
+                                            "当前使用：${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}。切回预设时恢复。"
                                         } else {
-                                            "预设备选：${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}（原主题暂不可用），切回预设时使用。"
+                                            "当前使用：${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}。切回预设时使用（原主题暂不可用）。"
                                         },
                                         style = footnoteStyle(),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -188,13 +192,13 @@ fun SettingsScreen(
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     if (!resolvedTheme.presetIsKnown) {
                                         Text(
-                                            "原主题暂不可用，当前使用${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}。",
+                                            "当前使用：${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}。原主题暂不可用。",
                                             style = footnoteStyle(),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     } else if (resolvedTheme.wallpaperRequestedButUnsupported) {
                                         Text(
-                                            "当前系统不支持壁纸配色，正在使用「${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}」。壁纸配色偏好已保留。",
+                                            "当前使用：${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}。当前系统不支持壁纸配色，壁纸配色偏好已保留。",
                                             style = footnoteStyle(),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -307,25 +311,38 @@ private fun ThemePresetTile(
     onSelect: (String) -> Unit,
 ) {
     val interaction = remember(option.id) { MutableInteractionSource() }
+    val haptics = rememberPrismHaptics()
+    val motion = rememberPrismMotion()
     val scheme = ThemePresets.scheme(option.id, dark)
     val shape = RoundedCornerShape(16.dp)
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = motion.tween(PrismMotion.Fast),
+        label = "theme-preset-border",
+    )
+    val checkBackground by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = motion.tween(PrismMotion.Fast),
+        label = "theme-preset-check-background",
+    )
     Column(
         modifier
+            .prismPressScale(interaction, target = 0.98f)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .then(
-                if (selected) {
-                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
-                } else {
-                    Modifier
-                }
-            )
+            .border(2.dp, borderColor, shape)
             .prismFocusRing(interaction, shape)
             .selectable(
                 selected = selected,
                 interactionSource = interaction,
+                indication = LocalIndication.current,
                 role = Role.RadioButton,
-                onClick = { if (!selected) onSelect(option.id) },
+                onClick = {
+                    if (!selected) {
+                        haptics.select()
+                        onSelect(option.id)
+                    }
+                },
             )
             .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -338,18 +355,22 @@ private fun ThemePresetTile(
                     .padding(4.dp)
                     .size(22.dp)
                     .clip(CircleShape)
-                    .background(
-                        if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
-                    ),
+                    .background(checkBackground),
                 contentAlignment = Alignment.Center,
             ) {
-                if (selected) {
-                    Icon(
-                        Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(14.dp),
-                    )
+                Crossfade(
+                    targetState = selected,
+                    animationSpec = motion.tween(PrismMotion.Fast),
+                    label = "theme-preset-check",
+                ) { isSelected ->
+                    if (isSelected) {
+                        Icon(
+                            Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
                 }
             }
         }

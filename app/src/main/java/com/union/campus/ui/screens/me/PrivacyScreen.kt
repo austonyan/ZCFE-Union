@@ -23,6 +23,8 @@ import androidx.compose.material.icons.outlined.LockClock
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.ScreenshotMonitor
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -47,6 +49,7 @@ import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismToggleRow
 import com.union.campus.ui.prism.PrismValueChip
+import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.rememberPrismMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -152,7 +155,6 @@ fun PrivacyScreen(
             PrismGroupedList {
                 PrismToggleRow(
                     title = "生物识别解锁",
-                    subtitle = "指纹或面容验证",
                     leading = { IconBadge(Icons.Outlined.Fingerprint) },
                     checked = biometric,
                     enabled = !biometricBusy,
@@ -169,7 +171,7 @@ fun PrivacyScreen(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                messenger.error("生物识别设置未保存，重试")
+                                messenger.error("生物识别设置未保存，请稍后重试")
                             } finally {
                                 biometricBusy = false
                             }
@@ -205,7 +207,6 @@ fun PrivacyScreen(
                 )
                 PrismToggleRow(
                     title = "防截屏",
-                    subtitle = "全应用禁止截屏与录屏",
                     leading = { IconBadge(Icons.Outlined.ScreenshotMonitor) },
                     checked = screenshotBlock,
                     onCheckedChange = { on ->
@@ -214,7 +215,7 @@ fun PrivacyScreen(
                 )
                 PrismRow(
                     title = "日志脱敏",
-                    subtitle = "始终开启",
+                    subtitle = "已开启",
                     leading = { IconBadge(Icons.Outlined.Shield) },
                     trailing = {
                         Icon(
@@ -226,6 +227,11 @@ fun PrivacyScreen(
                     },
                 )
             }
+            Text(
+                "生物识别解锁使用指纹或面容验证。防截屏开启后，全应用禁止截屏与录屏。",
+                style = footnoteStyle(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             PrismGroupedList {
                 PrismRow(
