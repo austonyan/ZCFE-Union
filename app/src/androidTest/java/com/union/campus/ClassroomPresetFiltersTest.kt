@@ -65,17 +65,29 @@ class ClassroomPresetFiltersTest(private val windowDp: Int, private val fontScal
             rule.onNodeWithText(label)
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
                 .assertIsOff().assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+            val option = rule.onNodeWithText(label).fetchSemanticsNode().boundsInRoot
+            val text = rule.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertTrue(text.left >= option.left - 1f && text.right <= option.right + 1f)
+            assertTrue(text.top >= option.top - 1f && text.bottom <= option.bottom + 1f)
             val layouts = mutableListOf<TextLayoutResult>()
             rule.onNodeWithText(label, useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertTrue(layouts.isNotEmpty())
             layouts.forEach { layout ->
                 assertTrue(layout.lineCount in 1..2)
-                assertFalse(layout.didOverflowWidth)
+                // Compose 1.12's plain-Text semantics rebuilds a paragraph at the parent's maxWidth
+                // but keeps the smaller rendered size: 320dp/1x reports 38px vs 26px, 400dp/2x
+                // 58px vs 51px. didOverflowWidth is true despite fully visible labels. Compare
+                // each line span (not its center-aligned offset) with the actual Text frame.
+                repeat(layout.lineCount) { line ->
+                    assertTrue("$label clips at ${windowDp}dp/${fontScale}x, line $line",
+                        layout.getLineRight(line) - layout.getLineLeft(line) <= text.width + 1f)
+                    assertFalse(layout.isLineEllipsized(line))
+                }
+                assertTrue(layout.getLineBottom(layout.lineCount - 1) - layout.getLineTop(0) <= text.height + 1f)
                 assertEquals(label.length, layout.getLineEnd(layout.lineCount - 1, visibleEnd = true))
-                repeat(layout.lineCount) { assertFalse(layout.isLineEllipsized(it)) }
             }
-            rule.onNodeWithText(label).fetchSemanticsNode().boundsInRoot.also {
+            option.also {
                 assertTrue(it.left >= group.left - 1 && it.right <= group.right + 1)
             }
         }
