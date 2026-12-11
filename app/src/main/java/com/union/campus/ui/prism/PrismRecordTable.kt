@@ -170,6 +170,7 @@ fun <T> LazyListScope.prismRecordItems(
  * 与今天页、作业页的 `homeworkAnimateItem` 同一规格，收口在组件层由
  * [prismRecordItems] 统一套用；系统关闭动效时由 [motion] 退化为 snap。
  */
+@Suppress("ModifierFactoryExtensionFunction") // LazyItemScope 作用域内的 animateItem 规格封装，不是 Modifier 工厂。
 internal fun LazyItemScope.prismAnimateItem(
     modifier: Modifier,
     motion: PrismMotionConfig,

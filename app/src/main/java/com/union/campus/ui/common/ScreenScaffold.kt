@@ -46,9 +46,9 @@ import com.union.campus.ui.prism.rememberPrismMotion
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UnionScreenScaffold(
+    modifier: Modifier = Modifier,
     // 导航层逐路由注入当前页面标题；显式传参仍优先，页面可覆盖状态型标题。
     title: String = LocalScreenTitle.current,
-    modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},

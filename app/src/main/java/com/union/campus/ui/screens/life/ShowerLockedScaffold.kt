@@ -55,11 +55,11 @@ import com.union.campus.ui.prism.surfaceColorOf
 @Composable
 internal fun ShowerLockedScaffold(
     icon: ImageVector,
-    // 导航层逐路由注入当前页面标题；显式传参仍优先，状态型标题（如「已预约」）可覆盖。
-    title: String = LocalScreenTitle.current,
     primaryMetric: @Composable ColumnScope.() -> Unit,
     actions: @Composable ColumnScope.() -> Unit,
     modifier: Modifier = Modifier,
+    // 导航层逐路由注入当前页面标题；显式传参仍优先，状态型标题（如「已预约」）可覆盖。
+    title: String = LocalScreenTitle.current,
     subtitle: String? = null,
     details: @Composable ColumnScope.() -> Unit = {},
     footer: String? = null,

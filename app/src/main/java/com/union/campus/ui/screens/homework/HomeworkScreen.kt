@@ -888,6 +888,7 @@ internal fun HomeworkReadyContent(
     }
 }
 
+@Suppress("ModifierFactoryExtensionFunction") // LazyItemScope 作用域内的 animateItem 规格封装，不是 Modifier 工厂。
 private fun LazyItemScope.homeworkAnimateItem(
     modifier: Modifier,
     motion: PrismMotionConfig,

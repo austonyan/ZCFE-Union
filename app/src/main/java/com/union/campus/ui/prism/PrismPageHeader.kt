@@ -21,10 +21,10 @@ import com.union.campus.navigation.LocalScreenTitle
  */
 @Composable
 fun PrismPageHeader(
+    modifier: Modifier = Modifier,
     // 标题来源可省略：默认读导航层按当前路由注入的 Screen 标题；
     // 显式传入的 title 仍优先，保持既有调用方行为不变。
     title: String = LocalScreenTitle.current,
-    modifier: Modifier = Modifier,
     subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
