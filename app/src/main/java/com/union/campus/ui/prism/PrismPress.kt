@@ -68,6 +68,7 @@ private class PressNode(private val interactionSource: InteractionSource) :
     private val focus = Animatable(0f)
 
     private suspend fun updateState(state: Animatable<Float, *>, target: Float, duration: Int) {
+        // §4.4 按压/悬停/聚焦例外：保留交互三路具名时序，不入离散格。
         // 与控件共用根部下发的那份动效配置：关闭动效时 tween 退化为 snap，直接落位。
         state.animateTo(target, currentPrismMotion().tween(duration))
     }
@@ -164,6 +165,7 @@ fun Modifier.prismPressScale(
     val motion = rememberPrismMotion()
     if (!enabled || !motion.enabled) return this
     val pressed by interactionSource.collectIsPressedAsState()
+    // §4.4 跟手例外：pressDown/pressUp 决定按压回弹手感，保留具名参数并经 spec 过 snap 闸。
     val scale by animateFloatAsState(
         targetValue = if (pressed) target else 1f,
         animationSpec = motion.spec(if (pressed) PrismSpec.pressDown else PrismSpec.pressUp),

@@ -64,6 +64,8 @@ private class PrismSettleSlot {
  * 拖动时把像素偏移直接 snap 到手指位移（跟手无延迟，不再等到松手才动），
  * 松手后交给 [onSettle] 自行决定落点并做弹簧回位 / 翻页。两处的手势驱动完全一致，
  * 只是落点规则不同：滚轮吸附到整格，课表按位移/甩速翻到上一周或下一周。
+ * §4.4 跟手例外：本层不建动画；调用方保留 wheelSettle / TimetableSettleStiffness，
+ * 吸附弹簧经 motion.spec(...) 过 snap 闸，不把手势时序换成离散格。
  *
  * @param offset 承担跟随位移的像素 float 状态：纵向是内容上移量，横向是 translationX。
  *   用普通状态而非 Animatable，是为了让调用方能在同一帧里同时改位移和页号

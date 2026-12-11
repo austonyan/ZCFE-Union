@@ -78,7 +78,7 @@ val steps = total.coerceAtLeast(1)
                 val color by animateColorAsState(
                     targetValue = if (active) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.surfaceContainerHighest,
-                    animationSpec = motion.tween(PrismMotion.Standard),
+                    animationSpec = motion.defaultEffects(),
                     label = "progress-segment",
                 )
                 Box(
@@ -117,7 +117,7 @@ fun PrismStepBar(step: Int, total: Int, modifier: Modifier = Modifier) {
     val motion = rememberPrismMotion()
     val progress by animateFloatAsState(
         targetValue = step.toFloat() / total.coerceAtLeast(1) + 0.0001f,
-        animationSpec = motion.tween(PrismMotion.Emphasized),
+        animationSpec = motion.defaultSpatial(),
         label = "step-progress",
     )
     Box(

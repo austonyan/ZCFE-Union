@@ -1,6 +1,7 @@
 package com.union.campus.ui.prism
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -43,8 +44,10 @@ fun PrismAnimatedText(
     AnimatedContent(
         targetState = text,
         transitionSpec = {
-            (slideInVertically { it / 3 } + fadeIn(motion.tween(PrismMotion.TextSwap))) togetherWith
-                (slideOutVertically { -it / 3 } + fadeOut(motion.tween(PrismMotion.TextSwap)))
+            // 位移与淡变成对取格；/3 保留文本原有的几何位移比例。
+            ((slideInVertically(motion.defaultSpatial()) { it / 3 } + fadeIn(motion.defaultEffects())) togetherWith
+                (slideOutVertically(motion.defaultSpatial()) { -it / 3 } + fadeOut(motion.defaultEffects())))
+                .using(SizeTransform { _, _ -> motion.defaultSpatial() })
         },
         contentAlignment = contentAlignment,
         label = "prism-animated-text",

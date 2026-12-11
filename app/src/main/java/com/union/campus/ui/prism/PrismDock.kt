@@ -95,7 +95,7 @@ fun PrismDock(
             val itemWidth = maxWidth / tabs.size.toFloat()
             val indicatorOffset by animateDpAsState(
                 targetValue = itemWidth * selectedIndex,
-                animationSpec = motion.springSnappy(PrismSpec.DockIndicatorStiffness),
+                animationSpec = motion.fastSpatial(),
                 label = "dock-indicator",
             )
             Box(
@@ -120,12 +120,12 @@ fun PrismDock(
                     val contentColor by animateColorAsState(
                         targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
                         else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = motion.tween(PrismMotion.Quick),
+                        animationSpec = motion.defaultEffects(),
                         label = "dock-color",
                     )
                     val iconScale by animateFloatAsState(
                         targetValue = if (selected && motion.enabled) 1.12f else 1f,
-                        animationSpec = motion.springSnappy(),
+                        animationSpec = motion.fastSpatial(),
                         label = "dock-icon-scale",
                     )
                     Box(

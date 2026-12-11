@@ -1,6 +1,9 @@
 package com.union.campus.ui.common
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -32,7 +35,6 @@ import com.union.campus.navigation.LocalScreenTitle
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismIconButton
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismSkeletonList
@@ -192,8 +194,13 @@ fun <T> StateContent(
             targetState = state,
             contentKey = { it::class },
             transitionSpec = {
-                fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
-                    fadeOut(motion.tween(PrismMotion.Fast))
+                if (motion.enabled) {
+                    (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.defaultEffects()))
+                        .using(SizeTransform { _, _ -> motion.defaultSpatial() })
+                } else {
+                    // 四态直接替换，连 AnimatedContent 隐式的尺寸转场也停掉。
+                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                }
             },
             label = "state-content",
             modifier = Modifier.fillMaxSize(),

@@ -233,7 +233,7 @@ private fun NumberWheel(
 ) {
     val haptics = rememberPrismHaptics()
     val density = LocalDensity.current
-    // 松手吸附的弹簧规格也走统一动效配置：减少动效时直接落位到整格。
+    // §4.4 跟手例外：wheelSettle 与甩动落点耦合，不入离散格；经 spec 关闭时直接落到整格。
     val motion = rememberPrismMotion()
     val itemPx = with(density) { itemHeight.toPx() }
     val lastIndex = range.last - range.first

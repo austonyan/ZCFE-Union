@@ -132,14 +132,16 @@ fun PrismSnapSheet(
                 fraction.floatValue = startAt.coerceIn(SnapSheetDefaults.Half, SnapSheetDefaults.Full)
             }
             mounted = true
-            if (motion.enabled) progress.animateTo(1f, PrismSpec.sheetIn)
+            // §4.4 手势例外：进场与吸附共用 sheetIn，保留无过冲弹簧并经 spec 关闭动效。
+            if (motion.enabled) progress.animateTo(1f, motion.spec(PrismSpec.sheetIn))
             else progress.snapTo(1f)
         } else if (mounted) {
             // 冻结当前高度：退出过程中不再按 fraction 重新测量，避免吸附与下滑叠加造成的卡顿。
             settleJob?.cancel()
             settleJob = null
             if (motion.enabled) {
-                progress.animateTo(0f, PrismMotion.tween(PrismMotion.Quick, PrismMotion.Accelerate))
+                // 遮罩/面板共用手势面板进度，保留具名退场时序，避免拆开后卸载不同步。
+                progress.animateTo(0f, motion.tween(PrismMotion.Quick, PrismMotion.Accelerate))
             } else {
                 progress.snapTo(0f)
             }
@@ -186,7 +188,8 @@ fun PrismSnapSheet(
             animate(
                 initialValue = fraction.floatValue,
                 targetValue = destination,
-                animationSpec = PrismSpec.sheetIn,
+                // §4.4 吸附与拖动时序耦合，不入离散格；保留具名弹簧并过 snap 闸。
+                animationSpec = motion.spec(PrismSpec.sheetIn),
             ) { value, _ -> fraction.floatValue = value }
         }
     }

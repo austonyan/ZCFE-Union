@@ -389,7 +389,7 @@ fun TimetableScreen(
      * @return true 滑到位；false 说明被新的手势/按钮动画打断（此时不应提交换页）。
      *   动画器是共用的，后来者会 cancel 前者，这里把取消当成「让位」而不是异常。
      */
-    // §4.4 跟手例外：只收编默认刚度名，保留原弹簧参数、snap 闸及逐帧镜像写入。
+    // §4.4 跟手例外：保留具名刚度与手势时序，不入离散格；经 spec 保留 snap 闸与逐帧镜像。
     suspend fun animateSlideTo(dest: Float, stiffness: Float = PrismSpec.TimetableSettleStiffness): Boolean {
         if (!motion.enabled) {
             // 减少动效：停掉可能还在跑的旧动画，位移与页号直接落位。
@@ -399,7 +399,7 @@ fun TimetableScreen(
         }
         return try {
             weekSlide.snapTo(weekOffsetState.floatValue)
-            weekSlide.animateTo(dest, motion.springSmooth(stiffness)) {
+            weekSlide.animateTo(dest, motion.spec(PrismMotion.springSmooth(stiffness))) {
                 weekOffsetState.floatValue = value
             }
             // 动画跑完但本次任务已被取消（新手势/按钮接管）：不能再把这一页当成它的结果提交。

@@ -98,7 +98,7 @@ private fun PrismSegment(
             selected -> PrismShapeRole.SelectedControl
             else -> PrismShapeRole.GroupInner
         },
-        animationSpec = motion.springSnappy(),
+        animationSpec = motion.fastSpatial(),
         label = "segment-shape",
     )
     val outer by animateFloatAsState(
@@ -107,7 +107,7 @@ private fun PrismSegment(
             selected -> PrismShapeRole.SelectedControl
             else -> PrismShapeRole.GroupOuter
         },
-        animationSpec = motion.springSnappy(),
+        animationSpec = motion.fastSpatial(),
         label = "segment-outer",
     )
     val shape = RoundedCornerShape(
@@ -122,7 +122,7 @@ private fun PrismSegment(
             selected -> MaterialTheme.colorScheme.secondaryContainer
             else -> surfaceColorOf(SurfaceLevel.Inset)
         },
-        animationSpec = motion.tween(PrismMotion.Fast),
+        animationSpec = motion.defaultEffects(),
         label = "segment-container",
     )
     val foreground by animateColorAsState(
@@ -131,7 +131,7 @@ private fun PrismSegment(
             selected -> MaterialTheme.colorScheme.onSecondaryContainer
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
-        animationSpec = motion.tween(PrismMotion.Fast),
+        animationSpec = motion.defaultEffects(),
         label = "segment-label",
     )
     Box(

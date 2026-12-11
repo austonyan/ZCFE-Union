@@ -3,6 +3,7 @@ package com.union.campus.ui.prism
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -157,7 +158,8 @@ fun PrismSnackbarHost(
             targetState = message,
             transitionSpec = {
                 if (motion.enabled) {
-                    PrismSpec.snackbarEnter(motion) togetherWith PrismSpec.snackbarExit(motion)
+                    (PrismSpec.snackbarEnter(motion) togetherWith PrismSpec.snackbarExit(motion))
+                        .using(SizeTransform { _, _ -> motion.defaultSpatial() })
                 } else (EnterTransition.None togetherWith ExitTransition.None).using(null)
             },
             label = "prism-snackbar",
