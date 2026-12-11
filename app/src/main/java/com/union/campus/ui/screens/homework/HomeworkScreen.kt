@@ -1,6 +1,9 @@
 package com.union.campus.ui.screens.homework
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -81,7 +84,6 @@ import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismScreenState
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismMotionConfig
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
@@ -216,8 +218,12 @@ fun HomeworkScreen(
             // 列表位置与展开项（见 contentState）都留在状态切换之外。
             contentKey = { it::class },
             transitionSpec = {
-                fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
-                    fadeOut(motion.tween(PrismMotion.Fast))
+                if (motion.enabled) {
+                    (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
+                        .using(SizeTransform { _, _ -> motion.defaultSpatial() })
+                } else {
+                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                }
             },
             label = "homework-state",
         ) { s ->
@@ -480,7 +486,7 @@ private fun HomeworkRow(item: XxtHomework, expanded: Boolean, onToggle: () -> Un
     val motion = rememberPrismMotion()
     val arrowAngle by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = motion.spec(PrismMotion.springSmooth()),
+        animationSpec = motion.defaultSpatial(),
         label = "homework-arrow",
     )
     // 倒计时在徽标与顶部概览里已经各有一份，行尾只保留“什么时候截止”，
@@ -778,13 +784,13 @@ internal fun HomeworkReadyContent(
                         PrismGroupedList(
                             modifier = Modifier
                                 .prismEdge(prismShape(PrismShapeRole.GroupOuter))
-                                .animateContentSize(motion.tween(PrismMotion.Quick)),
+                                .animateContentSize(motion.defaultSpatial()),
                         ) {
                             group.items.forEach { item ->
                                 val expanded = expandedKey == item.key
                                 Column(
                                     modifier = Modifier.animateContentSize(
-                                        motion.tween(PrismMotion.Quick),
+                                        motion.defaultSpatial(),
                                     ),
                                 ) {
                                     HomeworkRow(
@@ -828,14 +834,14 @@ internal fun HomeworkReadyContent(
                         PrismGroupedList(
                             modifier = Modifier
                                 .prismEdge(prismShape(PrismShapeRole.GroupOuter))
-                                .animateContentSize(motion.tween(PrismMotion.Quick)),
+                                .animateContentSize(motion.defaultSpatial()),
                         ) {
                             renderedNotices.forEach { notice ->
                                 val noticeKey = "notice:${notice.noticeId}"
                                 val expanded = expandedKey == noticeKey
                                 Column(
                                     modifier = Modifier.animateContentSize(
-                                        motion.tween(PrismMotion.Quick),
+                                        motion.defaultSpatial(),
                                     ),
                                 ) {
                                     NoticeRow(
@@ -889,9 +895,9 @@ private fun LazyItemScope.homeworkAnimateItem(
     modifier: Modifier,
     motion: PrismMotionConfig,
 ): Modifier = modifier.animateItem(
-    fadeInSpec = motion.tween(PrismMotion.Quick),
-    placementSpec = motion.springSmooth(),
-    fadeOutSpec = motion.tween(PrismMotion.Fast),
+    fadeInSpec = motion.defaultEffects(),
+    placementSpec = motion.defaultSpatial(),
+    fadeOutSpec = motion.fastEffects(),
 )
 
 /** 通知行：未读标出来，正文压成一行副标题；点击展开全文，再点收起。 */
@@ -900,7 +906,7 @@ private fun NoticeRow(notice: XxtNotice, expanded: Boolean, onToggle: () -> Unit
     val motion = rememberPrismMotion()
     val arrowAngle by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = motion.spec(PrismMotion.springSmooth()),
+        animationSpec = motion.defaultSpatial(),
         label = "homework-notice-arrow",
     )
     PrismRow(

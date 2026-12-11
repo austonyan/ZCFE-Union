@@ -1,6 +1,8 @@
 package com.union.campus.ui.screens.today
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -102,7 +104,6 @@ import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCorner
 import com.union.campus.ui.prism.PrismLoadingBlock
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismPageHeader
@@ -603,9 +604,9 @@ fun TodayScreen(
                         )
                     },
                     modifier = Modifier.animateItem(
-                        fadeInSpec = motion.tween(PrismMotion.Quick),
-                        placementSpec = motion.springSmooth(),
-                        fadeOutSpec = motion.tween(PrismMotion.Fast),
+                        fadeInSpec = motion.defaultEffects(),
+                        placementSpec = motion.defaultSpatial(),
+                        fadeOutSpec = motion.fastEffects(),
                     ),
                 )
             }
@@ -620,9 +621,9 @@ fun TodayScreen(
                         tone = PrismNoticeTone.Info,
                         icon = Icons.Rounded.Notifications,
                         modifier = Modifier.animateItem(
-                            fadeInSpec = motion.tween(PrismMotion.Quick),
-                            placementSpec = motion.springSmooth(),
-                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                            fadeInSpec = motion.defaultEffects(),
+                            placementSpec = motion.defaultSpatial(),
+                            fadeOutSpec = motion.fastEffects(),
                         ),
                         // 整卡可点已足够；去掉嵌套按钮，避免读屏出现两个指向同一动作的目标。
                         onClick = onOpenTimetable,
@@ -639,9 +640,9 @@ fun TodayScreen(
                         actionLabel = "去登录",
                         onAction = onOpenTimetable,
                         modifier = Modifier.animateItem(
-                            fadeInSpec = motion.tween(PrismMotion.Quick),
-                            placementSpec = motion.springSmooth(),
-                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                            fadeInSpec = motion.defaultEffects(),
+                            placementSpec = motion.defaultSpatial(),
+                            fadeOutSpec = motion.fastEffects(),
                         ),
                     )
                 }
@@ -657,9 +658,9 @@ fun TodayScreen(
                         actionLabel = "重试",
                         onAction = { refresh() },
                         modifier = Modifier.animateItem(
-                            fadeInSpec = motion.tween(PrismMotion.Quick),
-                            placementSpec = motion.springSmooth(),
-                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                            fadeInSpec = motion.defaultEffects(),
+                            placementSpec = motion.defaultSpatial(),
+                            fadeOutSpec = motion.fastEffects(),
                         ),
                     )
                 }
@@ -671,9 +672,9 @@ fun TodayScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .animateItem(
-                                fadeInSpec = motion.tween(PrismMotion.Quick),
-                                placementSpec = motion.springSmooth(),
-                                fadeOutSpec = motion.tween(PrismMotion.Fast),
+                                fadeInSpec = motion.defaultEffects(),
+                                placementSpec = motion.defaultSpatial(),
+                                fadeOutSpec = motion.fastEffects(),
                             ),
                         rows = 4,
                     )
@@ -692,9 +693,9 @@ fun TodayScreen(
                         now = heroNow,
                         onClick = onOpenTimetable,
                         modifier = Modifier.animateItem(
-                            fadeInSpec = motion.tween(PrismMotion.Quick),
-                            placementSpec = motion.springSmooth(),
-                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                            fadeInSpec = motion.defaultEffects(),
+                            placementSpec = motion.defaultSpatial(),
+                            fadeOutSpec = motion.fastEffects(),
                         ),
                     )
                 }
@@ -708,9 +709,9 @@ fun TodayScreen(
                         actionLabel = "重试",
                         onAction = { refresh() },
                         modifier = Modifier.animateItem(
-                            fadeInSpec = motion.tween(PrismMotion.Quick),
-                            placementSpec = motion.springSmooth(),
-                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                            fadeInSpec = motion.defaultEffects(),
+                            placementSpec = motion.defaultSpatial(),
+                            fadeOutSpec = motion.fastEffects(),
                         ),
                     )
                 }
@@ -721,9 +722,9 @@ fun TodayScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .animateItem(
-                            fadeInSpec = motion.tween(PrismMotion.Quick),
-                            placementSpec = motion.springSmooth(),
-                            fadeOutSpec = motion.tween(PrismMotion.Fast),
+                            fadeInSpec = motion.defaultEffects(),
+                            placementSpec = motion.defaultSpatial(),
+                            fadeOutSpec = motion.fastEffects(),
                         ),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
@@ -749,9 +750,9 @@ fun TodayScreen(
                     onOpenShower = onOpenShower,
                     onRetry = { refresh() },
                     modifier = Modifier.animateItem(
-                        fadeInSpec = motion.tween(PrismMotion.Quick),
-                        placementSpec = motion.springSmooth(),
-                        fadeOutSpec = motion.tween(PrismMotion.Fast),
+                        fadeInSpec = motion.defaultEffects(),
+                        placementSpec = motion.defaultSpatial(),
+                        fadeOutSpec = motion.fastEffects(),
                     ),
                 )
             }
@@ -769,9 +770,9 @@ fun TodayScreen(
                     onOpenHomework = onOpenHomework,
                     onRetry = { refresh() },
                     modifier = Modifier.animateItem(
-                        fadeInSpec = motion.tween(PrismMotion.Quick),
-                        placementSpec = motion.springSmooth(),
-                        fadeOutSpec = motion.tween(PrismMotion.Fast),
+                        fadeInSpec = motion.defaultEffects(),
+                        placementSpec = motion.defaultSpatial(),
+                        fadeOutSpec = motion.fastEffects(),
                     ),
                 )
             }
@@ -880,10 +881,12 @@ private fun NextClassHero(
             targetState = content,
             contentKey = { hero -> hero.course?.let { it.id to hero.isCurrent } ?: hero.idleTitle },
             transitionSpec = {
-                (fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
-                    fadeOut(motion.tween(PrismMotion.Fast))).using(
-                    SizeTransform { _, _ -> motion.tween(PrismMotion.Quick) },
-                )
+                if (motion.enabled) {
+                    (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
+                        .using(SizeTransform { _, _ -> motion.defaultSpatial() })
+                } else {
+                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                }
             },
             label = "today-hero-state",
             modifier = Modifier.fillMaxWidth(),
@@ -1036,10 +1039,12 @@ private fun HeroCountdown(countdown: String, color: Color) {
     AnimatedContent(
         targetState = countdown,
         transitionSpec = {
-            (fadeIn(motion.tween(PrismMotion.Quick)) togetherWith
-                fadeOut(motion.tween(PrismMotion.Fast))).using(
-                SizeTransform { _, _ -> motion.tween(PrismMotion.Quick) },
-            )
+            if (motion.enabled) {
+                (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
+                    .using(SizeTransform { _, _ -> motion.defaultSpatial() })
+            } else {
+                (EnterTransition.None togetherWith ExitTransition.None).using(null)
+            }
         },
         label = "today-hero-countdown",
     ) { text ->
@@ -1496,7 +1501,7 @@ private fun TodayTodoSection(
             // 空态不是集合：只有真有待办时才报「共 N 条」和行位置。
             modifier = Modifier
                 .fillMaxWidth()
-                .animateContentSize(motion.tween(PrismMotion.Quick))
+                .animateContentSize(motion.defaultSpatial())
                 .then(
                     if (shown.isEmpty()) {
                         Modifier
