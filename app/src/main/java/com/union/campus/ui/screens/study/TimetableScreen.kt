@@ -8,6 +8,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,13 +24,21 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -56,6 +65,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -63,8 +73,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,8 +87,10 @@ import androidx.compose.ui.unit.sp
 import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
+import com.union.campus.data.store.RecentClassTimetable
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.BuildingGroup
+import com.union.campus.domain.ClassTimetableEntry
 import com.union.campus.domain.CourseCell
 import com.union.campus.domain.MorningSlot
 import com.union.campus.domain.Semester
@@ -85,6 +99,8 @@ import com.union.campus.domain.TimetableData
 import com.union.campus.domain.TimetableSchedule
 import com.union.campus.domain.TimetableScheduleConfig
 import com.union.campus.ui.common.GoLoginButton
+import com.union.campus.ui.common.UiFailure
+import com.union.campus.ui.common.UiFailureBanner
 import com.union.campus.ui.common.formatUpdatedAt
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.pageWidth
@@ -92,15 +108,25 @@ import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismCard
+import com.union.campus.ui.prism.PrismChip
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
+import com.union.campus.ui.prism.PrismRecordEntry
+import com.union.campus.ui.prism.PrismRecordRow
+import com.union.campus.ui.prism.PrismRow
+import com.union.campus.ui.prism.PrismSegmented
+import com.union.campus.ui.prism.PrismSnapSheet
+import com.union.campus.ui.prism.SnapSheetDefaults
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismSkeleton
+import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.PrismTextField
+import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.buttonLabelStyle
 import com.union.campus.ui.prism.caption2Style
@@ -125,7 +151,7 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import kotlin.math.abs
 
-/** 课表：页头、周次切换、网格课表；作息在右上角设置，空教室入口留在生活与教务页。 */
+/** 我的/班级课表共用切周条、网格与课程详情；学期一律跟随课表设置。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimetableScreen(
@@ -142,9 +168,19 @@ fun TimetableScreen(
     val messenger = LocalPrismMessenger.current
 
     var semesters by remember { mutableStateOf<List<Semester>>(emptyList()) }
+    var classTimetableMode by rememberSaveable { mutableStateOf(false) }
+    var selectedClassCode by rememberSaveable { mutableStateOf("") }
+    var selectedClassName by rememberSaveable { mutableStateOf("") }
+    var classSheetOpen by remember { mutableStateOf(false) }
+    val recentClasses by settings.recentClasses.collectAsState(initial = emptyList())
     // 学期/周次用 rememberSaveable：进入课程详情再返回时，恢复用户翻到的那一周。
     var semesterDm by rememberSaveable { mutableStateOf("") }
-    var week by rememberSaveable { mutableIntStateOf(1) }
+    var semesterReady by remember { mutableStateOf(false) }
+    // 两种模式各留自己的周次与内存页；看班级课表不会挪动我的课表，再切回来原样恢复。
+    val myWeekState = rememberSaveable { mutableIntStateOf(1) }
+    val classWeekState = rememberSaveable { mutableIntStateOf(1) }
+    val activeWeekState = if (classTimetableMode) classWeekState else myWeekState
+    var week by activeWeekState
     var maxWeek by rememberSaveable { mutableIntStateOf(25) }
     var weekTransitionToken by remember { mutableIntStateOf(0) }
     // 按周保存的页状态：Loading / Ready(周数据) / Failed(原因 + 是否鉴权失效)。
@@ -157,6 +193,9 @@ fun TimetableScreen(
     val weekLoading = remember { mutableStateMapOf<Int, Boolean>() }
     // 每周缓存 entry 的 updatedAt：只给页头“xx 更新”用，不参与加载判断。
     val weekUpdatedAt = remember { mutableStateMapOf<Int, Long>() }
+    // 请求键带齐学期、班级代码与周次：快速换班/换学期时，旧响应只能写回自己的键位。
+    val classWeekPages = remember { mutableStateMapOf<ClassTimetableWeek, WeekPage>() }
+    val classWeekLoading = remember { mutableStateMapOf<ClassTimetableWeek, Boolean>() }
     // 教务口径的当前周：`week=0` 响应里的周次是权威值，拿到就记在这里；
     // 没有权威值时按开学日估算，开学日被教务校正后重算（A12）。
     var serverCurrentWeek by remember { mutableIntStateOf(0) }
@@ -204,50 +243,71 @@ fun TimetableScreen(
     fun localCurrentWeek(): Int =
         SemesterCalc.currentWeek(semesterDm, firstWeekStartMs).coerceIn(1, maxWeek.coerceAtLeast(1))
 
+    /** 他班的 qssj 不能成为新的日期锚点；班级网格与本周标记统一沿用我的课表开学日。 */
+    fun classDataForDisplay(data: TimetableData, w: Int): TimetableData {
+        val startMs = firstWeekStartMs.takeIf { it > 0 } ?: SemesterCalc.estimateStart(semesterDm)
+        val monday = localDateOf(startMs).plusWeeks((w - 1).toLong())
+        return data.copy(week = w, weekStart = monday.toString())
+    }
+
     /** 当前周的数据；页头副标题、周末列数等都以它为准。 */
-    val pageOf: (Int) -> TimetableData? = { w -> weekPages[w].readyData }
+    val pageOf: (Int) -> TimetableData? = { w ->
+        if (classTimetableMode) {
+            classWeekPages[ClassTimetableWeek(semesterDm, selectedClassCode, w)].readyData
+                ?.let { classDataForDisplay(it, w) }
+        } else {
+            weekPages[w].readyData
+        }
+    }
 
     /**
      * 从本地缓存捞一周：文件读取 + JSON 解码放在 IO 调度器上，组合与点击都不再同步读盘（A16）。
      * 只写内存状态，下一位读它的人（页头、网格）都拿得到。
      */
-    suspend fun preloadCachedWeek(w: Int): TimetableData? {
+    suspend fun preloadCachedWeek(w: Int, requestSemester: String = semesterDm): TimetableData? {
+        if (semesterDm != requestSemester) return null
         (weekPages[w] as? WeekPage.Ready)?.let { return it.data }
-        if (semesterDm.isBlank() || w < 1) return null
+        if (requestSemester.isBlank() || w < 1) return null
         val entry = withContext(Dispatchers.IO) {
-            entities.read("jw.timetable.$semesterDm.w$w", TimetableData.serializer())
+            entities.read("jw.timetable.$requestSemester.w$w", TimetableData.serializer())
         } ?: return null
+        if (semesterDm != requestSemester) return null
         // 缓存不覆盖更新的网络结果；之前失败（或还没取到）的周才吃这一份。
         if (weekPages[w] !is WeekPage.Ready) weekPages[w] = WeekPage.Ready(entry.data)
         weekUpdatedAt[w] = entry.updatedAt
-        if (w == week) maxWeek = entry.data.maxWeek.coerceAtLeast(1)
+        if (w == myWeekState.intValue) maxWeek = entry.data.maxWeek.coerceAtLeast(1)
         return entry.data
     }
 
     /** 网络/缓存结果落进周页，并把页头“xx 更新”对齐到落盘条目。 */
-    suspend fun storeWeekPage(data: TimetableData) {
+    suspend fun storeWeekPage(data: TimetableData, requestSemester: String = semesterDm) {
+        if (semesterDm != requestSemester) return
         val w = data.week.coerceAtLeast(1)
         weekPages[w] = WeekPage.Ready(data)
         if (data.maxWeek >= 1) maxWeek = data.maxWeek
         // 服务端写回的周缓存 key 用的是它自己给的周次，读回来就是这次拉取时间。
         withContext(Dispatchers.IO) {
-            entities.read("jw.timetable.$semesterDm.w$w", TimetableData.serializer())
-        }?.let { weekUpdatedAt[w] = it.updatedAt }
+            entities.read("jw.timetable.$requestSemester.w$w", TimetableData.serializer())
+        }?.let { if (semesterDm == requestSemester) weekUpdatedAt[w] = it.updatedAt }
     }
 
     /**
      * 拉一周的数据：先吃缓存，缓存未命中才走网络。同一周不会并发重复请求。
      * 这就是邻周预取和翻页共用的入口。
      */
-    suspend fun fetchWeek(w: Int, forceRefresh: Boolean = false) {
-        if (semesterDm.isBlank() || w !in 1..maxWeek) return
+    suspend fun fetchMyWeek(
+        w: Int,
+        forceRefresh: Boolean = false,
+        requestSemester: String = semesterDm,
+    ): Boolean {
+        if (semesterDm != requestSemester || requestSemester.isBlank() || w !in 1..maxWeek) return false
         // 不强制刷新时缓存优先；强制刷新则绕过缓存直接打网络。
-        if (!forceRefresh && preloadCachedWeek(w) != null) return
-        if (weekLoading[w] == true) return
+        if (!forceRefresh && preloadCachedWeek(w, requestSemester) != null) return true
+        if (weekLoading[w] == true) return false
         if (bound != true) {
             // 未登录不是网络失败：直接给出登录指引，别让页面转圈到天荒地老。
             if (weekPages[w] !is WeekPage.Ready) weekPages[w] = WeekPage.Failed(UNBOUND_MESSAGE, isAuth = true)
-            return
+            return false
         }
         val hadPage = weekPages[w] is WeekPage.Ready
         // 没有可显示的课时才盖掉内容换骨架；已有课在屏上就保留，重取只是更新。
@@ -256,26 +316,75 @@ fun TimetableScreen(
         try {
             // 请求里还有缓存读取与 H5 解码，整段放到 IO，主线程只等结果（A16）。
             val data = withContext(Dispatchers.IO) {
-                jw.timetable(semesterDm, w, forceRefresh = forceRefresh)
+                jw.timetable(requestSemester, w, forceRefresh = forceRefresh)
             }
-            storeWeekPage(data)
+            storeWeekPage(data, requestSemester)
+            return true
         } catch (e: kotlinx.coroutines.CancellationException) {
             // 被取消不是失败：没内容就退回“未开始”，有内容就继续显示。
-            if (!hadPage && weekPages[w] is WeekPage.Loading) weekPages.remove(w)
+            if (semesterDm == requestSemester && !hadPage && weekPages[w] is WeekPage.Loading) weekPages.remove(w)
             throw e
         } catch (e: Exception) {
             // 已缓存/已在屏上的周继续保留；只有空白周才落到失败态，页面据它显示原因与重试。
-            if (!hadPage) weekPages[w] = weekFailureOf(e)
+            if (semesterDm == requestSemester) {
+                val previous = weekPages[w] as? WeekPage.Ready
+                weekPages[w] = previous?.copy(failure = UiFailure(e.userFacingMessage(), e is AppError.AuthExpired))
+                    ?: weekFailureOf(e)
+            }
+            return false
         } finally {
-            weekLoading.remove(w)
+            if (semesterDm == requestSemester) weekLoading.remove(w)
         }
     }
 
+    /** 班级页只走仓库契约，不读取/写入我的课表缓存，也不校正周次锚点。 */
+    suspend fun fetchClassWeek(query: ClassTimetableWeek, forceRefresh: Boolean = false): Boolean {
+        if (query.semesterDm.isBlank() || query.classCode.isBlank() || query.week !in 1..maxWeek) return false
+        if (!forceRefresh && classWeekPages[query] is WeekPage.Ready) return true
+        if (classWeekLoading[query] == true) return false
+        val previous = classWeekPages[query] as? WeekPage.Ready
+        if (previous == null) classWeekPages[query] = WeekPage.Loading
+        classWeekLoading[query] = true
+        return try {
+            // 仓库负责隔离本地缓存；失败时仍保留本页面已展示的快照。
+            val data = withContext(Dispatchers.IO) {
+                jw.timetableByClass(query.semesterDm, query.week, query.classCode, forceRefresh = forceRefresh)
+            }
+            classWeekPages[query] = WeekPage.Ready(data)
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            if (previous == null && classWeekPages[query] is WeekPage.Loading) classWeekPages.remove(query)
+            throw e
+        } catch (e: Exception) {
+            classWeekPages[query] = previous?.copy(
+                failure = UiFailure(e.userFacingMessage(), e is AppError.AuthExpired),
+            ) ?: weekFailureOf(e)
+            false
+        } finally {
+            classWeekLoading.remove(query)
+        }
+    }
+
+    suspend fun fetchWeek(w: Int, forceRefresh: Boolean = false): Boolean =
+        if (classTimetableMode) {
+            fetchClassWeek(ClassTimetableWeek(semesterDm, selectedClassCode, w), forceRefresh)
+        } else {
+            fetchMyWeek(w, forceRefresh)
+        }
+
     /** 预取当前周两侧的邻周：拖到一半时邻页已经有课，不用等松手。 */
     suspend fun prefetchNeighbors() {
+        val requestSemester = semesterDm
+        val requestClass = selectedClassCode.takeIf { classTimetableMode }
         listOf(week - 1, week + 1)
-            .filter { it in 1..maxWeek && weekPages[it] !is WeekPage.Ready }
-            .forEach { fetchWeek(it) }
+            .filter { it in 1..maxWeek }
+            .forEach { w ->
+                if (requestClass != null) {
+                    fetchClassWeek(ClassTimetableWeek(requestSemester, requestClass, w))
+                } else {
+                    fetchMyWeek(w, requestSemester = requestSemester)
+                }
+            }
     }
 
     /** 失败页的“重试”：只重取这一周，不影响其它已就绪的周。 */
@@ -284,9 +393,14 @@ fun TimetableScreen(
             messenger.info("登录教务后才能加载课表")
             return
         }
-        launchUi {
-            fetchWeek(w, forceRefresh = true)
-            prefetchNeighbors()
+        val requestSemester = semesterDm
+        val requestClass = selectedClassCode.takeIf { classTimetableMode }
+        uiScope.launch {
+            if (requestClass != null) {
+                fetchClassWeek(ClassTimetableWeek(requestSemester, requestClass, w), forceRefresh = true)
+            } else {
+                fetchMyWeek(w, forceRefresh = true, requestSemester = requestSemester)
+            }
         }
     }
 
@@ -296,21 +410,26 @@ fun TimetableScreen(
      */
     suspend fun loadSemester(dm: String, force: Boolean = false, keepWeek: Boolean = false) {
         if (dm.isBlank()) return
-        if (!force && dm == semesterDm && weekPages.containsKey(week)) return
+        if (!force && dm == semesterDm && weekPages[myWeekState.intValue] is WeekPage.Ready) return
         if (dm != semesterDm) {
             // 换学期：权威周次作废，先按开学日算一个，“本周”按钮和今天高亮先有个落点。
             serverCurrentWeek = 0
+            semesterReady = false
             semesterDm = dm
             // 换学期 = 换整套周页，旧学期的邻页不能留着。
             weekPages.clear()
             weekUpdatedAt.clear()
             weekLoading.clear()
         }
-        val requestWeek = if (keepWeek) week else 0
+        val requestWeek = if (keepWeek) myWeekState.intValue else 0
         if (bound != true) {
             // 未登录：本地缓存里有什么就显示什么，页面顶部另有登录引导。
-            if (!keepWeek) week = localCurrentWeek()
-            preloadCachedWeek(week)?.let { if (it.maxWeek >= 1) maxWeek = it.maxWeek }
+            if (!keepWeek) {
+                myWeekState.intValue = localCurrentWeek()
+                classWeekState.intValue = myWeekState.intValue
+            }
+            preloadCachedWeek(myWeekState.intValue)?.let { if (it.maxWeek >= 1) maxWeek = it.maxWeek }
+            semesterReady = true
             return
         }
         val result = try {
@@ -320,22 +439,31 @@ fun TimetableScreen(
         } catch (e: Exception) {
             Result.failure(e)
         }
+        if (semesterDm != dm) return
         val data = result.getOrNull()
         if (data != null) {
-            storeWeekPage(data)
+            storeWeekPage(data, dm)
             if (requestWeek == 0) {
                 // 教务 `week=0` 的响应是权威周次：同步当前周，本地与教务不一致时以教务为准（A12）。
                 if (data.week in 1..data.maxWeek.coerceAtLeast(1)) serverCurrentWeek = data.week
             }
-            if (!keepWeek) week = data.week.coerceIn(1, data.maxWeek.coerceAtLeast(1))
+            if (!keepWeek) {
+                myWeekState.intValue = data.week.coerceIn(1, data.maxWeek.coerceAtLeast(1))
+                classWeekState.intValue = myWeekState.intValue
+            }
         } else {
-            if (!keepWeek) week = localCurrentWeek()
+            if (!keepWeek) {
+                myWeekState.intValue = localCurrentWeek()
+                classWeekState.intValue = myWeekState.intValue
+            }
             // 缓存兜底：拿不到网络时至少把这一周的本地缓存放进来。
-            preloadCachedWeek(week)?.let { if (it.maxWeek >= 1) maxWeek = it.maxWeek }
+            preloadCachedWeek(myWeekState.intValue)?.let { if (it.maxWeek >= 1) maxWeek = it.maxWeek }
             // 空白周要能看到失败原因与重试，而不是永远“加载中”（A11）。
-            if (weekPages[week] !is WeekPage.Ready) weekPages[week] = weekFailureOf(result.exceptionOrNull())
+            if (weekPages[myWeekState.intValue] !is WeekPage.Ready) {
+                weekPages[myWeekState.intValue] = weekFailureOf(result.exceptionOrNull())
+            }
         }
-        prefetchNeighbors()
+        semesterReady = true
     }
 
     LaunchedEffect(Unit) {
@@ -350,8 +478,9 @@ fun TimetableScreen(
             loadSemester(saved.ifBlank { withContext(Dispatchers.IO) { jw.currentSemesterDm() } }, force = true)
         } else {
             // 从课程详情返回：先用缓存恢复用户翻到的那一周，缓存命中就不再走网络。
-            preloadCachedWeek(week)?.let { if (it.maxWeek >= 1) maxWeek = it.maxWeek }
+            preloadCachedWeek(myWeekState.intValue)?.let { if (it.maxWeek >= 1) maxWeek = it.maxWeek }
             loadSemester(semesterDm, keepWeek = true)
+            semesterReady = true
         }
         // 学期选择在「课表设置」里完成；设置保存后这里立刻跟着换学期（周次归到 data.week）。
         settings.timetableSemesterDm.collect { next ->
@@ -373,11 +502,7 @@ fun TimetableScreen(
         // 点击处理只切周次，缓存预读与网络都在协程里异步做（A16），
         // 页面这一帧先显示占位，读到缓存/网络回来后自然换成课表。
         week = newWeek
-        launchUi {
-            // 这一页多半已在 prefetch 里取过，缓存优先，不再每次翻页强刷一遍网络。
-            fetchWeek(newWeek)
-            prefetchNeighbors()
-        }
+        // 统一由下方 LaunchedEffect 拉当前周与邻周，避免点击与 effect 重复请求/互相取消。
     }
 
     /**
@@ -445,7 +570,10 @@ fun TimetableScreen(
     }
 
     // 预取邻周：进入这一周就备好前后两页，滑动时才有东西可看。
-    LaunchedEffect(week, semesterDm, maxWeek) {
+    LaunchedEffect(week, semesterDm, maxWeek, classTimetableMode, selectedClassCode, bound, semesterReady) {
+        if (bound == null || !semesterReady) return@LaunchedEffect
+        if (classTimetableMode && selectedClassCode.isBlank()) return@LaunchedEffect
+        fetchWeek(week)
         prefetchNeighbors()
     }
 
@@ -469,7 +597,7 @@ fun TimetableScreen(
         ?: semesterDm
     // 拖动时手指停在哪一周：周次和日期跟着它换，不用等松手动画。
     // 只在跨过半页那一刻求值变化，不会每帧重组标题栏。
-    val liveWeek by remember {
+    val liveWeek by remember(classTimetableMode) {
         derivedStateOf {
             val width = pageWidthPx.toFloat()
             if (width <= 0f) {
@@ -490,7 +618,8 @@ fun TimetableScreen(
         "${TimeText.monthDay(it)}–${TimeText.monthDay(it.plusDays(4))}"
     }.orEmpty()
     // 当前显示那一周的缓存更新时间；没有缓存条目不显示，也不随时钟刷新。
-    val weekUpdatedText = weekUpdatedAt[liveWeek]?.takeIf { it > 0 }?.let { formatUpdatedAt(it) }.orEmpty()
+    val updatedAt = if (classTimetableMode) livePage?.fetchedAt else weekUpdatedAt[liveWeek]
+    val weekUpdatedText = updatedAt?.takeIf { it > 0 }?.let { formatUpdatedAt(it) }.orEmpty()
 
     /**
      * 返回本周：向教务要一次 `week = 0`。响应里的周次是权威值，用它校正“当前周”，
@@ -504,21 +633,28 @@ fun TimetableScreen(
         cancelWeekSlide()
         uiScope.launch { weekSlide.stop() }
         weekOffsetState.floatValue = 0f
+        if (classTimetableMode) {
+            val target = currentWeek
+            if (week != target) weekTransitionToken++
+            week = target
+            return
+        }
         val fallbackWeek = localCurrentWeek()
+        val requestSemester = semesterDm
         if (bound != true) {
             if (week != fallbackWeek) weekTransitionToken++
             week = fallbackWeek
-            launchUi { fetchWeek(week) }
             return
         }
-        launchUi {
+        uiScope.launch {
             val result = try {
-                Result.success(withContext(Dispatchers.IO) { jw.timetable(semesterDm, 0, forceRefresh = true) })
+                Result.success(withContext(Dispatchers.IO) { jw.timetable(requestSemester, 0, forceRefresh = true) })
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Result.failure(e)
             }
+            if (semesterDm != requestSemester) return@launch
             val data = result.getOrNull()
             if (data == null) {
                 messenger.error(
@@ -526,10 +662,10 @@ fun TimetableScreen(
                 )
                 if (week != fallbackWeek) weekTransitionToken++
                 week = fallbackWeek
-                fetchWeek(week)
-                return@launchUi
+                fetchMyWeek(week, requestSemester = requestSemester)
+                return@launch
             }
-            storeWeekPage(data)
+            storeWeekPage(data, requestSemester)
             if (data.week in 1..data.maxWeek.coerceAtLeast(1)) serverCurrentWeek = data.week
             val targetWeek = data.week.coerceIn(1, data.maxWeek.coerceAtLeast(1))
             if (week != targetWeek) weekTransitionToken++
@@ -541,37 +677,52 @@ fun TimetableScreen(
     /** 顶栏与下拉共用的刷新：强制重取当前周，失败时保留已显示的周页。 */
     fun refresh() {
         if (refreshing) return
+        if (classTimetableMode && selectedClassCode.isBlank()) {
+            classSheetOpen = true
+            return
+        }
         if (bound != true) {
             messenger.info("登录教务后才能刷新课表")
             return
         }
         if (semesterDm.isBlank()) return
+        val requestWeek = week
+        val requestSemester = semesterDm
+        val requestClass = selectedClassCode.takeIf { classTimetableMode }
         refreshing = true
-        launchUi {
+        uiScope.launch {
             try {
-                val result = try {
-                    Result.success(withContext(Dispatchers.IO) { jw.timetable(semesterDm, week, forceRefresh = true) })
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Result.failure(e)
+                val success = if (requestClass != null) {
+                    fetchClassWeek(ClassTimetableWeek(requestSemester, requestClass, requestWeek), forceRefresh = true)
+                } else {
+                    fetchMyWeek(requestWeek, forceRefresh = true, requestSemester = requestSemester)
                 }
-                val data = result.getOrNull()
-                if (data == null) {
-                    messenger.error(
-                        "刷新失败：" + (result.exceptionOrNull()?.userFacingMessage() ?: "请稍后重试"),
-                    )
-                    // 空白周刷新失败也要落到失败态，页面才有重试入口，而不是停在骨架（A11）。
-                    if (weekPages[week] !is WeekPage.Ready) weekPages[week] = weekFailureOf(result.exceptionOrNull())
-                    return@launchUi
-                }
-                storeWeekPage(data)
-                messenger.success("已刷新")
-                prefetchNeighbors()
+                if (success) messenger.success("已刷新")
             } finally {
                 refreshing = false
             }
         }
+    }
+
+    fun switchMode(index: Int) {
+        val nextClassMode = index == 1
+        if (nextClassMode == classTimetableMode) return
+        cancelWeekSlide()
+        uiScope.launch { weekSlide.stop() }
+        weekOffsetState.floatValue = 0f
+        if (nextClassMode) classWeekState.intValue = myWeekState.intValue
+        classTimetableMode = nextClassMode
+        weekTransitionToken++
+    }
+
+    val visiblePages = if (classTimetableMode) {
+        classWeekPages.entries
+            .filter { it.key.semesterDm == semesterDm && it.key.classCode == selectedClassCode }
+            .associate { (key, page) ->
+                key.week to if (page is WeekPage.Ready) page.copy(data = classDataForDisplay(page.data, key.week)) else page
+            }
+    } else {
+        weekPages.toMap()
     }
 
     PrismRefreshContainer(
@@ -604,6 +755,24 @@ fun TimetableScreen(
                 },
             )
 
+            PrismSegmented(
+                options = listOf("我的课表", "班级课表"),
+                selectedIndex = if (classTimetableMode) 1 else 0,
+                onSelect = ::switchMode,
+                modifier = Modifier.semantics {
+                    contentDescription = "课表模式"
+                    stateDescription = if (classTimetableMode) "班级课表" else "我的课表"
+                },
+            )
+
+            if (classTimetableMode) {
+                ClassTimetableHeader(
+                    name = selectedClassName,
+                    code = selectedClassCode,
+                    onChoose = { classSheetOpen = true },
+                )
+            }
+
             WeekSwitcher(
                 // 拖动过程中就显示目标周，松手后 week 才真正切过去。
                 week = liveWeek,
@@ -613,6 +782,14 @@ fun TimetableScreen(
                 onNext = { animateToWeek(week + 1) },
                 onThisWeek = { goThisWeek() },
             )
+
+            (visiblePages[week] as? WeekPage.Ready)?.failure?.let { failure ->
+                UiFailureBanner(
+                    failure = failure,
+                    onRetry = { retryWeek(week) },
+                    onLogin = onOpenCredentials,
+                )
+            }
 
             // 左右拖动切周：3 页横排（上一周 / 当前周 / 下一周），位移只走绘制阶段。
             // 拖动过程中邻页已经在画面边缘，滑到哪就能看到哪一周的课——不再等松手动画。
@@ -643,7 +820,7 @@ fun TimetableScreen(
                             axis = Orientation.Horizontal,
                             bounds = dragBounds,
                             // 手指一按下就开始备邻周：多数情况滑到一半数据已经回来了。
-                            onDragStart = { launchUi { prefetchNeighbors() } },
+                            onDragStart = { uiScope.launch { prefetchNeighbors() } },
                             onCommit = { velocity ->
                                 val target = settleTarget(weekOffsetState.floatValue, widthPx, velocity)
                                 val canMove = when (target) {
@@ -669,7 +846,9 @@ fun TimetableScreen(
                             week = week,
                             maxWeek = maxWeek,
                             bound = bound,
-                            pages = weekPages.toMap(),
+                            pages = visiblePages,
+                            classTimetableMode = classTimetableMode,
+                            classSelected = selectedClassCode.isNotBlank(),
                             currentWeek = currentWeek,
                             config = scheduleConfig,
                             nowTick = nowTick,
@@ -686,6 +865,8 @@ fun TimetableScreen(
                         // 退场层保留自己的周号和周数据；只让当前层跟随手势位移。
                         val isLiveContent = content.transitionToken == weekTransitionToken
                         when {
+                            content.classTimetableMode && !content.classSelected ->
+                                ClassTimetableChoosePlaceholder(onChoose = { classSheetOpen = true })
                             // 绑定状态还在 IO 预读：先给骨架，别闪一下“登录后查看课表”。
                             content.bound == null -> TimetablePagePlaceholder()
                             // 有缓存仍显示；缺的那一周才给登录引导。
@@ -714,15 +895,28 @@ fun TimetableScreen(
                                                     onRetry = { retryWeek(pageWeek) },
                                                     onOpenCredentials = onOpenCredentials,
                                                 )
-                                                is WeekPage.Ready -> TimetableGrid(
-                                                    timetable = state.data,
-                                                    dayCount = dayCountOf(state.data),
-                                                    config = content.config,
-                                                    nowTick = content.nowTick,
-                                                    isCurrentWeek = pageWeek == content.currentWeek,
-                                                    onOpenCourse = onOpenCourse,
-                                                    modifier = Modifier.fillMaxSize(),
-                                                )
+                                                is WeekPage.Ready -> if (
+                                                    content.classTimetableMode && state.data.days.all { day ->
+                                                        day.cells.none {
+                                                            it.startSection <= TimetableSchedule.MAX_SECTION && it.endSection >= 1
+                                                        }
+                                                    }
+                                                ) {
+                                                    ClassTimetableEmptyWeek(
+                                                        week = pageWeek,
+                                                        onRefresh = { retryWeek(pageWeek) },
+                                                    )
+                                                } else {
+                                                    TimetableGrid(
+                                                        timetable = state.data,
+                                                        dayCount = dayCountOf(state.data),
+                                                        config = content.config,
+                                                        nowTick = content.nowTick,
+                                                        isCurrentWeek = pageWeek == content.currentWeek,
+                                                        onOpenCourse = onOpenCourse,
+                                                        modifier = Modifier.fillMaxSize(),
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -734,6 +928,318 @@ fun TimetableScreen(
             }
         }
     }
+
+    ClassTimetablePickerSheet(
+        visible = classSheetOpen,
+        semesterDm = semesterDm,
+        semesters = semesters,
+        selectedCode = selectedClassCode,
+        recentClasses = recentClasses,
+        onDismiss = { classSheetOpen = false },
+        onOpenCredentials = onOpenCredentials,
+        onSelect = { entry ->
+            cancelWeekSlide()
+            uiScope.launch { weekSlide.stop() }
+            weekOffsetState.floatValue = 0f
+            selectedClassCode = entry.code
+            selectedClassName = entry.name
+            classSheetOpen = false
+            weekTransitionToken++
+            // 即时直达课表，最近查询异步落盘；失败不撤销本次选择，也不把它误报成课表失败。
+            launchUi {
+                try {
+                    settings.addRecentClass(RecentClassTimetable(entry.code, entry.name, entry.gradeYear))
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    messenger.error("最近查询保存失败：${e.userFacingMessage()}")
+                }
+            }
+        },
+    )
+}
+
+/** 班级页内存键与我的课表页完全隔离；班级代码是教务 ID，不能从班级名称反推。 */
+private data class ClassTimetableWeek(val semesterDm: String, val classCode: String, val week: Int)
+
+@Composable
+private fun ClassTimetableHeader(name: String, code: String, onChoose: () -> Unit) {
+    val selected = code.isNotBlank()
+    PrismCard(contentPadding = PaddingValues(0.dp)) {
+        PrismRow(
+            title = if (selected) name else "选择班级",
+            subtitle = if (selected) "班级代码 $code" else "按年级查找班级课表",
+            titleMaxLines = 2,
+            trailing = {
+                Text(
+                    if (selected) "更换" else "选择",
+                    style = buttonLabelStyle(),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            },
+            modifier = Modifier.semantics {
+                contentDescription = if (selected) "已选班级 $name，班级代码 $code，更换班级" else "选择班级查看班级课表"
+            },
+            onClick = onChoose,
+        )
+    }
+}
+
+@Composable
+private fun ClassTimetableChoosePlaceholder(onChoose: () -> Unit) {
+    PrismCard(modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+            NullStatus(
+                icon = Icons.Rounded.Groups,
+                title = "选择班级查看课表",
+                subtitle = "学期跟随课表设置，选择年级后可搜索班级名称或代码",
+                action = { PrismTextButton(onClick = onChoose) { Text("选择班级") } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClassTimetableEmptyWeek(week: Int, onRefresh: () -> Unit) {
+    PrismCard(modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+            NullStatus(
+                icon = Icons.AutoMirrored.Rounded.MenuBook,
+                title = "该班级当周无课",
+                subtitle = "${weekLabel(week)}暂无课程安排，可切换周次查看",
+                action = { PrismTextButton(onClick = onRefresh) { Text("刷新课表") } },
+            )
+        }
+    }
+}
+
+/** 年级沿官方 h5bjkb 页面规则：秋季 Y..Y-5，春/夏季 Y+1..Y-5；不按日历年份猜测。 */
+private fun classTimetableGradeYears(semesterDm: String, semesters: List<Semester>): List<String> {
+    val dm = semesters.firstOrNull { it.dm == semesterDm }?.dm ?: semesterDm
+    val year = dm.take(4).toIntOrNull() ?: return emptyList()
+    val term = dm.getOrNull(4)?.digitToIntOrNull() ?: return emptyList()
+    val firstYear = year + if (term > 0) 1 else 0
+    return (firstYear downTo year - 5).map(Int::toString)
+}
+
+/** 与课表设置相同的记录表抽屉；最近查询跨年级直达，班级列表按当前年级即时搜索。 */
+@Composable
+private fun ClassTimetablePickerSheet(
+    visible: Boolean,
+    semesterDm: String,
+    semesters: List<Semester>,
+    selectedCode: String,
+    recentClasses: List<RecentClassTimetable>,
+    onDismiss: () -> Unit,
+    onOpenCredentials: () -> Unit,
+    onSelect: (ClassTimetableEntry) -> Unit,
+) {
+    val jw = ServiceLocator.jwRepository
+    val gradeYears = remember(semesterDm, semesters) { classTimetableGradeYears(semesterDm, semesters) }
+    var gradeYear by rememberSaveable(semesterDm) { mutableStateOf("") }
+    var query by rememberSaveable(semesterDm) { mutableStateOf("") }
+    val lists = remember { mutableStateMapOf<Pair<String, String>, List<ClassTimetableEntry>>() }
+    val failures = remember { mutableStateMapOf<Pair<String, String>, UiFailure>() }
+    var loadingQuery by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var refreshQuery by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var reloadTick by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(visible, gradeYears) {
+        if (visible && gradeYear !in gradeYears) {
+            gradeYear = gradeYears.firstOrNull().orEmpty()
+        }
+    }
+    LaunchedEffect(visible, semesterDm, gradeYear, reloadTick) {
+        if (!visible || semesterDm.isBlank() || gradeYear.isBlank()) return@LaunchedEffect
+        val key = semesterDm to gradeYear
+        val force = refreshQuery == key
+        refreshQuery = null
+        if (!force && key in lists) return@LaunchedEffect
+        loadingQuery = key
+        failures.remove(key)
+        try {
+            lists[key] = withContext(Dispatchers.IO) { jw.classList(key.first, key.second, forceRefresh = force) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failures[key] = UiFailure(e.userFacingMessage(), e is AppError.AuthExpired)
+        } finally {
+            if (loadingQuery == key) loadingQuery = null
+        }
+    }
+
+    val key = semesterDm to gradeYear
+    val classes = lists[key]
+    val failure = failures[key]
+    val loading = loadingQuery == key
+    val needle = query.trim()
+    val matching = remember(classes, needle) {
+        classes.orEmpty().filter { it.name.contains(needle, ignoreCase = true) || it.code.contains(needle, ignoreCase = true) }
+    }
+    val retry: () -> Unit = {
+        if (!loading) {
+            refreshQuery = key
+            reloadTick++
+        }
+    }
+
+    // 调用位置常驻，让抽屉收起时保留内容完成退场。
+    PrismSnapSheet(
+        visible = visible,
+        onDismiss = onDismiss,
+        startAt = SnapSheetDefaults.Full,
+        paneTitle = "选择班级",
+    ) {
+        val focusManager = LocalFocusManager.current
+        val pick: (ClassTimetableEntry) -> Unit = { entry ->
+            focusManager.clearFocus()
+            if (entry.gradeYear in gradeYears) gradeYear = entry.gradeYear
+            onSelect(entry)
+        }
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("选择班级", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                PrismRefreshButton(
+                    refreshing = loading,
+                    enabled = gradeYear.isNotBlank(),
+                    contentDescription = "刷新当前年级班级列表",
+                    onClick = retry,
+                )
+            }
+            Text(
+                "年级 · 学期跟随课表设置",
+                style = footnoteStyle(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
+                    .semantics { contentDescription = "班级年级选择" },
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                gradeYears.forEach { grade ->
+                    PrismChip(
+                        label = "$grade 级",
+                        selected = grade == gradeYear,
+                        onClick = { gradeYear = grade; query = "" },
+                        modifier = Modifier.semantics { contentDescription = "选择 $grade 级班级" },
+                    )
+                }
+            }
+            PrismTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = "搜索班级名称或代码",
+                leadingIcon = Icons.Rounded.Search,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                trailingIcon = if (query.isEmpty()) null else {
+                    {
+                        PrismIconButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = "清除班级搜索",
+                            onClick = { query = "" },
+                        )
+                    }
+                },
+            )
+            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                if (recentClasses.isNotEmpty()) {
+                    item(key = "recent-header") { SectionHeader("最近查询") }
+                    itemsIndexed(recentClasses, key = { _, entry -> "recent.${entry.code}" }) { index, entry ->
+                        ClassTimetablePickerRow(
+                            entry = ClassTimetableEntry(entry.code, entry.name, entry.gradeYear),
+                            selected = entry.code == selectedCode,
+                            index = index,
+                            count = recentClasses.size,
+                            onSelect = pick,
+                        )
+                    }
+                }
+                item(key = "classes-header") { SectionHeader(if (gradeYear.isBlank()) "班级列表" else "$gradeYear 级班级") }
+                if (failure != null && classes != null) {
+                    item(key = "class-list-failure") {
+                        UiFailureBanner(failure = failure, onRetry = retry, onLogin = onOpenCredentials)
+                    }
+                }
+                when {
+                    gradeYears.isEmpty() -> item(key = "classes-no-semester") {
+                        NullStatus(
+                            icon = Icons.Rounded.Groups,
+                            title = "学期尚未就绪",
+                            subtitle = "请先在课表设置中同步现行学期，再选择年级",
+                        )
+                    }
+                    classes == null && failure != null -> item(key = "classes-error") {
+                        val loginAction: (@Composable () -> Unit)? =
+                            if (failure.isAuth) ({ GoLoginButton(onClick = onOpenCredentials) }) else null
+                        PrismErrorState(message = failure.message, onRetry = retry, action = loginAction)
+                    }
+                    classes == null -> item(key = "classes-loading") {
+                        PrismSkeletonList(
+                            rows = 4,
+                            showHero = false,
+                            showMetricRow = false,
+                            modifier = Modifier.semantics { contentDescription = "班级列表加载中" },
+                        )
+                    }
+                    classes.isEmpty() -> item(key = "classes-empty") {
+                        NullStatus(
+                            icon = Icons.Rounded.Groups,
+                            title = "该年级暂无班级",
+                            subtitle = "当前学期下没有 $gradeYear 级班级，可切换年级查看",
+                            action = { PrismTextButton(onClick = retry) { Text("刷新班级列表") } },
+                        )
+                    }
+                    matching.isEmpty() -> item(key = "classes-no-match") {
+                        NullStatus(
+                            icon = Icons.Rounded.Search,
+                            title = "没有匹配的班级",
+                            subtitle = "试试其他班级名称或代码",
+                            action = { PrismTextButton(onClick = { query = "" }) { Text("清除搜索") } },
+                        )
+                    }
+                    else -> itemsIndexed(matching, key = { _, entry -> "class.${entry.code}" }) { index, entry ->
+                        ClassTimetablePickerRow(
+                            entry = entry,
+                            selected = entry.code == selectedCode,
+                            index = index,
+                            count = matching.size,
+                            onSelect = pick,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClassTimetablePickerRow(
+    entry: ClassTimetableEntry,
+    selected: Boolean,
+    index: Int,
+    count: Int,
+    onSelect: (ClassTimetableEntry) -> Unit,
+) {
+    PrismRecordRow(
+        entry = PrismRecordEntry(
+            title = entry.name,
+            detail = "班级代码 ${entry.code}",
+            selected = selected,
+            key = entry.code,
+        ),
+        leading = Icons.Rounded.Groups,
+        index = index,
+        count = count,
+        titleMaxLines = 2,
+        modifier = Modifier.semantics {
+            contentDescription = "${entry.name}，班级代码 ${entry.code}，查看班级课表"
+        },
+        onEntryClick = { onSelect(entry) },
+    )
 }
 
 /** 单周页面状态：有没有可显示的课；没有时是还在取，还是取失败了。 */
@@ -742,7 +1248,7 @@ private sealed interface WeekPage {
     data object Loading : WeekPage
 
     /** 这一周已就绪（网络结果或本地缓存），页面直接显示课表。 */
-    data class Ready(val data: TimetableData) : WeekPage
+    data class Ready(val data: TimetableData, val failure: UiFailure? = null) : WeekPage
 
     /** 请求失败且本地也没有这一周：显示原因与重试，鉴权失效再给登录入口。 */
     data class Failed(val message: String, val isAuth: Boolean = false) : WeekPage
@@ -755,6 +1261,8 @@ private data class TimetableWeekContent(
     val maxWeek: Int,
     val bound: Boolean?,
     val pages: Map<Int, WeekPage>,
+    val classTimetableMode: Boolean,
+    val classSelected: Boolean,
     val currentWeek: Int,
     val config: TimetableScheduleConfig,
     val nowTick: Long,

@@ -1,0 +1,6 @@
+{
+  "resultSet": [
+    {"bjdm": "CLASS_A", "bjmc": "[DISPLAY_A]示例甲班"},
+    {"bjdm": "CLASS_B", "bjmc": "示例乙班"}
+  ]
+}

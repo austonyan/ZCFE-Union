@@ -22,6 +22,10 @@ data class Semester(val dm: String, val name: String, val isCurrent: Boolean = f
 @Serializable
 data class SectionTime(val section: Int, val start: String, val end: String)
 
+/** 班级课表的行政班条目；code 必须使用接口 bjdm，不能从名称前缀推导。 */
+@Serializable
+data class ClassTimetableEntry(val code: String, val name: String, val gradeYear: String)
+
 @Serializable
 data class CourseCell(
     val id: String,

@@ -13,8 +13,28 @@ import com.union.campus.domain.ShowerLastBooking
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 
 private val Context.dataStore by preferencesDataStore(name = "union_settings")
+
+@Serializable
+data class RecentClassTimetable(
+    val code: String,
+    val name: String,
+    val gradeYear: String,
+)
+
+/** 班级课表最近查询：以班级代码为唯一标识，最新查询置顶。 */
+object ClassTimetableHistory {
+    fun merge(
+        existing: List<RecentClassTimetable>,
+        entry: RecentClassTimetable,
+        cap: Int = 10,
+    ): List<RecentClassTimetable> =
+        (listOf(entry) + existing).distinctBy { it.code }.take(cap.coerceAtLeast(0))
+}
 
 /**
  * 全局设置（DataStore）。所有开关/阈值/引导状态都持久化，重启保留。
@@ -25,6 +45,9 @@ interface ElectricRoomSettings {
 }
 
 class SettingsStore(private val context: Context) : ElectricRoomSettings {
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private val recentClassesSerializer = ListSerializer(RecentClassTimetable.serializer())
 
     private object K {
         val onboardingDone = booleanPreferencesKey("onboarding_done")
@@ -68,6 +91,7 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
         val dynamicColor = booleanPreferencesKey("dynamic_color")
         val themeColorPreset = stringPreferencesKey("theme_color_preset") // teal/blue/...
         val timetableSemesterDm = stringPreferencesKey("timetable_semester_dm")
+        val recentClasses = stringPreferencesKey("recent_classes")
     }
 
     val onboardingDone: Flow<Boolean> = context.dataStore.data.map { it[K.onboardingDone] ?: false }
@@ -122,6 +146,9 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
     val dynamicColor: Flow<Boolean> = context.dataStore.data.map { it[K.dynamicColor] ?: false }
     val themeColorPreset: Flow<String> = context.dataStore.data.map { it[K.themeColorPreset] ?: "teal" }
     val timetableSemesterDm: Flow<String> = context.dataStore.data.map { it[K.timetableSemesterDm] ?: "" }
+    val recentClasses: Flow<List<RecentClassTimetable>> = context.dataStore.data.map {
+        decodeRecentClasses(it[K.recentClasses])
+    }
 
     suspend fun setOnboardingDone() = context.dataStore.edit { it[K.onboardingDone] = true }
     suspend fun setBoundDone(done: Boolean) = context.dataStore.edit { it[K.boundDone] = done }
@@ -203,6 +230,23 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
         it[K.themeColorPreset] = ThemePreferences.normalizePresetWrite(v)
     }
     suspend fun setTimetableSemesterDm(v: String) = context.dataStore.edit { it[K.timetableSemesterDm] = v }
+
+    /** 读取、合并和写回在同一次事务内完成，避免并发查询覆盖历史。 */
+    suspend fun addRecentClass(entry: RecentClassTimetable) {
+        context.dataStore.edit {
+            val existing = decodeRecentClasses(it[K.recentClasses])
+            it[K.recentClasses] = json.encodeToString(
+                recentClassesSerializer,
+                ClassTimetableHistory.merge(existing, entry),
+            )
+        }
+    }
+
+    private fun decodeRecentClasses(raw: String?): List<RecentClassTimetable> = try {
+        raw?.let { json.decodeFromString(recentClassesSerializer, it) } ?: emptyList()
+    } catch (_: Exception) {
+        emptyList()
+    }
 
     /** 清除全部设置（含引导与绑定标记），用于“清除全部数据”。 */
     suspend fun clearAll() = context.dataStore.edit { it.clear() }
