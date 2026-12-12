@@ -8,8 +8,11 @@ import com.union.campus.core.toAccountCheck
 import com.union.campus.data.remote.jw.JwClient
 import com.union.campus.data.store.CacheTtl
 import com.union.campus.data.store.CredentialStore
+import com.union.campus.data.store.EntityCache
 import com.union.campus.data.store.EntityStore
 import com.union.campus.data.store.SettingsStore
+import com.union.campus.domain.AcademicProgressCategory
+import com.union.campus.domain.AcademicProgressData
 import com.union.campus.domain.CourseCell
 import com.union.campus.domain.DayCourses
 import com.union.campus.domain.EvaluationItem
@@ -18,8 +21,10 @@ import com.union.campus.domain.Exam
 import com.union.campus.domain.ExamsData
 import com.union.campus.domain.FreeClassroom
 import com.union.campus.domain.Grade
+import com.union.campus.domain.GradeBand
 import com.union.campus.domain.GradesData
 import com.union.campus.domain.JwNotice
+import com.union.campus.domain.RemainingCourse
 import com.union.campus.domain.SectionTime
 import com.union.campus.domain.Semester
 import com.union.campus.domain.SemesterCalc
@@ -27,11 +32,14 @@ import com.union.campus.domain.StudentRecord
 import com.union.campus.domain.TeachingBuilding
 import com.union.campus.domain.TextbookItem
 import com.union.campus.domain.TimetableData
+import com.union.campus.domain.TrainingCourse
+import com.union.campus.domain.gradeBandOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -313,6 +321,60 @@ class JwRepository constructor(
         return data
     }
 
+    // ---------------- 学业进展 ----------------
+
+    suspend fun academicProgress(forceRefresh: Boolean = false): AcademicProgressData {
+        // v2 使旧 takenCredits 字段缓存失效，避免把当前应修静默解码成默认 0。
+        val cacheKey = "jw.progress.v2"
+        if (!forceRefresh) {
+            val cached = store.read(cacheKey, AcademicProgressData.serializer())
+            if (cached != null && fresh(cached.updatedAt, CacheTtl.STUDENT_RECORD)) return cached.data
+        }
+        // 官方「入学以来修读情况」：当前应修/已获/未获，不计算毕业要求。鉴权错误原样上抛。
+        val data = parseAcademicProgressData(client.h5Call("getXqjs"), now())
+        store.write(cacheKey, AcademicProgressData.serializer(), data)
+        return data
+    }
+
+    /** 严格只读缓存：即使过期也返回快照，今日待办/小组件不能从这里触发网络。 */
+    fun cachedAcademicProgress(): AcademicProgressData? =
+        store.read("jw.progress.v2", AcademicProgressData.serializer())?.data
+
+    suspend fun trainingPlan(forceRefresh: Boolean = false): List<TrainingCourse> {
+        val cacheKey = "jw.trainingPlan.v2"
+        val serializer = ListSerializer(TrainingCourse.serializer())
+        if (!forceRefresh) {
+            val cached = store.read(cacheKey, serializer)
+            if (cached != null && fresh(cached.updatedAt, CacheTtl.STUDENT_RECORD)) return cached.data
+        }
+        // 仅 getPyfa 需要 yhzh -> 大小写敏感 userID 映射，仍与通用 userid/userId/yhzh 并存。
+        val loginId = credentials.load().jwStudentNo.ifBlank { client.studentNo }
+        val courses = parseTrainingPlanCourses(client.h5Call("getPyfa", mapOf("userID" to loginId)))
+        store.write(cacheKey, serializer, courses)
+        return courses
+    }
+
+    /** 严格只读 v2 分组方案缓存，不读旧漏参造成的空方案。 */
+    fun cachedTrainingPlan(): List<TrainingCourse>? =
+        store.read("jw.trainingPlan.v2", ListSerializer(TrainingCourse.serializer()))?.data
+
+    /**
+     * 全学期 type=1 有效成绩的及格课程名；复用 [grades] 缓存优先语义，不发原始成绩请求。
+     * 与成绩页同用 gradeBandOf（含补考后有效及格、等级制及绩点回退），不计算学分差集。
+     * 这里没有 forceRefresh 参数：今日页强刷方案/修读数据，但已修名称仍按有效成绩缓存优先。
+     */
+    suspend fun earnedCourseNames(): Set<String> {
+        val data = semesterList().filter { it.dm.isNotBlank() }.distinctBy { it.dm }
+            .map { grades(it.dm, effective = true) }
+        return academicEarnedCourseNames(data)
+    }
+
+    /**
+     * 只读全部学期的有效成绩缓存。任一学期缺缓存/误存原始成绩则返回 null，
+     * 不能把不完整快照当空集合，否则培养方案会把已获课误报成落后。旧缓存不因 TTL 触网。
+     */
+    fun cachedEarnedCourseNames(): Set<String>? = readCachedAcademicEarnedCourseNames(store)
+
     // ---------------- 考试 ----------------
 
     /**
@@ -516,6 +578,123 @@ class JwRepository constructor(
 
     private fun now() = System.currentTimeMillis()
 }
+
+/** getXqjs 的 result 是对象而非列表，严格读取 xdqk，不递归误取别的数组。 */
+internal fun parseAcademicProgressData(element: JsonElement, fetchedAt: Long = 0L): AcademicProgressData {
+    val root = element as? JsonObject
+    val result = root?.get("result") as? JsonObject ?: root ?: JsonObject(emptyMap())
+    val categories = Parse.objects(result["xdqk"] as? JsonArray).map { category ->
+        AcademicProgressCategory(
+            name = academicProgressField(category, "lb", "name", "category"),
+            courseCountRaw = academicProgressField(category, "kchjs"),
+            currentRequiredCredits = academicProgressCredits(academicProgressField(category, "dqyxxf")),
+            obtainedCredits = academicProgressCredits(academicProgressField(category, "dqyhxf")),
+            notObtainedCredits = academicProgressCredits(academicProgressField(category, "dqwhxf")),
+            remainingCourses = Parse.objects(category["hxxdkc"] as? JsonArray).mapNotNull { course ->
+                parseAcademicCourse(course)?.let { parsed ->
+                    RemainingCourse(
+                        code = parsed.code,
+                        name = parsed.name,
+                        credits = parsed.credits,
+                        category = parsed.category,
+                        suggestedTermRaw = parsed.suggestedTermRaw,
+                        raw = course.mapNotNull { (key, value) ->
+                            (value as? JsonPrimitive)?.content?.takeUnless { it == "null" }?.let { key to it }
+                        }.toMap(),
+                    )
+                }
+            },
+        )
+    }
+    return AcademicProgressData(
+        gradeYearRaw = academicProgressField(result, "zxnj"),
+        majorRaw = academicProgressField(result, "zxzy"),
+        categories = categories,
+        fetchedAt = fetchedAt,
+    )
+}
+
+/**
+ * getPyfa 真实结构：resultSet.llkc/sjhj[] 的父 xq 为学年学期，子 kc[] 分别为理论课/实践环节。
+ * H5 无课码或已修标记，code 恒空；不解析 fxbj 为已修，不递归误取元数据里的课程数组。
+ */
+internal fun parseTrainingPlanCourses(element: JsonElement): List<TrainingCourse> {
+    val body = (element as? JsonObject)?.get("resultSet") as? JsonObject ?: return emptyList()
+    return listOf("llkc", "sjhj").flatMap { groupKey ->
+        val isPractice = groupKey == "sjhj"
+        Parse.objects(body[groupKey] as? JsonArray).flatMap { group ->
+            val term = academicProgressField(group, "xq")
+            Parse.objects(group["kc"] as? JsonArray).mapNotNull { course ->
+                val name = academicProgressField(course, if (isPractice) "hjmc" else "kcmc")
+                if (name.isBlank()) null
+                else TrainingCourse(
+                    name = name,
+                    credits = academicProgressCredits(academicProgressField(course, "xf")),
+                    category = academicProgressField(course, if (isPractice) "hjlb" else "kclb"),
+                    suggestedTermRaw = term,
+                )
+            }
+        }
+    }
+}
+
+/** 与成绩页相同的及格判定，只有 type=1 有效成绩进入名称集合。 */
+internal fun academicEarnedCourseNames(data: List<GradesData>): Set<String> = data.asSequence()
+    .filter { it.isEffective }
+    .flatMap { it.grades.asSequence() }
+    .filter { grade ->
+        gradeBandOf(grade.score, grade.gpa) in setOf(GradeBand.Excellent, GradeBand.Good, GradeBand.Medium, GradeBand.Pass)
+    }
+    .map { it.courseName.trim() }
+    .filter { it.isNotBlank() && it != "未知课程" }
+    .toSet()
+
+/** 可用 fake EntityCache 验证完整性；只读缓存，不检查 TTL、不写入、不发网络。 */
+internal fun readCachedAcademicEarnedCourseNames(store: EntityCache): Set<String>? {
+    val semesters = store.read("jw.semesters", ListSerializer(Semester.serializer()))?.data
+        ?.filter { it.dm.isNotBlank() }?.distinctBy { it.dm }?.takeIf { it.isNotEmpty() } ?: return null
+    val data = semesters.map { semester ->
+        store.read("jw.grades.${semester.dm}.1", GradesData.serializer())?.data
+            ?.takeIf { it.isEffective && it.semesterDm == semester.dm } ?: return null
+    }
+    return academicEarnedCourseNames(data)
+}
+
+private val academicCourseCodeKeys = arrayOf("kcdm", "kch", "courseCode", "code", "课程代码", "课程编号")
+private val academicCourseNameKeys = arrayOf("kcmc", "kcmc__mc", "courseName", "name", "课程名称", "课程")
+private val academicCourseCreditKeys = arrayOf("xf", "kcxf", "credit", "credits", "学分")
+private val academicCourseCategoryKeys = arrayOf("lb", "kclbmc", "kcxzmc", "kclb", "kcxz", "category", "课程类别", "课程性质")
+private val academicCourseTermKeys = arrayOf(
+    "suggestedTermRaw", "jyxq", "jyxnxq", "jynxq", "suggestedTerm", "recommendedTerm",
+    "xnxqmc", "xnxq", "kkxqmc", "kkxq", "jxjj", "建议学期", "学年学期", "开课学期",
+)
+
+private fun parseAcademicCourse(course: JsonObject): TrainingCourse? {
+    val code = academicProgressField(course, *academicCourseCodeKeys)
+    val name = academicProgressField(course, *academicCourseNameKeys)
+    if (code.isBlank() && name.isBlank()) return null
+    return TrainingCourse(
+        code = code,
+        name = name,
+        credits = academicProgressCredits(academicProgressField(course, *academicCourseCreditKeys)),
+        category = academicProgressField(course, *academicCourseCategoryKeys),
+        suggestedTermRaw = academicProgressField(course, *academicCourseTermKeys),
+    )
+}
+
+/** 字段别名只取标量；对象/数组不能经 toString 冒充课名或学期。 */
+private fun academicProgressField(obj: JsonObject, vararg keys: String): String = keys.firstNotNullOfOrNull { key ->
+    (obj[key] as? JsonPrimitive)?.content?.trim()?.takeUnless { it.isBlank() || it == "null" }
+}.orEmpty()
+
+/** 脏数据统一为 0，不接受千分位、单位后缀、负数、NaN 或 Infinity。 */
+private fun academicProgressCredits(raw: String): Double {
+    val text = raw.trim()
+    if (!academicCreditPattern.matches(text)) return 0.0
+    return text.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+}
+
+private val academicCreditPattern = Regex("\\d+(?:\\.\\d+)?")
 
 /**
  * 学籍档案解析。

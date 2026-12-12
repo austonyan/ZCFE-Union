@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Grade
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Shower
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -128,6 +129,7 @@ fun RemindersCenterScreen(
     val remindEnabled by settings.remindEnabled.collectAsState(initial = true)
     val remindClass by settings.remindClass.collectAsState(initial = true)
     val remindExam by settings.remindExam.collectAsState(initial = true)
+    val remindAcademicProgress by settings.remindAcademicProgress.collectAsState(initial = true)
     val remindLowElectric by settings.remindLowElectric.collectAsState(initial = true)
     val remindEvaluation by settings.remindEvaluation.collectAsState(initial = true)
     val remindXxt by settings.remindXxtHomework.collectAsState(initial = true)
@@ -291,6 +293,13 @@ fun RemindersCenterScreen(
                         checked = remindExam,
                         enabled = remindEnabled,
                         onCheckedChange = { on -> set { settings.setRemindExam(on) } },
+                    )
+                    PrismToggleRow(
+                        title = "学业进展",
+                        leading = { IconBadge(Icons.Outlined.School) },
+                        checked = remindAcademicProgress,
+                        enabled = remindEnabled,
+                        onCheckedChange = { on -> set { settings.setRemindAcademicProgress(on) } },
                     )
                     PrismToggleRow(
                         title = "评教待办",

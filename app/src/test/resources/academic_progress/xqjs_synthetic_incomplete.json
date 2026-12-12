@@ -1,0 +1,23 @@
+{
+  "result": {
+    "zxnj": "2024",
+    "zxzy": "合成专业",
+    "xdqk": [
+      {
+        "lb": "专业必修",
+        "kchjs": " 36 ",
+        "dqyxxf": "84.5",
+        "dqyhxf": " 80.5 ",
+        "dqwhxf": "9.0",
+        "hxxdkc": [
+          {"kcdm": "SYN-OLD", "kcmc": "合成课程甲", "xf": "3.0", "xnxq": "20251", "bz": "匿名合成", "optional": null},
+          {"kch": "SYN-NOW", "kcmc": "合成课程乙", "kcxf": 4, "kclb": "必修", "jyxq": "2026学年第一学期"},
+          {"courseCode": "SYN-NEXT", "courseName": "合成课程丙", "credits": "2.0", "category": "必修", "suggestedTerm": "2026-2027-2"},
+          {"kcdm": "SYN-ELECTIVE", "kcmc": "合成选修", "xf": "脏学分", "lb": "任选", "xnxq": "20250"}
+        ]
+      },
+      {"lb": "环节", "kchjs": "未知", "dqyxxf": "NaN", "dqyhxf": null, "dqwhxf": "-1", "hxxdkc": []},
+      {"lb": "拓展", "dqyxxf": "Infinity", "dqyhxf": "1,000", "dqwhxf": "--", "hxxdkc": [null, "not-a-course", {"unknown": "value"}]}
+    ]
+  }
+}

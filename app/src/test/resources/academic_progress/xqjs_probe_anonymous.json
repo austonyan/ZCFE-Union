@@ -1,0 +1,12 @@
+{
+  "result": {
+    "zxnj": "2024",
+    "zxzy": "示例专业",
+    "xdqk": [
+      {"lb": "必修", "kchjs": "36", "dqyxxf": "84.5", "dqyhxf": "84.5", "dqwhxf": "0.0", "hxxdkc": []},
+      {"lb": "限选", "kchjs": "2", "dqyxxf": "3.0", "dqyhxf": "3.0", "dqwhxf": "0.0", "hxxdkc": []},
+      {"lb": "任选", "kchjs": "4", "dqyxxf": "", "dqyhxf": "4.0", "dqwhxf": "", "hxxdkc": []},
+      {"lb": "环节", "kchjs": "1", "dqyxxf": "2.0", "dqyhxf": "2.0", "dqwhxf": "0.0", "hxxdkc": []}
+    ]
+  }
+}

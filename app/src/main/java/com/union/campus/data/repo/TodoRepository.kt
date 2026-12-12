@@ -3,6 +3,7 @@ package com.union.campus.data.repo
 import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
 import com.union.campus.data.store.SettingsStore
+import com.union.campus.domain.AcademicProgressCalc
 import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.ElectricLowState
 import com.union.campus.domain.EvaluationItem
@@ -23,7 +24,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 待办聚合：评教 / 考试倒计时 / 低电费 / 学习通作业，来源各仓库最近一次落盘结果。
+ * 待办聚合：评教 / 考试倒计时 / 学业进展 / 低电费 / 学习通作业，来源各仓库最近一次落盘结果。
  *
  * 只返回 [TodoSnapshot]：待办项、加载状态和各来源错误分开表达。只有“全部来源都成功且确实
  * 没有待办”才是真空态；某来源失败时保留上一次成功快照，避免把失败显示成“暂无待办”。
@@ -58,7 +59,7 @@ class TodoRepository constructor(
      *
      * 各来源刷新策略见 [TodoSource]：
      * - 评教只有实时接口（无落盘缓存），因此 [refresh] 为 true 时才请求一次；
-     * - 考试与学习通在 [refresh] 为 true 时强制刷新一次，否则只读最近一次缓存；
+     * - 考试、学业进展与学习通在 [refresh] 为 true 时强制刷新一次，否则只读最近一次缓存；
      * - 电费只读缓存（余额由今天页刷新后写入同一批数据，待办随即从这批数据派生）。
      *
      * [attempted] / [failed] 只统计真正发起的请求，未绑定或只读缓存都不计。
@@ -122,6 +123,40 @@ class TodoRepository constructor(
             }
         }
 
+        // 学业进展：进展、培养方案与已修课程名属于同一个来源，任一刷新失败都计入 Progress。
+        if (settings.remindAcademicProgress.first() && jw.isBound()) {
+            val progressInputs = if (refresh) {
+                agg.attempt(TodoSource.Progress) {
+                    Triple(
+                        jw.academicProgress(forceRefresh = true),
+                        jw.trainingPlan(forceRefresh = true),
+                        jw.earnedCourseNames(),
+                    )
+                }
+            } else {
+                agg.cached {
+                    val progress = jw.cachedAcademicProgress() ?: return@cached null
+                    val plan = jw.cachedTrainingPlan()
+                    val earnedCourseNames = jw.cachedEarnedCourseNames()
+                    // 任一比对缓存缺失都走“当前未获”退路，不能把未知已修集合当成全部未修。
+                    Triple(
+                        progress,
+                        if (earnedCourseNames == null) emptyList() else plan.orEmpty(),
+                        earnedCourseNames.orEmpty(),
+                    )
+                }
+            }
+            if (progressInputs != null) {
+                val currentTermIndex = readProgressTermIndex(refresh)
+                AcademicProgressCalc.todoItem(
+                    progress = progressInputs.first,
+                    plan = progressInputs.second,
+                    earnedCourseNames = progressInputs.third,
+                    currentTermIndex = currentTermIndex,
+                )?.let { todos += it }
+            }
+        }
+
         // 低电费：只读缓存（今天页刷新电费后写入，待办从同一批数据派生）
         if (settings.remindLowElectric.first() && electric.isBound()) {
             agg.cached {
@@ -181,7 +216,12 @@ class TodoRepository constructor(
             previous.copy(
                 // 电费每次都能从当前选择的缓存得出低/正常/未知，不能因其它来源失败
                 // 把另一间房或已变成未知/正常的旧低电量待办捡回来。
-                items = previous.items.filterNot { it.source == "electric" },
+                // 学业进展只有本来源刷新失败时才沿用旧项；关闭开关、解绑或提醒条件消除后，
+                // 不能被其它来源失败捡回来。
+                items = previous.items.filterNot { item ->
+                    item.source == "electric" ||
+                        (item.type == "progress" && agg.errors.none { it.source == TodoSource.Progress })
+                },
                 loading = false,
                 attempted = agg.attempted,
                 failed = agg.failed,
@@ -197,9 +237,10 @@ class TodoRepository constructor(
      * 只读缓存聚合待办（不产生任何网络请求），供桌面小组件渲染。
      *
      * 与 [localTodos] 同一套聚合口径与提醒开关，但数据全部来自各仓库最近一次落盘缓存：
-     * 考试倒计时（jw.cachedExams）、低电费（electric.cachedRoom / cachedBalance）、
+     * 考试倒计时（jw.cachedExams）、学业进展（进展 / v2 培养方案 / 已修课程名缓存）、
+     * 低电费（electric.cachedRoom / cachedBalance）、
      * 学习通未交作业（xxt.cached）。评教没有缓存来源（每次实时请求教务），缓存路径不出现评教。
-     * 学期代码只看本地设置，解不出来按月份估算，与上课提醒的兜底口径一致。
+     * 学期代码只看本地设置：考试解不出来按月份估算；学业进展不估算，改走必修当前未获退路。
      */
     suspend fun cachedTodos(now: Long = System.currentTimeMillis()): TodoSnapshot {
         if (!settings.remindEnabled.first()) return TodoSnapshot(updatedAt = now)
@@ -222,6 +263,20 @@ class TodoRepository constructor(
                     deepLink = "exams",
                 )
             }
+        }
+
+        if (settings.remindAcademicProgress.first() && jw.isBound()) runCatching {
+            val progress = jw.cachedAcademicProgress() ?: return@runCatching
+            val plan = jw.cachedTrainingPlan()
+            val earnedCourseNames = jw.cachedEarnedCourseNames()
+            val currentTermIndex = readProgressTermIndex(refresh = false)
+            AcademicProgressCalc.todoItem(
+                progress = progress,
+                // 与 localTodos 同口径：缺任一比对缓存时不把整个培养方案冒充未修清单。
+                plan = if (earnedCourseNames == null) emptyList() else plan.orEmpty(),
+                earnedCourseNames = earnedCourseNames.orEmpty(),
+                currentTermIndex = currentTermIndex,
+            )?.let { todos += it }
         }
 
         if (settings.remindLowElectric.first()) runCatching {
@@ -263,6 +318,15 @@ class TodoRepository constructor(
         withContext(Dispatchers.IO) {
             settings.currentSemesterDm.first().ifBlank { SemesterCalc.guessSemesterDm() }
         }
+
+    /** 缓存聚合不能触发 currentSemesterDm 的联网兜底，也不拿猜测学期做落后判定。 */
+    private suspend fun readProgressTermIndex(refresh: Boolean): Int? = try {
+        val dm = if (refresh) jw.currentSemesterDm() else settings.currentSemesterDm.first()
+        AcademicProgressCalc.termIndexFromDm(dm)
+    } catch (t: Throwable) {
+        if (t is CancellationException) throw t
+        null
+    }
 
     private fun lowElectricTodo(
         fullName: String,
@@ -315,6 +379,7 @@ private class TodoAggregation {
 enum class TodoSource(val label: String, val policy: TodoRefreshPolicy) {
     Evaluation("评教", TodoRefreshPolicy.NetworkOnly),
     Exam("考试", TodoRefreshPolicy.CacheThenNetwork),
+    Progress("学业进展", TodoRefreshPolicy.CacheThenNetwork),
     Homework("学习通", TodoRefreshPolicy.CacheThenNetwork),
 }
 

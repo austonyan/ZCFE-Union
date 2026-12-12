@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -279,6 +280,12 @@ fun AcademicsScreen(
                     subtitle = "姓名、院系、专业与学籍状态",
                     leading = { IconBadge(Icons.Rounded.Badge) },
                     onClick = { onOpen("record") },
+                )
+                PrismRow(
+                    title = "学业进展",
+                    subtitle = "学分进度与未修课程",
+                    leading = { IconBadge(Icons.AutoMirrored.Rounded.TrendingUp) },
+                    onClick = { onOpen("progress") },
                 )
                 PrismRow(
                     title = "教务通知",

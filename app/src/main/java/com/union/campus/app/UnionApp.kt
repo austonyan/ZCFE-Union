@@ -73,6 +73,7 @@ import com.union.campus.ui.screens.onboarding.LoginShowerScreen
 import com.union.campus.ui.screens.onboarding.OnboardingCopy
 import com.union.campus.ui.screens.onboarding.WelcomeScreen
 import com.union.campus.ui.screens.study.AcademicAffairsScreen
+import com.union.campus.ui.screens.study.AcademicProgressScreen
 import com.union.campus.ui.screens.study.AcademicsScreen
 import com.union.campus.ui.screens.study.ConfirmSelectionScreen
 import com.union.campus.ui.screens.study.CourseDetailScreen
@@ -170,6 +171,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
             "timetable" -> Screen.Timetable
             "exams" -> Screen.Exams
             "evaluation" -> Screen.Evaluation
+            "academic-progress" -> Screen.Progress
             // 生活小组件洗浴卡发的 today：之前没有映射，清空后静默忽略，应用停在原页。
             "today" -> Screen.Today
             else -> null
@@ -341,6 +343,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     },
                     onOpenEvaluation = { navController.navigate(Screen.Evaluation.route) },
                     onOpenExams = { navController.navigate(Screen.Exams.route) },
+                    onOpenProgress = { navController.navigate(Screen.Progress.route) },
                     onOpenElectric = { navController.navigate(Screen.Electric.route) },
                     onOpenShower = { navController.navigate(Screen.Shower.route) },
                     onOpenLife = { navigateToTab(navController, Screen.Life) },
@@ -372,6 +375,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                             "select" -> navController.navigate(Screen.CourseSelect.route)
                             "evaluation" -> navController.navigate(Screen.Evaluation.route)
                             "record" -> navController.navigate(Screen.StudentRecord.route)
+                            "progress" -> navController.navigate(Screen.Progress.route)
                             "notices" -> navController.navigate(Screen.Notices.route)
                             "homework" -> navController.navigate(Screen.Homework.route)
                             "affairs" -> navController.navigate(Screen.AcademicAffairs.route)
@@ -445,6 +449,12 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     GradeDetailScreen(grade = g, onBack = { navController.popBackStack() })
                 }
             }
+            pushRoute(Screen.Progress.route, motion) {
+                AcademicProgressScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenCredentials = { openCredentials(navController, Screen.Progress.route) },
+                )
+            }
             pushRoute(Screen.Exams.route, motion) {
                 ExamsRoute(
                     onOpenExam = { e ->
@@ -506,6 +516,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     onOpen = { link ->
                         when (link) {
                             "record" -> navController.navigate(Screen.StudentRecord.route)
+                            "progress" -> navController.navigate(Screen.Progress.route)
                             "select" -> navController.navigate(Screen.CourseSelect.route)
                             "evaluation" -> navController.navigate(Screen.Evaluation.route)
                             "notices" -> navController.navigate(Screen.Notices.route)

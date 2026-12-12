@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.RateReview
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -165,6 +166,7 @@ fun TodayScreen(
     onOpenReminders: () -> Unit,
     onOpenHomework: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenProgress: () -> Unit = {},
 ) {
     val jw = ServiceLocator.jwRepository
     val electric = ServiceLocator.electricRepository
@@ -397,7 +399,7 @@ fun TodayScreen(
                 record(loadTimetable(force = true), timetable.error)
                 record(loadElectric(force = true), electricBalance.error)
                 record(loadShower(force = true), showerArea.error)
-                // 2) 再用同一批最新数据派生待办：考试/学习通按各自声明的策略刷新，
+                // 2) 再用同一批最新数据派生待办：考试/学业进展/学习通按各自声明的策略刷新，
                 //    电费直接读刚写入的缓存，避免「余额已变但低电量待办还是旧的」。
                 val todoResult = runCatching {
                     withContext(Dispatchers.IO) {
@@ -445,6 +447,7 @@ fun TodayScreen(
     val remindClass by settings.remindClass.collectAsState(initial = true)
     val classLead by settings.remindClassLead.collectAsState(initial = 10)
     val remindExam by settings.remindExam.collectAsState(initial = true)
+    val remindAcademicProgress by settings.remindAcademicProgress.collectAsState(initial = true)
     val remindEvaluation by settings.remindEvaluation.collectAsState(initial = true)
     val remindLowElectric by settings.remindLowElectric.collectAsState(initial = true)
     val remindXxtHomework by settings.remindXxtHomework.collectAsState(initial = true)
@@ -543,6 +546,7 @@ fun TodayScreen(
     LaunchedEffect(
         remindEnabled,
         remindExam,
+        remindAcademicProgress,
         remindEvaluation,
         remindLowElectric,
         remindXxtHomework,
@@ -766,6 +770,7 @@ fun TodayScreen(
                     now = nowTick,
                     onOpenEvaluation = onOpenEvaluation,
                     onOpenExams = onOpenExams,
+                    onOpenProgress = onOpenProgress,
                     onOpenElectric = onOpenElectric,
                     onOpenHomework = onOpenHomework,
                     onRetry = { refresh() },
@@ -1474,6 +1479,7 @@ private fun TodayTodoSection(
     now: Long,
     onOpenEvaluation: () -> Unit,
     onOpenExams: () -> Unit,
+    onOpenProgress: () -> Unit,
     onOpenElectric: () -> Unit,
     onOpenHomework: () -> Unit,
     onRetry: () -> Unit,
@@ -1518,10 +1524,11 @@ when {
                         TodayTodoRow(
                             todo = todo,
                             now = now,
-                            onClick = when (todo.deepLink) {
-                                "evaluation" -> onOpenEvaluation
-                                "exams" -> onOpenExams
-                                "electric" -> onOpenElectric
+                            onClick = when {
+                                todo.type == "progress" -> onOpenProgress
+                                todo.deepLink == "evaluation" -> onOpenEvaluation
+                                todo.deepLink == "exams" -> onOpenExams
+                                todo.deepLink == "electric" -> onOpenElectric
                                 else -> null
                             },
                             modifier = Modifier.semantics {
@@ -1690,6 +1697,7 @@ private fun TodayTodoRow(
     val icon = when (todo.type) {
         "evaluation" -> Icons.Rounded.RateReview
         "exam" -> Icons.Rounded.Event
+        "progress" -> Icons.Rounded.School
         "lowElectric" -> Icons.Rounded.Bolt
         "homework" -> Icons.AutoMirrored.Rounded.Assignment
         else -> Icons.Rounded.Event

@@ -33,6 +33,7 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
         val remindClass = booleanPreferencesKey("remind_class")
         val remindClassLead = intPreferencesKey("remind_class_lead")
         val remindExam = booleanPreferencesKey("remind_exam")
+        val remindAcademicProgress = booleanPreferencesKey("remind_academic_progress")
         val remindLowElectric = booleanPreferencesKey("remind_low_electric")
         val lowElectricThreshold = intPreferencesKey("low_electric_threshold")
         val remindEvaluation = booleanPreferencesKey("remind_evaluation")
@@ -76,6 +77,7 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
     val remindClass: Flow<Boolean> = context.dataStore.data.map { it[K.remindClass] ?: true }
     val remindClassLead: Flow<Int> = context.dataStore.data.map { it[K.remindClassLead] ?: 10 }
     val remindExam: Flow<Boolean> = context.dataStore.data.map { it[K.remindExam] ?: true }
+    val remindAcademicProgress: Flow<Boolean> = context.dataStore.data.map { it[K.remindAcademicProgress] ?: true }
     val remindLowElectric: Flow<Boolean> = context.dataStore.data.map { it[K.remindLowElectric] ?: true }
     val lowElectricThreshold: Flow<Int> = context.dataStore.data.map { ElectricLowState.threshold(it[K.lowElectricThreshold] ?: 20) }
     val remindEvaluation: Flow<Boolean> = context.dataStore.data.map { it[K.remindEvaluation] ?: true }
@@ -129,6 +131,7 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
     suspend fun setRemindClass(v: Boolean) = context.dataStore.edit { it[K.remindClass] = v }
     suspend fun setRemindClassLead(v: Int) = context.dataStore.edit { it[K.remindClassLead] = v }
     suspend fun setRemindExam(v: Boolean) = context.dataStore.edit { it[K.remindExam] = v }
+    suspend fun setRemindAcademicProgress(v: Boolean) = context.dataStore.edit { it[K.remindAcademicProgress] = v }
     suspend fun setRemindLowElectric(v: Boolean) = context.dataStore.edit { it[K.remindLowElectric] = v }
     suspend fun setLowElectricThreshold(v: Int) = context.dataStore.edit { it[K.lowElectricThreshold] = ElectricLowState.threshold(v) }
     suspend fun setRemindEvaluation(v: Boolean) = context.dataStore.edit { it[K.remindEvaluation] = v }
@@ -142,6 +145,7 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
         it[K.remindClass] = true
         it[K.remindClassLead] = 10
         it[K.remindExam] = true
+        it[K.remindAcademicProgress] = true
         it[K.remindLowElectric] = true
         it[K.lowElectricThreshold] = ElectricLowState.DefaultThreshold
         it[K.remindEvaluation] = true
