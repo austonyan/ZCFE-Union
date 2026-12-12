@@ -13,6 +13,7 @@ import com.union.campus.data.store.EntityStore
 import com.union.campus.data.store.SettingsStore
 import com.union.campus.domain.AcademicProgressCategory
 import com.union.campus.domain.AcademicProgressData
+import com.union.campus.domain.ClassTimetableEntry
 import com.union.campus.domain.CourseCell
 import com.union.campus.domain.DayCourses
 import com.union.campus.domain.EvaluationItem
@@ -34,6 +35,7 @@ import com.union.campus.domain.TextbookItem
 import com.union.campus.domain.TimetableData
 import com.union.campus.domain.TrainingCourse
 import com.union.campus.domain.gradeBandOf
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -58,6 +60,23 @@ class JwRepository constructor(
     private val settings: SettingsStore,
 ) {
     private val parse = Parse
+
+    // 班级课表读取器只接触查询与实体缓存，没有 SettingsStore，不能改写自有周次锚点。
+    private val classTimetableQueries = ClassTimetableQueries(
+        store = store,
+        request = { action, params -> client.h5Call(action, params) },
+        semesterName = { dm ->
+            try {
+                semesterList().firstOrNull { it.dm == dm }?.name.orEmpty()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AppError.AuthExpired) {
+                throw e
+            } catch (_: Exception) {
+                ""
+            }
+        },
+    )
 
     private val _sessionState = MutableStateFlow(SessionState.UNKNOWN)
     val sessionState: StateFlow<SessionState> = _sessionState
@@ -268,6 +287,25 @@ class JwRepository constructor(
         saveWeekStart(data)
         return data
     }
+
+    /** 年级下的全量行政班列表；搜索由页面本地过滤，不上传搜索关键字。 */
+    suspend fun classList(
+        semesterDm: String,
+        gradeYear: String,
+        forceRefresh: Boolean = false,
+    ): List<ClassTimetableEntry> = classTimetableQueries.classList(
+        semesterDm.ifBlank { currentSemesterDm() }, gradeYear, forceRefresh,
+    )
+
+    /** 班级课表与自有课表分键缓存；本路径禁止调用 saveWeekStart。 */
+    suspend fun timetableByClass(
+        semesterDm: String,
+        week: Int,
+        classCode: String,
+        forceRefresh: Boolean = false,
+    ): TimetableData = classTimetableQueries.timetableByClass(
+        semesterDm.ifBlank { currentSemesterDm() }, week, classCode, forceRefresh,
+    )
 
     /** 用教务返回的“本周周一”反推第一周周一，供本地周次计算使用。 */
     private suspend fun saveWeekStart(data: TimetableData) {
@@ -695,6 +733,83 @@ private fun academicProgressCredits(raw: String): Double {
 }
 
 private val academicCreditPattern = Regex("\\d+(?:\\.\\d+)?")
+
+/**
+ * 班级课表只读路径。单独注入查询与 EntityCache 便于纯 JVM 回归，刻意不接收锚点写入能力。
+ * 缓存策略与 timetable() 一致：显式周缓存优先，forceRefresh/清缓存更新；不另加淘汰策略。
+ */
+internal class ClassTimetableQueries(
+    private val store: EntityCache,
+    private val request: suspend (String, Map<String, String>) -> JsonElement,
+    private val semesterName: suspend (String) -> String,
+) {
+    suspend fun classList(
+        semesterDm: String,
+        gradeYear: String,
+        forceRefresh: Boolean = false,
+    ): List<ClassTimetableEntry> {
+        if (!gradeYear.matches(Regex("[0-9]{4}"))) throw AppError.Validation("请选择有效年级")
+        val cacheKey = "jw.classes.$semesterDm.$gradeYear"
+        val serializer = ListSerializer(ClassTimetableEntry.serializer())
+        if (!forceRefresh) store.read(cacheKey, serializer)?.let { return it.data }
+        val response = request(
+            "getAllbj",
+            mapOf(
+                "xnxq" to semesterDm,
+                "xn" to semesterDm.take(4),
+                "xq" to semesterDm.drop(4),
+                "nj" to gradeYear,
+                // 官方 h5bjkb 的 reqBjlist 显式传空；非空值的业务含义未经证实，不猜枚举。
+                "jstj" to "",
+            ),
+        )
+        val entries = parseClassTimetableEntries(response, gradeYear)
+        store.write(cacheKey, serializer, entries)
+        return entries
+    }
+
+    suspend fun timetableByClass(
+        semesterDm: String,
+        week: Int,
+        classCode: String,
+        forceRefresh: Boolean = false,
+    ): TimetableData {
+        // 空 bjdm 会退回自有课表，必须在请求前拦住，不能混入班级缓存。
+        if (classCode.isBlank()) throw AppError.Validation("请选择班级")
+        val explicitWeek = week > 0
+        val cacheKey = classTimetableCacheKey(semesterDm, week, classCode)
+        if (explicitWeek && !forceRefresh) {
+            store.read(cacheKey, TimetableData.serializer())?.let { return it.data }
+        }
+        val response = request(
+            "mycourseschedule",
+            buildMap {
+                put("xnxq", semesterDm)
+                if (explicitWeek) put("week", week.toString())
+                put("bjdm", classCode)
+            },
+        )
+        val data = parseTimetableData(
+            response, semesterDm, if (explicitWeek) week else 0, semesterName(semesterDm),
+        )
+        if (data.week > 0) {
+            store.write(classTimetableCacheKey(semesterDm, data.week, classCode), TimetableData.serializer(), data)
+        }
+        // 只返回数据与写实体缓存；绝不调用 saveWeekStart 或写 firstWeekStart。
+        return data
+    }
+}
+
+internal fun classTimetableCacheKey(semesterDm: String, week: Int, classCode: String): String =
+    "jw.timetable.$semesterDm.w$week.bj.$classCode"
+
+/** getAllbj 的公开班级字段；丢弃辅导员等附带个人字段，不保存原始响应。 */
+internal fun parseClassTimetableEntries(element: JsonElement, gradeYear: String): List<ClassTimetableEntry> =
+    Parse.objects(Parse.array(element, "resultSet", "classes", "list")).mapNotNull { entry ->
+        val code = Parse.str(entry, "bjdm", "dm", "code").trim()
+        val name = Parse.str(entry, "bjmc", "mc", "name").trim()
+        if (code.isBlank() || name.isBlank()) null else ClassTimetableEntry(code, name, gradeYear)
+    }.distinctBy { it.code }
 
 /**
  * 学籍档案解析。
