@@ -59,12 +59,12 @@ class AppVisualAuditTest {
         val tabRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         try {
             composeRule.waitUntil(15_000) {
-                composeRule.onAllNodes(hasText("暂不绑定")).fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodes(hasText("跳过，进入应用")).fetchSemanticsNodes().isNotEmpty() ||
                     composeRule.onAllNodes(tabRole).fetchSemanticsNodes().isNotEmpty()
             }
-            if (composeRule.onAllNodes(hasText("暂不绑定")).fetchSemanticsNodes().isNotEmpty()) {
+            if (composeRule.onAllNodes(hasText("跳过，进入应用")).fetchSemanticsNodes().isNotEmpty()) {
                 capture("welcome")
-                composeRule.onNodeWithText("暂不绑定").performScrollTo().performClick()
+                composeRule.onNodeWithText("跳过，进入应用").performScrollTo().performClick()
             }
             listOf("light", "dark").forEach { theme ->
                 runBlocking { settings.setThemeMode(theme) }
