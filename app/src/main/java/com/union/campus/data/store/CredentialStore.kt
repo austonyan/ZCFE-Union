@@ -5,7 +5,6 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import com.union.campus.data.remote.electric.ElectricPendingBinding
-import com.union.campus.data.remote.electric.ElectricVerifiedIdentity
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.security.KeyStore
@@ -42,7 +41,7 @@ class CredentialStore(private val context: Context) : CredentialAccess {
         val electricAccount: String = "",
         val electricCustomerCode: String = "7268",
         val electricCommand: String = "JBSWaterElecService",
-        val electricIdentity: ElectricVerifiedIdentity? = null,
+        val electricGeneration: String = "",
         val electricSelectedRoom: String = "",
         val electricPendingBindings: List<ElectricPendingBinding> = emptyList(),
         // 学习通（超星）：账号密码与会话 cookie 都只在本机 Keystore 加密保存

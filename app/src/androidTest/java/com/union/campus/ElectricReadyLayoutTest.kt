@@ -7,7 +7,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.union.campus.data.store.CredentialStore
-import com.union.campus.data.remote.electric.ElectricVerifiedIdentity
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.ElectricDayUse
@@ -50,9 +49,7 @@ class ElectricReadyLayoutTest {
             jwStudentNo = account,
             electricAccount = account,
             electricSelectedRoom = roomVerify,
-            electricIdentity = ElectricVerifiedIdentity(
-                account, ElectricVerifiedIdentity.SOURCE, 1L, ElectricVerifiedIdentity.RULE_VERSION, generation,
-            ),
+            electricGeneration = generation,
             electricPendingBindings = emptyList(),
         ))
         ServiceLocator.entities.write(

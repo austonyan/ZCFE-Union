@@ -9,7 +9,6 @@ import com.union.campus.data.remote.electric.ElectricBindSnapshot
 import com.union.campus.data.remote.electric.ElectricGateway
 import com.union.campus.data.remote.electric.ElectricPendingBinding
 import com.union.campus.data.remote.electric.ElectricRequestContext
-import com.union.campus.data.remote.electric.verifiedElectricIdentity
 import com.union.campus.data.store.CacheTtl
 import com.union.campus.data.store.CredentialAccess
 import com.union.campus.data.store.CredentialStore
@@ -66,13 +65,12 @@ class ElectricRepository constructor(
         currentContext()
     }
 
-    fun verifiedSubject(): String? = currentContext()?.account
+    fun account(): String? = currentContext()?.account
     fun verifiedIdentityKey(): String? = currentContext()?.let {
         "${it.account}.${it.generation}.${it.customerCode}.${it.command}"
     }
-    fun hasVerifiedIdentity(): Boolean = currentContext() != null
 
-    /** 已绑定表示可信主体有一间已确认并已保存的房间，不再用账号非空冒充。 */
+    /** 已绑定表示该电费账号有一间已确认并已保存的房间。 */
     fun isBound(): Boolean {
         val context = currentContext() ?: return false
         return withCurrent(context) { cred ->
@@ -80,21 +78,25 @@ class ElectricRepository constructor(
         }
     }
 
-    /** 保留仓库守卫，旧调用不能通过任意学号写本地配置。选已有房间应使用 selectBoundRoom。 */
+    /** 保存用户输入的电费学号，不要求教务认证；单独保存账号不冒充已确认房间。 */
     suspend fun bindAccount(account: String) {
-        val context = requireContext()
-        if (account != context.account) throw AppError.Validation("只能使用已校验的本人学号")
-        throw AppError.Validation("请先选择已确认的绑定房间")
+        val entered = account.trim()
+        if (entered.isBlank()) throw AppError.Validation("学号不能为空")
+        credentials.update { cred -> if (cred.electricAccount == entered) cred else cred.copy(
+            electricAccount = entered, electricSelectedRoom = "", electricGeneration = UUID.randomUUID().toString(),
+        ) }
+        restore()
     }
 
     suspend fun unbindAccount() {
-        requireContext()
         clearLocalAccount()
     }
 
     /** 纯本机退出/清除数据，不是上游解绑；即使教务已退出也不能阻塞其余模块退出。 */
     suspend fun clearLocalAccount() {
-        credentials.update { it.copy(electricAccount = "", electricSelectedRoom = "") }
+        credentials.update { it.copy(electricAccount = "", electricSelectedRoom = "",
+            electricGeneration = UUID.randomUUID().toString(), electricPendingBindings = emptyList()) }
+        uncertainPending.clear()
         store.removeByPrefix("electric.")
         settings.setLastElectricRoom("")
         activeContext = null
@@ -103,20 +105,20 @@ class ElectricRepository constructor(
 
     /** 强制只读回源；getbindroom 无鉴权，成功只说明接口可达，不证明服务端核验了本人。 */
     suspend fun checkAccount(): AccountCheck {
-        if (!hasVerifiedIdentity()) return AccountCheck(
-            AccountCheckState.UNBOUND, "本人身份需校验，请重新登录教务", identityVerified = false,
+        if (currentContext() == null) return AccountCheck(
+            AccountCheckState.UNBOUND, "未绑定电费", identityVerified = false,
         )
         return try {
             val list = rooms(forceRefresh = true)
             AccountCheck(
                 if (list.isEmpty()) AccountCheckState.UNBOUND else AccountCheckState.OK,
-                if (list.isEmpty()) "接口可达，尚无绑定房间" else "接口可达，已有绑定房间（本人依据为本机教务认证）",
-                identityVerified = true, serviceReachable = true, hasBoundRooms = list.isNotEmpty(),
+                if (list.isEmpty()) "尚无绑定房间" else "已有绑定房间",
+                identityVerified = false, serviceReachable = true, hasBoundRooms = list.isNotEmpty(),
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            e.toAccountCheck().copy(identityVerified = true, serviceReachable = false)
+            e.toAccountCheck().copy(identityVerified = false, serviceReachable = false)
         }
     }
 
@@ -182,7 +184,7 @@ class ElectricRepository constructor(
         return room
     }
 
-    /** 切换已有房间不是上游绑定写操作；验证仍在本人的绑定列表内再保存主体隔离选择。 */
+    /** 切换已有房间不是上游绑定写操作；验证仍在该账号的绑定列表内再保存隔离选择。 */
     suspend fun selectCurrentRoom(roomVerify: String) {
         val context = requireContext()
         if (pendingBinding() != null) throw AppError.Validation("请先核对待核实绑定")
@@ -215,8 +217,8 @@ class ElectricRepository constructor(
 
     /** 绑定向导用：先按学号查询该账号已绑定的房间（不写入凭证/不改变客户端账号）。 */
     suspend fun boundRooms(account: String): List<ElectricRoom> {
-        val context = requireContext()
-        if (account != context.account) throw AppError.Validation("只能查询已校验的本人学号")
+        if (account.isBlank()) return emptyList()
+        val context = requestContext(account.trim())
         return roomsFor(context, forceRefresh = true)
     }
 
@@ -407,29 +409,29 @@ class ElectricRepository constructor(
 
     // ---------------- 绑定向导 ----------------
 
-    suspend fun zones(): List<BindWizardNode> {
-        val body = read(requireContext(), "getzonelist")
+    suspend fun zones(account: String? = null): List<BindWizardNode> {
+        val body = read(requestContext(account), "getzonelist")
         return parse.objects(parse.array(body)).map {
             BindWizardNode(parse.str(it, "id", "zoneid"), parse.str(it, "name", "zone_name").ifBlank { "园区" })
         }
     }
 
-    suspend fun builds(zoneId: String): List<BindWizardNode> {
-        val body = read(requireContext(), "getbuildlist", mapOf("zoneid" to zoneId))
+    suspend fun builds(zoneId: String, account: String? = null): List<BindWizardNode> {
+        val body = read(requestContext(account), "getbuildlist", mapOf("zoneid" to zoneId))
         return parse.objects(parse.array(body)).map {
             BindWizardNode(parse.str(it, "id", "buildid"), parse.str(it, "name", "build_name").ifBlank { "楼栋" })
         }
     }
 
-    suspend fun floors(buildId: String): List<BindWizardNode> {
-        val body = read(requireContext(), "getfloorlist", mapOf("buildid" to buildId))
+    suspend fun floors(buildId: String, account: String? = null): List<BindWizardNode> {
+        val body = read(requestContext(account), "getfloorlist", mapOf("buildid" to buildId))
         return parse.objects(parse.array(body)).map {
             BindWizardNode(parse.str(it, "id", "floorid"), parse.str(it, "name", "floor_name").ifBlank { "楼层" })
         }
     }
 
-    suspend fun roomNums(floorId: String): List<BindWizardNode> {
-        val body = read(requireContext(), "getroomnumlist", mapOf("floorid" to floorId))
+    suspend fun roomNums(floorId: String, account: String? = null): List<BindWizardNode> {
+        val body = read(requestContext(account), "getroomnumlist", mapOf("floorid" to floorId))
         return parse.objects(parse.array(body)).map {
             BindWizardNode(
                 parse.str(it, "id", "roomnum"),
@@ -439,10 +441,11 @@ class ElectricRepository constructor(
     }
 
     /** 创建确认用不可变快照。取消确认只丢弃它，不落盘、不发写请求。 */
-    suspend fun prepareBinding(zone: BindWizardNode, build: BindWizardNode, floor: BindWizardNode, room: BindWizardNode): ElectricBindSnapshot {
-        val context = requireContext()
+    suspend fun prepareBinding(zone: BindWizardNode, build: BindWizardNode, floor: BindWizardNode, room: BindWizardNode, account: String? = null): ElectricBindSnapshot {
+        val context = requestContext(account)
+        if (context.account.isBlank()) throw AppError.Validation("学号不能为空")
         if (listOf(zone, build, floor, room).any { it.id.isBlank() }) throw AppError.Validation("请完整选择园区、楼栋、楼层和房间")
-        if (pendingBinding() != null) throw AppError.Validation("上次绑定结果待核实，请先只读核对")
+        if (pendingBinding(context.account) != null) throw AppError.Validation("上次绑定结果待核实，请先只读核对")
         // 四级父子路径在同一上下文内回源验证，恢复的旧选择不能抢在选项加载完之前提交。
         suspend fun checked(cmd: String, extra: Map<String, String>, wanted: BindWizardNode, idKeys: Array<String>, nameKeys: Array<String>): BindWizardNode {
             val body = read(context, cmd, extra)
@@ -457,19 +460,20 @@ class ElectricRepository constructor(
         return ElectricBindSnapshot(UUID.randomUUID().toString(), context, z, b, f, r)
     }
 
-    fun pendingBinding(): ElectricPendingBinding? {
-        val context = currentContext() ?: return null
+    fun pendingBinding(account: String? = null): ElectricPendingBinding? {
+        val context = requestContext(account)
         return withCurrent(context) { cred -> pendingFor(cred, context) }
     }
 
     /** 只接受确认快照；同一快照/同一主体重复调用至多一次 bindroom。 */
     suspend fun submitBinding(snapshot: ElectricBindSnapshot): ElectricBindResult {
+        synchronized(submissionLock) { results[snapshot.requestId]?.let { return it } }
         withCurrent(snapshot.context) { }
         val subjectKey = "${snapshot.context.customerCode}:${snapshot.context.command}:${snapshot.context.account}"
         synchronized(submissionLock) {
             results[snapshot.requestId]?.let { return it }
             if (snapshot.requestId in issued || subjectKey in inFlightSubjects) return ElectricBindResult.InProgress
-            pendingBinding()?.let { return ElectricBindResult.Pending(it.snapshot.description) }
+            pendingBinding(snapshot.context.account)?.let { return ElectricBindResult.Pending(it.snapshot.description) }
             issued += snapshot.requestId
             inFlightSubjects += subjectKey
         }
@@ -525,9 +529,9 @@ class ElectricRepository constructor(
     }
 
     /** 恢复只调用 getbindroom；四级 ID 精确匹配，或之前明确返回的 roomverify 精确相等。 */
-    suspend fun recoverPendingBinding(): ElectricBindResult {
-        val context = requireContext()
-        val pending = pendingBinding() ?: throw AppError.Validation("没有待核实的绑定")
+    suspend fun recoverPendingBinding(account: String? = null): ElectricBindResult {
+        val context = requestContext(account)
+        val pending = pendingBinding(context.account) ?: throw AppError.Validation("没有待核实的绑定")
         synchronized(submissionLock) {
             if (pending.snapshot.requestId in issued && pending.snapshot.requestId !in results) return ElectricBindResult.InProgress
         }
@@ -547,9 +551,10 @@ class ElectricRepository constructor(
     }
 
     /** 使用已有房间前只读回源验证精确 verify，不调用 bindroom。 */
-    suspend fun selectBoundRoom(roomVerify: String) {
-        val context = requireContext()
-        if (pendingBinding() != null) throw AppError.Validation("请先核对待核实绑定")
+    suspend fun selectBoundRoom(roomVerify: String, account: String? = null) {
+        val context = requestContext(account)
+        if (context.account.isBlank()) throw AppError.Validation("学号不能为空")
+        if (pendingBinding(context.account) != null) throw AppError.Validation("请先核对待核实绑定")
         val room = roomsFor(context, true).firstOrNull { it.roomVerify == roomVerify }
             ?: throw AppError.Validation("房间已变化，请重新选择")
         commitBinding(context, null, room)
@@ -583,6 +588,7 @@ class ElectricRepository constructor(
         withCurrent(context) { cred ->
             credentials.save(cred.copy(
                 electricAccount = context.account,
+                electricGeneration = if (cred.electricAccount == context.account) cred.electricGeneration else UUID.randomUUID().toString(),
                 electricSelectedRoom = room.roomVerify,
                 electricPendingBindings = if (requestId == null) cred.electricPendingBindings
                     else cred.electricPendingBindings.filterNot { it.snapshot.requestId == requestId },
@@ -591,7 +597,7 @@ class ElectricRepository constructor(
             store.remove(roomsKey(context))
         }
         if (requestId != null) uncertainPending.remove(requestId)
-        setState(context, SessionState.ROOM_NO_BALANCE)
+        currentContext()?.let { setState(it, SessionState.ROOM_NO_BALANCE) }
     }
 
     /** 解绑房间（写，二次确认后调用）。 */
@@ -599,7 +605,7 @@ class ElectricRepository constructor(
         val context = requireContext()
         if (pendingBinding() != null) throw AppError.Validation("绑定结果待核实，仅可只读核对")
         val owned = roomsFor(context, false).map { it.roomVerify }.toSet()
-        if (roomVerifies.isEmpty() || roomVerifies.any { it !in owned }) throw AppError.Validation("请选择本人已绑定的房间")
+        if (roomVerifies.isEmpty() || roomVerifies.any { it !in owned }) throw AppError.Validation("请选择已绑定的房间")
         withCurrent(context) { }
         client.request(context, "unbindroom", mapOf("roomverifylist" to roomVerifies.joinToString(",")), write = true)
         val remaining = withCurrent(context) { cred ->
@@ -623,10 +629,18 @@ class ElectricRepository constructor(
 
     private fun fresh(updatedAt: Long, ttl: Long) = System.currentTimeMillis() - updatedAt < ttl
 
+    private fun requestContext(account: String? = null): ElectricRequestContext = credentials.withSnapshot { cred ->
+        ElectricRequestContext(
+            account = account?.trim() ?: cred.electricAccount.ifBlank {
+                cred.electricPendingBindings.firstOrNull()?.snapshot?.context?.account.orEmpty()
+            },
+            customerCode = cred.electricCustomerCode, command = cred.electricCommand,
+            generation = cred.electricGeneration, configuredAccount = cred.electricAccount,
+        )
+    }
+
     private fun currentContext(): ElectricRequestContext? = credentials.withSnapshot { cred ->
-        val context = cred.verifiedElectricIdentity()?.let {
-            ElectricRequestContext(it.subject, cred.electricCustomerCode, cred.electricCommand, it.generation)
-        }
+        val context = requestContext().takeIf { it.account.isNotBlank() }
         if (context == null) _sessionState.value = SessionState.UNVERIFIED
         else if (pendingFor(cred, context) != null) _sessionState.value = SessionState.PENDING
         else if (context != activeContext) _sessionState.value =
@@ -637,14 +651,13 @@ class ElectricRepository constructor(
     }
 
     private fun requireContext(): ElectricRequestContext = currentContext()
-        ?: throw AppError.Validation("本人身份需校验，请重新登录教务；电费已跳过")
+        ?: throw AppError.Validation("请先绑定电费学号")
 
     private fun <T> withCurrent(context: ElectricRequestContext, block: (CredentialStore.Credentials) -> T): T =
         credentials.withSnapshot { cred ->
-            val identity = cred.verifiedElectricIdentity()
-            if (identity?.subject != context.account || identity.generation != context.generation ||
+            if (cred.electricAccount != context.configuredAccount || cred.electricGeneration != context.generation ||
                 cred.electricCustomerCode != context.customerCode || cred.electricCommand != context.command) {
-                throw AppError.Validation("本人身份已变化，请重新读取电费")
+                throw AppError.Validation("电费账号已变化，请重新读取")
             }
             block(cred)
         }

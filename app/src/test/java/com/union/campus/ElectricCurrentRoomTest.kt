@@ -3,7 +3,6 @@ package com.union.campus
 import com.union.campus.core.AppError
 import com.union.campus.data.remote.electric.ElectricGateway
 import com.union.campus.data.remote.electric.ElectricRequestContext
-import com.union.campus.data.remote.electric.ElectricVerifiedIdentity
 import com.union.campus.data.repo.ElectricRepository
 import com.union.campus.data.store.*
 import com.union.campus.domain.*
@@ -109,19 +108,19 @@ class ElectricCurrentRoomTest {
         val f = Fixture()
         f.repo.rooms(true)
         f.repo.selectCurrentRoom("B")
-        f.credentials.value = verified("fixture-other", "generation-other").copy(electricAccount = "fixture-A", electricSelectedRoom = "B")
+        f.credentials.value = verified("fixture-other", "generation-other").copy(electricSelectedRoom = "")
         assertNull(f.repo.cachedRoom()) // another generation's rooms and balances are inaccessible
         assertEquals("B", f.settings.lastElectricRoom.value) // global mirror is unowned, ignored
         assertEquals("A", f.repo.resolveRoom()?.roomVerify)
         assertNull(f.repo.cachedBalance("B"))
     }
 
-    @Test fun sameVerifiedSubjectMayRetainItsChoiceAfterFreshAuthenticationButNeverOldBalanceCache() = runBlocking {
+    @Test fun sameElectricAccountMayRetainItsChoiceAfterConfigGenerationChangesButNeverOldBalanceCache() = runBlocking {
         val f = Fixture()
         f.repo.rooms(true)
         f.repo.balance("B", true)
         f.repo.selectCurrentRoom("B")
-        f.credentials.value = f.credentials.value.copy(electricIdentity = verified("fixture-A", "new-generation").electricIdentity)
+        f.credentials.value = f.credentials.value.copy(electricGeneration = "new-generation")
         assertEquals("B", f.repo.cachedRoom()?.roomVerify)
         assertNull(f.repo.cachedBalance("B"))
         assertEquals("B", f.repo.resolveRoom()?.roomVerify)
@@ -140,14 +139,18 @@ class ElectricCurrentRoomTest {
         assertEquals(calls, f.gateway.calls.size)
     }
 
-    @Test fun unverifiedCacheAndSelectionPathsDoNotReadCacheOrNetwork() = runBlocking {
+    @Test fun electricCacheAndSelectionRemainAvailableWithoutTeachingIdentity() = runBlocking {
         val f = Fixture()
-        f.credentials.value = CredentialStore.Credentials(electricAccount = "fixture-A", electricSelectedRoom = "B")
-        assertNull(f.repo.cachedRoom())
-        assertNull(f.repo.cachedBalance("B"))
-        try { f.repo.selectCurrentRoom("B"); fail("Expected identity guard") } catch (_: AppError.Validation) { }
-        assertEquals(0, f.cache.reads)
-        assertEquals(0, f.gateway.calls.size)
+        f.repo.rooms(true)
+        f.repo.balance("B", true)
+        f.repo.selectCurrentRoom("B")
+        f.credentials.value = f.credentials.value.copy(jwStudentNo = "", jwCookie = "")
+        val calls = f.gateway.calls.size
+        assertEquals("B", f.repo.cachedRoom()?.roomVerify)
+        assertEquals("19.9", f.repo.cachedBalance("B")?.kwh)
+        assertEquals(calls, f.gateway.calls.size)
+        assertEquals("B", f.repo.resolveRoom()?.roomVerify)
+        assertTrue(f.repo.isBound())
     }
 
     @Test fun staleSubjectResponseCannotPersistChoiceForNewSubject() = runBlocking {
@@ -255,7 +258,7 @@ class ElectricCurrentRoomTest {
     companion object {
         private fun obj(raw: String) = Json.parseToJsonElement(raw).jsonObject
         private fun verified(account: String = "fixture-A", generation: String = "generation-A") = CredentialStore.Credentials(
-            jwStudentNo = account, electricIdentity = ElectricVerifiedIdentity(account, ElectricVerifiedIdentity.SOURCE, 1L, ElectricVerifiedIdentity.RULE_VERSION, generation),
+            jwStudentNo = account, electricAccount = account, electricGeneration = generation,
         )
     }
 }

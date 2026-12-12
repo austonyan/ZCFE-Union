@@ -5,8 +5,8 @@ import com.union.campus.core.AppError
 import com.union.campus.data.remote.electric.ElectricBindResult
 import com.union.campus.data.remote.electric.ElectricGateway
 import com.union.campus.data.remote.electric.ElectricRequestContext
-import com.union.campus.data.remote.electric.ElectricVerifiedIdentity
-import com.union.campus.data.remote.electric.verifiedElectricIdentity
+import com.union.campus.data.remote.electric.electricAccountPrefill
+import com.union.campus.data.remote.electric.hasConfirmedElectricRoom
 import com.union.campus.data.repo.ElectricRepository
 import com.union.campus.data.store.CredentialAccess
 import com.union.campus.data.store.CredentialStore
@@ -33,47 +33,43 @@ class ElectricIdentityRepositoryTest {
     private val floor = BindWizardNode("F", "楼层")
     private val room = BindWizardNode("R", "房间")
 
-    @Test fun oldCredentialsWithAccountsButNoEvidenceRequireVerification() {
+    @Test fun oldSavedElectricAccountRestoresWithoutTeachingIdentityEvidence() = runBlocking {
         val legacy = Json.decodeFromString<CredentialStore.Credentials>(
             """{"jwStudentNo":"fixture-A","jwCookie":"old-cookie","electricAccount":"fixture-A"}""",
         )
-        assertNull(legacy.verifiedElectricIdentity())
         assertEquals("", legacy.electricSelectedRoom)
         assertTrue(legacy.electricPendingBindings.isEmpty())
-        val repo = Fixture(legacy).repo
+        val f = Fixture(legacy)
+        val repo = f.repo
         repo.restore()
         assertFalse(repo.isBound())
-        assertEquals(ElectricRepository.SessionState.UNVERIFIED, repo.sessionState.value)
+        assertEquals(ElectricRepository.SessionState.VERIFIED_NO_ROOMS, repo.sessionState.value)
+        repo.rooms(true)
+        assertEquals("fixture-A", f.gateway.calls.single().context.account)
     }
 
-    @Test fun evidenceMustHaveTrustedSourceMatchingSubjectVersionTimeAndGeneration() {
-        val valid = verified()
-        val identity = valid.electricIdentity!!
-        assertNotNull(valid.verifiedElectricIdentity())
-        listOf(
-            valid.copy(jwStudentNo = "other"),
-            valid.copy(electricIdentity = identity.copy(source = "electricAccount")),
-            valid.copy(electricIdentity = identity.copy(ruleVersion = 0)),
-            valid.copy(electricIdentity = identity.copy(verifiedAt = 0)),
-            valid.copy(electricIdentity = identity.copy(generation = "")),
-        ).forEach { assertNull(it.verifiedElectricIdentity()) }
-        val partial = Json.decodeFromString<CredentialStore.Credentials>(
-            """{"jwStudentNo":"fixture-A","electricIdentity":{"subject":"fixture-A"}}""",
+    @Test fun prefillUsesTeachingThenElectricAccountButNeverOverridesEditedInput() {
+        val credentials = verified().copy(jwStudentNo = "teaching-A", electricAccount = "electric-B")
+        assertEquals("teaching-A", credentials.electricAccountPrefill())
+        assertEquals("electric-B", credentials.copy(jwStudentNo = "").electricAccountPrefill())
+        assertEquals("edited-C", credentials.electricAccountPrefill("edited-C"))
+        assertEquals("", CredentialStore.Credentials().electricAccountPrefill())
+        val migrated = Json { ignoreUnknownKeys = true }.decodeFromString<CredentialStore.Credentials>(
+            """{"electricAccount":"arbitrary","electricSelectedRoom":"rv","electricIdentity":{"subject":"old"}}""",
         )
-        assertNull(partial.verifiedElectricIdentity())
+        assertTrue(migrated.hasConfirmedElectricRoom())
     }
 
-    @Test fun allRepositoryEntrypointsRejectUnverifiedWithoutNetworkOrLegacyCacheReads() = runBlocking {
-        val f = Fixture(CredentialStore.Credentials(jwStudentNo = "fixture-A", electricAccount = "fixture-A"))
+    @Test fun missingElectricAccountStillBlocksSavedAccountReadsWithoutTouchingLegacyCache() = runBlocking {
+        val f = Fixture(CredentialStore.Credentials(jwStudentNo = "fixture-A"))
         f.cache.values["electric.rooms.fixture-A"] = "[]"
         f.cache.values["electric.balance.legacy-R"] = "{}"
         val operations: List<suspend () -> Any?> = listOf(
-            { f.repo.rooms() }, { f.repo.rooms(true) }, { f.repo.boundRooms("arbitrary") },
+            { f.repo.rooms() }, { f.repo.rooms(true) },
             { f.repo.resolveRoom() }, { f.repo.balance("legacy-R") },
             { f.repo.usageRange("legacy-R", "2026-01-01", "2026-01-02") },
             { f.repo.usageMonth("legacy-R", "2026-01") }, { f.repo.dailyBalance("legacy-R") },
-            { f.repo.zones() }, { f.repo.builds("Z") }, { f.repo.floors("B") }, { f.repo.roomNums("F") },
-            { f.repo.bindAccount("fixture-A") }, { f.repo.unbindAccount() },
+            { f.repo.bindAccount(" ") },
             { f.repo.prepareBinding(zone, build, floor, room) }, { f.repo.selectBoundRoom("legacy-R") },
             { f.repo.unbindRooms(listOf("legacy-R")) }, { f.repo.recoverPendingBinding() },
         )
@@ -89,15 +85,31 @@ class ElectricIdentityRepositoryTest {
         assertEquals(0, f.credentials.saves)
     }
 
-    @Test fun verifiedUserCannotQueryOrSaveAnyOtherAccountThroughOldApi() = runBlocking {
+    @Test fun arbitraryAccountCanBeQueriedAndSavedWithoutChangingTeachingAccount() = runBlocking {
         val f = Fixture()
-        expectValidation { f.repo.boundRooms("fixture-B") }
-        expectValidation { f.repo.bindAccount("fixture-B") }
-        expectValidation { f.repo.bindAccount("fixture-A") } // bare account is never a confirmed room
-        assertEquals(0, f.gateway.calls.size)
-        assertEquals(0, f.cache.reads)
-        assertEquals(0, f.cache.writes)
+        f.repo.boundRooms(" fixture-B ")
+        assertEquals("fixture-B", f.gateway.calls.single().context.account)
+        assertEquals("fixture-A", f.credentials.value.electricAccount) // query does not save
+        f.repo.bindAccount(" fixture-B ")
+        assertEquals("fixture-B", f.credentials.value.electricAccount)
+        assertEquals("fixture-A", f.credentials.value.jwStudentNo)
+        f.repo.rooms(true)
+        assertEquals("fixture-B", f.gateway.calls.last().context.account)
         assertFalse(f.repo.isBound())
+    }
+
+    @Test fun arbitraryAccountCanConfirmBindAndQueryAfterRestartWithoutAnyTeachingCredentials() = runBlocking {
+        val f = Fixture(CredentialStore.Credentials())
+        val snapshot = f.repo.prepareBinding(zone, build, floor, room, "any-student")
+        assertEquals("", f.credentials.value.electricAccount) // confirmation stays read-only
+        f.gateway.handler = { call -> if (call.write) obj("""{"result":"0","roomverify":"rv-any"}""") else defaultBody(call) }
+        assertTrue(f.repo.submitBinding(snapshot) is ElectricBindResult.Complete)
+        assertEquals("any-student", f.credentials.value.electricAccount)
+        assertEquals("", f.credentials.value.jwStudentNo)
+        val restored = ElectricRepository(f.gateway, f.cache, f.credentials, f.settings)
+        restored.rooms(true)
+        assertEquals("any-student", f.gateway.calls.last().context.account)
+        assertEquals("any-student", f.gateway.calls.first { it.write }.context.account)
     }
 
     @Test fun checkAccountAlwaysForcesReadThroughAndSeparatesIdentityReachabilityAndRooms() = runBlocking {
@@ -108,16 +120,16 @@ class ElectricIdentityRepositoryTest {
         assertEquals(1, f.gateway.count("getbindroom"))
         val check = f.repo.checkAccount()
         assertEquals(AccountCheckState.OK, check.state)
-        assertEquals(true, check.identityVerified)
+        assertEquals(false, check.identityVerified)
         assertEquals(true, check.serviceReachable)
         assertEquals(true, check.hasBoundRooms)
-        assertTrue(check.detail!!.contains("本机教务认证"))
+        assertEquals("已有绑定房间", check.detail)
         assertEquals(2, f.gateway.count("getbindroom"))
         assertEquals(reads, f.cache.reads)
         f.gateway.handler = ::defaultBody
         val empty = f.repo.checkAccount()
         assertEquals(AccountCheckState.UNBOUND, empty.state)
-        assertEquals(true, empty.identityVerified)
+        assertEquals(false, empty.identityVerified)
         assertEquals(true, empty.serviceReachable)
         assertEquals(false, empty.hasBoundRooms)
     }
@@ -202,8 +214,8 @@ class ElectricIdentityRepositoryTest {
         val restored = ElectricRepository(f.gateway, f.cache, f.credentials, f.settings)
         restored.restore()
         assertEquals(ElectricRepository.SessionState.PENDING, restored.sessionState.value)
-        // Later fresh CAS auth for the same subject must permit read-only recovery, but not replay.
-        f.credentials.value = f.credentials.value.copy(electricIdentity = verified(generation = "next").electricIdentity)
+        // Teaching login/logout is irrelevant to electric recovery and must not trigger replay.
+        f.credentials.value = f.credentials.value.copy(jwStudentNo = "different-teaching-account")
         f.gateway.handler = { call -> if (call.cmd == "getbindroom") boundBody("accepted-R") else defaultBody(call) }
         assertTrue(restored.recoverPendingBinding() is ElectricBindResult.Complete)
         assertEquals("accepted-R", f.credentials.value.electricSelectedRoom)
@@ -281,13 +293,14 @@ class ElectricIdentityRepositoryTest {
         assertTrue(f.credentials.value.electricPendingBindings.isEmpty())
     }
 
-    @Test fun losingEvidenceAfterConfirmationBlocksDirectSubmitEvenWithSameLegacyAccount() = runBlocking {
+    @Test fun teachingLogoutAfterConfirmationDoesNotBlockElectricSubmit() = runBlocking {
         val f = Fixture()
         val snapshot = f.repo.prepareBinding(zone, build, floor, room)
-        f.credentials.value = CredentialStore.Credentials(jwStudentNo = "fixture-A", electricAccount = "fixture-A")
-        expectValidation { f.repo.submitBinding(snapshot) }
-        assertEquals(0, f.gateway.writes)
-        assertEquals(0, f.credentials.saves)
+        f.credentials.value = f.credentials.value.copy(jwStudentNo = "", jwCookie = "")
+        f.gateway.handler = { call -> if (call.write) obj("""{"result":"0","roomverify":"new-R"}""") else defaultBody(call) }
+        assertTrue(f.repo.submitBinding(snapshot) is ElectricBindResult.Complete)
+        assertEquals(1, f.gateway.writes)
+        assertTrue(f.repo.isBound())
     }
 
     @Test fun interleavedBalanceResponsesAreScopedByIdentityAndGeneration() = runBlocking {
@@ -421,7 +434,7 @@ class ElectricIdentityRepositoryTest {
 
     private fun verified(account: String = "fixture-A", generation: String = "generation-A") = CredentialStore.Credentials(
         jwStudentNo = account,
-        electricIdentity = ElectricVerifiedIdentity(account, ElectricVerifiedIdentity.SOURCE, 1L, ElectricVerifiedIdentity.RULE_VERSION, generation),
+        electricAccount = account, electricGeneration = generation,
     )
 
     private inner class Fixture(initial: CredentialStore.Credentials = verified()) {

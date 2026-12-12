@@ -6,46 +6,28 @@ import com.union.campus.domain.ElectricRoom
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
-/** 本地可信主体证据；只能由教务 CAS 登录成功的落盘分支建立，不是电费上游鉴权。 */
-@Serializable
-data class ElectricVerifiedIdentity(
-    val subject: String = "",
-    val source: String = "",
-    val verifiedAt: Long = 0L,
-    val ruleVersion: Int = 0,
-    val generation: String = "",
-) {
-    companion object {
-        const val SOURCE = "jw_cas_login"
-        const val RULE_VERSION = 1
-    }
-}
+/** 沿用自由绑定前的带入顺序；已编辑的输入不被自动带入覆盖。 */
+fun CredentialStore.Credentials.electricAccountPrefill(input: String = ""): String =
+    input.ifBlank { jwStudentNo.ifBlank { electricAccount } }
 
-fun CredentialStore.Credentials.verifiedElectricIdentity(): ElectricVerifiedIdentity? =
-    electricIdentity?.takeIf {
-        it.subject.isNotBlank() && it.subject == jwStudentNo &&
-            it.source == ElectricVerifiedIdentity.SOURCE && it.verifiedAt > 0 &&
-            it.ruleVersion == ElectricVerifiedIdentity.RULE_VERSION && it.generation.isNotBlank()
-    }
-
-fun CredentialStore.Credentials.hasConfirmedElectricRoom(): Boolean = verifiedElectricIdentity()?.let {
-    electricAccount == it.subject && electricSelectedRoom.isNotBlank()
-} == true
+fun CredentialStore.Credentials.hasConfirmedElectricRoom(): Boolean =
+    electricAccount.isNotBlank() && electricSelectedRoom.isNotBlank()
 
 fun CredentialStore.Credentials.electricSetupDescription(): String = when {
-    verifiedElectricIdentity() == null -> "本人身份需校验，请重新登录教务"
-    electricPendingBindings.any { it.snapshot.context.account == electricIdentity?.subject } -> "绑定结果待核实，请只读核对"
-    hasConfirmedElectricRoom() -> "本人房间已确认"
-    else -> "本人身份已校验，请选择绑定房间"
+    electricPendingBindings.isNotEmpty() -> "绑定结果待核实，请只读核对"
+    hasConfirmedElectricRoom() -> "房间已绑定"
+    electricAccount.isNotBlank() -> "请选择绑定房间"
+    else -> "未绑定"
 }
 
-/** 每次请求捕获完整身份，客户端不再拥有可变 account。 */
+/** 每次请求捕获电费账号与配置；与教务身份无关，客户端不持有可变 account。 */
 @Serializable
 data class ElectricRequestContext(
     val account: String,
     val customerCode: String = "7268",
     val command: String = "JBSWaterElecService",
     val generation: String = "",
+    val configuredAccount: String = account,
 )
 
 @Serializable

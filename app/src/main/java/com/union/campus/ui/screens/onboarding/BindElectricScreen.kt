@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
@@ -40,14 +41,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.maskAccount
 import com.union.campus.data.remote.electric.ElectricBindResult
 import com.union.campus.data.remote.electric.ElectricBindSnapshot
 import com.union.campus.data.remote.electric.ElectricPendingBinding
+import com.union.campus.data.remote.electric.electricAccountPrefill
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.BindWizardNode
 import com.union.campus.domain.ElectricRoom
@@ -67,6 +73,7 @@ import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
@@ -120,7 +127,7 @@ private val bindNodeSaver = listSaver<BindWizardNode?, String>(
     restore = { saved -> saved.takeIf { it.size == 2 }?.let { BindWizardNode(it[0], it[1]) } },
 )
 
-/** 绑定电费：可信本人主体 → 园区 → 楼栋 → 楼层 → 房间（上游不校验本人身份）。 */
+/** 绑定电费：可编辑学号 → 园区 → 楼栋 → 楼层 → 房间。 */
 @Composable
 fun BindElectricScreen(
     onBack: () -> Unit,
@@ -134,7 +141,10 @@ fun BindElectricScreen(
     val focusManager = LocalFocusManager.current
     val messenger = LocalPrismMessenger.current
     val motion = rememberPrismMotion()
-    var account by remember { mutableStateOf("") }
+    val accountFocus = remember { FocusRequester() }
+    var account by rememberSaveable { mutableStateOf("") }
+    var prefilledAccount by rememberSaveable { mutableStateOf("") }
+    var jwStudentNo by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<ElectricPendingBinding?>(null) }
     var loading by remember { mutableStateOf(false) }
     var requestError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -213,15 +223,22 @@ fun BindElectricScreen(
     val retryRoom: () -> Unit = { roomRequest++ }
 
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            electric.verifiedSubject() to electric.pendingBinding()
-        }.let { (subject, unresolved) ->
-            account = subject.orEmpty()
+        val (credentials, unresolved) = withContext(Dispatchers.IO) {
+            ServiceLocator.credentials.load() to electric.pendingBinding()
+        }
+        jwStudentNo = credentials.jwStudentNo
+        if (account.isBlank()) {
+            // 有待核实写入时优先恢复其学号；普通带入沿用父版的教务 → 电费顺序。
+            val filled = unresolved?.snapshot?.context?.account ?: credentials.electricAccountPrefill()
+            account = filled
+            prefilledAccount = filled
+        }
+        if (unresolved?.snapshot?.context?.account == account.trim()) {
             pending = unresolved
         }
     }
 
-    // 学号只来自可信主体，没有可编辑任意账号的查询分支。
+    // 编辑学号只查询，不保存配置；打字取消上次查询并防抖。
     LaunchedEffect(account, boundRequest) {
         val a = account.trim()
         boundRooms = emptyList()
@@ -231,6 +248,7 @@ fun BindElectricScreen(
         if (!accountReady) {
             return@LaunchedEffect
         }
+        kotlinx.coroutines.delay(400)
         try {
             boundRooms = electric.boundRooms(a)
         } catch (e: CancellationException) {
@@ -244,7 +262,7 @@ fun BindElectricScreen(
     }
 
     // 园区：学号可用后加载；zoneRequest 让它在失败/空列表后原地重试。
-    LaunchedEffect(accountReady, zoneRequest) {
+    LaunchedEffect(account, zoneRequest) {
         if (!accountReady) {
             zoneState = BindLevelState.Idle
             return@LaunchedEffect
@@ -252,7 +270,7 @@ fun BindElectricScreen(
         zoneState = BindLevelState.Loading
         requestError = null
         try {
-            val options = electric.zones()
+            val options = electric.zones(account.trim())
             zoneState = if (options.isEmpty()) BindLevelState.Empty else BindLevelState.Ready(options)
             // 恢复出来的园区若已不存在，清掉它和下面的层级，让用户重新选。
             if (zone != null && options.none { it.id == zone?.id }) zone = null
@@ -265,7 +283,7 @@ fun BindElectricScreen(
     }
 
     // 楼栋：跟随园区；父级为空时这一级回到「请先选择园区」，不残留上一级的选项。
-    LaunchedEffect(accountReady, zone?.id, buildRequest) {
+    LaunchedEffect(account, zone?.id, buildRequest) {
         val z = zone
         if (z == null || !accountReady) {
             buildState = BindLevelState.Idle
@@ -275,7 +293,7 @@ fun BindElectricScreen(
         buildState = BindLevelState.Loading
         requestError = null
         try {
-            val options = electric.builds(z.id)
+            val options = electric.builds(z.id, account.trim())
             buildState = if (options.isEmpty()) BindLevelState.Empty else BindLevelState.Ready(options)
             if (build != null && options.none { it.id == build?.id }) build = null
         } catch (e: CancellationException) {
@@ -286,7 +304,7 @@ fun BindElectricScreen(
         }
     }
 
-    LaunchedEffect(accountReady, build?.id, floorRequest) {
+    LaunchedEffect(account, build?.id, floorRequest) {
         val b = build
         if (b == null || !accountReady) {
             floorState = BindLevelState.Idle
@@ -296,7 +314,7 @@ fun BindElectricScreen(
         floorState = BindLevelState.Loading
         requestError = null
         try {
-            val options = electric.floors(b.id)
+            val options = electric.floors(b.id, account.trim())
             floorState = if (options.isEmpty()) BindLevelState.Empty else BindLevelState.Ready(options)
             if (floor != null && options.none { it.id == floor?.id }) floor = null
         } catch (e: CancellationException) {
@@ -307,7 +325,7 @@ fun BindElectricScreen(
         }
     }
 
-    LaunchedEffect(accountReady, floor?.id, roomRequest) {
+    LaunchedEffect(account, floor?.id, roomRequest) {
         val f = floor
         if (f == null || !accountReady) {
             roomState = BindLevelState.Idle
@@ -317,7 +335,7 @@ fun BindElectricScreen(
         roomState = BindLevelState.Loading
         requestError = null
         try {
-            val options = electric.roomNums(f.id)
+            val options = electric.roomNums(f.id, account.trim())
             roomState = if (options.isEmpty()) BindLevelState.Empty else BindLevelState.Ready(options)
             if (room != null && options.none { it.id == room?.id }) room = null
         } catch (e: CancellationException) {
@@ -335,7 +353,7 @@ fun BindElectricScreen(
         focusManager.clearFocus()
         scope.launch {
             try {
-                electric.selectBoundRoom(bound.roomVerify)
+                electric.selectBoundRoom(bound.roomVerify, account.trim())
                 messenger.feedback(PrismMessageTone.Success)
                 onNext()
             } catch (e: CancellationException) {
@@ -352,7 +370,7 @@ fun BindElectricScreen(
     fun prepareBind() {
         if (!canEdit || boundLoading) return
         requestError = null
-        accountError = if (!accountReady) "本人身份需校验，请重新登录教务" else null
+        accountError = if (!accountReady) OnboardingCopy.StudentNumberRequired else null
         zoneError = if (zone == null) "请选择园区" else null
         buildError = if (build == null) "请选择楼栋" else null
         floorError = if (floor == null) "请选择楼层" else null
@@ -368,7 +386,7 @@ fun BindElectricScreen(
         loading = true
         scope.launch {
             try {
-                val snapshot = electric.prepareBinding(z, b, f, r)
+                val snapshot = electric.prepareBinding(z, b, f, r, account.trim())
                 if (boundRooms.any(snapshot::matches)) roomError = "房间已绑定，请在上方选择「使用」"
                 else confirmBind = snapshot
             } catch (e: CancellationException) {
@@ -391,7 +409,7 @@ fun BindElectricScreen(
                 onNext()
             }
             is ElectricBindResult.Pending -> {
-                pending = electric.pendingBinding()
+                pending = electric.pendingBinding(account.trim())
                 requestError = "绑定结果待核实。请只读核对，勿重复绑定；不会自动重发或解绑。"
             }
             ElectricBindResult.InProgress -> requestError = "正在核实同一次提交，请勿重复操作"
@@ -412,11 +430,11 @@ fun BindElectricScreen(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AppError) {
-                pending = electric.pendingBinding()
+                pending = electric.pendingBinding(account.trim())
                 messenger.feedback(PrismMessageTone.Error)
                 requestError = e.userMessage
             } catch (_: Exception) {
-                pending = electric.pendingBinding()
+                pending = electric.pendingBinding(account.trim())
                 messenger.feedback(PrismMessageTone.Error)
                 requestError = "绑定失败，请稍后重试"
             } finally {
@@ -431,7 +449,7 @@ fun BindElectricScreen(
         requestError = null
         scope.launch {
             try {
-                handleResult(electric.recoverPendingBinding())
+                handleResult(electric.recoverPendingBinding(account.trim()))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -508,14 +526,16 @@ fun BindElectricScreen(
     // 未提交的房间路径返回时确认放弃；待核实日志不会随离开页面丢失。
     val guardedBack = rememberDiscardInputGuard(
         // 已确认并提交时不再用“未提交内容不会保存”的放弃弹窗误导，仓库自行落盘收尾。
-        hasInput = !loading && pending == null && (zone != null || build != null || floor != null || room != null),
+        hasInput = !loading && pending == null && (
+            (account.isNotBlank() && account.trim() != prefilledAccount.trim()) ||
+                zone != null || build != null || floor != null || room != null),
         onBack = onBack,
     )
 
     if (helpVisible) {
         PrismAlertDialog(
             title = "电费绑定说明",
-            body = "本人学号仅来自本机教务认证记录，电费接口不核验本人身份。只能绑定本人宿舍；结果不明确时仅可只读核对，不会自动重发。",
+            body = "可修改带入的学号，绑定结果写入该电费账号。结果不明确时仅可只读核对，不会自动重发。",
             confirmText = "关闭",
             dismissText = null,
             onConfirm = { helpVisible = false },
@@ -525,8 +545,8 @@ fun BindElectricScreen(
 
     confirmBind?.let { snapshot ->
         PrismAlertDialog(
-            title = "绑定本人房间？",
-            body = "将 ${snapshot.description} 绑定到本人学号 ${maskAccount(snapshot.context.account)}，只能绑定本人宿舍。",
+            title = "绑定房间？",
+            body = "将 ${snapshot.description} 绑定到学号 ${maskAccount(snapshot.context.account)}。",
             confirmText = "确认绑定",
             onConfirm = { confirmBind = null; submit(snapshot) },
             onDismiss = { confirmBind = null },
@@ -642,7 +662,7 @@ fun BindElectricScreen(
             }
             OnboardingIntro(
                 title = "绑定电费",
-                description = "使用教务认证的本人学号选择宿舍；没有可信身份时可跳过，不影响其他功能。",
+                description = "填写学号并选择房间；已绑定的房间可直接使用。",
                 icon = Icons.Rounded.MeetingRoom,
             )
 
@@ -650,12 +670,29 @@ fun BindElectricScreen(
                 title = "完美校园账号",
                 modifier = Modifier.animateContentSize(motion.defaultSpatial()),
             ) {
-                PrismRow(
-                    title = "本人学号（只读）",
-                    subtitle = if (accountReady) maskAccount(account) else "需校验：请到凭证中心重新登录教务",
-                    leading = { IconBadge(Icons.Rounded.Person) },
+                PrismTextField(
+                    value = account,
+                    onValueChange = {
+                        account = it
+                        boundRooms = emptyList()
+                        boundLoading = it.isNotBlank()
+                        accountError = null
+                        zoneError = null
+                        buildError = null
+                        floorError = null
+                        roomError = null
+                        requestError = null
+                    },
+                    label = "学号",
+                    modifier = Modifier.focusRequester(accountFocus),
+                    enabled = !loading && pending == null && confirmBind == null,
+                    isError = accountError != null,
+                    errorText = accountError,
+                    leadingIcon = Icons.Rounded.Person,
+                    supportingText = if (jwStudentNo.isNotBlank() && account.trim() == jwStudentNo)
+                        "已填入教务学号 ${maskAccount(jwStudentNo)}，可修改" else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                 )
-                OnboardingError(accountError)
                 pending?.let { unresolved ->
                     Text("绑定结果待核实：${unresolved.snapshot.description}", style = subheadlineStyle())
                     Text("仅可只读核对；不会自动重发绑定或解绑回滚。若上游不返回精确标识，将保留此状态。", style = footnoteStyle())
@@ -716,7 +753,7 @@ fun BindElectricScreen(
                 }
                 OnboardingError(boundFailed)
             }
-            PrismSection(title = "选择本人房间") {
+            PrismSection(title = "选择房间") {
                 PrismGroupedList {
                     BindLevelRow(
                         label = "园区",
@@ -725,7 +762,7 @@ fun BindElectricScreen(
                         readyText = "请选择",
                         loadingText = "园区加载中…",
                         emptyText = "暂无可选园区",
-                        prerequisiteText = "教务身份校验后自动加载",
+                        prerequisiteText = "输入学号后自动加载",
                         errorText = zoneError,
                         icon = Icons.Rounded.LocationOn,
                         enabled = canEdit,
@@ -800,8 +837,8 @@ fun BindElectricScreen(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("只能绑定本人宿舍", style = headlineStyle())
-                Text("绑定会写入本人完美校园账号。凭证与待核实记录仅加密保存在本机。提交前请核对学号和完整房间路径。", style = subheadlineStyle())
+                Text("核对学号和房间", style = headlineStyle())
+                Text("绑定会写入所填学号的完美校园账号。凭证与待核实记录仅加密保存在本机。", style = subheadlineStyle())
             }
             Spacer(Modifier.height(16.dp))
         }
