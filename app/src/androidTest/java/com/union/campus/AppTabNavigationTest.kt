@@ -26,11 +26,11 @@ class AppTabNavigationTest {
     fun fiveTabs_remainReachable_andSettingsReturnsToProfile() {
         val tabRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         composeRule.waitUntil(15_000) {
-            composeRule.onAllNodes(hasText("暂不绑定")).fetchSemanticsNodes().isNotEmpty() ||
+            composeRule.onAllNodes(hasText("跳过，进入应用")).fetchSemanticsNodes().isNotEmpty() ||
                 composeRule.onAllNodes(tabRole).fetchSemanticsNodes().isNotEmpty()
         }
-        if (composeRule.onAllNodes(hasText("暂不绑定")).fetchSemanticsNodes().isNotEmpty()) {
-            composeRule.onNodeWithText("暂不绑定").performScrollTo().performClick()
+        if (composeRule.onAllNodes(hasText("跳过，进入应用")).fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onNodeWithText("跳过，进入应用").performScrollTo().performClick()
         }
         composeRule.waitUntil(15_000) {
             composeRule.onAllNodes(tabRole).fetchSemanticsNodes().size == 5
@@ -53,11 +53,11 @@ class AppTabNavigationTest {
     fun showerBinding_returnsToShower_afterActivityRecreation() {
         val tabRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         composeRule.waitUntil(15_000) {
-            composeRule.onAllNodes(hasText("暂不绑定")).fetchSemanticsNodes().isNotEmpty() ||
+            composeRule.onAllNodes(hasText("跳过，进入应用")).fetchSemanticsNodes().isNotEmpty() ||
                 composeRule.onAllNodes(tabRole).fetchSemanticsNodes().isNotEmpty()
         }
-        if (composeRule.onAllNodes(hasText("暂不绑定")).fetchSemanticsNodes().isNotEmpty()) {
-            composeRule.onNodeWithText("暂不绑定").performScrollTo().performClick()
+        if (composeRule.onAllNodes(hasText("跳过，进入应用")).fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onNodeWithText("跳过，进入应用").performScrollTo().performClick()
         }
         composeRule.onNode(tabRole and hasText("生活")).performClick()
         composeRule.onNodeWithText("洗浴", substring = false).performScrollTo().performClick()
@@ -73,11 +73,11 @@ class AppTabNavigationTest {
     fun courseSelection_hasNoMisleadingExternalHandoff() {
         val tabRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         composeRule.waitUntil(15_000) {
-            composeRule.onAllNodes(hasText("暂不绑定")).fetchSemanticsNodes().isNotEmpty() ||
+            composeRule.onAllNodes(hasText("跳过，进入应用")).fetchSemanticsNodes().isNotEmpty() ||
                 composeRule.onAllNodes(tabRole).fetchSemanticsNodes().isNotEmpty()
         }
-        if (composeRule.onAllNodes(hasText("暂不绑定")).fetchSemanticsNodes().isNotEmpty()) {
-            composeRule.onNodeWithText("暂不绑定").performScrollTo().performClick()
+        if (composeRule.onAllNodes(hasText("跳过，进入应用")).fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onNodeWithText("跳过，进入应用").performScrollTo().performClick()
         }
         composeRule.onNode(tabRole and hasText("教务")).performClick()
         composeRule.onNodeWithText("选课预览").performScrollTo().performClick()

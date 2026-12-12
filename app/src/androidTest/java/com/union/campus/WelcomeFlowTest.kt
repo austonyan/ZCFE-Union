@@ -35,7 +35,7 @@ class WelcomeFlowTest {
             UnionTheme { WelcomeScreen(onStartBinding = {}, onExplore = {}) }
         }
         composeRule.onNodeWithText("开始绑定").assertIsDisplayed()
-        composeRule.onNodeWithText("暂不绑定").assertIsDisplayed()
+        composeRule.onNodeWithText("跳过，进入应用").assertIsDisplayed()
         // 作息属于课表设置页，不在欢迎页重复提供入口。
         composeRule.onNodeWithText("作息设置").assertDoesNotExist()
         composeRule.onNodeWithText("J1–J6").assertDoesNotExist()
