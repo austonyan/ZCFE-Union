@@ -25,15 +25,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SelectableDropdownMenuItem
@@ -57,16 +54,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -316,37 +310,6 @@ fun PrismSlider(
             inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             inactiveTickColor = MaterialTheme.colorScheme.outlineVariant,
         ),
-    )
-}
-
-/**
- * 原生 Expressive 加载指示；减少动效时保留静态环。
- * @param strokeWidth 只控制减少动效分支的静态环线宽；Expressive 动效分支由原生组件定型。
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun PrismLoadingIndicator(
-    modifier: Modifier = Modifier,
-    size: Dp = 20.dp,
-    strokeWidth: Dp = 2.dp,
-    color: Color = MaterialTheme.colorScheme.primary,
-) {
-    val motion = rememberPrismMotion()
-    if (!motion.enabled) {
-        // A static partial ring retains the loading signal without an infinite animation.
-        CircularProgressIndicator(
-            progress = { 0.75f },
-            modifier = modifier.size(size).clearAndSetSemantics {
-                progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
-            },
-            color = color,
-            strokeWidth = strokeWidth,
-        )
-        return
-    }
-    LoadingIndicator(
-        modifier = modifier.size(size),
-        color = color,
     )
 }
 

@@ -1,13 +1,10 @@
 package com.union.campus.ui.prism
 
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -37,24 +34,22 @@ fun PrismRefreshButton(
     val motion = rememberPrismMotion()
     val angle = if (refreshing && motion.enabled) {
         val transition = rememberInfiniteTransition(label = "prism-refresh")
-        val rotation by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = motion.tween(PrismMotion.RefreshRotation, LinearEasing),
-            ),
+            animationSpec = motion.refreshRotationSpec,
             label = "prism-refresh-rotation",
         )
-        rotation
     } else {
-        0f
+        null
     }
 
     PrismIconButton(
         icon = Icons.Rounded.Refresh,
         contentDescription = contentDescription,
         modifier = Modifier
-            .graphicsLayer { rotationZ = angle }
+            // State 直到图层阶段才读取，不在 if 表达式里提前解包成每帧重组的 Float。
+            .graphicsLayer { rotationZ = angle?.value ?: 0f }
             .then(if (refreshing) Modifier.refreshingSemantics() else Modifier),
         onClick = onClick,
         enabled = enabled && !refreshing,

@@ -1,9 +1,6 @@
 package com.union.campus.ui.prism
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,9 +12,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
@@ -41,6 +42,25 @@ private const val ShimmerTravelPx = 1200f
  * 有列表时整组骨架共用同一条 InfiniteTransition，不再每块各建一条。
  */
 private val LocalPrismShimmerProgress = compositionLocalOf<State<Float>?> { null }
+private val LocalPrismShimmerClock = compositionLocalOf<PrismShimmerClock?> { null }
+private val StaticShimmer = object : State<Float> { override val value = 0.5f }
+
+@Stable
+private class PrismShimmerClock : State<Float> {
+    val consumers = PrismLoopConsumers()
+    var progress by mutableStateOf<State<Float>>(StaticShimmer)
+    override val value: Float get() = progress.value
+}
+
+/** 根部共享、按需启动：覆盖独立骨架、列表与课表邻周，空闲时不留无限驱动。 */
+@Composable
+internal fun PrismShimmerScope(content: @Composable () -> Unit) {
+    val motion = rememberPrismMotion()
+    val clock = remember(motion) { PrismShimmerClock() }
+    val progress = if (motion.enabled && clock.consumers.count > 0) rememberShimmerDriver(motion) else StaticShimmer
+    SideEffect { clock.progress = progress }
+    CompositionLocalProvider(LocalPrismShimmerClock provides clock, content = content)
+}
 
 /**
  * 取扫光进度：关闭动效时固定在中点（退化为静态灰块）；列表里复用共享进度；
@@ -50,16 +70,24 @@ private val LocalPrismShimmerProgress = compositionLocalOf<State<Float>?> { null
 private fun rememberShimmerProgress(motion: PrismMotionConfig): State<Float> {
     val shared = LocalPrismShimmerProgress.current
     // 无限驱动关闭时不创建；绘制侧另保留静态灰块分支，进度仍只在绘制期读取。
-    if (!motion.enabled) return remember { mutableFloatStateOf(0.5f) }
+    if (!motion.enabled) return StaticShimmer
     if (shared != null) return shared
+    val clock = LocalPrismShimmerClock.current
+    if (clock != null) {
+        TrackPrismLoopConsumer(clock.consumers)
+        return clock
+    }
+    // 单独预览/测试未安装根 Provider 时，保留自建驱动的兼容路径。
+    return rememberShimmerDriver(motion)
+}
+
+@Composable
+private fun rememberShimmerDriver(motion: PrismMotionConfig): State<Float> {
     val transition = rememberInfiniteTransition(label = "prism-skeleton")
     return transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = motion.tween(PrismMotion.Shimmer, LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
+        animationSpec = motion.shimmerSpec,
         label = "prism-shimmer",
     )
 }

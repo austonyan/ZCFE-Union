@@ -1,9 +1,7 @@
 package com.union.campus.ui.screens.me
 
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -71,7 +69,6 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSnapSheet
@@ -170,9 +167,7 @@ fun AboutScreen(
         transition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = motion.tween(PrismMotion.BrandScan, LinearEasing),
-            ),
+            animationSpec = motion.brandScanSpec,
             label = "about-brand-border-angle",
         )
     } else {

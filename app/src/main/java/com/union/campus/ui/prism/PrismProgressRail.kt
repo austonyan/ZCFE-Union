@@ -19,7 +19,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -27,6 +31,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
+import kotlin.math.roundToInt
 
 /** 引导流程进度轨：段数即步骤数，已完成段填充主色。 */
 @Composable
@@ -115,26 +121,30 @@ fun PrismStepBar(step: Int, total: Int, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val shape = remember(density.density) { PrismShape(2f * density.density) }
     val motion = rememberPrismMotion()
-    val progress by animateFloatAsState(
+    val progress = animateFloatAsState(
         targetValue = step.toFloat() / total.coerceAtLeast(1) + 0.0001f,
         animationSpec = motion.defaultSpatial(),
         label = "step-progress",
     )
+    val fill = MaterialTheme.colorScheme.primary
     Box(
         modifier
             .fillMaxWidth()
             .height(4.dp)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                .height(4.dp)
-                .clip(shape)
-                .background(MaterialTheme.colorScheme.primary),
-        )
-    }
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .drawBehind {
+                // 与 fillMaxWidth(fraction) 相同的整数像素宽度及 PrismShape；不逐帧改约束/重测。
+                val width = (size.width * progress.value.coerceIn(0f, 1f)).roundToInt().toFloat()
+                if (width > 0f) {
+                    // 原 Box 默认 TopStart；RTL 下仍从右侧开始，不把绘制优化变成方向变化。
+                    val left = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
+                    translate(left = left) {
+                        drawOutline(shape.createOutline(Size(width, size.height), layoutDirection, this), fill)
+                    }
+                }
+            },
+    )
 }
 
 /** 状态色的小圆点。 */

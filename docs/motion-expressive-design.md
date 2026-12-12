@@ -112,6 +112,54 @@ ShowerComponents 冗余 core tween import 复跑 **0**。历史 §4.1 对 expres
 
 **S8 app 级仪器基线失败登记**：采用批次5验收者逐条核对口径，而非 S9 新复现或“全仪器绿”：WelcomeFlow 仍找旧文案“暂不绑定”（Welcome 在 S8 未改），HomeworkContent 的两条 assertExists 为夹具/节点预期漂移，ShowerReady 自有 stub 等设备节点超时、Reminders scrollTo 脆弱断言，以及 AppLaunch/AppTab 在离线/未认证/无数据/限1核的 600s 超时；结合相关 S8 整文件/纯规格 diff 无文案、节点或业务变化及组件级动效/可达 Today smoke 通过，验收归为陈旧用例/环境基线问题，**不是证明这些 app 级用例已修复或真实全屏路径已通过**。依据为 `/tmp/opencode/acceptance-s8-notes.md` 与 `s8-diag-*.log`；本批不逐条修测试，不启动 redroid。
 
+### 2.3b 发布后性能专项（2026-12-12；只优化执行方式，不改变动效规格语义）
+
+§2.3a 的 S9 数字和债务保留为历史基线。本次按 `d5b97c3` 的源码核实后处理：
+
+- `PrismMotionProvider` 内按需安装共享扫光与加载时钟。Skeleton 只在绘制期读同一 State；
+  `DisposableEffect` 计数覆盖独立块、列表、课表邻周及转场退场层，最后一个消费者离开才停建。
+  正式主题链中每个课表占位由 **26 → 1** 条共享扫光、空教室 **36 → 1**，生活双卡 **4 → 1**、
+  学期卡 **2 → 1**；邻周占位同时组合仍共用这条驱动，而非每页各建一条。无根 Provider 的独立预览保留兼容自建路径。
+- 小加载器参照 **material3-android 1.5.0 sources 的 LoadingIndicator.kt** 共享原生形变/旋转状态与 Morph 几何。
+  凭证页结构上限 **9 → 1 组时钟**，Profile **5 → 1**；每组仍含形变与旋转两路状态，
+  不把两路伪称为一个标量动画。保留原生七个多边形、650ms 步进、4666ms 线性旋转、
+  0.6/200/0.1 原生弹簧、90° 转角、归一化与旋转安全缩放；允许原生弹簧超调，不把进度截断。
+  这些已存在的原生参数只具名移至配置桥并缓存，不是另改 MotionScheme 六格。
+  静态环/不确定进度语义保留；关闭动效不启动循环，无消费者不保留后台动画。
+- 六格规格在 S9 已缓存，复核后不重复改写。扫光、刷新、品牌与原生 loading 旋转的周期规格
+  统一在 `PrismMotionConfig` 缓存，屏幕不散建 `infiniteRepeatable`。刷新按钮原先在 `if` 内将 State
+  解包为 Float，现保留 State 至 `graphicsLayer` 才读取，避免旋转每帧重组按钮。
+- `PrismStepBar` 的 `fillMaxWidth(progress)` 会逐帧重组并改变布局约束；现同一 spatial 进度
+  在绘制期生成同一 PrismShape 的整数像素宽度，不再用子 Box 布局表达读数。目标值和规格不变。
+- 重容器审计：用量明细最多 84 行，帮助/作业有组级与行级尺寸动画。不能仅靠调用数断言这些
+  子树逐帧都重测（Compose 本身有测量缓存），也不为减计数删掉尺寸轨迹。
+  确实存在的是 `PrismGroupedList.drawWithContent` 每次绘制为每行新建 Path、placement 重建圆角 Shape；
+  现按行高/宽度/圆角缓存行内 Path，后续行通过平移绘制，四种连接圆角实例 remember；
+  一行展开不因后续行位置改变而失效它们的路径，缓存只保留本次仍使用的几何，不随高度积攒。
+  84 行表在几何不变的重绘中由 **84 个新 Path/次 → 0**；仅一行高度变化时最多新建该行一条路径
+  （首次或宽度/全组圆角改变仍按实际使用的几何构建）。
+
+实际调用口径（仅主源码 `.kt`，排除 import/注释，不与 §2.3a raw 命中行混用）：
+
+| 项 | 改前 调用/文件 | 改后 调用/文件 | 边界 |
+|---|---:|---:|---|
+| `rememberInfiniteTransition(` | 3 / 3 | 3 / 3 | 静态建点没删，Skeleton 运行实例由根部去重 |
+| `infiniteRepeatable(` | 3 / 3 | 1 / 1 | 归入配置桥，包含四种原周期的惰性实例缓存 |
+| `.animateContentSize(` | 29 / 18 | 29 / 18 | 视觉轨迹与规格保留，不用删动画冒充优化 |
+| `animate*AsState(` | 55 / 20 | 55 / 20 | 步骤条仍是同一动画，只把读值移到绘制期 |
+| 桥外数字核心 tween/spring/easing | 0 | 0 | 沿用原门禁 |
+
+计数明细在 `/tmp/opencode/motion-perf-before.json`、`motion-perf-after.json`，原生参考源码为
+`/tmp/opencode/LoadingIndicator-1.5.0.kt`。这是源码结构/缓存证据，不是帧率或帧耗实测。
+其他既有叠加（About 品牌扫光与临时 loading、刷新按钮与原生下拉指示器）仍保留，
+不据此宣称全应用所有类型循环总数均 ≤1；1 核 redroid 不作帧率断言，真机主观手感仍未验证。
+
+初轮全量 326 项通过，lint 0 问题、assembleDebug 与 AndroidTest 编译通过；最终几何核对时
+又补 4 项 Path 工厂计数/失效/有界缓存测试，连同周期/原生参数/关闭闸 4 项、消费者与测量缓存
+6 项，本批共新增 **14 项**。最终同样门禁实跑 **330 = 316 + 14** 全过（52 suites，失败/错误/跳过均 0），
+lint 0 问题、assembleDebug 与 compileDebugAndroidTestKotlin 成功；日志为
+`/tmp/opencode/motion-perf-commit-gate.log`（含 RTL 起点最终复核）。设备仪器与真机手感不在本次已验证范围。
+
 ### 2.4 `1c562be` 意图（必须继承，不得回退）
 
 该提交（`PrismComponents.kt`/`PrismControls.kt`/`PrismSwitch.kt` + `PrivacyScreen`/`RemindersScreen` 两页调用方）确立了三条规矩，本设计全程遵守：

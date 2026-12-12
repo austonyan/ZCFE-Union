@@ -61,11 +61,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -193,50 +195,98 @@ fun PrismGroupedList(
     val outer = with(density) { PrismShapeRole.GroupOuter.dp.toPx() }
     val inner = with(density) { PrismShapeRole.GroupInner.dp.toPx() }
     val gap = with(density) { 2.dp.roundToPx() }
-    // Measure writes, draw reads; backgrounds follow the same measured row bounds.
-    var rowHeights = IntArray(0)
+    // Measure writes, draw-cache reads; animation redraws reuse paths rather than allocate one per row/frame.
+    val measuredRows = remember { PrismMeasuredRows() }
+    val pathCache = remember {
+        PrismGroupPathCache { width, height, topCorner, bottomCorner ->
+            Path().apply {
+                val top = CornerRadius(topCorner)
+                val bottom = CornerRadius(bottomCorner)
+                addRoundRect(RoundRect(
+                    left = 0f, top = 0f, right = width, bottom = height.toFloat(),
+                    topLeftCornerRadius = top, topRightCornerRadius = top,
+                    bottomLeftCornerRadius = bottom, bottomRightCornerRadius = bottom,
+                ))
+            }
+        }
+    }
+    val connectedShapes = remember {
+        listOf(
+            RoundedCornerShape(PrismShapeRole.GroupInner.dp),
+            RoundedCornerShape(topStart = PrismShapeRole.GroupOuter.dp, topEnd = PrismShapeRole.GroupOuter.dp,
+                bottomStart = PrismShapeRole.GroupInner.dp, bottomEnd = PrismShapeRole.GroupInner.dp),
+            RoundedCornerShape(topStart = PrismShapeRole.GroupInner.dp, topEnd = PrismShapeRole.GroupInner.dp,
+                bottomStart = PrismShapeRole.GroupOuter.dp, bottomEnd = PrismShapeRole.GroupOuter.dp),
+            RoundedCornerShape(PrismShapeRole.GroupOuter.dp),
+        )
+    }
     Layout(
         content = content,
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .drawWithContent {
-                var y = 0f
-                for (i in rowHeights.indices) {
-                    val top = CornerRadius(if (i == 0) outer else inner)
-                    val bottom = CornerRadius(if (i == rowHeights.lastIndex) outer else inner)
-                    val path = Path().apply {
-                        addRoundRect(RoundRect(
-                            left = 0f, top = y, right = size.width, bottom = y + rowHeights[i],
-                            topLeftCornerRadius = top, topRightCornerRadius = top,
-                            bottomLeftCornerRadius = bottom, bottomRightCornerRadius = bottom,
-                        ))
+            .drawWithCache {
+                val rowHeights = measuredRows.heights.value
+                val paths = pathCache.paths(rowHeights, size.width, outer, inner)
+                onDrawWithContent {
+                    var y = 0f
+                    paths.forEachIndexed { index, path ->
+                        translate(top = y) { drawPath(path, container) }
+                        y += rowHeights[index] + gap
                     }
-                    drawPath(path, container)
-                    y += rowHeights[i] + gap
+                    drawContent()
                 }
-                drawContent()
             },
     ) { measurables, constraints ->
         val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
-        rowHeights = placeables.map { it.height }.toIntArray()
+        val rowHeights = placeables.map { it.height }.toIntArray()
+        measuredRows.update(rowHeights)
         val height = constraints.constrainHeight(rowHeights.sum() + gap * (placeables.size - 1).coerceAtLeast(0))
         layout(constraints.maxWidth, height) {
             var y = 0
             placeables.forEachIndexed { index, placeable ->
                 // Clip the row's own ink to its connected shape as well as the group outline.
-                val top = if (index == 0) PrismShapeRole.GroupOuter else PrismShapeRole.GroupInner
-                val bottom = if (index == placeables.lastIndex) PrismShapeRole.GroupOuter else PrismShapeRole.GroupInner
+                val shapeIndex = (if (index == 0) 1 else 0) + (if (index == placeables.lastIndex) 2 else 0)
                 placeable.placeRelativeWithLayer(0, y) {
-                    this.shape = RoundedCornerShape(
-                        topStart = top.dp, topEnd = top.dp,
-                        bottomStart = bottom.dp, bottomEnd = bottom.dp,
-                    )
+                    this.shape = connectedShapes[shapeIndex]
                     clip = true
                 }
                 y += placeable.height + gap
             }
         }
+    }
+}
+
+/** Snapshot 高度只由 draw cache 观察；measure 比较普通镜像，避免尺寸写回重组/重测。 */
+internal class PrismMeasuredRows {
+    private var previous = IntArray(0)
+    val heights = mutableStateOf(previous)
+
+    fun update(next: IntArray) {
+        if (!previous.contentEquals(next)) {
+            previous = next
+            heights.value = next
+        }
+    }
+}
+
+/** 路径用行内坐标：一行展开只失效其高度，后续行平移不需要重建 Path。 */
+internal class PrismGroupPathCache<T>(private val create: (Float, Int, Float, Float) -> T) {
+    private data class Key(val width: Float, val height: Int, val top: Float, val bottom: Float)
+    private var previous = emptyMap<Key, T>()
+
+    fun paths(heights: IntArray, width: Float, outer: Float, inner: Float): List<T> {
+        val next = mutableMapOf<Key, T>()
+        val paths = heights.indices.map { index ->
+            val key = Key(width, heights[index], if (index == 0) outer else inner,
+                if (index == heights.lastIndex) outer else inner)
+            next.getOrPut(key) {
+                previous[key] ?: create(key.width, key.height, key.top, key.bottom)
+            }
+        }
+        // 只留本帧使用的几何，不能随弹簧产生的不同高度无限积攒缓存。
+        previous = next
+        return paths
     }
 }
 

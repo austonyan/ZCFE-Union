@@ -24,6 +24,10 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.DurationBasedAnimationSpec
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.InfiniteRepeatableSpec
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.TwoWayConverter
@@ -58,6 +62,12 @@ object PrismMotion {
     const val Emphasized = 300
     const val Slow = 500
     const val Shimmer = 1500
+    // Material3 1.5.0 LoadingIndicator.kt 原周期/弹簧：共享驱动，不改变原生形变手感。
+    internal const val LoadingRotation = 4666
+    internal const val LoadingMorphInterval = 650L
+    internal const val LoadingMorphDamping = 0.6f
+    internal const val LoadingMorphStiffness = 200f
+    internal const val LoadingMorphThreshold = 0.1f
 
     // 既有组件节奏只收编命名，不并入相邻时长档，以保留原有手感。
     const val TextSwap = 160
@@ -356,6 +366,25 @@ class PrismMotionConfig internal constructor(
 
     internal val transitions by lazy(LazyThreadSafetyMode.NONE) { PrismTransitionSpecs(this) }
 
+    // 周期规格只在桥内建一次；调用方仍须停建关闭动效/无消费者时的驱动。
+    internal val shimmerSpec by lazy(LazyThreadSafetyMode.NONE) { repeatingFloat(PrismMotion.Shimmer) }
+    internal val refreshRotationSpec by lazy(LazyThreadSafetyMode.NONE) { repeatingFloat(PrismMotion.RefreshRotation) }
+    internal val brandScanSpec by lazy(LazyThreadSafetyMode.NONE) { repeatingFloat(PrismMotion.BrandScan) }
+    internal val loadingRotationSpec by lazy(LazyThreadSafetyMode.NONE) { repeatingFloat(PrismMotion.LoadingRotation) }
+    // 此处保留 M3 1.5 原生弹簧，不替换成六格，否则会改变已有小加载器的形变轨迹。
+    internal val loadingMorphSpec: FiniteAnimationSpec<Float> by lazy(LazyThreadSafetyMode.NONE) {
+        if (enabled) spring(
+            dampingRatio = PrismMotion.LoadingMorphDamping,
+            stiffness = PrismMotion.LoadingMorphStiffness,
+            visibilityThreshold = PrismMotion.LoadingMorphThreshold,
+        ) else snap()
+    }
+
+    private fun repeatingFloat(duration: Int): InfiniteRepeatableSpec<Float> {
+        check(enabled) { "关闭动效时不得创建无限规格" }
+        return infiniteRepeatable(animation = tween(duration, LinearEasing), repeatMode = RepeatMode.Restart)
+    }
+
     fun <T> fastEffects(): FiniteAnimationSpec<T> = fastEffectsSpec as FiniteAnimationSpec<T>
     fun <T> defaultEffects(): FiniteAnimationSpec<T> = defaultEffectsSpec as FiniteAnimationSpec<T>
     fun <T> slowEffects(): FiniteAnimationSpec<T> = slowEffectsSpec as FiniteAnimationSpec<T>
@@ -404,7 +433,11 @@ fun PrismMotionProvider(content: @Composable () -> Unit) {
     val enabled = prismAnimationsEnabled()
     val scheme = MaterialTheme.motionScheme
     val config = remember(scheme, enabled) { PrismMotionConfig(enabled, scheme) }
-    CompositionLocalProvider(LocalPrismMotionConfig provides config, content = content)
+    CompositionLocalProvider(LocalPrismMotionConfig provides config) {
+        PrismShimmerScope {
+            PrismLoadingScope(content)
+        }
+    }
 }
 
 /** 组件内统一入口：取得系统动画开关对应的 spec 工厂，装饰动效与状态过渡都从这里取。 */

@@ -2,6 +2,9 @@ package com.union.campus.ui.prism
 
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.VectorConverter
@@ -159,5 +162,53 @@ class PrismMotionConfigTest {
         val original = PrismSpec.pressDown
         assertSame(original, PrismMotionConfig(enabled = true).spec(original))
         assertTrue(PrismMotionConfig(enabled = false).spec(original) is SnapSpec<*>)
+    }
+
+    @Test
+    fun repeatingSpecsKeepOriginalPeriodsLinearEasingAndRestartMode() {
+        val config = PrismMotionConfig(true)
+        listOf(
+            config.shimmerSpec to 1500, config.refreshRotationSpec to 900,
+            config.brandScanSpec to 3200, config.loadingRotationSpec to 4666,
+        ).forEach { (spec, duration) ->
+            val tween = spec.animation as TweenSpec<*>
+            assertEquals(duration, tween.durationMillis)
+            assertEquals(0, tween.delay)
+            assertSame(LinearEasing, tween.easing)
+            assertEquals(RepeatMode.Restart, spec.repeatMode)
+        }
+    }
+
+    @Test
+    fun repeatingSpecsAndNativeLoadingMorphAreCached() {
+        val config = PrismMotionConfig(true)
+        repeat(4) {
+            assertSame(config.shimmerSpec, config.shimmerSpec)
+            assertSame(config.refreshRotationSpec, config.refreshRotationSpec)
+            assertSame(config.brandScanSpec, config.brandScanSpec)
+            assertSame(config.loadingRotationSpec, config.loadingRotationSpec)
+            assertSame(config.loadingMorphSpec, config.loadingMorphSpec)
+        }
+    }
+
+    @Test
+    fun loadingMorphPreservesPinnedMaterial150ParametersIncludingOvershootThreshold() {
+        val config = PrismMotionConfig(true)
+        val spring = config.loadingMorphSpec as SpringSpec<Float>
+        assertEquals(0.6f, spring.dampingRatio, 0f)
+        assertEquals(200f, spring.stiffness, 0f)
+        assertEquals(0.1f, spring.visibilityThreshold!!, 0f)
+        assertEquals(650L, PrismMotion.LoadingMorphInterval)
+    }
+
+    @Test
+    fun disabledConfigSnapsLoadingMorphAndRejectsEveryInfiniteSpec() {
+        val config = PrismMotionConfig(false)
+        assertTrue(config.loadingMorphSpec is SnapSpec<*>)
+        assertSame(config.loadingMorphSpec, config.loadingMorphSpec)
+        listOf(
+            { config.shimmerSpec }, { config.refreshRotationSpec },
+            { config.brandScanSpec }, { config.loadingRotationSpec },
+        ).forEach { factory -> assertTrue(runCatching { factory() }.exceptionOrNull() is IllegalStateException) }
     }
 }
