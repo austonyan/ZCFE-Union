@@ -149,7 +149,7 @@ fun AcademicProgressScreen(
         } catch (e: Exception) {
             // 仅记录该区失败，不清空已显示列表，也不改进度区的四态与失败横幅。
             trainingFailure = "培养方案加载失败：${e.userFacingMessage()}" +
-                if (trainingCourses.isNotEmpty()) "，已保留上次课程" else ""
+                if (trainingCourses.isNotEmpty()) "，显示上次课程" else ""
         } finally {
             trainingLoading = false
         }
@@ -172,7 +172,7 @@ fun AcademicProgressScreen(
                     trainingCourses = emptyList()
                     trainingFailure = null
                     screen = screen.withPhase(UiState.Empty("我的 → 凭证中心"))
-                    if (forceRefresh) messenger.info("登录教务后才能查看学业进展")
+                    if (forceRefresh) messenger.info("请登录教务")
                     return@launch
                 }
                 // 两个来源并行且各自处理失败，进度请求失败也不取消培养方案请求。
@@ -236,7 +236,7 @@ fun AcademicProgressScreen(
                 PrismScreenStateContent(
                     state = screen,
                     emptyIcon = Icons.AutoMirrored.Rounded.TrendingUp,
-                    emptyTitle = "登录教务后查看学业进展",
+                    emptyTitle = "请登录教务",
                     emptyAction = { GoLoginButton(onClick = onOpenCredentials) },
                     authAction = { GoLoginButton(onClick = onOpenCredentials) },
                     onRetry = { load(forceRefresh = true) },
@@ -253,8 +253,8 @@ fun AcademicProgressScreen(
                         if (current.categories.isEmpty()) {
                             NullStatus(
                                 icon = Icons.AutoMirrored.Rounded.TrendingUp,
-                                title = "学业进展尚未生成",
-                                subtitle = "教务暂未提供修读情况，请稍后刷新",
+                                title = "暂无修读情况",
+                                subtitle = "请稍后刷新",
                             )
                         } else {
                             AcademicProgressContent(current, currentTermIndex)
@@ -334,11 +334,11 @@ private fun AcademicProgressContent(data: AcademicProgressData, currentTermIndex
         if (remaining.isEmpty()) {
             NullStatus(
                 icon = Icons.AutoMirrored.Rounded.TrendingUp,
-                title = if (notObtained > 0.0) "暂未提供未修课程明细" else "暂无未修课程",
+                title = if (notObtained > 0.0) "暂无未修明细" else "暂无未修课程",
                 subtitle = if (notObtained > 0.0) {
-                    "教务仍显示未获学分，请以教务修读情况为准"
+                    "仍有未获学分，请核对教务"
                 } else {
-                    "教务当前未列出待修课程"
+                    "可到教务核对"
                 },
             )
         } else {
@@ -378,7 +378,7 @@ private fun AcademicTrainingPlanSection(
         }
         if (courses.isEmpty()) {
             Text(
-                if (loading) "培养方案加载中…" else "培养方案暂未获取到课程，下拉刷新重试",
+                if (loading) "加载中…" else "未获取到课程，请下拉刷新",
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -544,7 +544,7 @@ private fun AcademicCourseRow(
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    "必修课已过建议学期",
+                    "必修已过建议学期",
                     style = footnoteStyle(),
                     color = MaterialTheme.colorScheme.error,
                 )

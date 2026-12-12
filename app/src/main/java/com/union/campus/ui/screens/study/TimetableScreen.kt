@@ -968,7 +968,7 @@ private fun ClassTimetableHeader(name: String, code: String, onChoose: () -> Uni
     PrismCard(contentPadding = PaddingValues(0.dp)) {
         PrismRow(
             title = if (selected) name else "选择班级",
-            subtitle = if (selected) "班级代码 $code" else "按年级查找班级课表",
+            subtitle = if (selected) "班级代码 $code" else "",
             titleMaxLines = 2,
             trailing = {
                 Text(
@@ -978,7 +978,7 @@ private fun ClassTimetableHeader(name: String, code: String, onChoose: () -> Uni
                 )
             },
             modifier = Modifier.semantics {
-                contentDescription = if (selected) "已选班级 $name，班级代码 $code，更换班级" else "选择班级查看班级课表"
+                contentDescription = if (selected) "已选 $name，班级代码 $code，更换班级" else "选择班级"
             },
             onClick = onChoose,
         )
@@ -992,7 +992,6 @@ private fun ClassTimetableChoosePlaceholder(onChoose: () -> Unit) {
             NullStatus(
                 icon = Icons.Rounded.Groups,
                 title = "选择班级查看课表",
-                subtitle = "学期跟随课表设置，选择年级后可搜索班级名称或代码",
                 action = { PrismTextButton(onClick = onChoose) { Text("选择班级") } },
             )
         }
@@ -1006,7 +1005,7 @@ private fun ClassTimetableEmptyWeek(week: Int, onRefresh: () -> Unit) {
             NullStatus(
                 icon = Icons.AutoMirrored.Rounded.MenuBook,
                 title = "该班级当周无课",
-                subtitle = "${weekLabel(week)}暂无课程安排，可切换周次查看",
+                subtitle = "${weekLabel(week)} · 可切换周次",
                 action = { PrismTextButton(onClick = onRefresh) { Text("刷新课表") } },
             )
         }
@@ -1110,13 +1109,13 @@ private fun ClassTimetablePickerSheet(
                 )
             }
             Text(
-                "年级 · 学期跟随课表设置",
+                "年级",
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
-                    .semantics { contentDescription = "班级年级选择" },
+                    .semantics { contentDescription = "选择年级" },
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 gradeYears.forEach { grade ->
@@ -1131,7 +1130,7 @@ private fun ClassTimetablePickerSheet(
             PrismTextField(
                 value = query,
                 onValueChange = { query = it },
-                label = "搜索班级名称或代码",
+                label = "搜索班级或代码",
                 leadingIcon = Icons.Rounded.Search,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
@@ -1168,8 +1167,8 @@ private fun ClassTimetablePickerSheet(
                     gradeYears.isEmpty() -> item(key = "classes-no-semester") {
                         NullStatus(
                             icon = Icons.Rounded.Groups,
-                            title = "学期尚未就绪",
-                            subtitle = "请先在课表设置中同步现行学期，再选择年级",
+                            title = "学期未就绪",
+                            subtitle = "请先在课表设置同步学期",
                         )
                     }
                     classes == null && failure != null -> item(key = "classes-error") {
@@ -1189,7 +1188,7 @@ private fun ClassTimetablePickerSheet(
                         NullStatus(
                             icon = Icons.Rounded.Groups,
                             title = "该年级暂无班级",
-                            subtitle = "当前学期下没有 $gradeYear 级班级，可切换年级查看",
+                            subtitle = "$gradeYear 级 · 可切换年级",
                             action = { PrismTextButton(onClick = retry) { Text("刷新班级列表") } },
                         )
                     }
@@ -1197,7 +1196,7 @@ private fun ClassTimetablePickerSheet(
                         NullStatus(
                             icon = Icons.Rounded.Search,
                             title = "没有匹配的班级",
-                            subtitle = "试试其他班级名称或代码",
+                            subtitle = "更换班级名或代码",
                             action = { PrismTextButton(onClick = { query = "" }) { Text("清除搜索") } },
                         )
                     }
@@ -1236,7 +1235,7 @@ private fun ClassTimetablePickerRow(
         count = count,
         titleMaxLines = 2,
         modifier = Modifier.semantics {
-            contentDescription = "${entry.name}，班级代码 ${entry.code}，查看班级课表"
+            contentDescription = "${entry.name}，班级代码 ${entry.code}，查看课表"
         },
         onEntryClick = { onSelect(entry) },
     )

@@ -202,7 +202,7 @@ class AcademicProgressCalcTest {
         val currentPlan = listOf(TrainingCourse(name = "当前课", category = "必修", suggestedTermRaw = "20260"))
         assertNull(calc.todoItem(data, currentPlan, emptySet(), 6078))
         assertEquals("必修当前未获 3.5 学分", calc.todoItem(data, currentPlan, emptySet(), null)?.title)
-        assertEquals("点进学业进展页看当前修读情况", calc.todoItem(data, emptyList(), emptySet(), 6078)?.subtitle)
+        assertEquals("查看学业进展", calc.todoItem(data, emptyList(), emptySet(), 6078)?.subtitle)
         assertNull(calc.todoItem(AcademicProgressData(), emptyList(), emptySet(), null))
     }
 }

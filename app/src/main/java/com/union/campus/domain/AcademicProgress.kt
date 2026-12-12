@@ -175,14 +175,14 @@ object AcademicProgressCalc {
         if (currentTermIndex != null && hasSuggestedTerm) {
             val overdue = overduePlanCourses(plan, earnedCourseNames, currentTermIndex, progress.gradeYearRaw)
             if (overdue.isEmpty()) return null
-            title = "${overdue.size} 门必修已过建议学期还没修"
+            title = "${overdue.size} 门必修已过建议学期未修"
             subtitle = overdue.first().name
         } else {
             val notObtained = notObtainedRequiredCredits(progress)
             if (!notObtained.isFinite() || notObtained <= 0.0) return null
             val credits = String.format(Locale.ROOT, "%.1f", notObtained).removeSuffix(".0")
             title = "必修当前未获 $credits 学分"
-            subtitle = "点进学业进展页看当前修读情况"
+            subtitle = "查看学业进展"
         }
         return TodoItem(
             id = "academic_progress",

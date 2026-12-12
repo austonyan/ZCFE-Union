@@ -41,7 +41,7 @@ class AcademicProgressTodoTest {
             requiredCourse("当前必修", "20260"),
         )
         val todo = requireNotNull(AcademicProgressCalc.todoItem(requiredData(), plan, emptySet(), current))
-        assertEquals("2 门必修已过建议学期还没修", todo.title)
+        assertEquals("2 门必修已过建议学期未修", todo.title)
         assertEquals("最早必修", todo.subtitle)
         assertEquals("academic_progress", todo.id)
         assertEquals("jw", todo.source)
@@ -59,7 +59,7 @@ class AcademicProgressTodoTest {
         )
         val todo = requireNotNull(AcademicProgressCalc.todoItem(requiredData(), plan, emptySet(), current))
         assertEquals("必修当前未获 3.5 学分", todo.title)
-        assertEquals("点进学业进展页看当前修读情况", todo.subtitle)
+        assertEquals("查看学业进展", todo.subtitle)
     }
 
     @Test
@@ -89,7 +89,7 @@ class AcademicProgressTodoTest {
             TrainingCourse(name = "环节不计入", category = "环节", suggestedTermRaw = "20250"),
         )
         val todo = requireNotNull(AcademicProgressCalc.todoItem(requiredData(), plan, emptySet(), current))
-        assertEquals("1 门必修已过建议学期还没修", todo.title)
+        assertEquals("1 门必修已过建议学期未修", todo.title)
         assertEquals("落后必修", todo.subtitle)
     }
 
@@ -130,7 +130,7 @@ class AcademicProgressTodoTest {
             requiredCourse("未修必修", "20251"),
         )
         val todo = requireNotNull(AcademicProgressCalc.todoItem(requiredData(), plan, setOf("已修最早必修"), current))
-        assertEquals("1 门必修已过建议学期还没修", todo.title)
+        assertEquals("1 门必修已过建议学期未修", todo.title)
         assertEquals("未修必修", todo.subtitle)
     }
 
@@ -138,7 +138,7 @@ class AcademicProgressTodoTest {
     fun planOverdueCourseIsDetectedEvenWhenProgressHasNoRemainingListOrNotObtainedCredits() {
         val plan = listOf(requiredCourse("方案落后必修", "20251"))
         val todo = requireNotNull(AcademicProgressCalc.todoItem(requiredData(gap = 0.0), plan, emptySet(), current))
-        assertEquals("1 门必修已过建议学期还没修", todo.title)
+        assertEquals("1 门必修已过建议学期未修", todo.title)
         assertEquals("方案落后必修", todo.subtitle)
     }
 
@@ -160,7 +160,7 @@ class AcademicProgressTodoTest {
         val data = requiredData().copy(gradeYearRaw = "2024")
         val plan = listOf(requiredCourse("相对学期必修", "第3学期"))
         val todo = requireNotNull(AcademicProgressCalc.todoItem(data, plan, emptySet(), current))
-        assertEquals("1 门必修已过建议学期还没修", todo.title)
+        assertEquals("1 门必修已过建议学期未修", todo.title)
         assertEquals("相对学期必修", todo.subtitle)
     }
 
@@ -175,7 +175,7 @@ class AcademicProgressTodoTest {
     fun previousSummerIsOverdueInFollowingAutumnInsteadOfCollidingWithCurrentTerm() {
         val plan = listOf(requiredCourse("上学年夏季必修", "20252"))
         val todo = requireNotNull(AcademicProgressCalc.todoItem(requiredData(), plan, emptySet(), current))
-        assertEquals("1 门必修已过建议学期还没修", todo.title)
+        assertEquals("1 门必修已过建议学期未修", todo.title)
         assertEquals("上学年夏季必修", todo.subtitle)
     }
 }
