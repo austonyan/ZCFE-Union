@@ -144,7 +144,6 @@ fun BindElectricScreen(
     val accountFocus = remember { FocusRequester() }
     var account by rememberSaveable { mutableStateOf("") }
     var prefilledAccount by rememberSaveable { mutableStateOf("") }
-    var jwStudentNo by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<ElectricPendingBinding?>(null) }
     var loading by remember { mutableStateOf(false) }
     var requestError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -226,7 +225,6 @@ fun BindElectricScreen(
         val (credentials, unresolved) = withContext(Dispatchers.IO) {
             ServiceLocator.credentials.load() to electric.pendingBinding()
         }
-        jwStudentNo = credentials.jwStudentNo
         if (account.isBlank()) {
             // 有待核实写入时优先恢复其学号；普通带入沿用父版的教务 → 电费顺序。
             val filled = unresolved?.snapshot?.context?.account ?: credentials.electricAccountPrefill()
@@ -254,7 +252,7 @@ fun BindElectricScreen(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            boundFailed = "已绑定房间查询失败，请稍后重试"
+            boundFailed = "房间查询失败"
             requestError = boundFailed
         } finally {
             boundLoading = false
@@ -278,7 +276,7 @@ fun BindElectricScreen(
             throw e
         } catch (_: Exception) {
             zoneState = BindLevelState.Failed
-            requestError = "园区加载失败，请稍后重试"
+            requestError = "园区加载失败"
         }
     }
 
@@ -300,7 +298,7 @@ fun BindElectricScreen(
             throw e
         } catch (_: Exception) {
             buildState = BindLevelState.Failed
-            requestError = "楼栋加载失败，请稍后重试"
+            requestError = "楼栋加载失败"
         }
     }
 
@@ -321,7 +319,7 @@ fun BindElectricScreen(
             throw e
         } catch (_: Exception) {
             floorState = BindLevelState.Failed
-            requestError = "楼层加载失败，请稍后重试"
+            requestError = "楼层加载失败"
         }
     }
 
@@ -342,7 +340,7 @@ fun BindElectricScreen(
             throw e
         } catch (_: Exception) {
             roomState = BindLevelState.Failed
-            requestError = "房间加载失败，请稍后重试"
+            requestError = "房间加载失败"
         }
     }
 
@@ -360,7 +358,7 @@ fun BindElectricScreen(
                 throw e
             } catch (_: Exception) {
                 messenger.feedback(PrismMessageTone.Error)
-                requestError = "选择房间失败，请稍后重试"
+                requestError = "选择失败"
             } finally {
                 loading = false
             }
@@ -387,14 +385,14 @@ fun BindElectricScreen(
         scope.launch {
             try {
                 val snapshot = electric.prepareBinding(z, b, f, r, account.trim())
-                if (boundRooms.any(snapshot::matches)) roomError = "房间已绑定，请在上方选择「使用」"
+                if (boundRooms.any(snapshot::matches)) roomError = "已绑定，请选择「使用」"
                 else confirmBind = snapshot
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AppError) {
                 requestError = e.userMessage
             } catch (_: Exception) {
-                requestError = "房间路径核对失败，请重试；尚未发送绑定请求"
+                requestError = "房间核对失败，未提交"
             } finally {
                 loading = false
             }
@@ -410,9 +408,9 @@ fun BindElectricScreen(
             }
             is ElectricBindResult.Pending -> {
                 pending = electric.pendingBinding(account.trim())
-                requestError = "绑定结果待核实。请只读核对，勿重复绑定；不会自动重发或解绑。"
+                requestError = "绑定待核实，请勿重复提交"
             }
-            ElectricBindResult.InProgress -> requestError = "正在核实同一次提交，请勿重复操作"
+            ElectricBindResult.InProgress -> requestError = "核实中"
         }
     }
 
@@ -436,7 +434,7 @@ fun BindElectricScreen(
             } catch (_: Exception) {
                 pending = electric.pendingBinding(account.trim())
                 messenger.feedback(PrismMessageTone.Error)
-                requestError = "绑定失败，请稍后重试"
+                requestError = "绑定失败"
             } finally {
                 loading = false
             }
@@ -453,7 +451,7 @@ fun BindElectricScreen(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                requestError = "只读核对失败，待核实记录已保留；请稍后再核对，勿重复绑定。"
+                requestError = "核对失败，请勿重复绑定"
             } finally {
                 loading = false
             }
@@ -534,8 +532,8 @@ fun BindElectricScreen(
 
     if (helpVisible) {
         PrismAlertDialog(
-            title = "电费绑定说明",
-            body = "可修改带入的学号，绑定结果写入该电费账号。结果不明确时仅可只读核对，不会自动重发。",
+            title = "绑定说明",
+            body = "核对学号与房间。待核实时勿重复绑定。",
             confirmText = "关闭",
             dismissText = null,
             onConfirm = { helpVisible = false },
@@ -546,7 +544,7 @@ fun BindElectricScreen(
     confirmBind?.let { snapshot ->
         PrismAlertDialog(
             title = "绑定房间？",
-            body = "将 ${snapshot.description} 绑定到学号 ${maskAccount(snapshot.context.account)}。",
+            body = "学号 ${maskAccount(snapshot.context.account)}\n${snapshot.description}",
             confirmText = "确认绑定",
             onConfirm = { confirmBind = null; submit(snapshot) },
             onDismiss = { confirmBind = null },
@@ -605,8 +603,8 @@ fun BindElectricScreen(
                     when (state) {
                         BindLevelState.Loading -> BindSheetHint("${title.removePrefix("选择")}加载中…")
                         BindLevelState.Empty -> BindSheetHint("暂无可选${title.removePrefix("选择")}")
-                        BindLevelState.Idle -> BindSheetHint("请先完成前置选择")
-                        BindLevelState.Failed -> BindSheetFailure("加载失败，请稍后重试", onRetry)
+                        BindLevelState.Idle -> BindSheetHint("请先选择上一级")
+                        BindLevelState.Failed -> BindSheetFailure("加载失败", onRetry)
                         is BindLevelState.Ready -> {
                             // 选项可能上百条（楼栋/房间）：交给 LazyColumn 逐项组合，
                             // 不再一次 map 成整表、也不外套 verticalScroll。
@@ -639,7 +637,7 @@ fun BindElectricScreen(
         actions = {
             PrismIconButton(
                 icon = Icons.AutoMirrored.Outlined.HelpOutline,
-                contentDescription = "电费绑定说明",
+                contentDescription = "绑定说明",
                 onClick = { helpVisible = true },
             )
         },
@@ -662,12 +660,12 @@ fun BindElectricScreen(
             }
             OnboardingIntro(
                 title = "绑定电费",
-                description = "填写学号并选择房间；已绑定的房间可直接使用。",
+                description = "",
                 icon = Icons.Rounded.MeetingRoom,
             )
 
             PrismSection(
-                title = "完美校园账号",
+                title = "学号",
                 modifier = Modifier.animateContentSize(motion.defaultSpatial()),
             ) {
                 PrismTextField(
@@ -689,27 +687,24 @@ fun BindElectricScreen(
                     isError = accountError != null,
                     errorText = accountError,
                     leadingIcon = Icons.Rounded.Person,
-                    supportingText = if (jwStudentNo.isNotBlank() && account.trim() == jwStudentNo)
-                        "已填入教务学号 ${maskAccount(jwStudentNo)}，可修改" else null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                 )
                 pending?.let { unresolved ->
-                    Text("绑定结果待核实：${unresolved.snapshot.description}", style = subheadlineStyle())
-                    Text("仅可只读核对；不会自动重发绑定或解绑回滚。若上游不返回精确标识，将保留此状态。", style = footnoteStyle())
+                    Text("待核实 · ${unresolved.snapshot.description}", style = subheadlineStyle())
                     PrismButton(onClick = ::recoverBinding, loading = loading, modifier = Modifier.fillMaxWidth()) {
-                        Text("只读核对绑定结果")
+                        Text("核对绑定")
                     }
                 }
                 if (boundLoading) {
                     Text(
-                        "已绑定房间查询中…",
+                        "查询中…",
                         style = footnoteStyle(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else if (boundFailed != null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         PrismTextButton(onClick = { boundRequest++ }, enabled = !loading) {
-                            Text("重试查询已绑定房间", maxLines = 1)
+                            Text("重试查询", maxLines = 1)
                         }
                     }
                 } else if (boundRooms.isNotEmpty()) {
@@ -720,7 +715,7 @@ fun BindElectricScreen(
                     ) {
                         // 已绑定房间数随账号变化：等宽数字 + 上滑淡入，避免宽度跳一下。
                         PrismAnimatedText(
-                            text = "已绑定房间（${boundRooms.size}）",
+                            text = "已绑定 ${boundRooms.size} 间",
                             style = headlineStyle(),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -762,7 +757,7 @@ fun BindElectricScreen(
                         readyText = "请选择",
                         loadingText = "园区加载中…",
                         emptyText = "暂无可选园区",
-                        prerequisiteText = "输入学号后自动加载",
+                        prerequisiteText = "请填写学号",
                         errorText = zoneError,
                         icon = Icons.Rounded.LocationOn,
                         enabled = canEdit,
@@ -833,13 +828,6 @@ fun BindElectricScreen(
                 Text(skipLabel, maxLines = 1)
             }
 
-            PrismCard(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("核对学号和房间", style = headlineStyle())
-                Text("绑定会写入所填学号的完美校园账号。凭证与待核实记录仅加密保存在本机。", style = subheadlineStyle())
-            }
             Spacer(Modifier.height(16.dp))
         }
     }
@@ -911,7 +899,7 @@ private fun BindLevelRow(
         {
             Icon(
                 Icons.Rounded.Refresh,
-                contentDescription = "重试加载$label",
+                contentDescription = "重试$label",
                 tint = MaterialTheme.colorScheme.primary,
             )
         }

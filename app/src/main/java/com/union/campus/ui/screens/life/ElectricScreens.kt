@@ -61,6 +61,8 @@ import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.ElectricLowState
 import com.union.campus.domain.ElectricRoom
 import com.union.campus.domain.ElectricStats
+import com.union.campus.domain.ElectricUsageSummary
+import com.union.campus.domain.ElectricTotalCheck
 import com.union.campus.domain.ElectricUsage
 import com.union.campus.domain.ElectricUsageDay
 import com.union.campus.domain.ElectricDates
@@ -136,17 +138,34 @@ internal fun formatElectricKwh(raw: String?): String {
 }
 
 internal fun formatElectricUnitPrice(raw: String?): String {
-    return ElectricStats.parseUnitPrice(raw)?.let { "¥${ElectricStats.formatMoney(it)}/度" } ?: "暂无有效电价"
+    return ElectricStats.parseUnitPrice(raw)?.let { "¥${ElectricStats.formatMoney(it)}/度" } ?: "暂无电价"
 }
 
 private const val BIND_ROOM_LABEL = "绑定房间"
-private const val NO_ELECTRIC_PRICE = "暂无电价，暂不估算费用"
+private const val NO_ELECTRIC_PRICE = "暂无电价"
 internal const val ELECTRIC_UNBOUND_TITLE = "电费未绑定"
-internal const val ELECTRIC_UNBOUND_SUBTITLE = "绑定本人宿舍后查看剩余电量与用量"
-private const val ELECTRIC_USAGE_UNBOUND_SUBTITLE = "绑定本人宿舍后查看每日用量与费用估算"
+internal const val ELECTRIC_UNBOUND_SUBTITLE = "请绑定房间"
+private const val ELECTRIC_USAGE_UNBOUND_SUBTITLE = "请绑定房间"
 // 消费记录空态：钱包最近记录与消费记录页共用，两处不能各说各话。
 private const val NO_RECORDS_TITLE = "暂无消费记录"
-private const val NO_RECORDS_SUBTITLE = "洗浴结束后显示账单"
+
+/** 仅缩短展示标签；覆盖数值与异常状态仍取同一份统计结果。 */
+private fun ElectricUsageSummary.compactCoverageText(): String = buildList {
+    add("有效 ${validDayCount} 天" + (range?.let { " / ${it.dayCount} 天" } ?: ""))
+    if (missingDayCount > 0) add("缺失 ${missingDayCount} 天")
+    if (invalidValueCount > 0) add("解析失败 ${invalidValueCount} 天")
+    if (conflictCount > 0) add("冲突 ${conflictCount} 天")
+    if (invalidDateCount > 0) add("无效日期 ${invalidDateCount} 条")
+    if (outsideRangeCount > 0) add("区间外 ${outsideRangeCount} 条")
+    if (duplicateCount > 0) add("重复 ${duplicateCount} 条")
+    when (totalCheck) {
+        ElectricTotalCheck.DIFFERS -> add("上游合计不符")
+        ElectricTotalCheck.INVALID -> add("上游合计无效")
+        ElectricTotalCheck.DETAILS_UNAVAILABLE -> add("无有效明细")
+        else -> Unit
+    }
+    if (includesUnsettledToday) add("今日未结算")
+}.joinToString(" · ")
 
 @Composable
 private fun TopUpDialog(
@@ -156,7 +175,7 @@ private fun TopUpDialog(
     val messenger = LocalPrismMessenger.current
     PrismAlertDialog(
         title = "充值",
-        body = ExternalLinks.TopUpTip,
+        body = "前往支付宝充值？",
         confirmText = "去充值",
         dismissText = null,
         onConfirm = {
@@ -237,7 +256,7 @@ fun WalletScreen(
                 LifeContentPhase.Loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4)
                 is LifeContentPhase.Error -> PrismErrorState(
                     message = phaseState.message,
-                    hint = "账号未绑定或登录已失效时，到「我的 → 凭证中心」登录大白U帮",
+                    hint = "请登录大白U帮",
                     onRetry = { launchUi { loadWallet() } },
                 )
                 else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -265,7 +284,7 @@ fun WalletScreen(
                         Text("充值")
                     }
                     PrismSection(
-                        title = "最近消费记录",
+                        title = "最近消费",
                         action = {
                             PrismTextButton(onClick = onOpenAllOrders) {
                                 Text("查看全部")
@@ -273,7 +292,7 @@ fun WalletScreen(
                         },
                     ) {
                         if (orders.isEmpty()) {
-                            NullStatus(Icons.AutoMirrored.Rounded.ReceiptLong, NO_RECORDS_TITLE, subtitle = NO_RECORDS_SUBTITLE)
+                            NullStatus(Icons.AutoMirrored.Rounded.ReceiptLong, NO_RECORDS_TITLE)
                         } else {
                             PrismRecordTable(
                                 entries = orders.map { o ->
@@ -386,7 +405,7 @@ fun ShowerOrdersScreen(
                 is LifeContentPhase.Error -> item {
                     PrismErrorState(
                         message = phaseState.message,
-                        hint = "账号未绑定或登录已失效时，到「我的 → 凭证中心」登录大白U帮",
+                        hint = "请登录大白U帮",
                         onRetry = { loadNext() },
                     )
                 }
@@ -394,13 +413,12 @@ fun ShowerOrdersScreen(
                     NullStatus(
                         Icons.AutoMirrored.Rounded.ReceiptLong,
                         NO_RECORDS_TITLE,
-                        subtitle = NO_RECORDS_SUBTITLE,
                     )
                 }
                 else -> {
                     item {
                         Text(
-                            "已加载 ${orders.size} 条消费记录",
+                            "${orders.size} 条记录",
                             style = footnoteStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 12.dp),
@@ -430,7 +448,7 @@ fun ShowerOrdersScreen(
                                 }
                             } else {
                                 Text(
-                                    "已显示全部消费记录",
+                                    "已全部加载",
                                     style = footnoteStyle(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -599,7 +617,7 @@ fun ElectricScreen(
     if (unbindConfirm) {
         PrismAlertDialog(
             title = "解绑房间",
-            body = "解绑后将无法查看该房间的剩余电量与用量。",
+            body = currentRoom?.fullName.orEmpty(),
             confirmText = "解绑", destructive = true,
             onConfirm = {
                 unbindConfirm = false
@@ -651,7 +669,7 @@ fun ElectricScreen(
         ) {
             Text("切换房间", style = pageTitleStyle())
             Text(
-                "当前账号已绑定 ${rooms.size} 个房间",
+                "${rooms.size} 个房间",
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -665,7 +683,7 @@ fun ElectricScreen(
                         PrismRecordEntry(
                             title = room.fullName,
                             detail = room.roomNum.takeIf { it.isNotBlank() }
-                                ?.let { "房间号 $it" }
+                                ?.let { "房号 $it" }
                                 .orEmpty(),
                             selected = room.roomVerify == currentRoom?.roomVerify,
                             key = room.roomVerify,
@@ -790,20 +808,20 @@ fun ElectricScreen(
                 phaseState is LifeContentPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     NullStatus(
                         Icons.Rounded.Bolt,
-                        if (!bound) "本人身份需校验" else if (session == SessionState.PENDING) "绑定结果待核实" else "本人尚无绑定房间",
-                        subtitle = if (!bound) "请到凭证中心重新登录教务，电费已跳过；其他功能不受影响"
-                            else if (session == SessionState.PENDING) "进入绑定页仅作只读核对，勿重复绑定" else ELECTRIC_UNBOUND_SUBTITLE,
+                        if (!bound) "电费未绑定" else if (session == SessionState.PENDING) "绑定待核实" else "暂无绑定房间",
+                        subtitle = if (!bound) "请绑定房间"
+                            else if (session == SessionState.PENDING) "请核对" else ELECTRIC_UNBOUND_SUBTITLE,
                     )
                     PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.Link, null)
                         Spacer(Modifier.width(8.dp))
-                        Text(if (session == SessionState.PENDING) "核对绑定结果" else BIND_ROOM_LABEL)
+                        Text(if (session == SessionState.PENDING) "核对绑定" else BIND_ROOM_LABEL)
                     }
                 }
                 phaseState is LifeContentPhase.NoData -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    NullStatus(Icons.Rounded.Bolt, "暂无剩余电量数据", subtitle = "房间已存在，暂未返回余额")
+                    NullStatus(Icons.Rounded.Bolt, "暂无余额")
                     if (session == SessionState.PENDING) {
-                        PrismButton(onClick = onOpenBind) { Text("只读核对绑定结果") }
+                        PrismButton(onClick = onOpenBind) { Text("核对绑定") }
                     }
                 }
                 else -> {
@@ -814,14 +832,14 @@ fun ElectricScreen(
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (session == SessionState.PENDING) {
                         PrismNoticeBanner(
-                            title = "绑定结果待核实，旧房间数据保留",
+                            title = "绑定待核实",
                             tone = PrismNoticeTone.Warning,
                             actionLabel = "只读核对",
                             onAction = onOpenBind,
                         )
                     }
                     if (ElectricLowState.of(b, lowThreshold) == ElectricLowState.State.UNKNOWN) {
-                        PrismNoticeBanner(title = "余额未知，待同步", message = "余额缺失或解析失败不表示正常，也不会触发低电量通知。")
+                        PrismNoticeBanner(title = "余额未知")
                     }
                     val price = ElectricStats.unitPrice(b)
                     val prediction = ElectricStats.prediction(b)
@@ -847,11 +865,11 @@ fun ElectricScreen(
                         location = b.fullName.ifBlank { currentRoom?.fullName ?: "当前房间" },
                         value = formatElectricKwh(b.kwh),
                         detail = buildString {
-                            if (prediction != null) append("预计可用 ${"%.0f".format(prediction.availableDays)} 天（近7个完整日） · ")
-                            append("今日 ${formatElectricKwh(b.todayUse)}（未结算）")
+                            if (prediction != null) append("预计 ${"%.0f".format(prediction.availableDays)} 天 · ")
+                            append("今日 ${formatElectricKwh(b.todayUse)} · 未结算")
                             if (price != null) {
                                 append("\n单价 ¥${ElectricStats.formatMoney(price)}/度 · ")
-                                append(remainingValue?.let { "剩余价值按当前单价估算 ¥${ElectricStats.formatMoney(it)}" } ?: "余额未知，剩余价值未知")
+                                append(remainingValue?.let { "估值 ¥${ElectricStats.formatMoney(it)}" } ?: "估值未知")
                             } else {
                                 append("\n$NO_ELECTRIC_PRICE")
                             }
@@ -869,7 +887,7 @@ fun ElectricScreen(
                             Text("充值", maxLines = 1, softWrap = false)
                         }
                         PrismTextButton(onClick = onOpenUsage) {
-                            Text("查看用量明细", maxLines = 1, softWrap = false)
+                            Text("查看明细", maxLines = 1, softWrap = false)
                         }
                     }
 
@@ -904,7 +922,7 @@ fun ElectricScreen(
 
                     if (isLow) {
                         PrismNoticeBanner(
-                            title = "剩余电量低于 $lowThreshold 度",
+                            title = "低于 $lowThreshold 度",
                             tone = PrismNoticeTone.Warning,
                             icon = Icons.Rounded.WarningAmber,
                             actionLabel = "充值",
@@ -921,14 +939,14 @@ fun ElectricScreen(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                CostCell("今日（未结算）", todayCost, Modifier.weight(1f))
+                                CostCell("今日未结算", todayCost, Modifier.weight(1f))
                                 CostCell("本周", weekCost, Modifier.weight(1f))
                                 if (projectedCost != null) CostCell("预计 30 天", projectedCost, Modifier.weight(1f))
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                "按当前单价估算（¥${ElectricStats.formatMoney(price)}/度）" +
-                                    (prediction?.let { " · 预测样本 ${it.range.start} 至 ${it.range.end}，7个完整自然日" } ?: " · 七个完整日有效样本不足或日均为零，不作预测"),
+                                "单价 ¥${ElectricStats.formatMoney(price)}/度" +
+                                    (prediction?.let { " · 样本 ${it.range.start} 至 ${it.range.end}" } ?: " · 暂无预测"),
                                 style = footnoteStyle(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -952,7 +970,7 @@ fun ElectricScreen(
                             }
                             Spacer(Modifier.height(6.dp))
                             if (weekDays.isEmpty()) {
-                                Text("暂无有效记录（缺日或异常不补零）", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("暂无有效记录", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             } else {
                                 ElectricBarChart(
                                     bars = weekDays.mapNotNull { day ->
@@ -974,12 +992,12 @@ fun ElectricScreen(
                                     highlightIndex = weekDays.lastIndex,
                                 )
                             }
-                            Text(weekStats.coverageText(), style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("${weekRange.start} 至 ${weekRange.end} · 截至 ${weekRange.end}", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(weekStats.compactCoverageText(), style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${weekRange.start} 至 ${weekRange.end}", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (weekTotal != null && weekCost != null) {
                                 Spacer(Modifier.height(6.dp))
                                 Text(
-                                    "本周有效记录合计 ${ElectricStats.formatKwh(weekTotal)} 度 · 按当前单价估算 ¥${ElectricStats.formatMoney(weekCost)}",
+                                    "有效合计 ${ElectricStats.formatKwh(weekTotal)} 度 · 估算 ¥${ElectricStats.formatMoney(weekCost)}",
                                     style = footnoteStyle(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1012,7 +1030,7 @@ fun ElectricScreen(
                                     highlightIndex = months.lastIndex,
                                 )
                                 if (monthStats.invalidCount > 0 || monthStats.conflictCount > 0) Text(
-                                    "${monthStats.invalidCount}条月份或数值无效 · ${monthStats.conflictCount}个月记录冲突，未计入",
+                                    "无效 ${monthStats.invalidCount} 条 · 冲突 ${monthStats.conflictCount} 月",
                                     style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -1022,7 +1040,6 @@ fun ElectricScreen(
                     PrismGroupedList {
                         PrismRow(
                             title = "用量明细",
-                            subtitle = "查看每日用量与费用估算",
                             leading = { IconBadge(Icons.Rounded.BarChart) },
                             onClick = onOpenUsage,
                         )
@@ -1213,8 +1230,7 @@ fun UsageDetailScreen(
             // L07：明确标出这份用量属于哪间房——与首页指标、明细导航是同一间。
             if (session == SessionState.PENDING && onOpenBind != null) {
                 PrismNoticeBanner(
-                    title = "绑定结果待核实",
-                    message = "已有用量保留；仅可只读核对，不会重发绑定。",
+                    title = "绑定待核实",
                     tone = PrismNoticeTone.Warning,
                     actionLabel = "只读核对",
                     onAction = onOpenBind,
@@ -1245,7 +1261,7 @@ fun UsageDetailScreen(
             }
             loadedWindow?.takeIf { loadedRange == range }?.let { window ->
                 Text(
-                    "${window.start} 至 ${window.end}（${window.dayCount}个自然日）\n截至 ${window.end} · 今日未结算，非完整日",
+                    "${window.start} 至 ${window.end} · ${window.dayCount} 天 · 今日未结算",
                     style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -1275,14 +1291,14 @@ fun UsageDetailScreen(
                 LifeContentPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     NullStatus(
                         Icons.Rounded.Bolt,
-                        if (!identityVerified) "本人身份需校验" else if (session == SessionState.PENDING) "绑定结果待核实" else "本人尚无绑定房间",
-                        subtitle = if (!identityVerified) "请先在凭证中心重新登录教务；没有可信来源时电费跳过" else ELECTRIC_USAGE_UNBOUND_SUBTITLE,
+                        if (!identityVerified) "电费未绑定" else if (session == SessionState.PENDING) "绑定待核实" else "暂无绑定房间",
+                        subtitle = if (!identityVerified) "请绑定房间" else ELECTRIC_USAGE_UNBOUND_SUBTITLE,
                     )
                     if (onOpenBind != null) {
                         PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Rounded.Link, null)
                             Spacer(Modifier.width(8.dp))
-                            Text(if (session == SessionState.PENDING) "只读核对绑定结果" else BIND_ROOM_LABEL)
+                            Text(if (session == SessionState.PENDING) "核对绑定" else BIND_ROOM_LABEL)
                         }
                     }
                 }
@@ -1333,17 +1349,17 @@ fun UsageDetailScreen(
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
                     ) {
                         PrismAnimatedText(
-                            text = totalUse?.let { "区间有效记录用电 ${ElectricStats.formatKwh(it)} 度" } ?: "区间用电未知",
+                            text = totalUse?.let { "有效用电 ${ElectricStats.formatKwh(it)} 度" } ?: "用电未知",
                             style = headlineStyle(),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
                             buildString {
-                                append(avg?.let { "有效记录日均 ${ElectricStats.formatKwh(it)} 度" } ?: "日均未知")
-                                append("\n${stats.coverageText()}")
+                                append(avg?.let { "有效日均 ${ElectricStats.formatKwh(it)} 度" } ?: "日均未知")
+                                append("\n${stats.compactCoverageText()}")
                                 if (totalCost != null && avgCost != null) {
-                                    append("\n按当前单价估算 ¥${ElectricStats.formatMoney(totalCost)} · 日均 ¥${ElectricStats.formatMoney(avgCost)}")
+                                    append("\n估算 ¥${ElectricStats.formatMoney(totalCost)} · 日均 ¥${ElectricStats.formatMoney(avgCost)}")
                                 } else if (price == null) {
                                     append("\n$NO_ELECTRIC_PRICE")
                                 }
@@ -1354,7 +1370,7 @@ fun UsageDetailScreen(
                         if (maxDay != null) {
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "有效记录用量最高 ${monthDayLabel(maxDay.date.toString())} · ${ElectricStats.formatKwh(maxDay.value!!)} 度",
+                                "最高 ${monthDayLabel(maxDay.date.toString())} · ${ElectricStats.formatKwh(maxDay.value!!)} 度",
                                 style = footnoteStyle(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1426,12 +1442,12 @@ fun UsageDetailScreen(
                             entries = visible.map { d ->
                                 val dayCost = ElectricStats.cost(d.value, price)
                                 PrismRecordEntry(
-                                    title = TimeText.normalize(d.date.toString()) + if (d.date == stats.today) "（未结算）" else "",
+                                    title = TimeText.normalize(d.date.toString()) + if (d.date == stats.today) " · 未结算" else "",
                                     detail = buildString {
                                         append(when {
-                                            d.conflict -> "数值冲突异常，未计入统计"
+                                            d.conflict -> "数值冲突"
                                             d.number == ElectricNumber.Missing -> "暂无记录"
-                                            d.number == ElectricNumber.Invalid -> "解析失败，未计入统计"
+                                            d.number == ElectricNumber.Invalid -> "解析失败"
                                             else -> "${ElectricStats.formatKwh(d.value!!)} 度"
                                         })
                                     },

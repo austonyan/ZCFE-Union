@@ -92,7 +92,7 @@ class ElectricReadyLayoutTest {
 
             val order = listOf(
                 "剩余电量", "费用估算", "用量趋势", "近 6 个月",
-                "查看每日用量与费用估算", "线路状态",
+                "用量明细", "线路状态",
             )
             val measured = order.map { title ->
                 title to composeRule.onNodeWithText(title).getUnclippedBoundsInRoot()
