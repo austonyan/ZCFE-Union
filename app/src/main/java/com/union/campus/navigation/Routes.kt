@@ -56,7 +56,7 @@ internal sealed interface HomeworkTarget {
 }
 
 /**
- * 44 个屏幕的完整路由表。
+ * 完整路由表。
  * tab 图标两套：未选中用描边，选中用实心（P4 图标语言）。
  */
 enum class Screen(
@@ -107,7 +107,9 @@ enum class Screen(
     ShowerSession("shower-session", "洗浴中"),
     DeviceDetail("device-detail", "设备详情"),
     Wallet("wallet", "钱包与账单"),
+    ShowerBalanceLog("shower-balance-log", "余额流水"),
     ShowerOrders("shower-orders", "消费记录"),
+    ShowerOrderDetail("shower-order-detail", "订单详情"),
     Electric("electric", "电费"),
     UsageDetail("usage-detail", "用量明细"),
     FreeClassrooms("free-classrooms", "空闲教室"),

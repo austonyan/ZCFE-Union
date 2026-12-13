@@ -324,6 +324,15 @@ data class ShowerWallet(
     val giftBalance: String = "",
 )
 
+/** 余额流水。保留原始金额及类型，不根据类型推断金额的正负。 */
+data class ShowerBalanceLog(
+    val logId: String,
+    val handleType: String,
+    val amount: String,
+    val balance: String,
+    val time: String,
+)
+
 @Serializable
 data class ShowerOrder(
     val orderSn: String,
@@ -331,6 +340,24 @@ data class ShowerOrder(
     val durationText: String,
     val amount: String,
     val time: String,
+    val orderItemId: String = "", // 与订单号分开，服务端返回的 0 也是有效值
+)
+
+/** 订单详情只包含本次查询返回的字段，不用列表摘要补全。 */
+data class ShowerOrderDetail(
+    val orderSn: String,
+    val orderItemId: String,
+    val orderState: String,
+    val orderAmount: String,
+    val cashAmount: String,
+    val couponAmount: String,
+    val refundAmount: String,
+    val refundState: String,
+    val deviceName: String,
+    val deviceType: String,
+    val startTime: String,
+    val endTime: String,
+    val durationText: String,
 )
 
 @Serializable

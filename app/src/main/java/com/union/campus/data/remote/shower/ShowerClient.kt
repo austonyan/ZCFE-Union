@@ -207,6 +207,30 @@ class ShowerClient {
         data = buildJsonObjectCompat { },
     ) as? JsonObject
 
+    /** 近期余额流水。原生接口只列出 page / limit，未指定筛选条件时传空串。 */
+    suspend fun balanceLog(uid: String, mobile: String, page: Int, limit: Int): JsonElement? = call(
+        "CapitalApi/balanceLog",
+        data = buildJsonObjectCompat {
+            put("uid", uid)
+            put("mobile", mobile)
+            put("handle_type", "")
+            put("search_begin", "")
+            put("search_end", "")
+            put("page", page)
+            put("limit", limit)
+        },
+    )
+
+    suspend fun orderDetail(mobile: String, uid: String, orderItemId: String, orderSn: String): JsonElement? = call(
+        "ConsumptionApi/orderDetail",
+        data = buildJsonObjectCompat {
+            put("mobile", mobile)
+            put("uid", uid)
+            put("order_item_id", orderItemId)
+            put("order_sn", orderSn)
+        },
+    )
+
     /**
      * 消费明细。实测（2.2.1 原生接口）：
      * - `page` 从 **0** 开始，`page=1` 会跳过最新一页；

@@ -1,0 +1,17 @@
+{
+  "order_item_id": 0,
+  "order_sn": "example-order",
+  "order_state": "S-91",
+  "device_type_key": "faucet",
+  "device_name": "示例设备",
+  "start_time": 1794229500,
+  "end_time": "1794229620000",
+  "total_used_time": 120,
+  "order_amount": "2.00",
+  "coupon_amount": "0.80",
+  "cash_amount": "1.20",
+  "refund_amount": 0,
+  "refund_state": 0,
+  "extra": {"order_state": "ignored"},
+  "other": ["unknown"]
+}

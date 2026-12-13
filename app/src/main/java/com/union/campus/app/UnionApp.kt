@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.union.campus.di.ServiceLocator
+import com.union.campus.domain.ShowerOrder
 import com.union.campus.navigation.HomeworkTarget
 import com.union.campus.navigation.LocalScreenTitle
 import com.union.campus.navigation.Screen
@@ -52,6 +53,8 @@ import com.union.campus.ui.screens.life.DeviceDetailScreen
 import com.union.campus.ui.screens.life.ElectricScreen
 import com.union.campus.ui.screens.life.FreeClassroomsScreen
 import com.union.campus.ui.screens.life.LifeScreen
+import com.union.campus.ui.screens.life.ShowerBalanceLogScreen
+import com.union.campus.ui.screens.life.ShowerOrderDetailScreen
 import com.union.campus.ui.screens.life.ShowerOrdersScreen
 import com.union.campus.ui.screens.life.ShowerScreen
 import com.union.campus.ui.screens.life.ShowerSessionScreen
@@ -648,14 +651,47 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     )
                 }
             }
+            fun openShowerOrder(order: ShowerOrder) {
+                if (order.orderItemId.isBlank() || order.orderSn.isBlank()) {
+                    messenger.info("这条消费记录缺少订单标识，暂时无法查看详情")
+                    return
+                }
+                navController.navigate(Screen.ShowerOrderDetail.route)
+                // 只把查询标识交给详情页的返回栈项，进程恢复后重新查询。
+                navController.currentBackStackEntry?.savedStateHandle?.apply {
+                    set("order_item_id", order.orderItemId)
+                    set("order_sn", order.orderSn)
+                }
+            }
             pushRoute(Screen.Wallet.route, motion) {
                 WalletScreen(
                     onBack = { navController.popBackStack() },
+                    onOpenBalanceLog = { navController.navigate(Screen.ShowerBalanceLog.route) },
                     onOpenAllOrders = { navController.navigate(Screen.ShowerOrders.route) },
+                    onOpenOrder = ::openShowerOrder,
                 )
             }
+            pushRoute(Screen.ShowerBalanceLog.route, motion) {
+                ShowerBalanceLogScreen(onBack = { navController.popBackStack() })
+            }
             pushRoute(Screen.ShowerOrders.route, motion) {
-                ShowerOrdersScreen(onBack = { navController.popBackStack() })
+                ShowerOrdersScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenOrder = ::openShowerOrder,
+                )
+            }
+            pushRoute(Screen.ShowerOrderDetail.route, motion) { entry ->
+                val itemId = entry.savedStateHandle.get<String>("order_item_id")
+                val orderSn = entry.savedStateHandle.get<String>("order_sn")
+                if (itemId.isNullOrBlank() || orderSn.isNullOrBlank()) {
+                    ExpiredDetailScreen(onBack = { navController.popBackStack() })
+                } else {
+                    ShowerOrderDetailScreen(
+                        orderItemId = itemId,
+                        orderSn = orderSn,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
             }
             pushRoute(Screen.Electric.route, motion) { entry ->
                 val reload by entry.savedStateHandle.getStateFlow("electric_reload", 0L).collectAsState()
