@@ -1,0 +1,19 @@
+{
+  "jcflag": "0",
+  "jcsw": "4",
+  "jcxw": "4",
+  "jcws": "2",
+  "maxjc": "10",
+  "resultSet": [
+    {"kcmc": "示例课程甲", "ls": "示例教师甲", "jsdd": "示例楼101", "jc": "周一第1-2节", "page": "1", "skbj": "TEACHING_A", "skbjmc": "示例教学甲班", "kcyhdm": "COURSE_ID_A", "kcdm": "COURSE_A", "hbrs": "80", "hbxx": "示例行政甲班;示例行政乙班"},
+    {"kcmc": "示例课程甲", "ls": "示例教师乙", "jsdd": "示例楼102", "jc": "周二第3-4节", "page": "1", "skbj": "TEACHING_B", "skbjmc": "示例教学乙班", "kcyhdm": "COURSE_ID_A", "kcdm": "COURSE_A", "hbrs": "40", "hbxx": "示例行政丙班"},
+    {"kcmc": "示例课程甲", "ls": "示例教师丙", "jsdd": "示例楼103", "jc": "周三第5-6节", "page": "1", "skbj": "TEACHING_C", "skbjmc": "示例教学丙班", "kcyhdm": "COURSE_ID_A", "kcdm": "COURSE_A", "hbrs": "0", "hbxx": ""},
+    {"kcmc": "示例课程甲", "ls": "示例教师丁", "jsdd": "示例楼104", "jc": "周四第7-8节", "page": "1", "skbj": "TEACHING_D", "skbjmc": "示例教学丁班", "kcyhdm": "COURSE_ID_A", "kcdm": "COURSE_A", "hbrs": "42", "hbxx": "示例行政丁班"},
+    {"kcmc": "示例课程甲", "ls": "示例教师戊", "jsdd": "示例楼105", "jc": "周五第1-2节", "page": "1", "skbj": "TEACHING_E", "skbjmc": "示例教学戊班", "kcyhdm": "COURSE_ID_A", "kcdm": "COURSE_A", "hbrs": "41", "hbxx": "示例行政戊班"},
+    {"kcmc": "示例课程甲", "ls": "示例教师己", "jsdd": "示例楼106", "jc": "周一第3-4节", "page": "1", "skbj": "TEACHING_F", "skbjmc": "示例教学己班", "kcyhdm": "COURSE_ID_A", "kcdm": "COURSE_A", "hbrs": "38", "hbxx": "示例行政己班"},
+    {"kcmc": "示例课程甲", "ls": "示例教师庚", "jsdd": "示例楼107", "jc": "周二第5-6节", "page": "1", "skbj": "TEACHING_G", "skbjmc": "示例教学庚班", "kcyhdm": "COURSE_ID_A", "kcdm": "COURSE_A", "hbrs": "36", "hbxx": "示例行政庚班"},
+    {"kcmc": "示例课程甲", "ls": "示例教师辛", "jsdd": "示例楼108", "jc": "周三第7-8节", "page": "1", "skbj": "TEACHING_H", "skbjmc": "示例教学辛班", "kcyhdm": "COURSE_ID_A", "kcdm": "COURSE_A", "hbrs": "39", "hbxx": "示例行政辛班"},
+    {"kcmc": "示例课程甲", "ls": "示例教师壬", "jsdd": "示例楼109", "jc": "周四第1-2节", "page": "1", "skbj": "TEACHING_I", "skbjmc": "示例教学壬班", "kcyhdm": "COURSE_ID_A", "kcdm": "COURSE_A", "hbrs": "43", "hbxx": "示例行政壬班"},
+    {"kcmc": "示例课程甲", "ls": "示例教师癸", "jsdd": "示例楼110", "jc": "周五第3-4节", "page": "1", "skbj": "TEACHING_J", "skbjmc": "示例教学癸班", "kcyhdm": "COURSE_ID_A", "kcdm": "COURSE_A", "hbrs": "37", "hbxx": "示例行政癸班"}
+  ]
+}

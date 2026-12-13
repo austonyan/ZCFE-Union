@@ -6,6 +6,7 @@ import com.union.campus.data.remote.HttpBase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -17,6 +18,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
@@ -30,6 +32,8 @@ class JwClient(
     val jwUrl = "https://jw.zzife.edu.cn"
 
     private val json = Json { ignoreUnknownKeys = true }
+
+    private val courseSearchRequests = CourseSearchRequests { action, params -> h5Call(action, params) }
 
     /**
      * 与其它客户端共用连接池 / 线程池，只保留本模块超时。
@@ -219,6 +223,14 @@ class JwClient(
     }
 
     // ---------------- H5 API ----------------
+
+    /** 按课程名/教师名查教学班，page 从 1 开始；不缓存关键词或响应，空白查询不发请求。 */
+    suspend fun searchTeachingClasses(semesterDm: String, keyword: String, page: Int = 1): JsonElement =
+        courseSearchRequests.searchTeachingClasses(semesterDm, keyword, page)
+
+    /** 教学班代码来自 getckkb.skbj，响应 resultSet 内的 bjdm 才是行政班代码。 */
+    suspend fun classesByTeachingClass(semesterDm: String, teachingClassCode: String): JsonElement =
+        courseSearchRequests.classesByTeachingClass(semesterDm, teachingClassCode)
 
     /**
      * 统一 H5 调用：注入通用参数 → 拼接 qs → of_encrypt/getMd5_2 → POST /wap/{name}.action。
@@ -497,3 +509,53 @@ private val CAPTCHA_HINTS = listOf(
 )
 
 internal inline fun <T> Response.useBody(block: (Response) -> T): T = use(block)
+
+/** 与客户端共用的只读请求构造器；注入 H5 调用，匿名 fake 可以核实实际发送的参数。 */
+internal class CourseSearchRequests(
+    private val request: suspend (String, Map<String, String>) -> JsonElement,
+) {
+    suspend fun searchTeachingClasses(semesterDm: String, keyword: String, page: Int = 1): JsonElement {
+        if (keyword.isBlank()) return JsonObject(mapOf("resultSet" to JsonArray(emptyList())))
+        if (page < 1) throw AppError.Validation("请选择有效页码")
+        return request(
+            "getckkb",
+            mapOf(
+                "xnxq" to semesterDm,
+                "xn" to semesterDm.take(4),
+                "xq" to semesterDm.drop(4),
+                "page" to page.toString(),
+                "pageSize" to "10",
+                // 官方 h5ck.kc 将 cs 映射为 cxnr；只发 cs 会被服务端忽略。
+                "cxnr" to escapeCourseSearchKeyword(keyword.trim()),
+            ),
+        )
+    }
+
+    suspend fun classesByTeachingClass(semesterDm: String, teachingClassCode: String): JsonElement {
+        if (teachingClassCode.isBlank()) throw AppError.Validation("请选择教学班")
+        return request(
+            "gethbbj",
+            mapOf(
+                "xnxq" to semesterDm,
+                "xn" to semesterDm.take(4),
+                // 与 xq 一样取 dm 的学期段，但本接口的键必须是 xq_m。
+                "xq_m" to semesterDm.drop(4),
+                "skbjdm" to teachingClassCode,
+            ),
+        )
+    }
+}
+
+/** JavaScript legacy escape()，与既有评教编码一致，不使用 UTF-8 URLEncoder 或双重转义。 */
+internal fun escapeCourseSearchKeyword(value: String): String = buildString(value.length * 2) {
+    value.forEach { char ->
+        val code = char.code
+        val safe = code in 'a'.code..'z'.code || code in 'A'.code..'Z'.code || code in '0'.code..'9'.code ||
+            char in "@*_+-./"
+        when {
+            safe -> append(char)
+            code < 256 -> append("%${code.toString(16).uppercase(Locale.ROOT).padStart(2, '0')}")
+            else -> append("%u${code.toString(16).uppercase(Locale.ROOT).padStart(4, '0')}")
+        }
+    }
+}

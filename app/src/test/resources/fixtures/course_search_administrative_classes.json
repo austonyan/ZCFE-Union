@@ -1,0 +1,6 @@
+{
+  "resultSet": [
+    {"bjdm": "ADMIN_A", "bjmc": "[DISPLAY_A]示例行政甲班"},
+    {"bjdm": "ADMIN_B", "bjmc": "示例行政乙班"}
+  ]
+}
