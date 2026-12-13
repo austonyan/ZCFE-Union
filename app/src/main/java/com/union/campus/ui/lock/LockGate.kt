@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -32,6 +33,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -52,6 +58,7 @@ import com.union.campus.ui.prism.PrismSnackbarHost
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.surfaceColorOf
+import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -132,7 +139,9 @@ fun LockGate(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
         Box(
             Modifier
                 .fillMaxSize()
-                .background(colorResource(R.color.splash_background)),
+                .background(colorResource(R.color.splash_background))
+                // 首读空白帧给等价加载语义，读屏不会把这一帧当成无内容的空白页。
+                .semantics { contentDescription = "正在加载" },
         )
         return
     }
@@ -338,14 +347,32 @@ private fun LockedScreen(
             NullStatus(
                 icon = Icons.Outlined.Lock,
                 title = "应用已锁定",
-                subtitle = hint ?: "离开超过 $minutes 分钟，需验证身份。",
+                // 副标题改由本地结构承接：hint 变化时用 Polite 实时播报一次；
+                // 默认副标题不挂 liveRegion，首次出现随页面常规朗读，不重复播报。
+                subtitle = "",
                 action = {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        PrismButton(onClick = onUnlock, loading = prompting) { Text("验证身份") }
-                        PrismTextButton(onClick = onExit, enabled = !prompting) { Text("退出应用") }
+                        Text(
+                            text = hint ?: "离开超过 $minutes 分钟，需验证身份。",
+                            modifier = if (hint != null) {
+                                Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                            } else {
+                                Modifier
+                            },
+                            style = subheadlineStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            PrismButton(onClick = onUnlock, loading = prompting) { Text("验证身份") }
+                            PrismTextButton(onClick = onExit, enabled = !prompting) { Text("退出应用") }
+                        }
                     }
                 },
             )

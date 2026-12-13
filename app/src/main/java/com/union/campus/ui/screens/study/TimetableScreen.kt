@@ -1287,6 +1287,7 @@ private fun ClassTimetablePickerSheet(
                         options = listOf("按班级", "按课程"),
                         selectedIndex = if (courseScope) 1 else 0,
                         onSelect = { focusManager.clearFocus(); changeSearchScope(it) },
+                        groupLabel = "选择班级",
                         modifier = Modifier.semantics {
                             contentDescription = "班级搜索范围"
                             stateDescription = if (courseScope) "按课程" else "按班级"
@@ -1817,6 +1818,7 @@ internal fun WeekSwitcher(
     val pill = remember(density.density) { PrismShape(64f * density.density) }
     val labelWidth = rememberTextMeasurer().measure("返回本周", style = buttonLabelStyle(), maxLines = 1, softWrap = false).size.width
     val returnWidth = maxOf(88.dp, with(density) { labelWidth.toDp() } + 26.dp)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1876,6 +1878,12 @@ internal fun WeekSwitcher(
                 }
             }
         }
+    }
+    Text(
+        "左右滑动也可切换周次",
+        style = footnoteStyle(),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     }
 }
 
@@ -2021,6 +2029,9 @@ private fun TimetableGrid(
             }
         }
 
+        // 周网格横向可滚：窄屏（< 340dp）下内容保底 340dp 宽、可左右滑动查看；
+        // 纵向仍由内层 Column 滚动，块高与字号锁定逻辑不变，列生成算法不动。
+        val gridWidth = maxWidth.coerceAtLeast(340.dp)
         PrismCard(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -2028,9 +2039,15 @@ private fun TimetableGrid(
                 vertical = gridPadding,
             ),
         ) {
-            Column(
+            Box(
                 Modifier
                     .fillMaxSize()
+                    .horizontalScroll(rememberScrollState()),
+            ) {
+            Column(
+                Modifier
+                    .width(gridWidth)
+                    .fillMaxHeight()
                     .verticalScroll(rememberScrollState()),
             ) {
             Row(Modifier.fillMaxWidth()) {
@@ -2308,6 +2325,7 @@ private fun TimetableGrid(
                         )
                     }
                 }
+            }
             }
             }
         }

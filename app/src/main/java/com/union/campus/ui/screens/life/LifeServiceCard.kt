@@ -36,6 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.union.campus.ui.prism.PrismCard
@@ -120,10 +123,20 @@ internal fun LifeServiceCard(
         }
         if (loading) {
             // 等待占位：形状贴近读数区，加载完成时卡片高度不跳。
-            Spacer(Modifier.height(16.dp))
-            PrismSkeleton(Modifier.width(140.dp).height(36.dp))
-            Spacer(Modifier.height(10.dp))
-            PrismSkeleton(Modifier.fillMaxWidth(0.6f).height(14.dp))
+            // 读屏只报一句「标题 正在加载」并附不确定进度，不逐块念骨架。
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "$title 正在加载"
+                        progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                    },
+            ) {
+                Spacer(Modifier.height(16.dp))
+                PrismSkeleton(Modifier.width(140.dp).height(36.dp))
+                Spacer(Modifier.height(10.dp))
+                PrismSkeleton(Modifier.fillMaxWidth(0.6f).height(14.dp))
+            }
         } else if (value != "—") {
             Spacer(Modifier.height(16.dp))
             // 数字与单位拆开：数字用指标字阶，单位降到说明字阶并按基线对齐；

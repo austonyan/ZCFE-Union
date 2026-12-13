@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -47,13 +49,20 @@ fun PrismSegmented(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    groupLabel: String? = null,
 ) {
     if (options.isEmpty()) return
     val index = selectedIndex.coerceIn(0, options.lastIndex)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val labelStyle = caption1Style().copy(fontWeight = FontWeight.Bold)
-    BoxWithConstraints(modifier.fillMaxWidth().selectableGroup()) {
+    BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .selectableGroup()
+            // 分组标签：非空时作为整组内容描述，读屏在进入各段前先读出这组选项的用途。
+            .semantics { if (groupLabel != null) contentDescription = groupLabel },
+    ) {
         val slotWidth = (maxWidth - 2.dp * (options.size - 1)) / options.size - 16.dp
         val availablePx = with(density) { slotWidth.toPx() }
         val vertical = options.any {

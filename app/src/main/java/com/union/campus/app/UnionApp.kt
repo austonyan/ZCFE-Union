@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavBackStackEntry
@@ -251,12 +253,13 @@ fun UnionApp(modifier: Modifier = Modifier) {
             // ---------- 绑定流程 ----------
             pushRoute(Screen.Welcome.route, motion) {
                 WelcomeScreen(
-                    onStartBinding = { navController.navigate(Screen.LoginAcademic.route) },
+                    onStartBinding = { navController.navigate(Screen.LoginAcademic.route) { launchSingleTop = true } },
                     onExplore = {
                         // 「暂不绑定」也要记为已引导，否则冷启动会反复回到欢迎页。
                         scope.launch {
                             ServiceLocator.settings.setOnboardingDone()
                             navController.navigate(Screen.Today.route) {
+                                launchSingleTop = true
                                 popUpTo(Screen.Welcome.route) { inclusive = true }
                             }
                         }
@@ -273,7 +276,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                         if (credentialMode) {
                             finishCredentialLogin(navController)
                         } else {
-                            navController.navigate(Screen.LoginHomework.route)
+                            navController.navigate(Screen.LoginHomework.route) { launchSingleTop = true }
                         }
                     },
                     showProgress = !credentialMode,
@@ -286,9 +289,9 @@ fun UnionApp(modifier: Modifier = Modifier) {
             pushRoute(Screen.LoginHomework.route, motion) {
                 HomeworkLoginScreen(
                     onBack = { navController.popBackStack() },
-                    onLoggedIn = { navController.navigate(Screen.LoginShower.route) },
+                    onLoggedIn = { navController.navigate(Screen.LoginShower.route) { launchSingleTop = true } },
                     showProgress = true,
-                    onSkip = { navController.navigate(Screen.LoginShower.route) },
+                    onSkip = { navController.navigate(Screen.LoginShower.route) { launchSingleTop = true } },
                 )
             }
             pushRoute(Screen.LoginShower.route, motion) {
@@ -302,7 +305,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                         if (credentialMode) {
                             finishCredentialLogin(navController)
                         } else {
-                            navController.navigate(Screen.BindElectric.route)
+                            navController.navigate(Screen.BindElectric.route) { launchSingleTop = true }
                         }
                     },
                     showProgress = !credentialMode,
@@ -321,7 +324,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                         if (credentialMode) {
                             navController.popBackStack()
                         } else {
-                            navController.navigate(Screen.BindDone.route)
+                            navController.navigate(Screen.BindDone.route) { launchSingleTop = true }
                         }
                     },
                     showProgress = !credentialMode,
@@ -344,6 +347,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 BindDoneScreen(
                     onEnter = {
                         navController.navigate(Screen.Today.route) {
+                            launchSingleTop = true
                             popUpTo(0) { inclusive = true }
                         }
                     },
@@ -356,16 +360,16 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     onOpenTimetable = { navigateToTab(navController, Screen.Timetable) },
                     onOpenCourse = { cell ->
                         AppState.selectedCourse = cell
-                        navController.navigate(Screen.CourseDetail.route)
+                        navController.navigate(Screen.CourseDetail.route) { launchSingleTop = true }
                     },
-                    onOpenEvaluation = { navController.navigate(Screen.Evaluation.route) },
-                    onOpenExams = { navController.navigate(Screen.Exams.route) },
-                    onOpenProgress = { navController.navigate(Screen.Progress.route) },
-                    onOpenElectric = { navController.navigate(Screen.Electric.route) },
-                    onOpenShower = { navController.navigate(Screen.Shower.route) },
+                    onOpenEvaluation = { navController.navigate(Screen.Evaluation.route) { launchSingleTop = true } },
+                    onOpenExams = { navController.navigate(Screen.Exams.route) { launchSingleTop = true } },
+                    onOpenProgress = { navController.navigate(Screen.Progress.route) { launchSingleTop = true } },
+                    onOpenElectric = { navController.navigate(Screen.Electric.route) { launchSingleTop = true } },
+                    onOpenShower = { navController.navigate(Screen.Shower.route) { launchSingleTop = true } },
                     onOpenLife = { navigateToTab(navController, Screen.Life) },
-                    onOpenReminders = { navController.navigate(Screen.Reminders.route) },
-                    onOpenHomework = { navController.navigate(Screen.Homework.route) },
+                    onOpenReminders = { navController.navigate(Screen.Reminders.route) { launchSingleTop = true } },
+                    onOpenHomework = { navController.navigate(Screen.Homework.route) { launchSingleTop = true } },
                 )
             }
 
@@ -374,9 +378,9 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 TimetableRoute(
                     onOpenCourse = { cell ->
                         AppState.selectedCourse = cell
-                        navController.navigate(Screen.CourseDetail.route)
+                        navController.navigate(Screen.CourseDetail.route) { launchSingleTop = true }
                     },
-                    onOpenTimetableSettings = { navController.navigate(Screen.TimetableSettings.route) },
+                    onOpenTimetableSettings = { navController.navigate(Screen.TimetableSettings.route) { launchSingleTop = true } },
                     onOpenCredentials = { openCredentials(navController, Screen.Timetable.route) },
                 )
             }
@@ -387,21 +391,21 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     onOpen = { link ->
                         when (link) {
                             "timetable" -> navigateToTab(navController, Screen.Timetable)
-                            "grades" -> navController.navigate(Screen.Grades.route)
-                            "exams" -> navController.navigate(Screen.Exams.route)
-                            "select" -> navController.navigate(Screen.CourseSelect.route)
-                            "evaluation" -> navController.navigate(Screen.Evaluation.route)
-                            "record" -> navController.navigate(Screen.StudentRecord.route)
-                            "progress" -> navController.navigate(Screen.Progress.route)
-                            "calendar" -> navController.navigate(Screen.SchoolCalendar.route)
-                            "notices" -> navController.navigate(Screen.Notices.route)
-                            "homework" -> navController.navigate(Screen.Homework.route)
-                            "affairs" -> navController.navigate(Screen.AcademicAffairs.route)
+                            "grades" -> navController.navigate(Screen.Grades.route) { launchSingleTop = true }
+                            "exams" -> navController.navigate(Screen.Exams.route) { launchSingleTop = true }
+                            "select" -> navController.navigate(Screen.CourseSelect.route) { launchSingleTop = true }
+                            "evaluation" -> navController.navigate(Screen.Evaluation.route) { launchSingleTop = true }
+                            "record" -> navController.navigate(Screen.StudentRecord.route) { launchSingleTop = true }
+                            "progress" -> navController.navigate(Screen.Progress.route) { launchSingleTop = true }
+                            "calendar" -> navController.navigate(Screen.SchoolCalendar.route) { launchSingleTop = true }
+                            "notices" -> navController.navigate(Screen.Notices.route) { launchSingleTop = true }
+                            "homework" -> navController.navigate(Screen.Homework.route) { launchSingleTop = true }
+                            "affairs" -> navController.navigate(Screen.AcademicAffairs.route) { launchSingleTop = true }
                         }
                     },
                     onOpenNotice = { n ->
                         AppState.selectedNotice = n
-                        navController.navigate(Screen.NoticeDetail.route)
+                        navController.navigate(Screen.NoticeDetail.route) { launchSingleTop = true }
                     },
                 )
             }
@@ -409,8 +413,8 @@ fun UnionApp(modifier: Modifier = Modifier) {
             // ---------- 生活（tab） ----------
             tabRoute(Screen.Life.route, motion) {
                 LifeScreen(
-                    onOpenElectric = { navController.navigate(Screen.Electric.route) },
-                    onOpenShower = { navController.navigate(Screen.Shower.route) },
+                    onOpenElectric = { navController.navigate(Screen.Electric.route) { launchSingleTop = true } },
+                    onOpenShower = { navController.navigate(Screen.Shower.route) { launchSingleTop = true } },
                 )
             }
 
@@ -418,14 +422,17 @@ fun UnionApp(modifier: Modifier = Modifier) {
             tabRoute(Screen.Profile.route, motion) {
                 ProfileScreen(
                     onOpenCredentials = { openCredentials(navController, null) },
-                    onOpenReminders = { navController.navigate(Screen.Reminders.route) },
-                    onOpenSettings = { navController.navigate(Screen.Settings.route) },
+                    onOpenReminders = { navController.navigate(Screen.Reminders.route) { launchSingleTop = true } },
+                    onOpenSettings = { navController.navigate(Screen.Settings.route) { launchSingleTop = true } },
                 )
             }
 
             // ---------- 学习详情 ----------
             pushRoute(Screen.TimetableSettings.route, motion) {
-                TimetableSettingsScreen(onBack = { navController.popBackStack() })
+                TimetableSettingsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenCredentials = { openCredentials(navController, Screen.TimetableSettings.route) },
+                )
             }
             pushRoute(Screen.CourseDetail.route, motion) {
                 RestoredDetail(
@@ -448,7 +455,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 GradesScreen(
                     onOpenGrade = { g ->
                         AppState.selectedGrade = g
-                        navController.navigate(Screen.GradeDetail.route)
+                        navController.navigate(Screen.GradeDetail.route) { launchSingleTop = true }
                     },
                     onBack = { navController.popBackStack() },
                     onOpenCredentials = { openCredentials(navController, Screen.Grades.route) },
@@ -483,7 +490,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 ExamsRoute(
                     onOpenExam = { e ->
                         AppState.selectedExam = e
-                        navController.navigate(Screen.ExamDetail.route)
+                        navController.navigate(Screen.ExamDetail.route) { launchSingleTop = true }
                     },
                     onBack = { navController.popBackStack() },
                     onOpenCredentials = { openCredentials(navController, Screen.Exams.route) },
@@ -507,7 +514,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     onBack = { navController.popBackStack() },
                     onConfirm = { c ->
                         AppState.confirmCourse = c
-                        navController.navigate(Screen.ConfirmSelection.route)
+                        navController.navigate(Screen.ConfirmSelection.route) { launchSingleTop = true }
                     },
                     onOpenCredentials = { openCredentials(navController, Screen.CourseSelect.route) },
                 )
@@ -539,14 +546,14 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     onBack = { navController.popBackStack() },
                     onOpen = { link ->
                         when (link) {
-                            "record" -> navController.navigate(Screen.StudentRecord.route)
-                            "progress" -> navController.navigate(Screen.Progress.route)
-                            "calendar" -> navController.navigate(Screen.SchoolCalendar.route)
-                            "select" -> navController.navigate(Screen.CourseSelect.route)
-                            "evaluation" -> navController.navigate(Screen.Evaluation.route)
-                            "notices" -> navController.navigate(Screen.Notices.route)
-                            "freeClassrooms" -> navController.navigate(Screen.FreeClassrooms.route)
-                            else -> navController.navigate(Screen.Notices.route)
+                            "record" -> navController.navigate(Screen.StudentRecord.route) { launchSingleTop = true }
+                            "progress" -> navController.navigate(Screen.Progress.route) { launchSingleTop = true }
+                            "calendar" -> navController.navigate(Screen.SchoolCalendar.route) { launchSingleTop = true }
+                            "select" -> navController.navigate(Screen.CourseSelect.route) { launchSingleTop = true }
+                            "evaluation" -> navController.navigate(Screen.Evaluation.route) { launchSingleTop = true }
+                            "notices" -> navController.navigate(Screen.Notices.route) { launchSingleTop = true }
+                            "freeClassrooms" -> navController.navigate(Screen.FreeClassrooms.route) { launchSingleTop = true }
+                            else -> navController.navigate(Screen.Notices.route) { launchSingleTop = true }
                         }
                     },
                 )
@@ -562,7 +569,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 val link by handle.getStateFlow<String?>(HomeworkTarget.StateKey, null).collectAsState()
                 HomeworkScreen(
                     onBack = { navController.popBackStack() },
-                    onLogin = { navController.navigate(Screen.HomeworkLogin.route) },
+                    onLogin = { navController.navigate(Screen.HomeworkLogin.route) { launchSingleTop = true } },
                     deepLink = link,
                     onDeepLinkConsumed = { consumed ->
                         if (handle.get<String>(HomeworkTarget.StateKey) == consumed) {
@@ -582,7 +589,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     onBack = { navController.popBackStack() },
                     onOpenNotice = { n ->
                         AppState.selectedNotice = n
-                        navController.navigate(Screen.NoticeDetail.route)
+                        navController.navigate(Screen.NoticeDetail.route) { launchSingleTop = true }
                     },
                     onOpenCredentials = { openCredentials(navController, Screen.Notices.route) },
                 )
@@ -600,7 +607,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     NoticeDetailScreen(
                         notice = n,
                         onBack = { navController.popBackStack() },
-                        onOpenExams = { navController.navigate(Screen.Exams.route) },
+                        onOpenExams = { navController.navigate(Screen.Exams.route) { launchSingleTop = true } },
                     )
                 }
             }
@@ -609,14 +616,14 @@ fun UnionApp(modifier: Modifier = Modifier) {
             pushRoute(Screen.Shower.route, motion) {
                 ShowerScreen(
                     onBack = { navController.popBackStack() },
-                    onOpenWallet = { navController.navigate(Screen.Wallet.route) },
-                    onOpenBind = { navController.navigate(Screen.LoginShower.route) },
+                    onOpenWallet = { navController.navigate(Screen.Wallet.route) { launchSingleTop = true } },
+                    onOpenBind = { navController.navigate(Screen.LoginShower.route) { launchSingleTop = true } },
                     onOpenDevice = { d, area ->
                         AppState.selectedDevice = d
                         AppState.selectedAreaName = area?.name ?: ""
-                        navController.navigate(Screen.DeviceDetail.route)
+                        navController.navigate(Screen.DeviceDetail.route) { launchSingleTop = true }
                     },
-                    onOpenSession = { navController.navigate(Screen.ShowerSession.route) },
+                    onOpenSession = { navController.navigate(Screen.ShowerSession.route) { launchSingleTop = true } },
                 )
             }
             pushRoute(Screen.DeviceDetail.route, motion) {
@@ -640,7 +647,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                         device = selection.device,
                         areaName = selection.areaName,
                         onBack = { navController.popBackStack() },
-                        onOpenSession = { navController.navigate(Screen.ShowerSession.route) },
+                        onOpenSession = { navController.navigate(Screen.ShowerSession.route) { launchSingleTop = true } },
                     )
                 }
             }
@@ -660,7 +667,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     messenger.info("这条消费记录缺少订单标识，暂时无法查看详情")
                     return
                 }
-                navController.navigate(Screen.ShowerOrderDetail.route)
+                navController.navigate(Screen.ShowerOrderDetail.route) { launchSingleTop = true }
                 // 只把查询标识交给详情页的返回栈项，进程恢复后重新查询。
                 navController.currentBackStackEntry?.savedStateHandle?.apply {
                     set("order_item_id", order.orderItemId)
@@ -670,8 +677,8 @@ fun UnionApp(modifier: Modifier = Modifier) {
             pushRoute(Screen.Wallet.route, motion) {
                 WalletScreen(
                     onBack = { navController.popBackStack() },
-                    onOpenBalanceLog = { navController.navigate(Screen.ShowerBalanceLog.route) },
-                    onOpenAllOrders = { navController.navigate(Screen.ShowerOrders.route) },
+                    onOpenBalanceLog = { navController.navigate(Screen.ShowerBalanceLog.route) { launchSingleTop = true } },
+                    onOpenAllOrders = { navController.navigate(Screen.ShowerOrders.route) { launchSingleTop = true } },
                     onOpenOrder = ::openShowerOrder,
                 )
             }
@@ -701,8 +708,8 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 val reload by entry.savedStateHandle.getStateFlow("electric_reload", 0L).collectAsState()
                 ElectricScreen(
                     onBack = { navController.popBackStack() },
-                    onOpenUsage = { navController.navigate(Screen.UsageDetail.route) },
-                    onOpenBind = { navController.navigate(Screen.BindElectricAdd.route) },
+                    onOpenUsage = { navController.navigate(Screen.UsageDetail.route) { launchSingleTop = true } },
+                    onOpenBind = { navController.navigate(Screen.BindElectricAdd.route) { launchSingleTop = true } },
                     refreshKey = reload,
                 )
             }
@@ -710,7 +717,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 val reload by entry.savedStateHandle.getStateFlow("electric_reload", 0L).collectAsState()
                 UsageDetailScreen(
                     onBack = { navController.popBackStack() },
-                    onOpenBind = { navController.navigate(Screen.BindElectricAdd.route) },
+                    onOpenBind = { navController.navigate(Screen.BindElectricAdd.route) { launchSingleTop = true } },
                     refreshKey = reload,
                 )
             }
@@ -727,20 +734,21 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     onBack = { navController.popBackStack() },
                     onLogoutAll = {
                         navController.navigate(Screen.Welcome.route) {
+                            launchSingleTop = true
                             popUpTo(0) { inclusive = true }
                         }
                     },
                     onLoginAcademic = {
-                        navController.navigate(Screen.LoginAcademic.route)
+                        navController.navigate(Screen.LoginAcademic.route) { launchSingleTop = true }
                     },
                     onLoginShower = {
-                        navController.navigate(Screen.LoginShower.route)
+                        navController.navigate(Screen.LoginShower.route) { launchSingleTop = true }
                     },
                     onLoginElectric = {
-                        navController.navigate(Screen.BindElectric.route)
+                        navController.navigate(Screen.BindElectric.route) { launchSingleTop = true }
                     },
                     onLoginXxt = {
-                        navController.navigate(Screen.HomeworkLogin.route)
+                        navController.navigate(Screen.HomeworkLogin.route) { launchSingleTop = true }
                     },
                 )
             }
@@ -750,11 +758,11 @@ fun UnionApp(modifier: Modifier = Modifier) {
             pushRoute(Screen.Settings.route, motion) {
                 SettingsScreen(
                     onBack = { navController.popBackStack() },
-                    onOpenTimetableSettings = { navController.navigate(Screen.TimetableSettings.route) },
-                    onOpenReminders = { navController.navigate(Screen.Reminders.route) },
-                    onOpenPrivacy = { navController.navigate(Screen.Privacy.route) },
-                    onOpenAbout = { navController.navigate(Screen.About.route) },
-                    onOpenHelp = { navController.navigate(Screen.Help.route) },
+                    onOpenTimetableSettings = { navController.navigate(Screen.TimetableSettings.route) { launchSingleTop = true } },
+                    onOpenReminders = { navController.navigate(Screen.Reminders.route) { launchSingleTop = true } },
+                    onOpenPrivacy = { navController.navigate(Screen.Privacy.route) { launchSingleTop = true } },
+                    onOpenAbout = { navController.navigate(Screen.About.route) { launchSingleTop = true } },
+                    onOpenHelp = { navController.navigate(Screen.Help.route) { launchSingleTop = true } },
                 )
             }
             pushRoute(Screen.Privacy.route, motion) {
@@ -762,6 +770,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     onBack = { navController.popBackStack() },
                     onWipeAll = {
                         navController.navigate(Screen.Welcome.route) {
+                            launchSingleTop = true
                             popUpTo(0) { inclusive = true }
                         }
                     },
@@ -771,7 +780,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
             pushRoute(Screen.About.route, motion) {
                 AboutScreen(
                     onBack = { navController.popBackStack() },
-                    onOpenLicenses = { navController.navigate(Screen.Licenses.route) },
+                    onOpenLicenses = { navController.navigate(Screen.Licenses.route) { launchSingleTop = true } },
                 )
             }
             pushRoute(Screen.Licenses.route, motion) {
@@ -837,7 +846,9 @@ private fun BrandLaunchScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colorResource(R.color.splash_background)),
+            .background(colorResource(R.color.splash_background))
+            // 品牌启动兜底帧：给等价加载语义，读屏不会把它当成无内容空白。
+            .semantics { contentDescription = "郑财校园，正在加载" },
         contentAlignment = Alignment.Center,
     ) {
         // Android 12 无图标背景的启动图标规格：整图 288dp，内容占内圈 2/3
@@ -946,7 +957,7 @@ private fun navigateToTab(navController: NavHostController, tab: Screen) {
  */
 private fun openCredentials(navController: NavHostController, returnRoute: String?) {
     AppState.authReturnRoute = returnRoute
-    navController.navigate(Screen.Credentials.route)
+    navController.navigate(Screen.Credentials.route) { launchSingleTop = true }
 }
 
 /**

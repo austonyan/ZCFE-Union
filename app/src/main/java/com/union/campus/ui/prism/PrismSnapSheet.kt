@@ -45,6 +45,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -297,6 +299,24 @@ fun PrismSnapSheet(
                             onDismiss()
                             true
                         } else false
+                    }
+                    // 非触屏无障碍动作：按当前档位只暴露能改变档位的那一条，
+                    // 展开到 Full、收起到 Half，复用现有 settle 吸附逻辑。
+                    val atFull = fraction.floatValue > midpoint
+                    customActions = if (atFull) {
+                        listOf(
+                            CustomAccessibilityAction("收起面板") {
+                                settle(SnapSheetDefaults.Half)
+                                true
+                            },
+                        )
+                    } else {
+                        listOf(
+                            CustomAccessibilityAction("展开面板") {
+                                settle(SnapSheetDefaults.Full)
+                                true
+                            },
+                        )
                     }
                 }
                 .graphicsLayer { translationY = (1f - progress.value) * size.height }

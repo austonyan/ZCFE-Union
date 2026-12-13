@@ -81,6 +81,7 @@ fun TimetableSchedulePicker(
                         if (index == 0) BuildingGroup.J1ToJ6 else BuildingGroup.S1ToS6AndJ7,
                     )
                 },
+                groupLabel = "课程地点未识别出教学楼时",
             )
         }
     }
@@ -105,6 +106,7 @@ private fun ScheduleRow(
             options = listOf("10:20", "10:40"),
             selectedIndex = if (slot == MorningSlot.Early) 0 else 1,
             onSelect = { index -> onSelect(if (index == 0) MorningSlot.Early else MorningSlot.Late) },
+            groupLabel = title,
         )
         if (third != null && fourth != null) {
             Spacer(Modifier.height(6.dp))

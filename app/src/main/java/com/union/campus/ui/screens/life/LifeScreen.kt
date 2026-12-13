@@ -243,7 +243,7 @@ fun LifeScreen(
                         // 与下拉容器共用状态，下拉指示器与顶栏旋转同步显示同一份进度。
                         refreshing = refreshing,
                         enabled = !refreshing && !initialLoading,
-                        contentDescription = "刷新",
+                        contentDescription = "刷新生活",
                         onClick = { refresh() },
                     )
                 },

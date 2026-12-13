@@ -30,6 +30,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -322,7 +324,7 @@ fun DeviceDetailScreen(
             if (shower.isBound()) {
                 PrismRefreshButton(
                     refreshing = refreshing,
-                    contentDescription = if (refreshing) "正在刷新设备状态" else "刷新设备状态",
+                    contentDescription = "刷新设备状态",
                     enabled = !refreshing,
                     onClick = { refreshDeviceStatus() },
                 )
@@ -387,6 +389,8 @@ fun DeviceDetailScreen(
                     refreshError ?: "",
                     style = footnoteStyle(),
                     color = MaterialTheme.colorScheme.error,
+                    // 刷新失败提示异步出现，读屏礼貌打断播报，不必等用户主动聚焦。
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             } else if (refreshedAt > 0) {
                 Text(

@@ -89,6 +89,7 @@ import com.union.campus.ui.prism.PrismCorner
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRefreshButton
+import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismScreenState
 import com.union.campus.ui.prism.PrismMotionConfig
 import com.union.campus.ui.prism.PrismNoticeBanner
@@ -101,6 +102,7 @@ import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismTextRole
+import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.color
 import com.union.campus.ui.prism.footnoteStyle
@@ -109,6 +111,7 @@ import com.union.campus.ui.prism.prismEdge
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.rememberPrismMotion
+import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -305,20 +308,26 @@ fun HomeworkScreen(
                         }
                     }
                 }
-                s is UiState.Ready -> HomeworkReadyContent(
-                    snapshot = s.data,
-                    showAll = showAll,
-                    syncing = screen.refreshing,
-                    progress = progress,
-                    onShowAllChange = { showAll = it },
+                s is UiState.Ready -> PrismRefreshContainer(
+                    refreshing = screen.refreshing,
+                    onRefresh = { load(refresh = true) },
                     modifier = Modifier.padding(padding),
-                    contentState = contentState,
-                    deepLink = pendingLink?.takeIf { it == deepLink },
-                    onDeepLinkConsumed = onDeepLinkConsumed,
-                    failure = failure,
-                    onRetry = { load(refresh = true) },
-                    onLogin = onLogin,
-                )
+                ) {
+                    HomeworkReadyContent(
+                        snapshot = s.data,
+                        showAll = showAll,
+                        syncing = screen.refreshing,
+                        progress = progress,
+                        onShowAllChange = { showAll = it },
+                        modifier = Modifier,
+                        contentState = contentState,
+                        deepLink = pendingLink?.takeIf { it == deepLink },
+                        onDeepLinkConsumed = onDeepLinkConsumed,
+                        failure = failure,
+                        onRetry = { load(refresh = true) },
+                        onLogin = onLogin,
+                    )
+                }
                 // 只剩「未绑定」一种空态：绑定动作在上面统一处理，这里只兜底。
                 else -> BindHomeworkCard(
                     onLogin = onLogin,
@@ -848,7 +857,7 @@ internal fun HomeworkReadyContent(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface)
+                    .background(surfaceColorOf(SurfaceLevel.Page))
                     .padding(vertical = 4.dp)
                     .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

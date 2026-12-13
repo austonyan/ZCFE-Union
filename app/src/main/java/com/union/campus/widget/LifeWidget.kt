@@ -12,6 +12,7 @@ import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
+import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
@@ -55,7 +56,7 @@ class LifeWidget : GlanceAppWidget() {
         val snapshot = WidgetDataLoader.load()
         provideContent {
             GlanceTheme(colors = UnionWidgetColors) {
-                LifeRoot(snapshot, LocalContext.current)
+                LifeRoot(snapshot, LocalSize.current, LocalContext.current)
             }
         }
     }
@@ -63,7 +64,9 @@ class LifeWidget : GlanceAppWidget() {
 
 @GlanceComposable
 @Composable
-private fun LifeRoot(snapshot: WidgetSnapshot, context: Context) {
+private fun LifeRoot(snapshot: WidgetSnapshot, size: DpSize, context: Context) {
+    // 窄宽（<170dp）时省掉 9sp 副行文字，保证关键读数不换行、不溢出；常规尺寸显示不变。
+    val compact = size.width < CompactWidth
     Row(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -72,6 +75,7 @@ private fun LifeRoot(snapshot: WidgetSnapshot, context: Context) {
     ) {
         ElectricCard(
             electric = snapshot.electric,
+            compact = compact,
             modifier = GlanceModifier
                 .fillMaxSize()
                 .defaultWeight()
@@ -80,6 +84,7 @@ private fun LifeRoot(snapshot: WidgetSnapshot, context: Context) {
         Spacer(modifier = GlanceModifier.width(8.dp))
         ShowerCard(
             shower = snapshot.shower,
+            compact = compact,
             modifier = GlanceModifier
                 .fillMaxSize()
                 .defaultWeight()
@@ -88,11 +93,14 @@ private fun LifeRoot(snapshot: WidgetSnapshot, context: Context) {
     }
 }
 
+/** 窄宽分档阈值：与 life_widget_info 的 minWidth（约 170dp）一致。 */
+private val CompactWidth = 170.dp
+
 // ---------------- 电费栏 ----------------
 
 @GlanceComposable
 @Composable
-private fun ElectricCard(electric: WidgetElectric?, modifier: GlanceModifier) {
+private fun ElectricCard(electric: WidgetElectric?, compact: Boolean, modifier: GlanceModifier) {
     Column(
         modifier = modifier
             .background(ImageProvider(R.drawable.widget_card_bg))
@@ -125,21 +133,25 @@ private fun ElectricCard(electric: WidgetElectric?, modifier: GlanceModifier) {
                 ),
                 maxLines = 1,
             )
-            Text(
-                text = electric.roomName.ifBlank { "电费房间" },
-                style = textStyleSecondary(9.sp),
-                maxLines = 1,
-            )
+            if (!compact) {
+                Text(
+                    text = electric.roomName.ifBlank { "电费房间" },
+                    style = textStyleSecondary(9.sp),
+                    maxLines = 1,
+                )
+            }
             Spacer(modifier = GlanceModifier.defaultWeight())
             if (electric.isLow) {
                 LowChip("低于 ${electric.threshold} 度")
                 Spacer(modifier = GlanceModifier.height(3.dp))
             }
-            Text(
-                text = if (electric.kwhValue == null) "余额未知，打开应用同步" else formatWidgetTodayUse(electric.todayUse) + "（未结算）",
-                style = textStyleSecondary(9.sp),
-                maxLines = 1,
-            )
+            if (!compact) {
+                Text(
+                    text = if (electric.kwhValue == null) "余额未知，打开应用同步" else formatWidgetTodayUse(electric.todayUse) + "（未结算）",
+                    style = textStyleSecondary(9.sp),
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -148,7 +160,7 @@ private fun ElectricCard(electric: WidgetElectric?, modifier: GlanceModifier) {
 
 @GlanceComposable
 @Composable
-private fun ShowerCard(shower: WidgetShower?, modifier: GlanceModifier) {
+private fun ShowerCard(shower: WidgetShower?, compact: Boolean, modifier: GlanceModifier) {
     Column(
         modifier = modifier
             .background(ImageProvider(R.drawable.widget_card_bg))
@@ -171,11 +183,13 @@ private fun ShowerCard(shower: WidgetShower?, modifier: GlanceModifier) {
                     ),
                     maxLines = 1,
                 )
-                Text(
-                    text = showerDeviceArea(shower),
-                    style = textStyleSecondary(9.sp),
-                    maxLines = 1,
-                )
+                if (!compact) {
+                    Text(
+                        text = showerDeviceArea(shower),
+                        style = textStyleSecondary(9.sp),
+                        maxLines = 1,
+                    )
+                }
             }
             shower?.reserved == true -> {
                 LifeCardHeader(
@@ -193,11 +207,13 @@ private fun ShowerCard(shower: WidgetShower?, modifier: GlanceModifier) {
                     ),
                     maxLines = 1,
                 )
-                Text(
-                    text = showerDeviceArea(shower),
-                    style = textStyleSecondary(9.sp),
-                    maxLines = 1,
-                )
+                if (!compact) {
+                    Text(
+                        text = showerDeviceArea(shower),
+                        style = textStyleSecondary(9.sp),
+                        maxLines = 1,
+                    )
+                }
             }
             else -> {
                 LifeCardHeader(

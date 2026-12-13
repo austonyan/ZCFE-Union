@@ -876,7 +876,7 @@ fun ShowerScreen(
             if (shower.isBound()) {
                 PrismRefreshButton(
                     refreshing = refreshing,
-                    contentDescription = if (refreshing) "正在刷新洗浴" else "刷新洗浴",
+                    contentDescription = "刷新洗浴",
                     enabled = !loading,
                     onClick = { refresh() },
                 )

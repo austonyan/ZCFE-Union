@@ -29,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.union.campus.navigation.LocalScreenTitle
@@ -69,7 +71,13 @@ fun UnionScreenScaffold(
                 windowInsets = WindowInsets(0),
                 title = {
                     Column {
-                        Text(title, style = headlineStyle())
+                        Text(
+                            text = title,
+                            style = headlineStyle(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { heading() },
+                        )
                         if (!subtitle.isNullOrBlank()) {
                             Text(
                                 text = subtitle,
@@ -214,12 +222,15 @@ fun <T> StateContent(
                     Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
+                    // 鉴权失效且有「去登录」动作时，只保留登录这一个出口：不再显示
+                    // 重试按钮与路径 hint，避免把用户引导去反复重试注定失败的请求。
+                    val authOnly = current.isAuth && authAction != null
                     com.union.campus.ui.prism.PrismErrorState(
                         message = current.message,
-                        hint = if (current.isAuth) "登录入口：「我的 → 凭证中心」" else null,
+                        hint = if (current.isAuth && !authOnly) "登录入口：「我的 → 凭证中心」" else null,
                         // 调用方指定的重试标签要真正显示，否则各页写「重新加载」等文案全被吞掉。
                         retryText = retryText,
-                        onRetry = onRetry,
+                        onRetry = if (authOnly) null else onRetry,
                         action = if (current.isAuth) authAction else null,
                     )
                 }

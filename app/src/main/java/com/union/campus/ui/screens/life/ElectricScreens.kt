@@ -8,9 +8,12 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,8 +58,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -111,9 +114,13 @@ import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRecordEntry
 import com.union.campus.ui.prism.PrismRecordRow
 import com.union.campus.ui.prism.PrismRecordTable
+import com.union.campus.ui.prism.PrismPressScale
+import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.prismAnimateItem
+import com.union.campus.ui.prism.prismFocusRing
+import com.union.campus.ui.prism.prismPressScale
 import com.union.campus.ui.prism.prismRecordGroup
 import com.union.campus.ui.prism.prismRecordItems
 import com.union.campus.ui.prism.PrismRow
@@ -195,7 +202,6 @@ private fun TopUpDialog(
         title = "充值",
         body = "前往支付宝充值？",
         confirmText = "去充值",
-        dismissText = null,
         onConfirm = {
             onDismiss()
             openExternalLink(url, onFailure = { messenger.error("无法打开充值页面") })
@@ -219,16 +225,20 @@ fun WalletScreen(
     var orders by remember { mutableStateOf<List<ShowerOrder>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    // 钱包错误是否属于鉴权失效：只有鉴权时才提示「请登录大白U帮」，普通失败不误导。
+    var walletAuth by remember { mutableStateOf(false) }
     var topUpVisible by remember { mutableStateOf(false) }
 
     // 加载逻辑抽成可重入函数：首屏与错误态「重试」共用，重试时就地转圈重载。
     suspend fun loadWallet() {
         loading = true
         error = null
+        walletAuth = false
         try {
             wallet = shower.wallet()
             orders = shower.recentOrders(limit = 10)
         } catch (e: AppError) {
+            walletAuth = e is AppError.AuthExpired
             error = e.userMessage
         } catch (e: Exception) {
             error = "钱包加载失败：${e.userFacingMessage()}"
@@ -247,7 +257,16 @@ fun WalletScreen(
     UnionScreenScaffold(
         onBack = onBack,
         modifier = modifier,
-        actions = { PrismTextButton(onClick = onOpenBalanceLog) { Text("余额流水") } },
+        actions = {
+            // 与全应用同型的顶栏刷新：已有内容刷新只让按钮转，不整页骨架。
+            PrismRefreshButton(
+                refreshing = loading && wallet != null,
+                enabled = !loading,
+                contentDescription = "刷新钱包",
+                onClick = { launchUi { loadWallet() } },
+            )
+            PrismTextButton(onClick = onOpenBalanceLog) { Text("余额流水") }
+        },
     ) { padding ->
         Column(
             Modifier
@@ -258,7 +277,8 @@ fun WalletScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val phase: LifeContentPhase = when {
-                loading -> LifeContentPhase.Loading
+                // 只有首屏（还没有钱包内容）才整页骨架；已有内容刷新只转顶栏按钮。
+                loading && wallet == null -> LifeContentPhase.Loading
                 error != null -> LifeContentPhase.Error(error ?: "")
                 else -> LifeContentPhase.Ready
             }
@@ -280,7 +300,7 @@ fun WalletScreen(
                 LifeContentPhase.Loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4)
                 is LifeContentPhase.Error -> PrismErrorState(
                     message = phaseState.message,
-                    hint = "请登录大白U帮",
+                    hint = if (walletAuth) "请登录大白U帮" else null,
                     onRetry = { launchUi { loadWallet() } },
                 )
                 else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -346,6 +366,19 @@ private fun ShowerOrderRow(
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberPrismHaptics()
+    // 对齐规范行：内建单一 InteractionSource，按压/焦点/点击共享同一条交互流。
+    val interaction = remember { MutableInteractionSource() }
+    // 行圆角与 PrismRecordRow 的连接式分组一致（首尾大外角、中间内角），裁剪不改变视觉。
+    val outer = PrismShapeRole.GroupOuter.dp
+    val inner = PrismShapeRole.GroupInner.dp
+    val first = index <= 0
+    val last = index >= count - 1
+    val rowShape = RoundedCornerShape(
+        topStart = if (first) outer else inner,
+        topEnd = if (first) outer else inner,
+        bottomStart = if (last) outer else inner,
+        bottomEnd = if (last) outer else inner,
+    )
     PrismRecordRow(
         entry = PrismRecordEntry(
             title = order.time,
@@ -355,10 +388,19 @@ private fun ShowerOrderRow(
         leading = Icons.AutoMirrored.Rounded.ReceiptLong,
         index = index,
         count = count,
-        modifier = modifier.clickable(role = Role.Button, onClickLabel = "查看订单详情") {
-            haptics.tap()
-            onOpenOrder(order)
-        },
+        modifier = modifier
+            .prismPressScale(interaction, target = PrismPressScale.CardRow)
+            .clip(rowShape)
+            .prismFocusRing(interaction, rowShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClickLabel = "查看订单详情",
+            ) {
+                haptics.tap()
+                onOpenOrder(order)
+            },
     )
 }
 
@@ -499,8 +541,14 @@ private fun <T> ShowerRecordsScreen(
                 modifier = Modifier.fillMaxSize().prismRecordGroup(records.size, selectable = false),
             ) {
                 item {
+                    // 分页未到底时显示「已加载 N 条」，全部加载后才报总数；沿用现有分页状态，不新增取数。
+                    val countText = if (pager.isLast) {
+                        "${records.size} 条记录"
+                    } else {
+                        "已加载 ${records.size} 条记录"
+                    }
                     Text(
-                        "${records.size} 条记录",
+                        countText,
                         style = footnoteStyle(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 12.dp),
@@ -792,7 +840,7 @@ fun ElectricScreen(
                 // 保留内容时顶栏旋转与下拉指示器同步显示进度，首屏只显示骨架。
                 refreshing = loading && balance != null,
                 enabled = !loading,
-                contentDescription = "刷新",
+                contentDescription = "刷新电费",
                 onClick = { refresh() },
             )
             PrismIconButton(
@@ -961,24 +1009,17 @@ fun ElectricScreen(
                     // C07：保留内容型失败只走统一横幅，对象说明与更新时间分两行。
                     val balanceFailure = staleNote
                     if (balanceFailure != null) {
-                        Column(Modifier.fillMaxWidth()) {
-                            UiFailureBanner(
-                                failure = balanceFailure.copy(
-                                    message = listOf(balanceFailure.message, formatUpdatedAt(b.fetchedAt))
-                                        .filter { it.isNotBlank() }.joinToString("\n"),
-                                ),
-                                onRetry = { refresh() },
-                                onLogin = null,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            // 页面没有凭证入口：与 StateContent(authAction = null) 一样只给真实重试，
-                            // 不把刷新伪装成「去登录」；鉴权标题仍由 isAuth 保留。
-                            if (balanceFailure.isAuth) {
-                                PrismTextButton(onClick = { refresh() }, modifier = Modifier.align(Alignment.End)) {
-                                    Text("重试")
-                                }
-                            }
-                        }
+                        UiFailureBanner(
+                            failure = balanceFailure.copy(
+                                message = listOf(balanceFailure.message, formatUpdatedAt(b.fetchedAt))
+                                    .filter { it.isNotBlank() }.joinToString("\n"),
+                            ),
+                            onRetry = { refresh() },
+                            // 鉴权失效走横幅既有「去登录」动作，接到本页既有绑定入口；
+                            // 非鉴权失败保留横幅内置重试，不再额外叠一个右对齐「重试」按钮。
+                            onLogin = onOpenBind,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     } else {
                         Text(
                             text = formatUpdatedAt(b.fetchedAt),
@@ -1013,7 +1054,9 @@ fun ElectricScreen(
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 "单价 ¥${ElectricStats.formatMoney(price)}/度" +
-                                    (prediction?.let { " · 样本 ${it.range.start} 至 ${it.range.end}" } ?: " · 暂无预测"),
+                                    (prediction?.let {
+                                        " · 样本 ${TimeText.range(it.range.start.toString(), it.range.end.toString())}"
+                                    } ?: " · 暂无预测"),
                                 style = footnoteStyle(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1033,6 +1076,7 @@ fun ElectricScreen(
                                     selectedIndex = if (effectiveMetric == "cost") 1 else 0,
                                     onSelect = { index -> metric = if (index == 0) "use" else "cost" },
                                     modifier = Modifier.width(168.dp),
+                                    groupLabel = if (effectiveMetric == "cost") "本周费用" else "本周用量",
                                 )
                             }
                             Spacer(Modifier.height(6.dp))
@@ -1060,7 +1104,7 @@ fun ElectricScreen(
                                 )
                             }
                             Text(weekStats.compactCoverageText(), style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("${weekRange.start} 至 ${weekRange.end}", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(TimeText.range(weekRange.start.toString(), weekRange.end.toString()), style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (weekTotal != null && weekCost != null) {
                                 Spacer(Modifier.height(6.dp))
                                 Text(
@@ -1328,7 +1372,7 @@ fun UsageDetailScreen(
             }
             loadedWindow?.takeIf { loadedRange == range }?.let { window ->
                 Text(
-                    "${window.start} 至 ${window.end} · ${window.dayCount} 天 · 今日未结算",
+                    "${TimeText.range(window.start.toString(), window.end.toString())} · ${window.dayCount} 天 · 今日未结算",
                     style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -1391,23 +1435,17 @@ fun UsageDetailScreen(
 
                     // C07：标题由通用横幅生成，用量失败原因与成功更新时间分两行。
                     error?.let { failure ->
-                        Column(Modifier.fillMaxWidth()) {
-                            UiFailureBanner(
-                                failure = failure.copy(
-                                    message = listOf(failure.message, formatUpdatedAt(updatedAt))
-                                        .filter { it.isNotBlank() }.joinToString("\n"),
-                                ),
-                                onRetry = { refresh() },
-                                onLogin = null,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            // 无凭证回调时只提供重试，不为「去登录」接入错误目的地。
-                            if (failure.isAuth) {
-                                PrismTextButton(onClick = { refresh() }, modifier = Modifier.align(Alignment.End)) {
-                                    Text("重试")
-                                }
-                            }
-                        }
+                        UiFailureBanner(
+                            failure = failure.copy(
+                                message = listOf(failure.message, formatUpdatedAt(updatedAt))
+                                    .filter { it.isNotBlank() }.joinToString("\n"),
+                            ),
+                            onRetry = { refresh() },
+                            // 鉴权失效接到既有 onOpenBind（未接线时为空，横幅自然不给动作）；
+                            // 非鉴权失败保留横幅内置重试，不再额外叠右对齐「重试」。
+                            onLogin = onOpenBind,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
 
                     PrismCard(

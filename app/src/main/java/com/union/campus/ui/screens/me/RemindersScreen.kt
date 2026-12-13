@@ -129,16 +129,17 @@ fun RemindersCenterScreen(
         }
     }
 
-    val remindEnabled by settings.remindEnabled.collectAsState(initial = true)
-    val remindClass by settings.remindClass.collectAsState(initial = true)
-    val remindExam by settings.remindExam.collectAsState(initial = true)
-    val remindAcademicProgress by settings.remindAcademicProgress.collectAsState(initial = true)
-    val remindLowElectric by settings.remindLowElectric.collectAsState(initial = true)
-    val remindEvaluation by settings.remindEvaluation.collectAsState(initial = true)
-    val remindXxt by settings.remindXxtHomework.collectAsState(initial = true)
-    val remindXxtNotice by settings.remindXxtNotice.collectAsState(initial = true)
-    val remindShowerQueue by settings.remindShowerQueue.collectAsState(initial = true)
-    val classLead by settings.remindClassLead.collectAsState(initial = 10)
+    // 首帧不让默认值冒充真实偏好：值未就绪前对应开关禁用，避免用假值误操作。
+    val remindEnabled: Boolean? by settings.remindEnabled.collectAsState(initial = null)
+    val remindClass: Boolean? by settings.remindClass.collectAsState(initial = null)
+    val remindExam: Boolean? by settings.remindExam.collectAsState(initial = null)
+    val remindAcademicProgress: Boolean? by settings.remindAcademicProgress.collectAsState(initial = null)
+    val remindLowElectric: Boolean? by settings.remindLowElectric.collectAsState(initial = null)
+    val remindEvaluation: Boolean? by settings.remindEvaluation.collectAsState(initial = null)
+    val remindXxt: Boolean? by settings.remindXxtHomework.collectAsState(initial = null)
+    val remindXxtNotice: Boolean? by settings.remindXxtNotice.collectAsState(initial = null)
+    val remindShowerQueue: Boolean? by settings.remindShowerQueue.collectAsState(initial = null)
+    val classLead: Int? by settings.remindClassLead.collectAsState(initial = null)
     val lowElectric by settings.lowElectricSettings.collectAsState(initial = null)
     val lowByDays = lowElectric?.mode == LowElectricMode.DAYS
     val lowUnit = if (lowByDays) "天" else "度"
@@ -169,9 +170,9 @@ fun RemindersCenterScreen(
     val blockedTitle = when (delivery) {
         UnionNotifications.DeliveryStatus.Allowed -> null
         UnionNotifications.DeliveryStatus.PermissionMissing ->
-            if (remindEnabled) "提醒已开启，但通知未授权" else "通知未授权"
+            if (remindEnabled == true) "提醒已开启，但通知未授权" else "通知未授权"
         UnionNotifications.DeliveryStatus.AppDisabled ->
-            if (remindEnabled) "提醒已开启，但系统通知已关闭" else "系统通知已关闭"
+            if (remindEnabled == true) "提醒已开启，但系统通知已关闭" else "系统通知已关闭"
         UnionNotifications.DeliveryStatus.ChannelBlocked -> "「校园提醒」渠道已关闭"
     }
     val blockedBody = when (delivery) {
@@ -250,7 +251,8 @@ fun RemindersCenterScreen(
                         title = "总开关",
                         subtitle = "控制下方各项提醒",
                         leading = { IconBadge(Icons.Outlined.Notifications) },
-                        checked = remindEnabled,
+                        checked = remindEnabled ?: true,
+                        enabled = remindEnabled != null,
                         onCheckedChange = { on ->
                             // 先申请系统通知权限，再在持久化成功后给出提示。
                             if (on) requestNotifications()
@@ -283,13 +285,13 @@ fun RemindersCenterScreen(
                         title = "上课提醒",
                         subtitle = "系统通知和课前横幅",
                         leading = { IconBadge(Icons.Outlined.Schedule) },
-                        checked = remindClass,
-                        enabled = remindEnabled,
+                        checked = remindClass ?: true,
+                        enabled = remindEnabled == true,
                         inlineAction = {
-                            PrismInlineActionReveal(visible = remindClass) {
+                            PrismInlineActionReveal(visible = remindClass == true) {
                                 PrismValueChip(
-                                    text = "$classLead 分钟",
-                                    enabled = remindEnabled,
+                                    text = "${classLead ?: 10} 分钟",
+                                    enabled = remindEnabled == true,
                                     // 数值胶囊会独立聚焦：声明用途，读屏才知道改的是哪一项。
                                     purpose = "课前提醒时间",
                                     onClick = { classLeadSheet = true },
@@ -305,8 +307,8 @@ fun RemindersCenterScreen(
                         title = "考试提醒",
                         subtitle = "系统通知和今天待办",
                         leading = { IconBadge(Icons.Outlined.Grade) },
-                        checked = remindExam,
-                        enabled = remindEnabled,
+                        checked = remindExam ?: true,
+                        enabled = remindEnabled == true,
                         onCheckedChange = { on ->
                             set { settings.setRemindExam(on) }
                             // 与上课提醒一致：开启即补系统通知权限，否则“系统通知”实际送达不了。
@@ -317,16 +319,16 @@ fun RemindersCenterScreen(
                         title = "学业进展",
                         subtitle = "仅今天待办",
                         leading = { IconBadge(Icons.Outlined.School) },
-                        checked = remindAcademicProgress,
-                        enabled = remindEnabled,
+                        checked = remindAcademicProgress ?: true,
+                        enabled = remindEnabled == true,
                         onCheckedChange = { on -> set { settings.setRemindAcademicProgress(on) } },
                     )
                     PrismToggleRow(
                         title = "评教待办",
                         subtitle = "仅今天待办",
                         leading = { IconBadge(Icons.Outlined.RateReview) },
-                        checked = remindEvaluation,
-                        enabled = remindEnabled,
+                        checked = remindEvaluation ?: true,
+                        enabled = remindEnabled == true,
                         onCheckedChange = { on -> set { settings.setRemindEvaluation(on) } },
                     )
                 }
@@ -345,11 +347,11 @@ fun RemindersCenterScreen(
                             title = "低电量提醒",
                             subtitle = "系统通知和今天待办",
                             leading = { IconBadge(Icons.Outlined.Bolt) },
-                            checked = remindLowElectric,
-                            enabled = remindEnabled,
+                            checked = remindLowElectric ?: true,
+                            enabled = remindEnabled == true,
                             onCheckedChange = { on -> set { settings.setRemindLowElectric(on) } },
                         )
-                        if (remindLowElectric && lowThreshold != null) {
+                        if (remindLowElectric == true && lowThreshold != null) {
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = PrismSpace.RowHorizontal).padding(bottom = 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -365,11 +367,12 @@ fun RemindersCenterScreen(
                                         }
                                     },
                                     modifier = Modifier.weight(1f),
-                                    enabled = remindEnabled,
+                                    enabled = remindEnabled == true,
+                                    groupLabel = "低电量提醒",
                                 )
                                 PrismValueChip(
                                     text = "$lowThreshold $lowUnit",
-                                    enabled = remindEnabled,
+                                    enabled = remindEnabled == true,
                                     purpose = if (lowByDays) "预计可用天数阈值" else "低电量阈值",
                                     onClick = { thresholdSheet = true },
                                 )
@@ -380,8 +383,8 @@ fun RemindersCenterScreen(
                         title = "洗浴排队",
                         subtitle = "系统通知和页内到号提示",
                         leading = { IconBadge(Icons.Outlined.Shower) },
-                        checked = remindShowerQueue,
-                        enabled = remindEnabled,
+                        checked = remindShowerQueue ?: true,
+                        enabled = remindEnabled == true,
                         onCheckedChange = { on -> set { settings.setRemindShowerQueue(on) } },
                     )
                 }
@@ -393,16 +396,16 @@ fun RemindersCenterScreen(
                         title = "学习通作业",
                         subtitle = "系统通知和今天待办",
                         leading = { IconBadge(Icons.AutoMirrored.Outlined.Assignment) },
-                        checked = remindXxt,
-                        enabled = remindEnabled,
+                        checked = remindXxt ?: true,
+                        enabled = remindEnabled == true,
                         onCheckedChange = { on -> set { changeReminder(on) { settings.setRemindXxtHomework(on) } } },
                     )
                     PrismToggleRow(
                         title = "学习通通知",
                         subtitle = "系统通知 · 新未读消息",
                         leading = { IconBadge(Icons.Outlined.Notifications) },
-                        checked = remindXxtNotice,
-                        enabled = remindEnabled,
+                        checked = remindXxtNotice ?: true,
+                        enabled = remindEnabled == true,
                         onCheckedChange = { on -> set { changeReminder(on) { settings.setRemindXxtNotice(on) } } },
                     )
                 }
@@ -443,7 +446,7 @@ fun RemindersCenterScreen(
         subtitle = "上课前多少分钟发出提醒（1–60 分钟）",
         unit = "分钟",
         range = 1..60,
-        value = classLead,
+        value = classLead ?: 10,
         onConfirm = { minutes ->
             classLeadSheet = false
             set("上课提醒已设为课前 $minutes 分钟") { settings.setRemindClassLead(minutes) }

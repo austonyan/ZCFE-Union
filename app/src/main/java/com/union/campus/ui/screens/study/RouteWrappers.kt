@@ -48,10 +48,13 @@ fun ExamsRoute(
         loading = exams.isEmpty()
         refreshing = exams.isNotEmpty()
         error = null
+        // 每次加载先复位登录失效标记：只有本次请求确实鉴权失败才置真，普通断网不误报登录失效。
+        isAuth = false
         launchUi {
             try {
                 if (!jw.isBound()) {
                     error = "登录教务后查看考试安排"
+                    isAuth = false
                 } else {
                     val sem = jw.currentSemesterDm()
                     exams = jw.exams(sem, force).exams
@@ -62,8 +65,10 @@ fun ExamsRoute(
                 isAuth = true
             } catch (e: AppError) {
                 error = e.userMessage
+                isAuth = false
             } catch (e: Exception) {
                 error = "考试信息加载失败：${e.userFacingMessage()}"
+                isAuth = false
             }
             loading = false
             refreshing = false

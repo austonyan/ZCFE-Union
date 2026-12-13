@@ -92,6 +92,8 @@ fun AcademicsScreen(
     // 首次加载完成标记：此前学期名留空，不用「当前学期」冒充已算出的结果。
     var loaded by remember { mutableStateOf(false) }
     var notices by remember { mutableStateOf<List<JwNotice>>(emptyList()) }
+    // 最近一次通知拉取的失败原因：刷新失败时透传其可读文案，避免一律「请稍后重试」。
+    var noticesError by remember { mutableStateOf<Throwable?>(null) }
     // 学习通行只读本地缓存：未绑定或还没同步过时给登录提示，不触发网络。
     var homeworkHint by remember { mutableStateOf(HOMEWORK_UNBOUND_SUMMARY) }
     // 顶栏刷新与下拉刷新共用同一个标记：下拉指示器与顶栏旋转同步显示进度。
@@ -115,8 +117,14 @@ fun AcademicsScreen(
             } ?: 0
         if (jw.isBound()) {
             runCatching { jw.notices(forceRefresh = forceRefresh) }.fold(
-                onSuccess = { notices = it.take(3) },
-                onFailure = { ok = false },
+                onSuccess = {
+                    notices = it.take(3)
+                    noticesError = null
+                },
+                onFailure = { e ->
+                    ok = false
+                    noticesError = e
+                },
             )
         }
         homeworkHint = runCatching { homeworkSubtitle() }.getOrDefault(HOMEWORK_UNBOUND_SUMMARY)
@@ -139,7 +147,11 @@ fun AcademicsScreen(
                 if (load(forceRefresh = true)) {
                     messenger.success("已刷新")
                 } else {
-                    messenger.error("刷新失败：请稍后重试")
+                    // 透传通知拉取失败的可读原因；无异常对象时退回原兜底文案。
+                    val detail = noticesError?.userFacingMessage()
+                    messenger.error(
+                        if (detail.isNullOrBlank()) "刷新失败：请稍后重试" else "刷新失败：$detail",
+                    )
                 }
             } catch (e: Exception) {
                 messenger.error("刷新失败：${e.userFacingMessage()}")

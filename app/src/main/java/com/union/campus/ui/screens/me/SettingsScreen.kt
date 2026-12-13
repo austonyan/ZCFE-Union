@@ -81,15 +81,17 @@ fun SettingsScreen(
 ) {
     val settings = ServiceLocator.settings
     val motion = rememberPrismMotion()
-    val themeMode by settings.themeMode.collectAsState(initial = "system")
-    val dynamicColor by settings.dynamicColor.collectAsState(initial = false)
-    val themeColorPreset by settings.themeColorPreset.collectAsState(initial = "teal")
+    // 首帧不让预设默认值冒充真实偏好：未就绪前主题控件禁用，避免用假值误操作。
+    val themeMode: String? by settings.themeMode.collectAsState(initial = null)
+    val dynamicColor: Boolean? by settings.dynamicColor.collectAsState(initial = null)
+    val themeColorPreset: String? by settings.themeColorPreset.collectAsState(initial = null)
+    val themeReady = themeMode != null && dynamicColor != null && themeColorPreset != null
     val supportsDynamicColor =
         android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
     val resolvedTheme = ThemePreferences.resolve(
         rawMode = themeMode,
         rawPresetId = themeColorPreset,
-        requestedDynamicColor = dynamicColor,
+        requestedDynamicColor = dynamicColor ?: false,
         supportsDynamicColor = supportsDynamicColor,
         systemDark = LocalPrismDark.current,
     )
@@ -133,6 +135,8 @@ fun SettingsScreen(
                                 }
                                 launchUi { settings.setThemeMode(mode) }
                             },
+                            enabled = themeReady,
+                            groupLabel = "主题模式",
                         )
                         Spacer(Modifier.height(14.dp))
                         Text(
@@ -148,6 +152,8 @@ fun SettingsScreen(
                                 onSelect = { index ->
                                     launchUi { settings.setDynamicColor(index == 1) }
                                 },
+                                enabled = themeReady,
+                                groupLabel = "色彩来源",
                             )
                         } else {
                             Text(

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -327,10 +328,12 @@ fun LoginAcademicScreen(
                                 label = "captcha-image",
                             ) { bmp ->
                                 if (bmp != null) {
+                                    // 图片按容器宽度铺满、固定 48dp 高；ContentScale 默认 Fit 保持比例并在盒内居中。
+                                    // 容器尺寸由上层传入的 imageModifier 决定（横排 weight(1f) 且 120dp 上限 / 堆叠整宽）。
                                     Image(
                                         bitmap = bmp.asImageBitmap(),
                                         contentDescription = "图形验证码",
-                                        modifier = Modifier.height(48.dp).width(120.dp),
+                                        modifier = Modifier.fillMaxWidth().height(48.dp),
                                     )
                                 } else {
                                     PrismAnimatedText(
@@ -364,7 +367,7 @@ fun LoginAcademicScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                captchaImage(Modifier.weight(1f))
+                                captchaImage(Modifier.weight(1f).widthIn(max = 120.dp))
                                 refreshButton(Modifier)
                             }
                         }

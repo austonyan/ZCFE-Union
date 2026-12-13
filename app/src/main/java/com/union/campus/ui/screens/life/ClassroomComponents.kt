@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,8 +45,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -178,6 +182,7 @@ internal fun SectionNumbersHeader(modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
+            .clearAndSetSemantics {}
             .padding(horizontal = 32.dp, vertical = 4.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
@@ -337,33 +342,62 @@ private fun ClassroomRow(
             }
         }
     } else {
-        Row(
+        // 窄屏（可用宽 < 300dp）时把节次方块组移到教室名下一行，避免名称被方块挤成两行；
+        // 方块组仍是同一个 SectionCells 容器，命中区与横向映射原样保留。
+        BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 56.dp)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    room.name,
-                    style = bodyStyle(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    seatText(room),
-                    style = caption2Style(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            if (maxWidth >= 300.dp) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            room.name,
+                            style = bodyStyle(),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            seatText(room),
+                            style = caption2Style(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    SectionCells(
+                        sections = room.sections,
+                        mySections = mySections,
+                        onCellClick = onCellClick,
+                    )
+                }
+            } else {
+                Column(Modifier.fillMaxWidth()) {
+                    Text(
+                        room.name,
+                        style = bodyStyle(),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        seatText(room),
+                        style = caption2Style(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SectionCells(
+                        sections = room.sections,
+                        mySections = mySections,
+                        onCellClick = onCellClick,
+                    )
+                }
             }
-            Spacer(Modifier.width(12.dp))
-            SectionCells(
-                sections = room.sections,
-                mySections = mySections,
-                onCellClick = onCellClick,
-            )
         }
     }
 }
@@ -585,7 +619,14 @@ internal fun AllFreeCard(
 
 @Composable
 internal fun ClassroomSkeleton() {
-    Column(Modifier.fillMaxWidth()) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                contentDescription = "教室列表正在加载"
+                progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+            },
+    ) {
         SectionNumbersHeader()
         repeat(3) {
             Row(

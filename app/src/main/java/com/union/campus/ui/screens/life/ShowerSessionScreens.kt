@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.StopCircle
@@ -46,6 +47,7 @@ import com.union.campus.ui.prism.PrismSwitch
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.pageTitleStyle
+import com.union.campus.ui.prism.prismFocusRing
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
@@ -404,6 +406,9 @@ fun ShowerSessionScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        // 与 PrismToggleRow 同款：焦点轮廓放在 toggleable 之前、6dp 圆角，
+                        // 复用同一 InteractionSource，不新增第二个焦点目标。
+                        .prismFocusRing(screenOnInteraction, RoundedCornerShape(6.dp))
                         .toggleable(
                             value = keepScreenOn,
                             role = Role.Switch,

@@ -15,15 +15,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shower
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +44,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,6 +59,7 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCheckMark
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismLoadingIndicator
+import com.union.campus.ui.prism.PrismPressScale
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismValueChip
@@ -60,6 +70,8 @@ import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.pageTitleStyle
+import com.union.campus.ui.prism.prismFocusRing
+import com.union.campus.ui.prism.prismPressScale
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.surfaceColorOf
@@ -232,7 +244,7 @@ internal fun ShowerLocationSheet(
                             // 加载中显示骨架/加载文案，不把"还没回来"误报成"暂无可选项"。
                             if (loading) LocationLoading() else LocationEmpty()
                         } else {
-                            PrismGroupedList {
+                            PrismGroupedList(Modifier.selectableGroup()) {
                                 areas.forEach { area ->
                                     LocationOption(
                                         title = areaLabel(area),
@@ -266,7 +278,7 @@ private fun LocationOptionList(
         }
         return
     }
-    PrismGroupedList {
+    PrismGroupedList(Modifier.selectableGroup()) {
         options.forEach { (id, title) ->
             LocationOption(
                 title = title,
@@ -316,16 +328,35 @@ private fun LocationOption(
     subtitle: String? = null,
     onClick: () -> Unit,
 ) {
+    // 对齐 RecordTable 规范模式：行用单选语义（Role.RadioButton），外层列表已带 selectableGroup；
+    // 勾选图标对读屏隐藏，避免与行标题重复朗读；视觉仍是「未选箭头 / 选中对勾」。
+    val interaction = remember { MutableInteractionSource() }
     PrismRow(
         title = title,
         subtitle = subtitle,
-        onClick = onClick,
+        modifier = Modifier
+            .prismPressScale(interaction, target = PrismPressScale.CardRow)
+            .prismFocusRing(interaction, RoundedCornerShape(6.dp))
+            .selectable(
+                selected = selected,
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.RadioButton,
+                onClick = onClick,
+            ),
         trailing = if (selected) {
             {
-                PrismCheckMark(checked = true)
+                PrismCheckMark(checked = true, modifier = Modifier.clearAndSetSemantics {})
             }
         } else {
-            null
+            {
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         },
     )
 }

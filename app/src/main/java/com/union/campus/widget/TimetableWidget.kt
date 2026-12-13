@@ -96,7 +96,7 @@ private fun TimetableRoot(snapshot: WidgetSnapshot, size: DpSize, context: Conte
                     modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
                 ) {
                     shown.forEachIndexed { index, course ->
-                        CourseRow(course = course, accentIndex = index)
+                        CourseRow(course = course)
                         if (index != shown.lastIndex || courses.reservesTomorrowRow(maxRows)) {
                             Spacer(modifier = GlanceModifier.height(4.dp))
                         }
@@ -157,7 +157,7 @@ private fun TimetableHeader(day: Int, weekText: String, overflow: Int) {
  */
 @GlanceComposable
 @Composable
-private fun CourseRow(course: WidgetCourse, accentIndex: Int) {
+private fun CourseRow(course: WidgetCourse) {
     Row(
         modifier = GlanceModifier
             .fillMaxWidth()
@@ -181,7 +181,7 @@ private fun CourseRow(course: WidgetCourse, accentIndex: Int) {
             modifier = GlanceModifier
                 .width(3.dp)
                 .height(24.dp)
-                .background(ImageProvider(accentBarOf(accentIndex))),
+                .background(ImageProvider(accentBarOf(course.name))),
         ) { }
         Spacer(modifier = GlanceModifier.width(6.dp))
         Column(modifier = GlanceModifier.defaultWeight()) {

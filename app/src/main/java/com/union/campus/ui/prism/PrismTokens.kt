@@ -157,9 +157,9 @@ fun caption1Style(): TextStyle = PrismType.Caption
 @Composable
 fun buttonLabelStyle(): TextStyle = PrismType.ButtonLabel
 
-/** 底部导航栏标签（10/12 w600）：比 caption1 再小一档，5 个 tab 才能并排放下。 */
+/** 底部导航栏标签（11/14 w600）：Caption2 规格，比 caption1 再小一档，5 个 tab 才能并排放下。 */
 @Composable
-fun dockLabelStyle(): TextStyle = PrismType.Caption.copy(fontSize = 10.sp, lineHeight = 12.sp)
+fun dockLabelStyle(): TextStyle = PrismType.Caption.copy(fontSize = 11.sp, lineHeight = 14.sp)
 
 /** 最小注记（11/14 w500），不再出现 8/9sp。 */
 @Composable

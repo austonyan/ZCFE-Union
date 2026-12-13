@@ -16,8 +16,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
@@ -40,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -50,6 +54,7 @@ import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCheckMark
 import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismPressScale
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismSnapSheet
@@ -60,6 +65,7 @@ import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
+import com.union.campus.ui.prism.prismFocusRing
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.prismPressScale
@@ -409,39 +415,36 @@ internal fun BuildingFilterSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(BuildingFilterTitle, style = pageTitleStyle())
-            PrismGroupedList {
-                PrismRow(
+            PrismGroupedList(Modifier.selectableGroup()) {
+                BuildingSelectRow(
                     title = "全部教学楼",
+                    selected = selectedId.isBlank(),
                     onClick = {
                         onSelect("")
                         onDismiss()
                     },
-                    trailing = if (selectedId.isBlank()) {
-                        { PrismCheckMark(checked = true) }
-                    } else {
-                        null
-                    },
                 )
             }
             if (current != null) {
-                PrismGroupedList {
-                    PrismRow(
+                PrismGroupedList(Modifier.selectableGroup()) {
+                    BuildingSelectRow(
                         title = current.name,
                         subtitle = current.campus.takeIf { it.isNotBlank() },
+                        selected = true,
                         onClick = {
                             onSelect(current.dm)
                             onDismiss()
                         },
-                        trailing = { PrismCheckMark(checked = true) },
                     )
                 }
             }
             rest.groupBy { it.campus.ifBlank { "其他校区" } }.forEach { (campus, list) ->
                 SectionHeader(campus)
-                PrismGroupedList {
+                PrismGroupedList(Modifier.selectableGroup()) {
                     list.forEach { building ->
-                        PrismRow(
+                        BuildingSelectRow(
                             title = building.name,
+                            selected = false,
                             onClick = {
                                 onSelect(building.dm)
                                 onDismiss()
@@ -452,6 +455,52 @@ internal fun BuildingFilterSheet(
             }
         }
     }
+}
+
+/**
+ * 教学楼单选项行：对齐 RecordTable 规范模式——行带单选择义（Role.RadioButton），
+ * 外层 PrismGroupedList 已补 selectableGroup；勾选图标对读屏隐藏以免重复朗读，
+ * 视觉仍是原来的「未选箭头 / 选中对勾」，点选即生效并关闭面板（由 onClick 承担）。
+ */
+@Composable
+private fun BuildingSelectRow(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    subtitle: String? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val haptics = rememberPrismHaptics()
+    PrismRow(
+        title = title,
+        subtitle = subtitle,
+        modifier = Modifier
+            .prismPressScale(interaction, target = PrismPressScale.CardRow)
+            .prismFocusRing(interaction, RoundedCornerShape(6.dp))
+            .selectable(
+                selected = selected,
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.RadioButton,
+                onClick = {
+                    haptics.select()
+                    onClick()
+                },
+            ),
+        trailing = if (selected) {
+            { PrismCheckMark(checked = true, modifier = Modifier.clearAndSetSemantics {}) }
+        } else {
+            // 与 PrismRow(onClick=…) 默认的右侧箭头保持一致；只有选中态换成勾选图标。
+            {
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        },
+    )
 }
 
 private const val SectionFilterTitle = "选择节次"

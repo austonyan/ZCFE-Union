@@ -55,6 +55,7 @@ import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismRefreshButton
+import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.SnapSheetDefaults
@@ -294,18 +295,24 @@ fun FreeClassroomsScreen(
         onBack = onBack,
         modifier = modifier,
         actions = {
-            PrismRefreshButton(
-                refreshing = refreshing,
-                contentDescription = "刷新空闲教室",
-                enabled = !buildingsLoading && !loading,
-                onClick = refreshAll,
-            )
+            // 未绑定教务时隐藏刷新动作（对齐洗浴页 isBound 门控）：没有数据源可刷新。
+            if (jw.isBound()) {
+                PrismRefreshButton(
+                    refreshing = refreshing,
+                    contentDescription = "刷新空闲教室",
+                    enabled = !buildingsLoading && !loading,
+                    onClick = refreshAll,
+                )
+            }
         },
     ) { padding ->
+        PrismRefreshContainer(
+            refreshing = refreshing,
+            onRefresh = refreshAll,
+            modifier = Modifier.padding(padding),
+        ) {
         Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding),
+            Modifier.fillMaxSize(),
         ) {
             // 日期单独一行；节次与楼栋成组，给长名称和清除按钮留出空间。
             Column(
@@ -544,6 +551,7 @@ fun FreeClassroomsScreen(
                     }
                 }
             }
+        }
         }
     }
 

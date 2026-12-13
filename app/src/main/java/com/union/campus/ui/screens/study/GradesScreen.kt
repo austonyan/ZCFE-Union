@@ -85,6 +85,7 @@ import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismRecordEntry
 import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRefreshButton
+import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismSegmented
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismSnapSheet
@@ -334,10 +335,14 @@ fun GradesScreen(
             )
         },
     ) { padding ->
+        PrismRefreshContainer(
+            refreshing = refreshing,
+            onRefresh = { refresh() },
+            modifier = Modifier.padding(padding),
+        ) {
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = PrismSpace.Bottom),
             verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
@@ -413,6 +418,7 @@ fun GradesScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -508,6 +514,7 @@ private fun SemesterRow(
             options = listOf("有效成绩", "原始成绩"),
             selectedIndex = if (effective) 0 else 1,
             onSelect = { index -> if ((index == 0) != effective) onToggleMode() },
+            groupLabel = "成绩口径",
         )
     }
 }

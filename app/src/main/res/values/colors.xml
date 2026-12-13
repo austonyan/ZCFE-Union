@@ -5,13 +5,15 @@
     <!-- 品牌启动页底色：与 launcher 图标底色一致，冷启动时系统启动画面和 Compose 首帧共用 -->
     <color name="splash_background">#0B4F52</color>
 
-    <!-- 窗口底色：与 Compose 默认 teal 预设的 Page 背景一致（深色值在 values-night） -->
-    <color name="window_background">#E1EAEA</color>
+    <!-- 窗口底色：与 Compose 默认 teal 预设的 Page 背景一致（= 浅色 surfaceContainerHigh，#E3EAE6；深色值在 values-night） -->
+    <color name="window_background">#E3EAE6</color>
 
     <!-- 桌面小组件（teal 语义色，浅色份；深色值在 values-night）：
-         取值与 ui/theme/Color.kt 的 teal 预设一一对应，保证桌面与 App 内观感一致 -->
+         widget_card_bg 对齐 teal 预设 surfaceContainerHigh（#E3EAE6）；
+         widget_low_chip_bg 对齐 errorContainer（#F9DEDC）；
+         widget_surface_bg 为根底，取与预设接近但未逐一对应角色的浅色值，保持原值。 -->
     <color name="widget_surface_bg">#F2FBFB</color>
-    <color name="widget_card_bg">#E1EAEA</color>
+    <color name="widget_card_bg">#E3EAE6</color>
     <color name="widget_low_chip_bg">#F9DEDC</color>
     <!-- 课表小组件「正在上」高亮底：primary 12% 透明叠加，深色值在 values-night -->
     <color name="widget_course_current_bg">#1F0B4F52</color>

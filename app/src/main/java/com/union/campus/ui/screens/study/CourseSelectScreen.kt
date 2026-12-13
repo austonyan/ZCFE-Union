@@ -55,6 +55,7 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismRefreshButton
+import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismTextButton
@@ -160,10 +161,14 @@ fun CourseSelectScreen(
             )
         },
     ) { padding ->
+        PrismRefreshContainer(
+            refreshing = refreshing,
+            onRefresh = { load(forceRefresh = true) },
+            modifier = Modifier.padding(padding),
+        ) {
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -194,6 +199,16 @@ fun CourseSelectScreen(
                     if (keyword.isNotEmpty()) {
                         Text(
                             text = "匹配 ${visibleCourses.size} 门 · 共 ${list.size} 门",
+                            style = footnoteStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    // 已选课程被搜索结果过滤掉时，在计数行下补一行提示：清除搜索即自动消失（纯派生，不新增状态）。
+                    val selectedHidden = selectedCourse != null &&
+                        visibleCourses.none { it.id == selectedCourse.id }
+                    if (selectedHidden) {
+                        Text(
+                            text = "已选：${selectedCourse!!.name}（不在当前搜索结果中）",
                             style = footnoteStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -248,6 +263,7 @@ fun CourseSelectScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
+        }
         }
     }
 }

@@ -157,6 +157,12 @@ fun ElectricBarChart(
                     )
                 }
             }
+            // S7：图表支持点按/横向拖动查看某天，给一句常驻脚注提示（不挤占上方峰值行）。
+            Text(
+                "点按或拖动柱子查看某天",
+                style = footnoteStyle(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Spacer(Modifier.height(6.dp))
             Box(Modifier.fillMaxWidth().height(180.dp)) {
                 Canvas(Modifier.fillMaxSize()) {

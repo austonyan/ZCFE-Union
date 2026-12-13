@@ -78,10 +78,11 @@ fun PrivacyScreen(
     val messenger = LocalPrismMessenger.current
     val scope = rememberCoroutineScope()
 
-    val biometric by settings.biometricUnlock.collectAsState(initial = false)
-    val autoLock by settings.autoLock.collectAsState(initial = true)
-    val autoLockMinutes by settings.autoLockMinutes.collectAsState(initial = 5)
-    val screenshotBlock by settings.screenshotBlock.collectAsState(initial = false)
+    // 首帧不让默认值冒充真实设置：值未就绪前对应行禁用，避免用假值误操作。
+    val biometric: Boolean? by settings.biometricUnlock.collectAsState(initial = null)
+    val autoLock: Boolean? by settings.autoLock.collectAsState(initial = null)
+    val autoLockMinutes: Int? by settings.autoLockMinutes.collectAsState(initial = null)
+    val screenshotBlock: Boolean? by settings.screenshotBlock.collectAsState(initial = null)
 
     var confirmWipe by remember { mutableStateOf(false) }
     var confirmClearCache by remember { mutableStateOf(false) }
@@ -153,8 +154,8 @@ fun PrivacyScreen(
                 PrismToggleRow(
                     title = "生物识别解锁",
                     leading = { IconBadge(Icons.Outlined.Fingerprint) },
-                    checked = biometric,
-                    enabled = !biometricBusy,
+                    checked = biometric ?: false,
+                    enabled = biometric != null && !biometricBusy,
                     onCheckedChange = { on ->
                         if (biometricBusy) return@PrismToggleRow
                         biometricBusy = true
@@ -177,15 +178,15 @@ fun PrivacyScreen(
                 )
                 PrismToggleRow(
                     title = "自动锁定",
-                    subtitle = if (!biometric) "需先开启生物识别解锁" else null,
+                    subtitle = if (biometric == false) "需先开启生物识别解锁" else null,
                     leading = { IconBadge(Icons.Outlined.LockClock) },
-                    checked = autoLock,
-                    enabled = biometric,
+                    checked = autoLock ?: true,
+                    enabled = biometric == true,
                     inlineAction = {
-                        PrismInlineActionReveal(visible = biometric && autoLock) {
+                        PrismInlineActionReveal(visible = biometric == true && autoLock == true) {
                             PrismValueChip(
-                                text = "$autoLockMinutes 分钟",
-                                enabled = biometric,
+                                text = "${autoLockMinutes ?: 5} 分钟",
+                                enabled = biometric == true,
                                 // 数值胶囊会独立聚焦：声明用途，读屏才知道改的是哪一项。
                                 purpose = "自动锁定延迟",
                                 onClick = { autoLockSheet = true },
@@ -199,7 +200,8 @@ fun PrivacyScreen(
                 PrismToggleRow(
                     title = "防截屏",
                     leading = { IconBadge(Icons.Outlined.ScreenshotMonitor) },
-                    checked = screenshotBlock,
+                    checked = screenshotBlock ?: false,
+                    enabled = screenshotBlock != null,
                     onCheckedChange = { on ->
                         launchUi { settings.setScreenshotBlock(on) }
                     },
@@ -272,7 +274,7 @@ fun PrivacyScreen(
         subtitle = "离开超过所选时长后，再次进入需验证（1–60 分钟）",
         unit = "分钟",
         range = 1..60,
-        value = autoLockMinutes,
+        value = autoLockMinutes ?: 5,
         onConfirm = { minutes ->
             autoLockSheet = false
             // 成功提示放到持久化成功之后：写入失败时不再先报成功再报错。

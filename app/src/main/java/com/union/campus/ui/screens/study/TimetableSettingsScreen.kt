@@ -36,11 +36,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.BuildingGroup
@@ -48,6 +50,7 @@ import com.union.campus.domain.MorningSlot
 import com.union.campus.domain.Semester
 import com.union.campus.domain.TimetableSchedule
 import com.union.campus.domain.TimetableScheduleConfig
+import com.union.campus.ui.common.GoLoginButton
 import com.union.campus.ui.common.TimetableSchedulePicker
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
@@ -70,10 +73,14 @@ import com.union.campus.ui.prism.subheadlineStyle
 fun TimetableSettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    // 学期列表未绑定时卡片内的「去登录」动作；默认空实现，既有调用点无需改动。
+    onOpenCredentials: () -> Unit = {},
 ) {
     val settings = ServiceLocator.settings
     val jw = ServiceLocator.jwRepository
     val motion = rememberPrismMotion()
+    // 节次圆徽标按固定网格惯例锁定字号：除以实际 fontScale，24dp 圆域与布局不变。
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(0.01f)
     val savedSemesterDm by settings.timetableSemesterDm.collectAsState(initial = "")
     // 学期列表单独维护加载状态：加载异常不再被转成空列表，失败保留旧列表并可重试。
     var semesterListState by remember { mutableStateOf<SemesterListState>(SemesterListState.Loading) }
@@ -102,13 +109,17 @@ fun TimetableSettingsScreen(
     // 内容也要随状态保留快照：退场卡不能再读取最新状态，否则新旧两层会一起瞬切。
     val semesterCardContent = when {
         semesterListState is SemesterListState.Loading -> SemesterCardContent.Loading
-        semesters.isEmpty() -> SemesterCardContent.Empty(
-            if ((semesterListState as? SemesterListState.Ready)?.bound == false) {
-                "登录教务后选择学期。当前：$activeSemesterLabel。"
-            } else {
-                "暂未获取到学期列表。当前：$activeSemesterLabel。"
-            },
-        )
+        semesters.isEmpty() -> {
+            val unbound = (semesterListState as? SemesterListState.Ready)?.bound == false
+            SemesterCardContent.Empty(
+                if (unbound) {
+                    "登录教务后选择学期。当前：$activeSemesterLabel。"
+                } else {
+                    "暂未获取到学期列表。当前：$activeSemesterLabel。"
+                },
+                unbound = unbound,
+            )
+        }
         else -> SemesterCardContent.Ready(
             title = if (savedSemesterDm.isBlank()) FollowAcademicSemester else activeSemesterLabel,
             subtitle = if (savedSemesterDm.isBlank()) currentSemesterDetail(currentSemesterLabel) else "已固定此学期",
@@ -201,11 +212,17 @@ fun TimetableSettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     ) {
-                        Text(
-                            text = content.message,
-                            style = subheadlineStyle(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = content.message,
+                                style = subheadlineStyle(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            // 未绑定才给「去登录」；已绑定但列表为空只是暂未获取到，不给登录入口。
+                            if (content.unbound) {
+                                GoLoginButton(onClick = onOpenCredentials)
+                            }
+                        }
                     }
                     is SemesterCardContent.Ready -> PrismCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -278,7 +295,7 @@ fun TimetableSettingsScreen(
                         ) {
                             Text(
                                 "${time.section}",
-                                style = caption1Style(),
+                                style = caption1Style().copy(fontSize = (12f / fontScale).sp),
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 maxLines = 1,
                             )
@@ -422,6 +439,6 @@ private fun currentSemesterDetail(label: String): String = "当前：$label"
 /** 学期卡的渲染快照；状态键只分三档，同档内容更新不重复播放整卡转场。 */
 private sealed interface SemesterCardContent {
     data object Loading : SemesterCardContent
-    data class Empty(val message: String) : SemesterCardContent
+    data class Empty(val message: String, val unbound: Boolean = false) : SemesterCardContent
     data class Ready(val title: String, val subtitle: String) : SemesterCardContent
 }

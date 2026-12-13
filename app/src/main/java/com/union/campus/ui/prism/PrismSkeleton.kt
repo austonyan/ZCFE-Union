@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.union.campus.ui.theme.PrismFontScale
 
 /** 扫光带宽度与整程位移（px）：与改造前的观感一致——600px 渐变带扫过 1200px。 */
 private const val ShimmerBandPx = 600f
@@ -151,6 +152,10 @@ fun PrismSkeletonList(
     // 整组骨架共用一条扫光进度：默认七块不再各自建 InfiniteTransition、各自逐帧重组。
     val motion = rememberPrismMotion()
     val shimmer = rememberShimmerProgress(motion)
+    // 固定高度是基准 dp，再按系统字号缩放（夹在 0.8-1.6，参照课表 fixedSp 先例），
+    // 让最小高度随大字号一起抬高，避免骨架被正文/大字号内容撑破或错位。
+    val fontScale = LocalDensity.current.fontScale
+        .coerceIn(PrismFontScale.Min, PrismFontScale.Grid)
     CompositionLocalProvider(LocalPrismShimmerProgress provides shimmer) {
         // 横向边距由调用方负责（页面列表的 contentPadding 或外层 Column），
         // 组件不再自带 16dp，避免与列表边距叠加成 32dp、骨架比内容窄一圈。
@@ -165,25 +170,25 @@ fun PrismSkeletonList(
         ) {
             if (showHero) {
                 PrismSkeleton(
-                    modifier = Modifier.fillMaxWidth().height(132.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = (132f * fontScale).dp),
                     corner = PrismShapeRole.Hero,
                 )
             }
             if (showMetricRow) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     PrismSkeleton(
-                        modifier = Modifier.weight(1f).height(96.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = (96f * fontScale).dp),
                         corner = PrismShapeRole.Card,
                     )
                     PrismSkeleton(
-                        modifier = Modifier.weight(1f).height(96.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = (96f * fontScale).dp),
                         corner = PrismShapeRole.Card,
                     )
                 }
             }
             repeat(rows.coerceAtLeast(1)) {
                 PrismSkeleton(
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = (56f * fontScale).dp),
                     corner = PrismShapeRole.Card,
                 )
             }

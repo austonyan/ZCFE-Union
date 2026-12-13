@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 深色下 Compose Page 背景（teal 预设 surfaceDim），与窗口底色保持一致 -->
-    <color name="window_background">#060C0C</color>
+    <!-- 深色下 Compose Page 背景（teal 预设 surfaceDim #0D1413），与窗口底色保持一致 -->
+    <color name="window_background">#0D1413</color>
 
-    <!-- 桌面小组件（teal 语义色，深色份；浅色值在 values/colors.xml） -->
+    <!-- 桌面小组件（teal 语义色，深色份；浅色值在 values/colors.xml）：
+         widget_card_bg 对齐 teal 预设 surfaceContainerHigh（#303A36）；
+         widget_low_chip_bg 对齐 errorContainer（#8C1D18）；
+         widget_surface_bg 为根底，取与预设接近但未逐一对应角色的深色值，保持原值。 -->
     <color name="widget_surface_bg">#0D1515</color>
-    <color name="widget_card_bg">#252B2B</color>
+    <color name="widget_card_bg">#303A36</color>
     <color name="widget_low_chip_bg">#8C1D18</color>
     <!-- 课表小组件「正在上」高亮底：深色 primary 20% 透明叠加，浅色值在 values/colors.xml -->
     <color name="widget_course_current_bg">#3391E2E7</color>

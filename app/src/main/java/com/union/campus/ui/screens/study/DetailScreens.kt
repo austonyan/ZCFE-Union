@@ -67,6 +67,7 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCorner
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRefreshButton
+import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRow
@@ -354,10 +355,14 @@ fun ExamsScreen(
             )
         },
     ) { padding ->
+        PrismRefreshContainer(
+            refreshing = refreshing,
+            onRefresh = onRetry,
+            modifier = Modifier.padding(padding),
+        ) {
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -437,6 +442,7 @@ fun ExamsScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
+        }
         }
     }
 }

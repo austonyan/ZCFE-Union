@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
@@ -81,6 +82,7 @@ import com.union.campus.ui.prism.PrismLoadingBlock
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRefreshButton
+import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismTextButton
@@ -320,11 +322,14 @@ fun EvaluationScreen(
                     label = "evaluation-list-form",
                     modifier = Modifier.fillMaxWidth().weight(1f),
             ) { item ->
+                    // 列表态才允许下拉刷新；问卷表单态必须禁用（下拉不得触发列表刷新）。
+                    val scrollContent: @Composable () -> Unit = {
                     Column(
                         Modifier
                             .fillMaxSize()
                             .verticalScroll(key(item?.courseKey) { rememberScrollState() })
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 16.dp)
+                            .then(if (item != null) Modifier.imePadding() else Modifier),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         if (item == null) {
@@ -498,6 +503,17 @@ fun EvaluationScreen(
                             }
                         }
                         Spacer(Modifier.height(12.dp))
+                    }
+                    }
+                    if (item == null) {
+                        PrismRefreshContainer(
+                            refreshing = loading,
+                            onRefresh = ::refreshCourses,
+                        ) {
+                            scrollContent()
+                        }
+                    } else {
+                        scrollContent()
                     }
             }
             AnimatedVisibility(

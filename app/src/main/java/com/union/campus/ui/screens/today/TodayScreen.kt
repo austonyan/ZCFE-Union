@@ -697,7 +697,7 @@ fun TodayScreen(
                         PrismRefreshButton(
                             refreshing = refreshing,
                             // 只给动作标签；「正在刷新」由按钮自己在忙碌时播报，避免读两遍。
-                            contentDescription = "刷新",
+                            contentDescription = "刷新今日",
                             onClick = { refresh() },
                         )
                     },
@@ -735,7 +735,7 @@ fun TodayScreen(
                         title = "未绑定教务",
                         message = "登录教务后查看今日课程、上课提醒与考试倒计时",
                         tone = PrismNoticeTone.Info,
-                        actionLabel = "去登录",
+                        actionLabel = "打开课表",
                         onAction = onOpenTimetable,
                         modifier = Modifier.animateItem(
                             fadeInSpec = motion.defaultEffects(),
