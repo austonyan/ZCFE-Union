@@ -39,6 +39,10 @@ import com.union.campus.domain.TimetableData
 import com.union.campus.domain.TrainingCourse
 import com.union.campus.domain.gradeBandOf
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -197,13 +201,15 @@ class JwRepository constructor(
         val cacheKey = "jw.semesters"
         if (!forceRefresh) {
             val cached = store.read(cacheKey, ListSerializer(Semester.serializer()))
-            if (cached != null && fresh(cached.updatedAt, CacheTtl.CALENDAR)) {
-                return cached.data
-            }
+            val cachedFresh = cached != null && fresh(cached.updatedAt, CacheTtl.CALENDAR)
+            usableSemesterCache(cached?.data, cachedFresh)?.let { return it }
         }
         val element = client.h5Call("getxnxq_xl")
         val semesters = parseSemesters(element)
-        store.write(cacheKey, ListSerializer(Semester.serializer()), semesters)
+        // 空字典只会是本次响应异常：不落盘，避免 30 天内把未知冒充已知空（成绩聚合会恒空、全页零已修）。
+        if (semesters.isNotEmpty()) {
+            store.write(cacheKey, ListSerializer(Semester.serializer()), semesters)
+        }
         return semesters
     }
 
@@ -460,11 +466,60 @@ class JwRepository constructor(
      * 全学期 type=1 有效成绩的及格课程名；复用 [grades] 缓存优先语义，不发原始成绩请求。
      * 与成绩页同用 gradeBandOf（含补考后有效及格、等级制及绩点回退），不计算学分差集。
      * 这里没有 forceRefresh 参数：今日页强刷方案/修读数据，但已修名称仍按有效成绩缓存优先。
+     *
+     * 严格完整语义（今日待办落后判定）：任一学期请求失败或学期字典为空都整体抛错，
+     * 调用方据此走缓存/当前未获退路，不能拿部分或空集合冒充完整已获集合误报落后。
+     * 各学期并行拉取（分批限流），语义与旧串行实现一致，只缩短完整聚合耗时。
      */
     suspend fun earnedCourseNames(): Set<String> {
-        val data = semesterList().filter { it.dm.isNotBlank() }.distinctBy { it.dm }
-            .map { grades(it.dm, effective = true) }
-        return academicEarnedCourseNames(data)
+        val semesters = earnedSemesters()
+        val results = fetchEffectiveGrades(semesters)
+        return academicEarnedCourseNamesStrict(semesters.size, results)
+    }
+
+    /**
+     * 学业进展页「已修」打标用的容忍聚合：逐学期隔离失败，成功学期的及格名即时并入并回报；
+     * 全部学期都失败（含字典为空）才整体抛错，页面保留 null 的零 tag 降级。
+     * 打标是肯定性结论（命中即确实已过），部分集合不会误打任何 tag；抽屉计数与逐行 tag 同源同口径。
+     * 与 [earnedCourseNames] 的严格语义分开，后者仍供待办落后判定使用。
+     */
+    suspend fun availableEarnedCourseNames(
+        onSemesterEarnedNames: (Set<String>) -> Unit = {},
+    ): Set<String> {
+        val semesters = earnedSemesters()
+        val loaded = mutableListOf<GradesData>()
+        val results = fetchEffectiveGrades(semesters) { data ->
+            synchronized(loaded) {
+                loaded += data
+                onSemesterEarnedNames(academicEarnedCourseNames(loaded.toList()))
+            }
+        }
+        return academicEarnedCourseNamesTolerant(results)
+            ?: throw AppError.Upstream(detail = "全部学期有效成绩不可用")
+    }
+
+    private suspend fun earnedSemesters(): List<Semester> =
+        semesterList().filter { it.dm.isNotBlank() }.distinctBy { it.dm }
+
+    /** 分批并行拉取各学期有效成绩；单学期失败记为 [Result.failure] 不中断其余学期，取消照常上抛。 */
+    private suspend fun fetchEffectiveGrades(
+        semesters: List<Semester>,
+        onSemesterLoaded: (GradesData) -> Unit = {},
+    ): List<Result<GradesData>> = semesters.chunked(8).flatMap { chunk ->
+        coroutineScope {
+            chunk.map { semester ->
+                async(Dispatchers.IO) {
+                    try {
+                        grades(semester.dm, effective = true).also(onSemesterLoaded)
+                            .let { Result.success(it) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Result.failure(e)
+                    }
+                }
+            }.awaitAll()
+        }
     }
 
     /**
@@ -747,6 +802,30 @@ internal fun academicEarnedCourseNames(data: List<GradesData>): Set<String> = da
     .map { it.courseName.trim() }
     .filter { it.isNotBlank() && it != "未知课程" }
     .toSet()
+
+/**
+ * 严格聚合（今日待办）：学期字典为空、结果数对不上或任一学期失败都整体抛错。
+ * 失败时原样抛出该学期的异常，保留既有 AppError 类型供调用方分流；绝不返回部分/空集合。
+ */
+internal fun academicEarnedCourseNamesStrict(semesterCount: Int, results: List<Result<GradesData>>): Set<String> {
+    require(semesterCount > 0) { "学期字典为空，不能把空集合冒充完整已获集合" }
+    require(results.size == semesterCount) { "有效成绩学期数不完整" }
+    results.firstOrNull { it.isFailure }?.let { throw it.exceptionOrNull() ?: IllegalStateException("有效成绩不可用") }
+    return academicEarnedCourseNames(results.mapNotNull { it.getOrNull() })
+}
+
+/**
+ * 容忍聚合（学业进展打标）：只并入成功学期的及格名；无一成功（含字典为空）返回 null 表示不可用。
+ * 部分集合只会被用于肯定打标（命中即已过），不会反推未修；null 保留页面零 tag 的降级语义。
+ */
+internal fun academicEarnedCourseNamesTolerant(results: List<Result<GradesData>>): Set<String>? {
+    val successes = results.mapNotNull { it.getOrNull() }
+    return if (successes.isEmpty()) null else academicEarnedCourseNames(successes)
+}
+
+/** 学期字典缓存可用性：空列表不是已知空（多半是异常响应），必须视为未命中以便重拉且不落盘。 */
+internal fun usableSemesterCache(data: List<Semester>?, fresh: Boolean): List<Semester>? =
+    data?.takeIf { it.isNotEmpty() && fresh }
 
 /** 可用 fake EntityCache 验证完整性；只读缓存，不检查 TTL、不写入、不发网络。 */
 internal fun readCachedAcademicEarnedCourseNames(store: EntityCache): Set<String>? {

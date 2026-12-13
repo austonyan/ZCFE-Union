@@ -161,16 +161,22 @@ fun AcademicProgressScreen(
     }
 
     suspend fun loadEarnedNames() {
-        // 先吃完整缓存快照即时打标，再走仓库既有的缓存优先加载补齐；失败保留已有值（可能仍为 null），
-        // 不新增错误横幅，也不把失败冒充成「全部未修」。
+        // 先吃完整缓存快照即时打标，再逐学期拉取可用有效成绩增量并入：任一学期成功即打标，
+        // 不再等全字典串行拉完才一次性赋值。失败保留已有并集（可能仍为 null），
+        // 不新增错误横幅，也不把不可用冒充成「全部未修」。
         val cached = withContext(Dispatchers.IO) { jw.cachedEarnedCourseNames() }
         if (cached != null) earnedCourseNames = cached
         try {
-            earnedCourseNames = withContext(Dispatchers.IO) { jw.earnedCourseNames() }
+            val available = withContext(Dispatchers.IO) {
+                jw.availableEarnedCourseNames { partial ->
+                    earnedCourseNames = earnedCourseNames.orEmpty() + partial
+                }
+            }
+            earnedCourseNames = earnedCourseNames.orEmpty() + available
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            // 保留 cached（或先前值）；无可用快照时培养方案照常展示，只是不打 tag。
+            // 保留 cached 与已增量并入的部分并集；无可用快照时培养方案照常展示，只是不打 tag。
         }
     }
 

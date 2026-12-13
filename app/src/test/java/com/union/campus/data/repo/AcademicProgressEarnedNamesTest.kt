@@ -2,11 +2,14 @@ package com.union.campus.data.repo
 
 import com.union.campus.data.store.EntityCache
 import com.union.campus.data.store.EntityStore
+import com.union.campus.domain.AcademicProgressCalc
 import com.union.campus.domain.Grade
 import com.union.campus.domain.GradesData
 import com.union.campus.domain.Semester
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -98,6 +101,74 @@ class AcademicProgressEarnedNamesTest {
         cache.put("jw.semesters", listOf(Semester("20240", "入学秋")))
         cache.put("jw.grades.20240.1", GradesData("20240", true, emptyList(), 0L))
         assertEquals(emptySet<String>(), readCachedAcademicEarnedCourseNames(cache))
+    }
+
+    @Test
+    fun tolerantAggregationKeepsPassedNamesWhenOneSemesterFetchFails() {
+        // 回归真机全学期零 tag：旧聚合对全学期字典顺序 map{ grades }，任一学期请求失败即整体抛错，
+        // 页面吞错后已获集合恒为 null。逐学期隔离后，成功学期的及格名仍应进入已获集合供肯定打标。
+        val results = listOf(
+            Result.success(GradesData("20240", true, listOf(grade("秋课")), 0L)),
+            Result.failure(RuntimeException("boom")),
+            Result.success(GradesData("20241", true, listOf(grade("春课")), 0L)),
+        )
+        assertEquals(setOf("秋课", "春课"), academicEarnedCourseNamesTolerant(results))
+    }
+
+    @Test
+    fun tolerantAggregationIsNullWhenNoSemesterSucceeds() {
+        // 全部失败（含字典为空）仍不可用：页面保留 null 的零 tag 降级，不冒充已知空集合。
+        assertNull(academicEarnedCourseNamesTolerant(listOf(
+            Result.failure(RuntimeException("x")),
+            Result.failure(RuntimeException("y")),
+        )))
+        assertNull(academicEarnedCourseNamesTolerant(emptyList()))
+    }
+
+    @Test
+    fun strictAggregationThrowsOnAnyFailureAndOnEmptyDictionary() {
+        // 今日待办的落后判定需要完整集合：任一失败或字典为空都整体抛错，绝不拿部分/空集合冒充完整。
+        val ok = GradesData("20240", true, listOf(grade("秋课")), 0L)
+        assertEquals(setOf("秋课"), academicEarnedCourseNamesStrict(1, listOf(Result.success(ok))))
+        val failed = runCatching {
+            academicEarnedCourseNamesStrict(2, listOf(Result.success(ok), Result.failure(RuntimeException("boom"))))
+        }
+        assertEquals("boom", failed.exceptionOrNull()?.message)
+        assertTrue(runCatching { academicEarnedCourseNamesStrict(0, emptyList()) }.isFailure)
+    }
+
+    @Test
+    fun emptyCachedSemesterDictionaryIsNeverUsable() {
+        // 空字典落盘 30 天会让聚合把「未知」当「已知空」：抽屉显示已修 0/N 且恒零 tag。
+        val semesters = listOf(Semester("20240", "入学秋"))
+        assertEquals(semesters, usableSemesterCache(semesters, fresh = true))
+        assertNull(usableSemesterCache(semesters, fresh = false))
+        assertNull(usableSemesterCache(emptyList(), fresh = true))
+        assertNull(usableSemesterCache(null, fresh = true))
+    }
+
+    @Test
+    fun fixturePlanCoursesTagOnlyPassedTheoryCoursesThroughTolerantChain() {
+        val element = Json.parseToJsonElement(
+            requireNotNull(javaClass.getResource("/academic_progress/pyfa_grouped_anonymous.json")).readText(),
+        )
+        val courses = parseTrainingPlanCourses(element)
+        assertEquals(4, courses.size)
+        assertTrue(courses.take(3).none { it.isPractice })
+        assertTrue(courses[3].isPractice)
+        val earned = academicEarnedCourseNamesTolerant(listOf(
+            Result.success(GradesData("20240", true, listOf(
+                grade("示例理论必修甲", "88"),
+                grade("示例理论选修乙", "55"),
+            ), 0L)),
+            Result.failure(RuntimeException("unavailable")),
+        ))
+        assertEquals(setOf("示例理论必修甲"), earned)
+        assertTrue(AcademicProgressCalc.isEarnedTrainingCourse(courses[0], earned))
+        assertFalse(AcademicProgressCalc.isEarnedTrainingCourse(courses[1], earned))
+        assertFalse(AcademicProgressCalc.isEarnedTrainingCourse(courses[2], earned))
+        assertFalse(AcademicProgressCalc.isEarnedTrainingCourse(courses[3], earned))
+        assertEquals(1, AcademicProgressCalc.earnedTrainingCourseCount(courses, earned))
     }
 
     @Test
