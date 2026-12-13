@@ -92,6 +92,20 @@ import com.union.campus.ui.screens.study.TimetableRoute
 import com.union.campus.ui.screens.study.TimetableSettingsScreen
 import com.union.campus.ui.screens.today.TodayScreen
 
+/** 系统通知深链字面量到页面的映射；未收录的链接消费后直接忽略，不残留等待。 */
+internal fun notificationDeepLinkTarget(link: String): Screen? = when (link) {
+    "electric" -> Screen.Electric
+    HomeworkTarget.Route -> Screen.Homework
+    "timetable" -> Screen.Timetable
+    "exams" -> Screen.Exams
+    "evaluation" -> Screen.Evaluation
+    "academic-progress" -> Screen.Progress
+    // 生活小组件洗浴卡发的 today：之前没有映射，清空后静默忽略，应用停在原页。
+    "today" -> Screen.Today
+    "shower" -> Screen.Shower
+    else -> null
+}
+
 /**
  * 页面转场：详情页走 24dp 短位移 push/pop（[PrismSpec]），
  * 五个 tab 走 fade-through 微缩放；导航按窗口宽度切换 Dock / Rail。
@@ -175,17 +189,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
             navController.currentBackStackEntry?.savedStateHandle?.set(HomeworkTarget.StateKey, link)
             return@LaunchedEffect
         }
-        val target = when (link) {
-            "electric" -> Screen.Electric
-            HomeworkTarget.Route -> Screen.Homework
-            "timetable" -> Screen.Timetable
-            "exams" -> Screen.Exams
-            "evaluation" -> Screen.Evaluation
-            "academic-progress" -> Screen.Progress
-            // 生活小组件洗浴卡发的 today：之前没有映射，清空后静默忽略，应用停在原页。
-            "today" -> Screen.Today
-            else -> null
-        }
+        val target = notificationDeepLinkTarget(link)
         when {
             // 无法识别的链接已清空，不再挂着等下一次。
             target == null -> return@LaunchedEffect

@@ -39,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -47,6 +48,9 @@ import com.union.campus.core.AppError
 import com.union.campus.core.logDebugDetail
 import com.union.campus.core.userFacingMessage
 import com.union.campus.data.repo.isShowerQueueTurn
+import com.union.campus.data.repo.shouldNotifyShowerTurn
+import com.union.campus.data.repo.showerIdleCount
+import com.union.campus.data.repo.showerQueueAtArea
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ShowerArea
 import com.union.campus.domain.ShowerBuilding
@@ -54,7 +58,6 @@ import com.union.campus.domain.ShowerDevice
 import com.union.campus.domain.ShowerOrg
 import com.union.campus.domain.ShowerQueue
 import com.union.campus.domain.ShowerReservation
-import kotlinx.coroutines.flow.first
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.NullStatus
@@ -81,6 +84,9 @@ import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
+import com.union.campus.work.ShowerQueueWatch
+import com.union.campus.work.ShowerQueueWorker
+import kotlinx.coroutines.flow.first
 
 // ---------------- 洗浴首页 ----------------
 
@@ -100,9 +106,6 @@ private data class ShowerEmptyState(
 
 private const val SHOWER_NO_ORG_MESSAGE = "未找到所属学校。到「我的 → 凭证中心」登录大白U帮。"
 
-internal fun shouldNotifyShowerTurn(enabled: Boolean, remindQueue: Boolean, turn: Boolean, reserved: Boolean) =
-    enabled && remindQueue && turn && !reserved
-
 /** 洗浴：位置/设备、预约等待、排队叫号与钱包入口；启动必须经过预约。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -116,6 +119,7 @@ fun ShowerScreen(
 ) {
     val shower = ServiceLocator.showerRepository
     val settings = ServiceLocator.settings
+    val context = LocalContext.current.applicationContext
     val messenger = LocalPrismMessenger.current
     val motion = rememberPrismMotion()
 
@@ -386,6 +390,25 @@ fun ShowerScreen(
         }
     }
 
+    // 只用真实回读判断退队。首次加载、下拉刷新和离开页面时，界面清空不代表退出排队。
+    suspend fun readQueue(): ShowerQueue? {
+        val join = ShowerQueueWorker.activeJoin(context)
+        val queue = try {
+            shower.myQueue()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (join != null && (e is AppError.AuthExpired || e is AppError.BadCredentials)) {
+                ShowerQueueWorker.stop(context, join)
+            }
+            throw e
+        }
+        if (join != null && showerQueueAtArea(queue, areaId, areas.firstOrNull { it.id == areaId }?.name) == null) {
+            ShowerQueueWorker.stop(context, join)
+        }
+        return queue
+    }
+
     // 区域 -> 设备 + 排队
     LaunchedEffect(areaId, orgAreaId) {
         if (areaId.isBlank() || orgAreaId.isBlank()) return@LaunchedEffect
@@ -401,7 +424,7 @@ fun ShowerScreen(
                 deviceError = "设备加载失败：${ex.userFacingMessage()}"
                 emptyList()
             }
-            queueInfo = runCatching { shower.myQueue() }.getOrNull()
+            queueInfo = runCatching { readQueue() }.getOrNull()
             queueCounts = runCatching { shower.queueCounts(orgAreaId) }.getOrDefault(emptyMap())
             val b = buildings.firstOrNull { it.id == buildingId }
             val a = areas.firstOrNull { it.id == areaId }
@@ -433,7 +456,7 @@ fun ShowerScreen(
         if (areaId.isBlank() || orgAreaId.isBlank() || !shower.isBound()) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                runCatching { queueInfo = shower.myQueue() }
+                runCatching { queueInfo = readQueue() }
                 runCatching { queueCounts = shower.queueCounts(orgAreaId) }
                 runCatching { devices = shower.devices(areaId, forceRefresh = true) }
                 reservation = runCatching { shower.refreshReservation() }.getOrNull()
@@ -449,19 +472,16 @@ fun ShowerScreen(
     val selectedOrgArea = orgAreas.firstOrNull { it.id == orgAreaId }
     val selectedBuilding = buildings.firstOrNull { it.id == buildingId }
     val selectedArea = areas.firstOrNull { it.id == areaId }
-    val myQueueAtArea = queueInfo?.takeIf {
-        it.areaId == areaId ||
-            (it.areaId.isBlank() && (it.areaName.isBlank() || it.areaName == selectedArea?.name))
-    }
+    val myQueueAtArea = showerQueueAtArea(queueInfo, areaId, selectedArea?.name)
     val queueNumAtArea = queueCounts[areaId] ?: queueCounts[""] ?: selectedArea?.queueNum ?: 0
-    val idleCount = if (devices.isNotEmpty()) devices.count { it.state == 0 } else selectedArea?.idleNum ?: 0
+    val idleCount = showerIdleCount(devices, selectedArea)
     val queueTurn = isShowerQueueTurn(myQueueAtArea, idleCount)
     val queueElsewhere = queueInfo != null && queueInfo!!.areaId.isNotBlank() && queueInfo!!.areaId != areaId
     val canReserveNow = !hasActiveSession && reservation == null && !queueElsewhere &&
         (myQueueAtArea == null || queueTurn)
     val queueCancelAreaId = queueInfo?.areaId?.takeIf { it.isNotBlank() } ?: areaId
 
-    // 叫号提醒：仅在洗浴页打开时轮询到“已轮到”时提示一次
+    // 页内提示独立于系统通知权限，仍受提醒总开关和排队开关约束。
     val notifyTurn = shouldNotifyShowerTurn(remindEnabled, remindShowerQueue, queueTurn, reservation != null)
     LaunchedEffect(notifyTurn, myQueueAtArea?.areaId, myQueueAtArea?.position) {
         if (notifyTurn) {
@@ -480,6 +500,7 @@ fun ShowerScreen(
     // 服务端/手动预约成功后退出排队，避免同时占着队列和设备
     LaunchedEffect(reservation?.deviceUuid, queueInfo?.areaId) {
         if (reservation == null) return@LaunchedEffect
+        ShowerQueueWorker.stop(context)
         val q = queueInfo ?: return@LaunchedEffect
         if (q.areaId.isNotBlank() || areaId.isNotBlank()) {
             runCatching { shower.cancelQueue(q.areaId.takeIf { it.isNotBlank() } ?: areaId) }
@@ -489,6 +510,7 @@ fun ShowerScreen(
 
     fun chooseOrg(id: String) {
         if (id == orgId) return
+        ShowerQueueWorker.stop(context)
         orgId = id
         orgAreaId = ""
         buildingId = ""
@@ -504,6 +526,7 @@ fun ShowerScreen(
 
     fun chooseOrgArea(id: String) {
         if (id == orgAreaId) return
+        ShowerQueueWorker.stop(context)
         orgAreaId = id
         buildingId = ""
         areaId = ""
@@ -516,6 +539,7 @@ fun ShowerScreen(
 
     fun chooseBuilding(id: String) {
         if (id == buildingId) return
+        ShowerQueueWorker.stop(context)
         buildingId = id
         areaId = ""
         areas = emptyList()
@@ -526,6 +550,7 @@ fun ShowerScreen(
 
     fun chooseArea(id: String) {
         if (id == areaId) return
+        ShowerQueueWorker.stop(context)
         areaId = id
         devices = emptyList()
         queueInfo = null
@@ -555,10 +580,30 @@ fun ShowerScreen(
         }
         if (queueBusy || areaId.isBlank()) return
         queueBusy = true
+        val joiningArea = areaId
+        val joiningCampus = orgAreaId
+        val joiningSession = shower.queueSessionKey()
         launchUi {
             try {
-                shower.queueUp(areaId)
-                queueInfo = runCatching { shower.myQueue() }.getOrNull()
+                shower.queueUp(joiningArea)
+                val joinedAt = System.currentTimeMillis()
+                val queue = runCatching { shower.myQueue() }.getOrNull()
+                if (joiningArea != areaId || joiningCampus != orgAreaId || joiningSession != shower.queueSessionKey()) {
+                    return@launchUi
+                }
+                queueInfo = queue
+                if (joiningSession != null && showerQueueAtArea(queue, joiningArea, selectedArea?.name) != null) {
+                    // 调度失败不能把成功的排队写操作报成失败，也不能重提 queueUp。
+                    try {
+                        if (settings.remindEnabled.first() && settings.remindShowerQueue.first()) {
+                            ShowerQueueWorker.start(context, ShowerQueueWatch(joiningSession, joiningCampus, joiningArea, joinedAt))
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        messenger.warning("已加入排队，后台提醒未能开启，请在本页查看进度")
+                    }
+                }
                 queueCounts = runCatching { shower.queueCounts(orgAreaId) }.getOrDefault(queueCounts)
                 messenger.success("已加入排队，到号后可在本页预约设备")
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -579,6 +624,7 @@ fun ShowerScreen(
         launchUi {
             try {
                 shower.cancelQueue(queueCancelAreaId)
+                ShowerQueueWorker.stop(context)
                 queueInfo = runCatching { shower.myQueue() }.getOrNull()
                 queueCounts = runCatching { shower.queueCounts(orgAreaId) }.getOrDefault(queueCounts)
                 messenger.info("已取消排队")
@@ -785,7 +831,7 @@ fun ShowerScreen(
     if (queueConfirm) {
         PrismAlertDialog(
             title = "加入排队",
-            body = "当前无空闲设备。排队需保持本页打开；到号后在本页预约，并在倒计时内启动。",
+            body = "当前无空闲设备。开启排队提醒并允许系统通知后，离开本页也能收到到号提醒。后台通知可能延迟，请及时查看排队进度。",
             confirmText = "加入排队",
             onConfirm = { queueConfirm = false; joinQueue() },
             onDismiss = { queueConfirm = false },
@@ -984,8 +1030,8 @@ fun ShowerScreen(
                         Text(
                             when {
                                 queueTurn -> "在下方设备列表预约空闲设备"
-                                wait > 0 -> "预计等待 $wait 分钟。开启提醒且本页打开时，到号会提醒。"
-                                else -> "开启提醒且本页打开时，到号会提醒。"
+                                wait > 0 -> "预计等待 $wait 分钟。后台通知可能延迟，请及时查看进度。"
+                                else -> "后台通知可能延迟，请及时查看进度。"
                             },
                             style = subheadlineStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -997,7 +1043,7 @@ fun ShowerScreen(
                         Text("当前区域无空闲设备", style = headlineStyle(), color = MaterialTheme.colorScheme.onSurface)
                         Text(
                             if (queueNumAtArea > 0) "前方 $queueNumAtArea 人"
-                            else "当前无人排队。加入后，开启提醒且本页打开时才会收到到号提醒。",
+                            else "当前无人排队。开启排队提醒并允许系统通知后，离开本页也能收到到号提醒。",
                             style = subheadlineStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

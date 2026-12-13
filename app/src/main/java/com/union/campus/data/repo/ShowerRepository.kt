@@ -36,6 +36,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.security.MessageDigest
 import java.time.ZoneId
 import java.util.Locale
 
@@ -550,6 +551,23 @@ class ShowerRepository constructor(
     /** 我的排队状态；未排队返回 null。 */
     suspend fun myQueue(): ShowerQueue? = parseMyQueue(client.myQueueInfo())
 
+    /** 仅用来核对是否仍是加入排队时的登录。任务参数不保存手机号、用户 ID 或 token。 */
+    internal fun queueSessionKey(): String? {
+        if (sessionState.value == SessionState.EXPIRED || !isBound()) return null
+        val cred = credentials.lastSnapshot() ?: return null
+        if (cred.showerToken.isBlank() || cred.showerToken != client.token) return null
+        val session = listOf(cred.showerUid, cred.showerMobile, cred.showerToken).joinToString("\u0000")
+        return MessageDigest.getInstance("SHA-256").digest(session.toByteArray()).toHexString()
+    }
+
+    /** 叫号前只读核对本人的设备状态，后台查询不能改写前台预约流或触发预约锁定页。 */
+    internal suspend fun hasDeviceForQueue(): Boolean {
+        val state = client.stateByDeviceType() ?: throw AppError.Upstream("洗浴状态为空")
+        val userState = parse.str(state, "userState")
+        if (userState.isBlank()) throw AppError.Upstream("洗浴状态缺失")
+        return userState.equals("reserved", true) || userState.equals("using", true)
+    }
+
     /**
      * 预约设备。预约成功后立即读取服务端状态：
      * `userState=reserved` 时 `remainTime` 是实时剩余秒数，用它作为倒计时。
@@ -850,6 +868,7 @@ internal fun parseMyQueue(element: JsonElement?): ShowerQueue? {
             }
         }
         is JsonPrimitive -> {
+            if (!element.isString) return null // JSON null / 数字再解析仍是自身。
             val raw = element.content
             if (raw.isBlank()) return null
             val parsed = runCatching {
@@ -884,12 +903,26 @@ internal fun parseMyQueue(element: JsonElement?): ShowerQueue? {
 /** 预约响应缺少等待窗口时的展示兜底；服务端 remainTime 会随后覆盖。 */
 private const val DEFAULT_RESERVATION_WAIT_SECONDS = 300
 
+/** 部分校区只回传区域名或名次，和洗浴页按同一规则匹配本次选择。 */
+internal fun showerQueueAtArea(queue: ShowerQueue?, areaId: String, areaName: String?): ShowerQueue? =
+    queue?.takeIf {
+        it.areaId == areaId || (it.areaId.isBlank() && (it.areaName.isBlank() || it.areaName == areaName))
+    }
+
+internal fun showerIdleCount(devices: List<ShowerDevice>, area: ShowerArea?): Int =
+    if (devices.isNotEmpty()) devices.count { it.state == 0 } else area?.idleNum ?: 0
+
+internal fun shouldNotifyShowerTurn(enabled: Boolean, remindQueue: Boolean, turn: Boolean, reserved: Boolean) =
+    enabled && remindQueue && turn && !reserved
+
+internal fun isShowerQueueFront(queue: ShowerQueue?): Boolean = queue != null && queue.position <= 1
+
 /**
  * 排队是否已轮到：区域里已有空闲设备，且自己排在最前（position<=1）。
  * position=0 表示服务端未给出具体名次或已叫号，此时同样允许预约。
  */
 internal fun isShowerQueueTurn(queue: ShowerQueue?, idleCount: Int): Boolean =
-    queue != null && idleCount > 0 && queue.position <= 1
+    isShowerQueueFront(queue) && idleCount > 0
 
 /** 启动前必须满足：预约属于当前设备，且尚未超过服务端下发的等待时间。 */
 internal fun canStartReservedShower(

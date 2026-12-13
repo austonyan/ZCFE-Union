@@ -4,9 +4,9 @@ import com.union.campus.data.repo.chooseBuildingAreas
 import com.union.campus.data.repo.isShowerQueueTurn
 import com.union.campus.data.repo.parseMyQueue
 import com.union.campus.data.repo.parseQueueCounts
+import com.union.campus.data.repo.shouldNotifyShowerTurn
 import com.union.campus.domain.ShowerArea
 import com.union.campus.domain.ShowerQueue
-import com.union.campus.ui.screens.life.shouldNotifyShowerTurn
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,6 +36,8 @@ class ShowerQueueTest {
     @Test
     fun emptyQueueInfoMeansNotQueued() {
         assertNull(parseMyQueue(Json.parseToJsonElement("\"\"")))
+        assertNull(parseMyQueue(Json.parseToJsonElement("null")))
+        assertNull(parseMyQueue(Json.parseToJsonElement("""{"data":0}""")))
         assertNull(parseMyQueue(null))
     }
 

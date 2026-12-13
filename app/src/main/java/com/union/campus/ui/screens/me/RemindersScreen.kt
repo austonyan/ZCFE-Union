@@ -350,7 +350,7 @@ fun RemindersCenterScreen(
                     )
                     PrismToggleRow(
                         title = "洗浴排队",
-                        subtitle = "仅洗浴页内到号提示",
+                        subtitle = "系统通知和页内到号提示",
                         leading = { IconBadge(Icons.Outlined.Shower) },
                         checked = remindShowerQueue,
                         enabled = remindEnabled,
