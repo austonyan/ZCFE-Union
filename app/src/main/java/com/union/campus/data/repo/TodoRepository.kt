@@ -7,14 +7,22 @@ import com.union.campus.domain.AcademicProgressCalc
 import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.ElectricLowState
 import com.union.campus.domain.EvaluationItem
+import com.union.campus.domain.ExamGroups
 import com.union.campus.domain.SemesterCalc
 import com.union.campus.domain.TodoItem
+import com.union.campus.domain.classifyExams
+import com.union.campus.domain.parseExamTimeRange
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.time.Instant
@@ -47,8 +55,17 @@ class TodoRepository constructor(
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
 
-    /** 来源缓存变化通知：页面订阅后重算待办文案与过期过滤（不联网）。 */
-    val changes: Flow<Unit> = _changes
+    private val nearestExamEnd = MutableStateFlow<Long?>(null)
+
+    /** 今天页停留到考试结束时也重读缓存。改期或关提醒会取消旧计时，页面离开后停止收集。 */
+    val changes: Flow<Unit> = merge(_changes, channelFlow {
+        nearestExamEnd.collectLatest { end ->
+            if (end != null) {
+                delay(end - System.currentTimeMillis())
+                send(Unit)
+            }
+        }
+    })
 
     fun notifySourcesChanged() {
         _changes.tryEmit(Unit)
@@ -70,6 +87,7 @@ class TodoRepository constructor(
     ): TodoSnapshot {
         if (!settings.remindEnabled.first()) {
             // 提醒总开关关闭：不进入任何来源，空列表是确定的，不是“未加载”。
+            nearestExamEnd.value = null
             return TodoSnapshot(updatedAt = now)
         }
         val agg = TodoAggregation()
@@ -97,31 +115,17 @@ class TodoRepository constructor(
             }
         }
 
-        // 考试倒计时：缓存优先，显式刷新时强制拉一次
-        if (settings.remindExam.first() && jw.isBound()) {
-            val semesterDm = readSemesterDm()
-            val exams = if (refresh) {
+        // 刷新失败也按当前时刻重算缓存，不能把上次选中的已结束场次捡回来。
+        val exams = if (settings.remindExam.first() && jw.isBound()) {
+            val semesterDm = readSemesterDm(now)
+            val fresh = if (refresh) {
                 agg.attempt(TodoSource.Exam) { jw.exams(semesterDm, forceRefresh = true) }
-            } else {
-                agg.cached { jw.cachedExams(semesterDm) }
-            }
-            if (exams != null) {
-                // 只保留今天及以后的考试；没有日期的保留（无法判断）
-                val upcoming = exams.exams
-                    .filter { examDate(it.time)?.isBefore(today) != true }
-                    .minByOrNull { examDate(it.time) ?: LocalDate.MAX }
-                if (upcoming != null) {
-                    todos += TodoItem(
-                        id = "exam_countdown",
-                        source = "jw",
-                        type = "exam",
-                        title = "考试倒计时",
-                        subtitle = "${upcoming.courseName} · ${TimeText.normalize(upcoming.time)}",
-                        deepLink = "exams",
-                    )
-                }
-            }
-        }
+            } else null
+            fresh ?: agg.cached { jw.cachedExams(semesterDm) }
+        } else null
+        val examGroups = classifyExams(exams?.exams.orEmpty(), now)
+        nearestExamEnd.value = examGroups.nearest?.range?.endMs
+        examGroups.examTodo()?.let { todos += it }
 
         // 学业进展：进展、培养方案与已修课程名属于同一个来源，任一刷新失败都计入 Progress。
         if (settings.remindAcademicProgress.first() && jw.isBound()) {
@@ -201,7 +205,7 @@ class TodoRepository constructor(
             }
         }
 
-        val visible = todos.filterNot { isTodoExpired(it, today) }
+        val visible = todos.filterNot { isTodoExpired(it, today, now) }
         val snapshot = TodoSnapshot(
             items = visible,
             loading = false,
@@ -219,7 +223,7 @@ class TodoRepository constructor(
                 // 学业进展只有本来源刷新失败时才沿用旧项；关闭开关、解绑或提醒条件消除后，
                 // 不能被其它来源失败捡回来。
                 items = previous.items.filterNot { item ->
-                    item.source == "electric" ||
+                    item.source == "electric" || item.type == "exam" ||
                         (item.type == "progress" && agg.errors.none { it.source == TodoSource.Progress })
                 },
                 loading = false,
@@ -248,21 +252,9 @@ class TodoRepository constructor(
         val today = todayOf(now)
 
         if (settings.remindExam.first()) runCatching {
-            val semesterDm = readSemesterDm()
+            val semesterDm = readSemesterDm(now)
             val exams = jw.cachedExams(semesterDm) ?: return@runCatching
-            val upcoming = exams.exams
-                .filter { examDate(it.time)?.isBefore(today) != true }
-                .minByOrNull { examDate(it.time) ?: LocalDate.MAX }
-            if (upcoming != null) {
-                todos += TodoItem(
-                    id = "exam_countdown",
-                    source = "jw",
-                    type = "exam",
-                    title = "考试倒计时",
-                    subtitle = "${upcoming.courseName} · ${TimeText.normalize(upcoming.time)}",
-                    deepLink = "exams",
-                )
-            }
+            classifyExams(exams.exams, now).examTodo()?.let { todos += it }
         }
 
         if (settings.remindAcademicProgress.first() && jw.isBound()) runCatching {
@@ -309,14 +301,14 @@ class TodoRepository constructor(
         }
 
         return TodoSnapshot(
-            items = todos.filterNot { isTodoExpired(it, today) },
+            items = todos.filterNot { isTodoExpired(it, today, now) },
             updatedAt = now,
         )
     }
 
-    private suspend fun readSemesterDm(): String =
+    private suspend fun readSemesterDm(now: Long): String =
         withContext(Dispatchers.IO) {
-            settings.currentSemesterDm.first().ifBlank { SemesterCalc.guessSemesterDm() }
+            settings.currentSemesterDm.first().ifBlank { SemesterCalc.guessSemesterDm(now) }
         }
 
     /** 缓存聚合不能触发 currentSemesterDm 的联网兜底，也不拿猜测学期做落后判定。 */
@@ -340,6 +332,18 @@ class TodoRepository constructor(
         title = "剩余电量低于 $threshold 度",
         subtitle = "$fullName · 剩余 ${balance.kwh} 度 · ${TimeText.dateTime(now)}",
         deepLink = "electric",
+    )
+}
+
+/** 两条待办路径都只展示考试页 Hero 对应的那一场。 */
+internal fun ExamGroups.examTodo(): TodoItem? = nearest?.exam?.let { exam ->
+    TodoItem(
+        id = "exam_countdown",
+        source = "jw",
+        type = "exam",
+        title = "考试倒计时",
+        subtitle = "${exam.courseName} · ${TimeText.normalize(exam.time)}",
+        deepLink = "exams",
     )
 }
 
@@ -414,13 +418,21 @@ data class TodoSnapshot(
 }
 
 /**
- * 待办是否已过期：优先按 [TodoItem.deadlineAt] 的**日期**判断（当天截止的作业在过期后
- * 仍保留，文案由页面重算成“已截止”）；没有原始截止时间时退回文本日期。
+ * 考试精确到交卷时刻，跨日也保留仍在进行的场次。其它待办优先按 [TodoItem.deadlineAt]
+ * 的日期判断（当天截止的作业仍保留），没有原始截止时间时退回文本日期。
  */
 internal fun isTodoExpired(
     todo: TodoItem,
     today: LocalDate = LocalDate.now(),
+    now: Long = System.currentTimeMillis(),
 ): Boolean {
+    if (todo.type == "exam") {
+        val range = parseExamTimeRange(todo.subtitle.substringAfter(" · "))
+        if (range != null) {
+            val endDate = todayOf(range.endMs)
+            return if (endDate == today) range.hasEnded(now) else endDate.isBefore(today)
+        }
+    }
     if (todo.deadlineAt > 0L) return todayOf(todo.deadlineAt).isBefore(today)
     val due = parseDate(todo.dueText)
     val exam = if (todo.type == "exam") parseDate(todo.subtitle) else null
@@ -437,5 +449,3 @@ private fun parseDate(text: String): LocalDate? {
         LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
     }.getOrNull()
 }
-
-private fun examDate(text: String): LocalDate? = parseDate(text)
