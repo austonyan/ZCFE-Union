@@ -13,8 +13,10 @@ import com.union.campus.data.store.EntityStore
 import com.union.campus.data.store.SettingsStore
 import com.union.campus.domain.AcademicProgressCategory
 import com.union.campus.domain.AcademicProgressData
+import com.union.campus.domain.AdministrativeClassEntry
 import com.union.campus.domain.ClassTimetableEntry
 import com.union.campus.domain.CourseCell
+import com.union.campus.domain.CourseSearchEntry
 import com.union.campus.domain.DayCourses
 import com.union.campus.domain.EvaluationItem
 import com.union.campus.domain.EvaluationForm
@@ -76,6 +78,12 @@ class JwRepository constructor(
                 ""
             }
         },
+    )
+
+    // 搜索词及分页结果不落盘；展开也不缓存，不接触现有班级/课表缓存与周次锚点。
+    private val courseSearchQueries = CourseSearchQueries(
+        search = client::searchTeachingClasses,
+        expand = client::classesByTeachingClass,
     )
 
     private val _sessionState = MutableStateFlow(SessionState.UNKNOWN)
@@ -306,6 +314,29 @@ class JwRepository constructor(
     ): TimetableData = classTimetableQueries.timetableByClass(
         semesterDm.ifBlank { currentSemesterDm() }, week, classCode, forceRefresh,
     )
+
+    /**
+     * 单个关键词同时交由教务搜索课程名/教师名，返回教学班层级；不保存关键词或搜索结果。
+     * 页码从 1 开始，每页固定 10 条；无总数，调用方遇到空页才结束（不能按不足 10 条推断）。
+     */
+    suspend fun searchTeachingClasses(
+        semesterDm: String,
+        keyword: String,
+        page: Int = 1,
+    ): List<CourseSearchEntry> {
+        // 必须先短路，连 currentSemesterDm 的潜在学期查询也不能触发。
+        if (keyword.isBlank()) return emptyList()
+        return courseSearchQueries.searchTeachingClasses(semesterDm.ifBlank { currentSemesterDm() }, keyword, page)
+    }
+
+    /** 展开搜索行对应的行政班；teachingClassCode 必须来自 skbj，选中后用返回 code 查班级课表。 */
+    suspend fun classesByTeachingClass(
+        semesterDm: String,
+        teachingClassCode: String,
+    ): List<AdministrativeClassEntry> {
+        if (teachingClassCode.isBlank()) throw AppError.Validation("请选择教学班")
+        return courseSearchQueries.classesByTeachingClass(semesterDm.ifBlank { currentSemesterDm() }, teachingClassCode)
+    }
 
     /** 用教务返回的“本周周一”反推第一周周一，供本地周次计算使用。 */
     private suspend fun saveWeekStart(data: TimetableData) {
@@ -733,6 +764,63 @@ private fun academicProgressCredits(raw: String): Double {
 }
 
 private val academicCreditPattern = Regex("\\d+(?:\\.\\d+)?")
+
+/**
+ * 按课程查班的只读路径：复用 JwClient.h5Call 的编码通道与错误类型，不吞鉴权/网络/取消异常。
+ * 刻意只注入请求，不注入 EntityCache/SettingsStore，搜索词不会成为缓存键或历史记录。
+ */
+internal class CourseSearchQueries(
+    private val search: suspend (String, String, Int) -> JsonElement,
+    private val expand: suspend (String, String) -> JsonElement,
+) {
+    suspend fun searchTeachingClasses(
+        semesterDm: String,
+        keyword: String,
+        page: Int = 1,
+    ): List<CourseSearchEntry> {
+        if (keyword.isBlank()) return emptyList()
+        if (page < 1) throw AppError.Validation("请选择有效页码")
+        return parseCourseSearchEntries(search(semesterDm, keyword, page))
+    }
+
+    suspend fun classesByTeachingClass(
+        semesterDm: String,
+        teachingClassCode: String,
+    ): List<AdministrativeClassEntry> {
+        if (teachingClassCode.isBlank()) throw AppError.Validation("请选择教学班")
+        return parseAdministrativeClassEntries(expand(semesterDm, teachingClassCode))
+    }
+}
+
+/** 只解析探针已确认的 resultSet 行，忽略作息元数据、行内 page 与教师 jsdm 等字段。 */
+internal fun parseCourseSearchEntries(element: JsonElement): List<CourseSearchEntry> =
+    Parse.objects((element as? JsonObject)?.get("resultSet") as? JsonArray).mapNotNull { entry ->
+        val code = courseSearchField(entry, "skbj")
+        if (code.isBlank()) null else CourseSearchEntry(
+            courseName = courseSearchField(entry, "kcmc"),
+            teacher = courseSearchField(entry, "ls"),
+            teachingClassCode = code,
+            teachingClassName = courseSearchField(entry, "skbjmc"),
+            combinedStudentCount = courseSearchField(entry, "hbrs"),
+            location = courseSearchField(entry, "jsdd"),
+            sections = courseSearchField(entry, "jc"),
+            courseCode = courseSearchField(entry, "kcdm"),
+            courseId = courseSearchField(entry, "kcyhdm"),
+            combinedClassNames = courseSearchField(entry, "hbxx"),
+        )
+    }
+
+/** 与一期班级列表一样保留内部 bjdm，不从展示名称或合班名称推导代码。 */
+internal fun parseAdministrativeClassEntries(element: JsonElement): List<AdministrativeClassEntry> =
+    Parse.objects((element as? JsonObject)?.get("resultSet") as? JsonArray).mapNotNull { entry ->
+        val code = courseSearchField(entry, "bjdm")
+        val name = courseSearchField(entry, "bjmc")
+        if (code.isBlank() || name.isBlank()) null else AdministrativeClassEntry(code, name)
+    }.distinctBy { it.code }
+
+/** 只接收标量；不能把包含个人或无关字段的对象/数组转成展示字符串。 */
+private fun courseSearchField(entry: JsonObject, key: String): String =
+    (entry[key] as? JsonPrimitive)?.content?.trim()?.takeUnless { it == "null" }.orEmpty()
 
 /**
  * 班级课表只读路径。单独注入查询与 EntityCache 便于纯 JVM 回归，刻意不接收锚点写入能力。

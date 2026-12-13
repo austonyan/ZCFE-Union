@@ -26,6 +26,28 @@ data class SectionTime(val section: Int, val start: String, val end: String)
 @Serializable
 data class ClassTimetableEntry(val code: String, val name: String, val gradeYear: String)
 
+/**
+ * getckkb 的教学班行，不是行政班。只保留可展示的教学信息，不保存原始响应或教师代码。
+ * combinedStudentCount 是 hbrs「合班人数」原文，不是容量、余量或剩余名额。
+ */
+@Serializable
+data class CourseSearchEntry(
+    val courseName: String, // kcmc
+    val teacher: String, // ls
+    val teachingClassCode: String, // skbj；展开 gethbbj 时传为 skbjdm
+    val teachingClassName: String, // skbjmc
+    val combinedStudentCount: String = "", // hbrs
+    val location: String = "", // jsdd
+    val sections: String = "", // jc 原文
+    val courseCode: String = "", // kcdm
+    val courseId: String = "", // kcyhdm：课程标识，非人员 yhdm
+    val combinedClassNames: String = "", // hbxx 原文；不能由此推导行政班代码
+)
+
+/** gethbbj 展开的行政班；仅 bjdm/bjmc，不保留 yhdm 等个人或无关字段。 */
+@Serializable
+data class AdministrativeClassEntry(val code: String, val name: String)
+
 @Serializable
 data class CourseCell(
     val id: String,
