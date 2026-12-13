@@ -197,10 +197,10 @@ class AcademicProgressCalcTest {
     }
 
     @Test
-    fun fallbackOnlySaysCurrentNotObtainedAndParseablePlanSuppressesFallback() {
+    fun positiveCurrentNotObtainedProducesTodoEvenWhenPlanIsParseableWithoutOverdueCourses() {
         val data = AcademicProgressData(categories = listOf(AcademicProgressCategory("必修", notObtainedCredits = 3.5)))
         val currentPlan = listOf(TrainingCourse(name = "当前课", category = "必修", suggestedTermRaw = "20260"))
-        assertNull(calc.todoItem(data, currentPlan, emptySet(), 6078))
+        assertEquals("必修当前未获 3.5 学分", calc.todoItem(data, currentPlan, emptySet(), 6078)?.title)
         assertEquals("必修当前未获 3.5 学分", calc.todoItem(data, currentPlan, emptySet(), null)?.title)
         assertEquals("查看学业进展", calc.todoItem(data, emptyList(), emptySet(), 6078)?.subtitle)
         assertNull(calc.todoItem(AcademicProgressData(), emptyList(), emptySet(), null))

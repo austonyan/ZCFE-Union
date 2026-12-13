@@ -138,7 +138,7 @@ class TodoRepository constructor(
                     val progress = jw.cachedAcademicProgress() ?: return@cached null
                     val plan = jw.cachedTrainingPlan()
                     val earnedCourseNames = jw.cachedEarnedCourseNames()
-                    // 任一比对缓存缺失都走“当前未获”退路，不能把未知已修集合当成全部未修。
+                    // 任一比对缓存缺失都不判落后，仍可按必修当前未获提示，不能把未知已修集合当成全部未修。
                     Triple(
                         progress,
                         if (earnedCourseNames == null) emptyList() else plan.orEmpty(),
@@ -240,7 +240,7 @@ class TodoRepository constructor(
      * 考试倒计时（jw.cachedExams）、学业进展（进展 / v2 培养方案 / 已修课程名缓存）、
      * 低电费（electric.cachedRoom / cachedBalance）、
      * 学习通未交作业（xxt.cached）。评教没有缓存来源（每次实时请求教务），缓存路径不出现评教。
-     * 学期代码只看本地设置：考试解不出来按月份估算；学业进展不估算，改走必修当前未获退路。
+     * 学期代码只看本地设置：考试解不出来按月份估算；学业进展不估算，未知学期时仅按必修当前未获提示。
      */
     suspend fun cachedTodos(now: Long = System.currentTimeMillis()): TodoSnapshot {
         if (!settings.remindEnabled.first()) return TodoSnapshot(updatedAt = now)

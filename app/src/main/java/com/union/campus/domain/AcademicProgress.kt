@@ -157,8 +157,8 @@ object AcademicProgressCalc {
     }
 
     /**
-     * 今日页与缓存聚合共用。任何必修方案建议学期可解析（包括已获课程）即只走主判定，
-     * 无落后返回 null，不能再被当前未获数值触发；当前学期未知/没有可解析必修方案时才退路。
+     * 今日页与缓存聚合共用。有落后必修时优先提示；否则仅在必修当前未获学分（dqwhxf）> 0 时提示。
+     * 当前未获只取官方必修类别汇总，不从培养方案或未获明细反推，避免把未来课程算进当前未获。
      * earnedCourseNames 必须由完整有效成绩快照提供；缓存尚不完整时调用方不能拿空集合冒充。
      */
     fun todoItem(
@@ -167,14 +167,12 @@ object AcademicProgressCalc {
         earnedCourseNames: Set<String>,
         currentTermIndex: Int?,
     ): TodoItem? {
-        val hasSuggestedTerm = plan.any { course ->
-            course.category.contains("必修") && suggestedTermIndex(course.suggestedTermRaw, progress.gradeYearRaw) != null
-        }
+        val overdue = currentTermIndex?.let {
+            overduePlanCourses(plan, earnedCourseNames, it, progress.gradeYearRaw)
+        }.orEmpty()
         val title: String
         val subtitle: String
-        if (currentTermIndex != null && hasSuggestedTerm) {
-            val overdue = overduePlanCourses(plan, earnedCourseNames, currentTermIndex, progress.gradeYearRaw)
-            if (overdue.isEmpty()) return null
+        if (overdue.isNotEmpty()) {
             title = "${overdue.size} 门必修已过建议学期未修"
             subtitle = overdue.first().name
         } else {

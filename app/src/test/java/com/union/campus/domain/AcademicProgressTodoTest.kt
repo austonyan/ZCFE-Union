@@ -22,15 +22,15 @@ class AcademicProgressTodoTest {
     )
 
     @Test
-    fun parseableCurrentTermWithPositiveGapDoesNotProduceTodo() {
+    fun parseableCurrentTermWithPositiveGapProducesCurrentNotObtainedTodo() {
         val plan = listOf(requiredCourse("当前必修", "20260"))
-        assertNull(AcademicProgressCalc.todoItem(requiredData(), plan, emptySet(), current))
+        assertEquals("必修当前未获 3.5 学分", AcademicProgressCalc.todoItem(requiredData(), plan, emptySet(), current)?.title)
     }
 
     @Test
-    fun parseableFutureTermWithPositiveGapDoesNotProduceTodo() {
+    fun parseableFutureTermWithPositiveGapProducesCurrentNotObtainedTodo() {
         val plan = listOf(requiredCourse("未来必修", "20261"))
-        assertNull(AcademicProgressCalc.todoItem(requiredData(), plan, emptySet(), current))
+        assertEquals("必修当前未获 3.5 学分", AcademicProgressCalc.todoItem(requiredData(), plan, emptySet(), current)?.title)
     }
 
     @Test
@@ -69,14 +69,14 @@ class AcademicProgressTodoTest {
     }
 
     @Test
-    fun mixedParseableCurrentOrFutureAndUnknownTermsStayOnMainLogic() {
+    fun mixedParseableCurrentOrFutureAndUnknownTermsWithPositiveGapProduceCurrentNotObtainedTodo() {
         listOf("20260", "20261").forEach { term ->
             val plan = listOf(
                 requiredCourse("可解析必修", term),
                 requiredCourse("相对学期必修", "大二上"),
                 requiredCourse("学期未知必修"),
             )
-            assertNull(term, AcademicProgressCalc.todoItem(requiredData(), plan, emptySet(), current))
+            assertEquals(term, "必修当前未获 3.5 学分", AcademicProgressCalc.todoItem(requiredData(), plan, emptySet(), current)?.title)
         }
     }
 
@@ -118,9 +118,9 @@ class AcademicProgressTodoTest {
     }
 
     @Test
-    fun earnedRequiredPlanCourseDoesNotProduceTodoOrFallBackToPositiveGap() {
+    fun earnedRequiredPlanCourseWithPositiveGapProducesCurrentNotObtainedTodo() {
         val plan = listOf(requiredCourse("已修必修", "20250"))
-        assertNull(AcademicProgressCalc.todoItem(requiredData(), plan, setOf("已修必修"), current))
+        assertEquals("必修当前未获 3.5 学分", AcademicProgressCalc.todoItem(requiredData(), plan, setOf("已修必修"), current)?.title)
     }
 
     @Test
@@ -165,10 +165,35 @@ class AcademicProgressTodoTest {
     }
 
     @Test
-    fun relativeCurrentSuggestedTermWithAdmissionYearDoesNotFallBackToPositiveNotObtained() {
+    fun relativeCurrentSuggestedTermWithAdmissionYearAndPositiveGapProducesCurrentNotObtainedTodo() {
         val data = requiredData().copy(gradeYearRaw = "2024")
         val plan = listOf(requiredCourse("当前相对学期必修", "第7学期"))
+        assertEquals("必修当前未获 3.5 学分", AcademicProgressCalc.todoItem(data, plan, emptySet(), current)?.title)
+    }
+
+    @Test
+    fun currentOrFutureRequiredCoursesWithZeroCurrentNotObtainedDoNotProduceTodo() {
+        listOf("20260", "20261").forEach { term ->
+            val plan = listOf(requiredCourse("未到期必修", term))
+            assertNull(term, AcademicProgressCalc.todoItem(requiredData(gap = 0.0), plan, emptySet(), current))
+        }
+    }
+
+    @Test
+    fun otherCategoryCreditsAndFutureRequiredDetailsDoNotTriggerWhenRequiredCurrentNotObtainedIsZero() {
+        val data = AcademicProgressData(categories = listOf(
+            AcademicProgressCategory(
+                name = "必修",
+                notObtainedCredits = 0.0,
+                remainingCourses = listOf(RemainingCourse(name = "未来必修", credits = 99.0, suggestedTermRaw = "20261")),
+            ),
+            AcademicProgressCategory("限选", notObtainedCredits = 8.0),
+            AcademicProgressCategory("任选", notObtainedCredits = 4.0),
+            AcademicProgressCategory("环节", notObtainedCredits = 10.0),
+        ))
+        val plan = listOf(requiredCourse("未来必修", "20261").copy(credits = 99.0))
         assertNull(AcademicProgressCalc.todoItem(data, plan, emptySet(), current))
+        assertNull(AcademicProgressCalc.todoItem(data, plan, emptySet(), null))
     }
 
     @Test

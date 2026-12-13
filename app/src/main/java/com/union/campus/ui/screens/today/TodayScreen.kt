@@ -1341,7 +1341,6 @@ private fun TodayLifeSection(
                                 if (low) append("剩余电量低于 $lowElectricThreshold 度 · 及时充值 · ")
                                 if (ElectricLowState.of(balance, lowElectricThreshold) == ElectricLowState.State.UNKNOWN) append("余额未知/待同步 · ")
                                 append(formatWidgetTodayUse(todayKwhText(balance.todayUse)))
-                                append("（未结算）")
                             }
                         }
                         electricLoading -> "正在读取余额"
@@ -1366,8 +1365,7 @@ private fun TodayLifeSection(
                     value = area?.let { "${it.idleNum} 个空闲" } ?: "—",
                     subtitle = when {
                         area != null -> {
-                            "共 ${area.totalNum} 个位置 · " +
-                                if (area.queueNum > 0) "排队 ${area.queueNum} 人" else "暂无人排队"
+                            if (area.queueNum > 0) "排队 ${area.queueNum} 人" else "暂无人排队"
                         }
                         showerLoading -> "正在读取空闲设备"
                         else -> "查看空闲设备与排队"
