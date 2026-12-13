@@ -7,5 +7,4 @@ object PrismCopy {
     const val Cancel = "取消"
     const val Close = "关闭"
     const val Save = "保存"
-    const val GoLogin = "去登录"
 }

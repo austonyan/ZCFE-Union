@@ -17,7 +17,6 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -513,8 +512,6 @@ private val CAPTCHA_HINTS = listOf(
     "verifycode",
     "verification code",
 )
-
-internal inline fun <T> Response.useBody(block: (Response) -> T): T = use(block)
 
 /** 与客户端共用的只读请求构造器；注入 H5 调用，匿名 fake 可以核实实际发送的参数。 */
 internal class SchoolCalendarRequests(

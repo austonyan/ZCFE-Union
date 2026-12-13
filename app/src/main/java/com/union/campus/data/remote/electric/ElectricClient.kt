@@ -164,9 +164,6 @@ class ElectricClient : ElectricGateway {
         }
     }
 
-    /** 未绑定房间探测：roomverify 查询返回 -90004。 */
-    fun isRoomNotBound(body: JsonObject): Boolean =
-        (body["result"] as? JsonPrimitive)?.content == "-90004"
 }
 
 private val SWAE_JSON = Json { ignoreUnknownKeys = true }

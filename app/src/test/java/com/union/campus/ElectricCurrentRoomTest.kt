@@ -1,6 +1,5 @@
 package com.union.campus
 
-import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
 import com.union.campus.data.remote.electric.ElectricGateway
 import com.union.campus.data.remote.electric.ElectricRequestContext

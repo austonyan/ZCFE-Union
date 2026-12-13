@@ -64,17 +64,5 @@ suspend fun <T> runListUi(block: suspend () -> List<T>): UiState<List<T>> = try 
     UiState.Failed(e.toAppError().userMessage)
 }
 
-/** 单值型请求 → UiState；null 结果 = 空态。 */
-suspend fun <T> runSingleUi(block: suspend () -> T?): UiState<T> = try {
-    val result = block()
-    if (result == null) UiState.Empty() else UiState.Ready(result)
-} catch (e: AppError.AuthExpired) {
-    UiState.Failed(e.userMessage, isAuth = true)
-} catch (e: AppError) {
-    UiState.Failed(e.userMessage)
-} catch (e: Exception) {
-    UiState.Failed(e.toAppError().userMessage)
-}
-
 /** 时间戳 → "14:30 更新"（时间格式统一走 [TimeText]）。 */
 fun formatUpdatedAt(ms: Long): String = if (ms <= 0) "" else "${TimeText.time(ms)} 更新"

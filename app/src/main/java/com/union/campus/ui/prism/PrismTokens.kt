@@ -28,9 +28,6 @@ object PrismSpace {
     /** 页面左右边距。 */
     val Page = 16.dp
 
-    /** 两个区间之间的留白。 */
-    val Section = 28.dp
-
     /** 区间内部（分组头之后、卡片之间）的间距。 */
     val Item = 12.dp
 
@@ -93,9 +90,6 @@ object PrismAlpha {
     /** 弹层把手。 */
     const val Grip = 0.60f
 
-    /** 错误底填充。 */
-    const val ErrorFill = 0.24f
-
     /** 按压 ink / tint（交互层，不是文字层级）。 */
     const val PressInk = 0.10f
     const val PressTint = 0.25f
@@ -114,7 +108,6 @@ object PrismIconSize {
     val Badge: Dp = 24.dp
     val Chevron: Dp = 18.dp
     val Empty: Dp = 44.dp
-    val Meta: Dp = 16.dp
 }
 
 /** 页面标题（28/34 w700）。尺寸定义在 [PrismType.PageTitle]，此处仅作语义别名。 */
@@ -188,10 +181,6 @@ fun prismShape(radius: Float, smoothing: Float = PrismSmoothing): PrismShape {
     val density = LocalDensity.current.density
     return remember(radius, smoothing, density) { PrismShape(radius * density, smoothing) }
 }
-
-/** 分组列表用的整组形状（首尾圆角由容器裁剪，行本身不再各自裁角）。 */
-@Composable
-fun prismGroupShape(): PrismShape = prismShape(PrismCorner.Xl)
 
 /**
  * 供 `MaterialTheme(shapes = ...)` 使用：M3 原生组件（Button / Card / Chip / Slider / Menu）

@@ -60,7 +60,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.CornerRadius
@@ -370,22 +369,6 @@ fun PrismRow(
     }
 }
 
-/** 分组分隔线（hairline，默认从行标题端缩进）。 */
-@Composable
-fun GroupDivider(
-    modifier: Modifier = Modifier,
-    startPadding: Dp = PrismSpace.RowHorizontal,
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = startPadding)
-            .height(1.dp)
-            // 官方 M3：分割线使用 outlineVariant，而不是 onSurface 叠 alpha。
-            .background(MaterialTheme.colorScheme.outlineVariant),
-    )
-}
-
 /**
  * 分区：分组头 T24 B8 + 内容区间 12。页面只写这一个节奏。
  * 放在已带页面左右边距（16）的 Column / LazyColumn item 里。
@@ -511,116 +494,6 @@ fun PrismMetricCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-    }
-}
-
-/**
- * 入口卡：整行（或双列 compact）可点，统一今天页双列卡、教务常用功能与生活页全宽入口。
- */
-@Composable
-fun PrismEntryCard(
-    title: String,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-    icon: ImageVector? = null,
-    badge: String? = null,
-    compact: Boolean = false,
-    onClick: (() -> Unit)? = null,
-    containerColor: Color = surfaceColorOf(LocalSurfaceLevel.current.next()),
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
-    accent: Color = MaterialTheme.colorScheme.primary,
-) {
-    PrismCard(
-        modifier = modifier,
-        onClick = onClick,
-        containerColor = containerColor,
-        contentPadding = PaddingValues(if (compact) 14.dp else 16.dp),
-    ) {
-        if (compact) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (icon != null) {
-                    Box(
-                        Modifier
-                            .size(28.dp)
-                            .clip(prismShape(PrismCorner.Sm))
-                            .background(accent.withAlpha(PrismAlpha.ContainerTint)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        androidx.compose.material3.Icon(
-                            icon, contentDescription = null, tint = accent,
-                            modifier = Modifier.size(17.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                if (badge != null) MetaChip(badge, color = accent.withAlpha(PrismAlpha.ContainerTint))
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(title, style = bodyStyle(), color = contentColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    subtitle,
-                    style = footnoteStyle(),
-                    color = prismTextMuted(contentColor),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (icon != null) {
-                    Box(
-                        Modifier
-                            .size(40.dp)
-                            .clip(prismShape(12f))
-                            .background(accent.withAlpha(PrismAlpha.ContainerTint)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        androidx.compose.material3.Icon(
-                            icon, contentDescription = null, tint = accent,
-                            modifier = Modifier.size(PrismIconSize.Badge),
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            title,
-                            style = bodyStyle(),
-                            fontWeight = androidx.compose.ui.text.font.FontWeight(600),
-                            color = contentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (badge != null) {
-                            Spacer(Modifier.width(8.dp))
-                            MetaChip(badge, color = accent.withAlpha(PrismAlpha.ContainerTint))
-                        }
-                    }
-                    if (!subtitle.isNullOrBlank()) {
-                        Text(
-                            subtitle,
-                            style = footnoteStyle(),
-                            color = prismTextMuted(contentColor),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (onClick != null) {
-                    Spacer(Modifier.width(8.dp))
-                    androidx.compose.material3.Icon(
-                        Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = prismTextFaint(contentColor),
-                        modifier = Modifier.size(PrismIconSize.Chevron),
-                    )
-                }
-            }
         }
     }
 }

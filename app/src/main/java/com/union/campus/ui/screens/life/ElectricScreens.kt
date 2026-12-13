@@ -168,7 +168,6 @@ internal fun formatElectricUnitPrice(raw: String?): String {
 
 private const val BIND_ROOM_LABEL = "绑定房间"
 private const val NO_ELECTRIC_PRICE = "暂无电价"
-internal const val ELECTRIC_UNBOUND_TITLE = "电费未绑定"
 internal const val ELECTRIC_UNBOUND_SUBTITLE = "请绑定房间"
 private const val ELECTRIC_USAGE_UNBOUND_SUBTITLE = "请绑定房间"
 // 消费记录空态：钱包最近记录与消费记录页共用，两处不能各说各话。

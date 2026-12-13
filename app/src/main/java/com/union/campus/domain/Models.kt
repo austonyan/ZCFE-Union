@@ -450,27 +450,6 @@ data class ElectricUsage(
 // ---------------- 我的 / 通用 ----------------
 
 @Serializable
-data class UserProfile(
-    val name: String,
-    val studentNo: String,
-    val college: String,
-    val major: String,
-    val className: String,
-    val grade: String,
-    val showerMobileMasked: String = "",
-    val avatarSeed: String = "",
-)
-
-@Serializable
-data class CredentialStatus(
-    val module: String, // jw / shower / electric
-    val connected: Boolean,
-    val detail: String, // 学号 2023**** / 手机 138****6621 / 已绑定房间
-    val lastCheckedAt: Long,
-    val lastError: String = "",
-)
-
-@Serializable
 data class TodoItem(
     val id: String,
     val source: String, // jw / electric / shower / local

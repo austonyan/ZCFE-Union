@@ -34,14 +34,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SelectableDropdownMenuItem
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -278,39 +274,6 @@ fun PrismValueChip(
             }
         }
     }
-}
-
-/**
- * Prism 滑杆：主色轨道 + 等宽数值，松手时给一次轻触感。
- * 原生 M3 减少动效例外（10-M7）：Slider 内部动画尚未接入 [PrismMotionConfig]。
- * 真机待验证：系统动画缩放为零及运行期切换时的滑块/轨道表现；不视为已适配。
- */
-@Composable
-fun PrismSlider(
-    value: Float,
-    onValueChange: (Float) -> Unit,
-    modifier: Modifier = Modifier,
-    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
-    steps: Int = 0,
-    enabled: Boolean = true,
-) {
-    val haptics = rememberPrismHaptics()
-    val state = remember { SliderState(value = value, steps = steps, trackRange = valueRange) }
-    LaunchedEffect(value) { if (state.value != value) state.value = value }
-    Slider(
-        state = state,
-        onValueChange = onValueChange,
-        modifier = modifier,
-        enabled = enabled,
-        onValueChangeFinished = { haptics.tap() },
-        colors = SliderDefaults.colors(
-            thumbColor = MaterialTheme.colorScheme.primary,
-            activeTrackColor = MaterialTheme.colorScheme.primary,
-            activeTickColor = MaterialTheme.colorScheme.onPrimary.withAlpha(PrismAlpha.Grip),
-            inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            inactiveTickColor = MaterialTheme.colorScheme.outlineVariant,
-        ),
-    )
 }
 
 @Composable

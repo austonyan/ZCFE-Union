@@ -164,7 +164,6 @@ object ElectricStats {
     } else null
 
     fun totalCost(days: List<ElectricUsageDay>, price: Double?): Double? = cost(totalUse(days), price)
-    fun averageCost(days: List<ElectricUsageDay>, price: Double?): Double? = cost(dailyAverage(days), price)
 
     /** 只允许最近七个完整自然日全部有效、正日均且余额已知，绝不兜底本周/今日值。 */
     fun prediction(balance: ElectricBalance?, clock: Clock = Clock.system(ElectricDates.Zone)): ElectricPrediction? {

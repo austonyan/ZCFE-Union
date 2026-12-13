@@ -12,14 +12,12 @@ import androidx.graphics.shapes.RoundedPolygon
 
 /**
  * 圆角 token（对齐 FlClash prism_ui AppCorner）：
- * sm 8 / md 16（默认卡）/ lg 20 / xl 24（分组首尾行）/ alert 34（对话框）/ sheet 38 / full 胶囊。
+ * sm 8 / md 16（默认卡）/ xl 24（分组首尾行）/ alert 34（对话框）/ sheet 38 / full 胶囊。
  */
 object PrismCorner {
     const val None = 0f
-    const val Xs = 4f
     const val Sm = 8f
     const val Md = 16f
-    const val Lg = 20f
     const val Xl = 24f
     const val Xxl = 28f
     const val Alert = 34f
@@ -107,4 +105,4 @@ private fun RoundedPolygon.toComposePath(w: Float, h: Float): Path {
     return path
 }
 
-// 常用形状统一走 PrismTokens.prismShape(dp) / prismGroupShape()，不再保留第二套工厂。
+// 常用形状统一走 PrismTokens.prismShape(dp)，不再保留第二套工厂。

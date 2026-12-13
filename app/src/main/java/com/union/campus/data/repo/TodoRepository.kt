@@ -393,9 +393,6 @@ enum class TodoRefreshPolicy {
 
     /** 读落盘缓存；显式刷新时强制拉一次。 */
     CacheThenNetwork,
-
-    /** 只读缓存；刷新由页面自身（今天页/小组件）负责。 */
-    CacheOnly,
 }
 
 /** 单个来源的失败原因；[source] 为 null 表示整个聚合过程抛出的兜底错误。 */

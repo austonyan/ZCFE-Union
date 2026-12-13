@@ -3,7 +3,6 @@ package com.union.campus.ui.prism
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
@@ -27,28 +26,14 @@ private fun ColorScheme.colorOf(level: SurfaceLevel, dark: Boolean): Color = whe
     SurfaceLevel.Inset -> surfaceContainerHighest
 }
 
-/** 当前所处 surface 层级（SurfaceScope 等价物）。 */
+/** 当前所处 surface 层级。 */
 val LocalSurfaceLevel = staticCompositionLocalOf { SurfaceLevel.Page }
-
-/** 取当前层级再往上一级的颜色（卡片放在 page 上时自动升一级）。 */
-@Composable
-fun raisedSurfaceColor(base: SurfaceLevel = LocalSurfaceLevel.current): Color =
-    MaterialTheme.colorScheme.colorOf(base.next(), LocalPrismDark.current)
 
 internal fun SurfaceLevel.next(): SurfaceLevel = when (this) {
     SurfaceLevel.Page -> SurfaceLevel.Card
     SurfaceLevel.Card -> SurfaceLevel.Block
     SurfaceLevel.Block -> SurfaceLevel.Inset
     SurfaceLevel.Inset -> SurfaceLevel.Inset
-}
-
-/** 组合局部：切到某 surface 层级的子树。 */
-@Composable
-fun SurfaceScope(
-    level: SurfaceLevel,
-    content: @Composable () -> Unit,
-) {
-    CompositionLocalProvider(LocalSurfaceLevel provides level, content = content)
 }
 
 /** 直接取色（供非组合位置使用时请用重载版本）。 */

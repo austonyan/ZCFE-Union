@@ -58,9 +58,6 @@ object PrismMotion {
     const val Quick = 180
     const val NavEnter = 210
     const val Standard = 220
-    const val PushFade = 240
-    const val Emphasized = 300
-    const val Slow = 500
     const val Shimmer = 1500
     // Material3 1.5.0 LoadingIndicator.kt 原周期/弹簧：共享驱动，不改变原生形变手感。
     internal const val LoadingRotation = 4666
@@ -70,7 +67,6 @@ object PrismMotion {
     internal const val LoadingMorphThreshold = 0.1f
 
     // 既有组件节奏只收编命名，不并入相邻时长档，以保留原有手感。
-    const val TextSwap = 160
     const val RefreshRotation = 900
     const val MessageDwell = 3200L
     const val ActionDwell = 5000L
@@ -81,7 +77,6 @@ object PrismMotion {
     const val ChartStagger = 30
 
     val StandardEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-    val Decelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
     val Accelerate = CubicBezierEasing(0.3f, 0f, 1f, 1f)
 
     /** 剩余时长入口由配置包装：PrismControls 的错峰入场、PrismPress 的交互时序。 */
@@ -133,21 +128,16 @@ internal fun animationScalesEnabled(animatorScale: Float, transitionScale: Float
  * 避免各处手写时长与缓动导致节奏漂移。
  */
 object PrismSpec {
-    // 按压/入场弹簧参数仅收编命名（数值保留，不得借收编改值）；
+    // 按压弹簧参数仅收编命名（数值保留，不得借收编改值）；
     // 阻尼不同于 springSmooth 的无回弹，故仍走 spring() 并具名引用。
     private const val PressDownDampingRatio = 0.7f
     private const val PressDownStiffness = 900f
     private const val PressUpDampingRatio = 0.9f
     private const val PressUpStiffness = 500f
-    private const val EntranceDampingRatio = 0.7f
-    private const val EntranceStiffness = 320f
     private const val WheelSettleStiffness = Spring.StiffnessMediumLow
 
     /** 课表跟手松手吸附例外（§4.4）：与手势时序耦合，只命名原刚度，不离散入格。 */
     const val TimetableSettleStiffness = Spring.StiffnessMediumLow
-
-    /** 历史 Dock 刚度记录（S4 已入格、当前无调用）；本次不顺带改历史参数。 */
-    const val DockIndicatorStiffness = 560f
 
     /** 居中确认框进场：淡入 + 轻微缩放。 */
     fun dialogEnter(motion: PrismMotionConfig): EnterTransition = motion.transitions.dialogEnter
@@ -192,12 +182,6 @@ object PrismSpec {
     /** 面板：临界阻尼，避免过冲露出底部缝隙。进场与拖拽吸附共用此规格。 */
     val sheetIn: FiniteAnimationSpec<Float> = PrismMotion.springSmooth(420f)
 
-    /**
-     * 历史 GPA 指针规格（S4 已入格、当前无调用）：复刻此前借用 [sheetIn] 的临界阻尼 420，
-     * 独立语义避免指针借用面板进场规格；不复用阻尼 0.7/刚度 320 的 [entranceBouncy] 以免改变手感。
-     */
-    val pointerLand: FiniteAnimationSpec<Float> = PrismMotion.springSmooth(420f)
-
     /** 滚轮松手吸附：保留原中低刚度与无回弹阻尼，组件不再透传 Compose 刚度常量。 */
     val wheelSettle: FiniteAnimationSpec<Float> = PrismMotion.springSmooth(WheelSettleStiffness)
 
@@ -206,10 +190,6 @@ object PrismSpec {
         spring<Float>(dampingRatio = PressDownDampingRatio, stiffness = PressDownStiffness)
     val pressUp: FiniteAnimationSpec<Float> =
         spring<Float>(dampingRatio = PressUpDampingRatio, stiffness = PressUpStiffness)
-
-    /** 历史入场强调（S8d 已入格、当前无调用）：保留原参数，不作为新调用入口。 */
-    val entranceBouncy: FiniteAnimationSpec<Float> =
-        spring<Float>(dampingRatio = EntranceDampingRatio, stiffness = EntranceStiffness)
 }
 
 /** 每份配置缓存一组成对转场，避免重组/快速切页时重建 slide lambda 与延迟包装。 */
@@ -314,7 +294,7 @@ private val FallbackPrismMotionScheme = MotionScheme.expressive()
  *   Prism 在 111 / 011 启用、000 / 101 / 110 关闭，仅能证明自定义 spec 的闸门生效。
  *
  * ① 销账（该实现无自主时间动画，不是证明原生组件已接入 Prism）：
- * - [PrismSlider] 的默认 Thumb / Track：五组交互后稳定采样一致；1.5 源码按 interaction / value
+ * - `PrismSlider` 的默认 Thumb / Track：五组交互后稳定采样一致；1.5 源码按 interaction / value
  *   直接选择尺寸与轨道几何，无 settle 动画工厂；auto-snap 是刻度量化而非时间动画。
  * - [PrismDropdownField] 尾部图标：五组展开切换后稳定采样一致；原生 TrailingIcon 仅直接赋值
  *   rotate(if (expanded) 180f else 0f)，无旋转动画工厂；菜单本体另列③，不能一起销账。

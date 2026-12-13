@@ -13,9 +13,6 @@ object ExternalLinks {
 
     /** 应用内「帮助与常见问题」的反馈入口。 */
     const val Feedback = "https://github.com/austonyan/ZCFE-Union/issues"
-
-    /** 洗浴与电费充值共用的提示文案；支付密码只在支付宝内输入。 */
-    const val TopUpTip = "将跳转支付宝官方小程序完成充值，本应用不处理支付密码。"
 }
 
 /** Open a trusted link and return whether the system accepted the handoff. */

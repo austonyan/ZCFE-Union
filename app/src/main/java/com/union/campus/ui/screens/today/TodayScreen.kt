@@ -74,7 +74,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
 import com.union.campus.data.repo.TodoSnapshot
 import com.union.campus.data.repo.TodoSourceError
