@@ -196,6 +196,12 @@ object AcademicProgressCalc {
     }
 
     /**
+     * 一组课程中理论课（非实践环节）总数，与 [earnedTrainingCourseCount] 分子同口径（仅 !isPractice）。
+     * 抽屉「已修 X/Y」的分母必须用它，不能用 `courses.size` 把实践环节计入，否则比例永不达标。
+     */
+    fun theoryCourseCount(courses: List<TrainingCourse>): Int = courses.count { !it.isPractice }
+
+    /**
      * 按建议学期原文分组（父组学年学期原文，空学期归「建议学期待定」，与页面既有分组一致），
      * 按归一化学期序号升序；序号无法归一的组排在已知组之后，同学期保持首次出现顺序。
      */

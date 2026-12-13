@@ -2,6 +2,8 @@ package com.union.campus.data.repo
 
 import com.union.campus.data.store.EntityCache
 import com.union.campus.data.store.EntityStore
+import com.union.campus.core.AppError
+import com.union.campus.core.userFacingMessage
 import com.union.campus.domain.AcademicProgressCalc
 import com.union.campus.domain.Grade
 import com.union.campus.domain.GradesData
@@ -178,5 +180,46 @@ class AcademicProgressEarnedNamesTest {
         cache.put("jw.grades.20240.1", GradesData("20240", true, listOf(grade("有效课")), 0L))
         assertEquals(setOf("有效课"), readCachedAcademicEarnedCourseNames(cache))
         assertEquals(listOf("jw.semesters", "jw.grades.20240.1"), cache.reads)
+    }
+
+    @Test
+    fun tolerantSnapshotMarksCompletenessAndOnlyMergesSuccessfulSemesters() {
+        val ok1 = GradesData("20240", true, listOf(grade("秋课")), 0L)
+        val ok2 = GradesData("20241", true, listOf(grade("春课")), 0L)
+        // 全成功：complete=true，两学期都并入。
+        assertEquals(
+            EarnedNamesSnapshot(setOf("秋课", "春课"), complete = true),
+            academicEarnedSnapshotTolerant(listOf(Result.success(ok1), Result.success(ok2))),
+        )
+        // 部分失败：complete=false，只并入成功项，不把失败学期当成已知空。
+        assertEquals(
+            EarnedNamesSnapshot(setOf("秋课"), complete = false),
+            academicEarnedSnapshotTolerant(listOf(Result.success(ok1), Result.failure(RuntimeException("boom")))),
+        )
+        // 全失败/空字典：不可用返回 null（与容忍聚合「无一成功」语义一致）。
+        assertNull(academicEarnedSnapshotTolerant(listOf(Result.failure(RuntimeException("x")))))
+        assertNull(academicEarnedSnapshotTolerant(emptyList()))
+    }
+
+    @Test
+    fun strictEmptyDictionaryThrowsUserFacingAppErrorInsteadOfUnknown() {
+        val error = runCatching { academicEarnedCourseNamesStrict(0, emptyList()) }.exceptionOrNull()
+        assertTrue(error is AppError)
+        // 不能落到「操作失败，请稍后重试」（Unknown 兜底文案）。
+        assertFalse(error!!.userFacingMessage() == "操作失败，请稍后重试")
+        assertTrue(error.userFacingMessage().isNotBlank())
+    }
+
+    @Test
+    fun semesterListDecisionPrefersFreshFallsBackToStaleOnlyWhenEmptyAndKeepsBothEmptyEmpty() {
+        val fresh = listOf(Semester("20261", "新"))
+        val stale = listOf(Semester("20260", "旧"))
+        // fresh 非空取 fresh。
+        assertEquals(fresh, resolveSemesterList(fresh, stale))
+        // fresh 空但旧缓存非空回退旧缓存。
+        assertEquals(stale, resolveSemesterList(emptyList(), stale))
+        // 皆空返空（null stale 同样为空）。
+        assertTrue(resolveSemesterList(emptyList(), null).isEmpty())
+        assertTrue(resolveSemesterList(emptyList(), emptyList()).isEmpty())
     }
 }

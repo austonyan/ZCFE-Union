@@ -134,4 +134,21 @@ class AcademicProgressTrainingPlanTest {
         assertEquals(setOf("甲", "乙"), calc.normalizedEarnedCourseNames(setOf(" 甲 ", "乙", " ", "")))
         assertTrue(calc.normalizedEarnedCourseNames(emptySet()).isEmpty())
     }
+
+    @Test
+    fun drawerDenominatorCountsOnlyTheoryCoursesSoRatioCanReachFull() {
+        val group = listOf(
+            theory("理论甲"),
+            theory("理论乙"),
+            practice("实践环节"),
+        )
+        val earned = setOf("理论甲", "理论乙")
+        // 分母与分子同口径（仅 !isPractice）：实践环节不计入分母，2/2 可达标，不再被撑成 2/3 永不达标。
+        assertEquals(2, calc.theoryCourseCount(group))
+        assertEquals(2, calc.earnedTrainingCourseCount(group, earned))
+        assertEquals(calc.theoryCourseCount(group), calc.earnedTrainingCourseCount(group, earned))
+        // 全部课程数（含实践）与理论课数不同，证明抽屉分母没有再用 courses.size。
+        assertEquals(3, group.size)
+        assertEquals(0, calc.theoryCourseCount(emptyList()))
+    }
 }

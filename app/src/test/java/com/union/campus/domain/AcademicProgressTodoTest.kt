@@ -203,4 +203,28 @@ class AcademicProgressTodoTest {
         assertEquals("1 门必修已过建议学期未修", todo.title)
         assertEquals("上学年夏季必修", todo.subtitle)
     }
+
+    @Test
+    fun unavailableEarnedNamesStillProducesCurrentNotObtainedFallbackWithoutFalseOverdue() {
+        // 已修完整集合不可用时调用方以「空方案 + 空已修」参与生成（见 TodoRepository）：
+        // 不能拿未知已修冒充全部未修而误报落后，但必修当前未获兜底仍必须产出。
+        val todo = requireNotNull(AcademicProgressCalc.todoItem(requiredData(gap = 3.5), emptyList(), emptySet(), current))
+        assertEquals("必修当前未获 3.5 学分", todo.title)
+        assertEquals("查看学业进展", todo.subtitle)
+    }
+
+    @Test
+    fun completeEarnedSetPreservesOverdueDetectionInBothDirections() {
+        val plan = listOf(requiredCourse("落后必修", "20250"))
+        // 完整已修集合命中该课：不再报落后，回退到必修当前未获。
+        assertEquals(
+            "必修当前未获 3.5 学分",
+            AcademicProgressCalc.todoItem(requiredData(), plan, setOf("落后必修"), current)?.title,
+        )
+        // 完整已修集合未命中：仍按严格完整口径报落后，行为不变。
+        assertEquals(
+            "1 门必修已过建议学期未修",
+            AcademicProgressCalc.todoItem(requiredData(), plan, emptySet(), current)?.title,
+        )
+    }
 }

@@ -113,6 +113,9 @@ fun AcademicProgressScreen(
     var trainingFailure by remember { mutableStateOf<String?>(null) }
     // 有效及格课程名集合：null 表示快照不可用/不完整（不打 tag、不显示计数），空集合表示已知完整但无已获课。
     var earnedCourseNames by remember { mutableStateOf<Set<String>?>(null) }
+    // 已修集合完整性：true 全部学期成功（抽屉可精确计数）；false 部分学期失败（显示「部分学期成绩暂不可用」并加 +）；
+    // null 未知/不可用（全失败或尚未取到），沿用既有失败提示语义、不误报精确计数。
+    var earnedNamesComplete by remember { mutableStateOf<Boolean?>(null) }
 
     fun reportFailure(message: String, isAuth: Boolean = false) {
         val snapshot = screen.data
@@ -165,18 +168,26 @@ fun AcademicProgressScreen(
         // 不再等全字典串行拉完才一次性赋值。失败保留已有并集（可能仍为 null），
         // 不新增错误横幅，也不把不可用冒充成「全部未修」。
         val cached = withContext(Dispatchers.IO) { jw.cachedEarnedCourseNames() }
-        if (cached != null) earnedCourseNames = cached
+        if (cached != null) {
+            earnedCourseNames = cached
+            earnedNamesComplete = true // 只读缓存只有全部学期齐全才返回非 null，是完整快照。
+        }
         try {
             val available = withContext(Dispatchers.IO) {
                 jw.availableEarnedCourseNames { partial ->
-                    earnedCourseNames = earnedCourseNames.orEmpty() + partial
+                    // 回调来自后台取数协程：状态一律切回主线程赋值，与同文件其它路径一致。
+                    withContext(Dispatchers.Main) {
+                        earnedCourseNames = earnedCourseNames.orEmpty() + partial
+                    }
                 }
             }
-            earnedCourseNames = earnedCourseNames.orEmpty() + available
+            earnedCourseNames = earnedCourseNames.orEmpty() + available.names
+            earnedNamesComplete = available.complete
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             // 保留 cached 与已增量并入的部分并集；无可用快照时培养方案照常展示，只是不打 tag。
+            // 全失败维持既有静默/失败提示语义，不改写 earnedNamesComplete。
         }
     }
 
@@ -212,6 +223,7 @@ fun AcademicProgressScreen(
                 if (!bound) {
                     currentTermIndex = null
                     earnedCourseNames = null
+                    earnedNamesComplete = null
                     trainingCourses = emptyList()
                     trainingFailure = null
                     screen = screen.withPhase(UiState.Empty("我的 → 凭证中心"))
@@ -226,7 +238,12 @@ fun AcademicProgressScreen(
                 }
                 val ready = screen.phase as? UiState.Ready
                 if (forceRefresh && ready != null && ready.failedMessage == null && trainingFailure == null) {
-                    messenger.success("已刷新")
+                    // 部分学期成绩失败时不能只报「已刷新」：改为明确提示部分暂不可用。
+                    if (earnedNamesComplete == false) {
+                        messenger.info("部分学期成绩暂不可用")
+                    } else {
+                        messenger.success("已刷新")
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -305,6 +322,7 @@ fun AcademicProgressScreen(
                             AcademicTrainingPlanSection(
                                 courses = trainingCourses,
                                 earnedCourseNames = earnedCourseNames,
+                                earnedNamesComplete = earnedNamesComplete,
                                 currentTermIndex = currentTermIndex,
                                 gradeYearRaw = current.gradeYearRaw,
                                 loading = trainingLoading,
@@ -417,6 +435,7 @@ private fun AcademicProgressContent(data: AcademicProgressData, currentTermIndex
 private fun AcademicTrainingPlanSection(
     courses: List<TrainingCourse>,
     earnedCourseNames: Set<String>?,
+    earnedNamesComplete: Boolean?,
     currentTermIndex: Int?,
     gradeYearRaw: String,
     loading: Boolean,
@@ -488,10 +507,14 @@ private fun AcademicTrainingPlanSection(
                     leading = Icons.Rounded.Event,
                     title = { it.title },
                     detail = { group ->
-                        if (earnedCourseNames == null) {
+                        val earned = earnedCourseNames
+                        if (earned == null) {
                             ""
                         } else {
-                            "已修 ${AcademicProgressCalc.earnedTrainingCourseCount(group.courses, earnedCourseNames)}/${group.courses.size}"
+                            // 分子分母同口径（仅 !isPractice）：实践环节不计入分母，否则比例永不达标。
+                            val done = AcademicProgressCalc.earnedTrainingCourseCount(group.courses, earned)
+                            val total = AcademicProgressCalc.theoryCourseCount(group.courses)
+                            if (earnedNamesComplete == true) "已修 $done/$total" else "已修 $done/$total+"
                         }
                     },
                     selected = { it.title == selectedGroup?.title },
@@ -721,6 +744,6 @@ private fun AcademicCourseRow(
     }
 }
 
-private fun progressCredits(value: Double): String = String.format(Locale.ROOT, "%.1f", value)
+private fun progressCredits(value: Double): String = String.format(Locale.ROOT, "%.1f", value).removeSuffix(".0")
 
 private fun obtainedRate(fraction: Float): String = String.format(Locale.ROOT, "%.1f%%", fraction * 100f)

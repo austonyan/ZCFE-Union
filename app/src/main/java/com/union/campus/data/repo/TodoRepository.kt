@@ -129,35 +129,39 @@ class TodoRepository constructor(
         nearestExamEnd.value = examGroups.nearest?.range?.endMs
         examGroups.examTodo()?.let { todos += it }
 
-        // 学业进展：进展、培养方案与已修课程名属于同一个来源，任一刷新失败都计入 Progress。
+        // 学业进展：进展与培养方案属于同一来源；已修完整集合单独取，失败不连累前两者、也不抑制必修当前未获兜底。
         if (settings.remindAcademicProgress.first() && jw.isBound()) {
-            val progressInputs = if (refresh) {
+            val progressAndPlan = if (refresh) {
                 agg.attempt(TodoSource.Progress) {
-                    Triple(
-                        jw.academicProgress(forceRefresh = true),
-                        jw.trainingPlan(forceRefresh = true),
-                        jw.earnedCourseNames(),
-                    )
+                    jw.academicProgress(forceRefresh = true) to jw.trainingPlan(forceRefresh = true)
                 }
             } else {
                 agg.cached {
                     val progress = jw.cachedAcademicProgress() ?: return@cached null
-                    val plan = jw.cachedTrainingPlan()
-                    val earnedCourseNames = jw.cachedEarnedCourseNames()
-                    // 任一比对缓存缺失都不判落后，仍可按必修当前未获提示，不能把未知已修集合当成全部未修。
-                    Triple(
-                        progress,
-                        if (earnedCourseNames == null) emptyList() else plan.orEmpty(),
-                        earnedCourseNames.orEmpty(),
-                    )
+                    progress to jw.cachedTrainingPlan()
                 }
             }
-            if (progressInputs != null) {
+            // 已修完整集合只服务于落后判定：取数失败时以「不可用」参与生成（不判落后），
+            // 绝不把整个 Progress 源判失败而丢弃已成功的进展/方案，也不抑制必修当前未获兜底。
+            val earnedCompleteNames: Set<String>? = if (refresh) {
+                try {
+                    jw.earnedCourseNames()
+                } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
+                    null
+                }
+            } else {
+                jw.cachedEarnedCourseNames()
+            }
+            if (progressAndPlan != null) {
+                val (progress, plan) = progressAndPlan
                 val currentTermIndex = readProgressTermIndex(refresh)
                 AcademicProgressCalc.todoItem(
-                    progress = progressInputs.first,
-                    plan = progressInputs.second,
-                    earnedCourseNames = progressInputs.third,
+                    progress = progress,
+                    // 已修集合不可用（不完整/失败/空字典）时传空方案，避免拿未知已修冒充全部未修而误报落后；
+                    // 但必修当前未获仍按官方汇总提示，兜底不受影响。
+                    plan = if (earnedCompleteNames == null) emptyList() else plan.orEmpty(),
+                    earnedCourseNames = earnedCompleteNames.orEmpty(),
                     currentTermIndex = currentTermIndex,
                 )?.let { todos += it }
             }
