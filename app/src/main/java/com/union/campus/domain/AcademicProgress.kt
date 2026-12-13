@@ -44,6 +44,15 @@ data class TrainingCourse(
     val credits: Double = 0.0,
     val category: String = "",
     val suggestedTermRaw: String = "",
+    /** getPyfa 的 sjhj 实践环节（名称取 hjmc）为 true，llkc 理论课为 false；旧缓存无此字段时按 false 解码，随缓存刷新纠正。 */
+    val isPractice: Boolean = false,
+)
+
+/** 培养方案按建议学期原文聚合的一组；termIndex 是 [AcademicProgressCalc.suggestedTermIndex] 归一化序号，未知学期为 null。 */
+data class TrainingTermGroup(
+    val title: String,
+    val termIndex: Int?,
+    val courses: List<TrainingCourse>,
 )
 
 data class OverdueInfo(val count: Int = 0, val firstCourseName: String = "")
@@ -57,6 +66,8 @@ data class OverdueInfo(val count: Int = 0, val firstCourseName: String = "")
  * getPyfa 必须带 yhzh 映射的 userID；返回理论/实践两组，父 xq 是建议学年学期，子 kc 是课程。
  * 该接口没有课码与已修标记。本轮明确采用有效成绩及格课程名精确匹配（仅 trim，绝不模糊匹配），
  * 只派生「已过建议学期且未命中已修名称」的必修提醒，不把方案行学分之和当毕业要求。
+ * 学业进展页的「已修」标记与 [AcademicProgressCalc.isEarnedTrainingCourse] 共用同一匹配规则，
+ * 仅理论课打标；已获集合不可用（null）时不打任何标记，不能把未知当成未修。
  */
 object AcademicProgressCalc {
     fun currentRequiredCredits(cat: AcademicProgressCategory): Double = cat.currentRequiredCredits
@@ -148,12 +159,77 @@ object AcademicProgressCalc {
         currentTermIndex: Int,
         gradeYearRaw: String = "",
     ): List<TrainingCourse> {
-        val earned = earnedCourseNames.map(String::trim).filter(String::isNotBlank).toSet()
+        val earned = normalizedEarnedCourseNames(earnedCourseNames)
         return plan.mapNotNull { course ->
             if (!course.category.contains("必修") || course.name.isBlank() || course.name.trim() in earned) return@mapNotNull null
             val term = suggestedTermIndex(course.suggestedTermRaw, gradeYearRaw) ?: return@mapNotNull null
             if (term < currentTermIndex) course to term else null
         }.sortedBy { it.second }.map { it.first }
+    }
+
+    /** 已获课程名归一化：只去首尾空白后精确比较，空名剔除；与 [overduePlanCourses] 共用同一口径。 */
+    fun normalizedEarnedCourseNames(earnedCourseNames: Set<String>): Set<String> =
+        earnedCourseNames.map(String::trim).filter(String::isNotBlank).toSet()
+
+    /**
+     * 培养方案「已修」标记判定：仅理论课按名称 trim 后精确命中已获集合时为 true。
+     * 实践环节不打标：其完成情况在教务侧以环节类别学分呈现，环节名（hjmc）与成绩课程名
+     * 并非同一命名域，名称相等不足以断言环节已完成（[overduePlanCourses] 对必修环节的
+     * 已获过滤是待办提醒的保守口径，与此处肯定标记的证据要求不同）。
+     * [earnedCourseNames] 为 null 表示成绩快照不可用或不完整，此时一律 false，
+     * 不能把未知集合冒充成未修；空名课程同样不匹配。
+     */
+    fun isEarnedTrainingCourse(course: TrainingCourse, earnedCourseNames: Set<String>?): Boolean {
+        if (course.isPractice || earnedCourseNames == null) return false
+        val name = course.name.trim()
+        if (name.isBlank()) return false
+        return name in normalizedEarnedCourseNames(earnedCourseNames)
+    }
+
+    /** 一组课程中打「已修」标记的数量，与逐行 [isEarnedTrainingCourse] 同一匹配结果；成绩不可用时为 0（调用方据 null 隐藏计数）。 */
+    fun earnedTrainingCourseCount(courses: List<TrainingCourse>, earnedCourseNames: Set<String>?): Int {
+        if (earnedCourseNames == null) return 0
+        val earned = normalizedEarnedCourseNames(earnedCourseNames)
+        return courses.count { course ->
+            !course.isPractice && course.name.isNotBlank() && course.name.trim() in earned
+        }
+    }
+
+    /**
+     * 按建议学期原文分组（父组学年学期原文，空学期归「建议学期待定」，与页面既有分组一致），
+     * 按归一化学期序号升序；序号无法归一的组排在已知组之后，同学期保持首次出现顺序。
+     */
+    fun trainingTermGroups(
+        courses: List<TrainingCourse>,
+        gradeYearRaw: String = "",
+    ): List<TrainingTermGroup> {
+        if (courses.isEmpty()) return emptyList()
+        return courses.groupBy { course ->
+            course.suggestedTermRaw.ifBlank { "建议学期待定" }
+        }.entries.map { (title, group) ->
+            TrainingTermGroup(
+                title = title,
+                termIndex = suggestedTermIndex(title, gradeYearRaw),
+                courses = group,
+            )
+        }.sortedBy { it.termIndex ?: Int.MAX_VALUE }
+    }
+
+    /**
+     * 默认展示学期：优先当前学期（页面已有的 termIndexFromDm 归一化结果）在组内的那一组；
+     * 当前学期不在组内时取不超过当前学期的最近一组，全为未来学期时取最早一组；
+     * 当前学期未知、或各组序号都无法归一时取排序后第一组。不借用年级推测任何学期。
+     */
+    fun defaultTrainingTermTitle(groups: List<TrainingTermGroup>, currentTermIndex: Int?): String? {
+        if (groups.isEmpty()) return null
+        if (currentTermIndex != null) {
+            groups.firstOrNull { it.termIndex == currentTermIndex }?.let { return it.title }
+            groups.filter { it.termIndex != null && it.termIndex < currentTermIndex }
+                .maxByOrNull { it.termIndex!! }?.let { return it.title }
+            groups.filter { it.termIndex != null && it.termIndex > currentTermIndex }
+                .minByOrNull { it.termIndex!! }?.let { return it.title }
+        }
+        return groups.first().title
     }
 
     /**

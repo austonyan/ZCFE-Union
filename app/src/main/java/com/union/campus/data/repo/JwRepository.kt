@@ -701,6 +701,7 @@ internal fun parseTrainingPlanCourses(element: JsonElement): List<TrainingCourse
                     credits = academicProgressCredits(academicProgressField(course, "xf")),
                     category = academicProgressField(course, if (isPractice) "hjlb" else "kclb"),
                     suggestedTermRaw = term,
+                    isPractice = isPractice,
                 )
             }
         }

@@ -1,18 +1,27 @@
 package com.union.campus.ui.screens.study
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,13 +35,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
@@ -52,6 +65,7 @@ import com.union.campus.ui.common.formatUpdatedAt
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismCard
+import com.union.campus.ui.prism.PrismCorner
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismRefreshButton
@@ -59,6 +73,7 @@ import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismScreenState
 import com.union.campus.ui.prism.PrismScreenStateContent
 import com.union.campus.ui.prism.PrismSection
+import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.SectionFooter
 import com.union.campus.ui.prism.SectionHeader
@@ -66,6 +81,11 @@ import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.metricSmallStyle
+import com.union.campus.ui.prism.prismFocusRing
+import com.union.campus.ui.prism.prismPressScale
+import com.union.campus.ui.prism.prismRecordGroup
+import com.union.campus.ui.prism.prismRecordItems
+import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import java.util.Locale
@@ -91,6 +111,8 @@ fun AcademicProgressScreen(
     var trainingCourses by remember { mutableStateOf<List<TrainingCourse>>(emptyList()) }
     var trainingLoading by remember { mutableStateOf(false) }
     var trainingFailure by remember { mutableStateOf<String?>(null) }
+    // 有效及格课程名集合：null 表示快照不可用/不完整（不打 tag、不显示计数），空集合表示已知完整但无已获课。
+    var earnedCourseNames by remember { mutableStateOf<Set<String>?>(null) }
 
     fun reportFailure(message: String, isAuth: Boolean = false) {
         val snapshot = screen.data
@@ -138,6 +160,20 @@ fun AcademicProgressScreen(
         }
     }
 
+    suspend fun loadEarnedNames() {
+        // 先吃完整缓存快照即时打标，再走仓库既有的缓存优先加载补齐；失败保留已有值（可能仍为 null），
+        // 不新增错误横幅，也不把失败冒充成「全部未修」。
+        val cached = withContext(Dispatchers.IO) { jw.cachedEarnedCourseNames() }
+        if (cached != null) earnedCourseNames = cached
+        try {
+            earnedCourseNames = withContext(Dispatchers.IO) { jw.earnedCourseNames() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // 保留 cached（或先前值）；无可用快照时培养方案照常展示，只是不打 tag。
+        }
+    }
+
     suspend fun loadTrainingPlan(forceRefresh: Boolean) {
         trainingLoading = true
         trainingFailure = null
@@ -169,16 +205,18 @@ fun AcademicProgressScreen(
                 val bound = withContext(Dispatchers.IO) { jw.isBound() }
                 if (!bound) {
                     currentTermIndex = null
+                    earnedCourseNames = null
                     trainingCourses = emptyList()
                     trainingFailure = null
                     screen = screen.withPhase(UiState.Empty("我的 → 凭证中心"))
                     if (forceRefresh) messenger.info("请登录教务")
                     return@launch
                 }
-                // 两个来源并行且各自处理失败，进度请求失败也不取消培养方案请求。
+                // 三个来源并行且各自处理失败，进度请求失败也不取消培养方案与已获名称请求。
                 coroutineScope {
                     launch { loadProgress(forceRefresh) }
                     launch { loadTrainingPlan(forceRefresh) }
+                    launch { loadEarnedNames() }
                 }
                 val ready = screen.phase as? UiState.Ready
                 if (forceRefresh && ready != null && ready.failedMessage == null && trainingFailure == null) {
@@ -260,6 +298,9 @@ fun AcademicProgressScreen(
                             AcademicProgressContent(current, currentTermIndex)
                             AcademicTrainingPlanSection(
                                 courses = trainingCourses,
+                                earnedCourseNames = earnedCourseNames,
+                                currentTermIndex = currentTermIndex,
+                                gradeYearRaw = current.gradeYearRaw,
                                 loading = trainingLoading,
                                 failure = trainingFailure,
                             )
@@ -369,9 +410,26 @@ private fun AcademicProgressContent(data: AcademicProgressData, currentTermIndex
 @Composable
 private fun AcademicTrainingPlanSection(
     courses: List<TrainingCourse>,
+    earnedCourseNames: Set<String>?,
+    currentTermIndex: Int?,
+    gradeYearRaw: String,
     loading: Boolean,
     failure: String?,
 ) {
+    var sheetOpen by remember { mutableStateOf(false) }
+    var selectedTermTitle by remember { mutableStateOf<String?>(null) }
+    val groupByTerm = courses.any { it.suggestedTermRaw.isNotBlank() }
+    // suggestedTermRaw 是父组学年学期原文；理论课与环节课程共用分组，组内顺序与既有展示一致。
+    val termGroups = if (groupByTerm) {
+        AcademicProgressCalc.trainingTermGroups(courses, gradeYearRaw)
+    } else {
+        emptyList()
+    }
+    // 未手动选过、或所选学期在刷新后已不存在时回落默认学期规则，不保留悬空标题。
+    val selectedGroup = termGroups.firstOrNull { it.title == selectedTermTitle }
+        ?: termGroups.firstOrNull {
+            it.title == AcademicProgressCalc.defaultTrainingTermTitle(termGroups, currentTermIndex)
+        }
     PrismSection(title = "培养方案") {
         if (failure != null) {
             Text(failure, style = footnoteStyle(), color = MaterialTheme.colorScheme.error)
@@ -382,36 +440,121 @@ private fun AcademicTrainingPlanSection(
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        } else {
-            val groupByTerm = courses.any { it.suggestedTermRaw.isNotBlank() }
-            // suggestedTermRaw 是父组学年学期原文；理论课与环节课程共用分组，
-            // groupBy 保持首次出现顺序，混合列表中的空学期不丢弃。
-            courses.groupBy { course ->
-                if (groupByTerm) {
-                    course.suggestedTermRaw.ifBlank { "建议学期待定" }
-                } else {
-                    course.category.ifBlank { "未分类" }
+        } else if (groupByTerm) {
+            val group = selectedGroup
+            if (group != null) {
+                AcademicTermSelectorRow(
+                    termTitle = group.title,
+                    pickerOpen = sheetOpen,
+                    onClick = { sheetOpen = true },
+                )
+                PrismGroupedList {
+                    group.courses.forEach { course ->
+                        AcademicTrainingCourseRow(course, earnedCourseNames)
+                    }
                 }
-            }.forEach { (title, group) ->
+            }
+        } else {
+            // 全部课程均无建议学期时沿既有类别分组整段展示，不提供学期选择（无学期可归一）。
+            courses.groupBy { course -> course.category.ifBlank { "未分类" } }.forEach { (title, group) ->
                 Column {
                     // SectionHeader 自带 heading 语义，与本页各分区标题一致。
                     SectionHeader(title)
                     PrismGroupedList {
                         group.forEach { course ->
-                            // 培养方案没有可靠的课程匹配依据，只展示清单，不推断已修/未修状态。
-                            AcademicCourseRow(
-                                title = course.name.ifBlank { course.code.ifBlank { "未命名课程" } },
-                                subtitle = buildList {
-                                    add("${progressCredits(course.credits).removeSuffix(".0")} 学分")
-                                    add(course.category.ifBlank { "未分类" })
-                                }.joinToString(" · "),
-                                suggestedTermRaw = course.suggestedTermRaw,
-                            )
+                            AcademicTrainingCourseRow(course, earnedCourseNames)
                         }
                     }
                 }
             }
         }
+    }
+    if (termGroups.isNotEmpty()) {
+        PrismSnapSheet(visible = sheetOpen, onDismiss = { sheetOpen = false }, paneTitle = "选择学期") {
+            LazyColumn(
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .prismRecordGroup(count = termGroups.size, selectable = true),
+            ) {
+                prismRecordItems(
+                    items = termGroups,
+                    leading = Icons.Rounded.Event,
+                    title = { it.title },
+                    detail = { group ->
+                        if (earnedCourseNames == null) {
+                            ""
+                        } else {
+                            "已修 ${AcademicProgressCalc.earnedTrainingCourseCount(group.courses, earnedCourseNames)}/${group.courses.size}"
+                        }
+                    },
+                    selected = { it.title == selectedGroup?.title },
+                    key = { it.title },
+                    onItemClick = { group ->
+                        selectedTermTitle = group.title
+                        sheetOpen = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AcademicTrainingCourseRow(course: TrainingCourse, earnedCourseNames: Set<String>?) {
+    AcademicCourseRow(
+        title = course.name.ifBlank { course.code.ifBlank { "未命名课程" } },
+        subtitle = buildList {
+            add("${progressCredits(course.credits).removeSuffix(".0")} 学分")
+            add(course.category.ifBlank { "未分类" })
+        }.joinToString(" · "),
+        suggestedTermRaw = course.suggestedTermRaw,
+        // 理论课按有效及格课程名精确匹配打「已修」tag；实践环节不打标，成绩不可用（null）时零 tag。
+        earned = AcademicProgressCalc.isEarnedTrainingCourse(course, earnedCourseNames),
+    )
+}
+
+/** 培养方案学期入口：显示当前选中分组标签，点开共享抽屉单选学期（与成绩页选择行同形）。 */
+@Composable
+private fun AcademicTermSelectorRow(termTitle: String, pickerOpen: Boolean, onClick: () -> Unit) {
+    val motion = rememberPrismMotion()
+    val arrowAngle by animateFloatAsState(
+        targetValue = if (pickerOpen) 180f else 0f,
+        animationSpec = motion.defaultSpatial(),
+        label = "academic-term-arrow",
+    )
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(prismShape(PrismCorner.Sm))
+            .prismPressScale(interaction)
+            .prismFocusRing(interaction, RoundedCornerShape(6.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClickLabel = "选择学期",
+                onClick = onClick,
+            )
+            .defaultMinSize(minHeight = 48.dp)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = termTitle,
+            style = bodyStyle(),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Icon(
+            Icons.Rounded.ArrowDropDown,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp).rotate(arrowAngle),
+        )
     }
 }
 
@@ -511,6 +654,7 @@ private fun AcademicCourseRow(
     subtitle: String,
     suggestedTermRaw: String,
     overdue: Boolean = false,
+    earned: Boolean = false,
 ) {
     Column(
         Modifier
@@ -531,6 +675,24 @@ private fun AcademicCourseRow(
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        if (earned) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    "已修",
+                    style = footnoteStyle(),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
         if (overdue) {
             Row(

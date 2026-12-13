@@ -126,6 +126,9 @@ class AcademicProgressParsingTest {
         assertEquals("集中实践", courses[3].category)
         assertEquals(2.0, courses[3].credits, 0.0)
         assertEquals("2024-2025学年第一学期", courses[3].suggestedTermRaw)
+        // 理论课（llkc）与实践环节（sjhj）须可区分：页面只给理论课打已修标记。
+        assertTrue(courses.take(3).none { it.isPractice })
+        assertTrue(courses[3].isPractice)
     }
 
     @Test
@@ -143,6 +146,8 @@ class AcademicProgressParsingTest {
         assertEquals("合成未知学期", courses[3].name)
         assertEquals("", courses[3].suggestedTermRaw) // 父组缺失时不能猜子行或入学年。
         assertEquals("合成必修实践", courses[4].name)
+        assertTrue(courses[4].isPractice)
+        assertTrue(courses.take(4).none { it.isPractice })
         assertEquals("实践必修", courses[4].category)
         assertEquals(2.5, courses[4].credits, 0.0)
         assertEquals("第3学期", courses[4].suggestedTermRaw)
