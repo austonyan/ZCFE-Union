@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -114,12 +113,9 @@ import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
-import com.union.campus.ui.prism.PrismRecordEntry
-import com.union.campus.ui.prism.PrismRecordRow
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSegmented
 import com.union.campus.ui.prism.PrismSnapSheet
-import com.union.campus.ui.prism.SnapSheetDefaults
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismSkeleton
@@ -132,7 +128,10 @@ import com.union.campus.ui.prism.buttonLabelStyle
 import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.followDragFloat
 import com.union.campus.ui.prism.footnoteStyle
+import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismCoursePalette
+import com.union.campus.ui.prism.prismRecordGroup
+import com.union.campus.ui.prism.prismRecordItems
 import com.union.campus.ui.prism.prismTextFaint
 import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.rememberPrismHaptics
@@ -1021,7 +1020,7 @@ private fun classTimetableGradeYears(semesterDm: String, semesters: List<Semeste
     return (firstYear downTo year - 5).map(Int::toString)
 }
 
-/** 与课表设置相同的记录表抽屉；最近查询跨年级直达，班级列表按当前年级即时搜索。 */
+/** 复用 SnapSheet 默认档位与公共惰性选择列表；最近查询跨年级直达，当前年级本地即时搜索。 */
 @Composable
 private fun ClassTimetablePickerSheet(
     visible: Boolean,
@@ -1086,7 +1085,6 @@ private fun ClassTimetablePickerSheet(
     PrismSnapSheet(
         visible = visible,
         onDismiss = onDismiss,
-        startAt = SnapSheetDefaults.Full,
         paneTitle = "选择班级",
     ) {
         val focusManager = LocalFocusManager.current
@@ -1095,150 +1093,129 @@ private fun ClassTimetablePickerSheet(
             if (entry.gradeYear in gradeYears) gradeYear = entry.gradeYear
             onSelect(entry)
         }
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        // 控件与选项在同一滚动区：沿用 SnapSheet 先扩展再滚动的约定，半高/键盘下也能触达列表。
+        LazyColumn(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .prismRecordGroup(count = recentClasses.size + matching.size, selectable = true),
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("选择班级", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                PrismRefreshButton(
-                    refreshing = loading,
-                    enabled = gradeYear.isNotBlank(),
-                    contentDescription = "刷新当前年级班级列表",
-                    onClick = retry,
-                )
-            }
-            Text(
-                "年级",
-                style = footnoteStyle(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
-                    .semantics { contentDescription = "选择年级" },
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                gradeYears.forEach { grade ->
-                    PrismChip(
-                        label = "$grade 级",
-                        selected = grade == gradeYear,
-                        onClick = { gradeYear = grade; query = "" },
-                        modifier = Modifier.semantics { contentDescription = "选择 $grade 级班级" },
+            item(key = "picker-controls") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("选择班级", style = pageTitleStyle(), modifier = Modifier.weight(1f))
+                        PrismRefreshButton(
+                            refreshing = loading,
+                            enabled = gradeYear.isNotBlank(),
+                            contentDescription = "刷新当前年级班级列表",
+                            onClick = retry,
+                        )
+                    }
+                    Text(
+                        "年级",
+                        style = footnoteStyle(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
+                            .semantics { contentDescription = "选择年级" },
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        gradeYears.forEach { grade ->
+                            PrismChip(
+                                label = "$grade 级",
+                                selected = grade == gradeYear,
+                                onClick = { gradeYear = grade; query = "" },
+                                modifier = Modifier.semantics { contentDescription = "选择 $grade 级班级" },
+                            )
+                        }
+                    }
+                    PrismTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = "搜索班级或代码",
+                        leadingIcon = Icons.Rounded.Search,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                        trailingIcon = if (query.isEmpty()) null else {
+                            {
+                                PrismIconButton(
+                                    icon = Icons.Rounded.Close,
+                                    contentDescription = "清除班级搜索",
+                                    onClick = { query = "" },
+                                )
+                            }
+                        },
                     )
                 }
             }
-            PrismTextField(
-                value = query,
-                onValueChange = { query = it },
-                label = "搜索班级或代码",
-                leadingIcon = Icons.Rounded.Search,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                trailingIcon = if (query.isEmpty()) null else {
-                    {
-                        PrismIconButton(
-                            icon = Icons.Rounded.Close,
-                            contentDescription = "清除班级搜索",
-                            onClick = { query = "" },
-                        )
-                    }
-                },
-            )
-            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                if (recentClasses.isNotEmpty()) {
-                    item(key = "recent-header") { SectionHeader("最近查询") }
-                    itemsIndexed(recentClasses, key = { _, entry -> "recent.${entry.code}" }) { index, entry ->
-                        ClassTimetablePickerRow(
-                            entry = ClassTimetableEntry(entry.code, entry.name, entry.gradeYear),
-                            selected = entry.code == selectedCode,
-                            index = index,
-                            count = recentClasses.size,
-                            onSelect = pick,
-                        )
-                    }
+            if (recentClasses.isNotEmpty()) {
+                item(key = "recent-header") { SectionHeader("最近查询") }
+                prismRecordItems(
+                    items = recentClasses,
+                    leading = Icons.Rounded.Groups,
+                    title = { it.name },
+                    detail = { "班级代码 ${it.code}" },
+                    selected = { it.code == selectedCode },
+                    key = { "recent.${it.code}" },
+                    onItemClick = { pick(ClassTimetableEntry(it.code, it.name, it.gradeYear)) },
+                )
+            }
+            item(key = "classes-header") { SectionHeader(if (gradeYear.isBlank()) "班级列表" else "$gradeYear 级班级") }
+            if (failure != null && classes != null) {
+                item(key = "class-list-failure") {
+                    UiFailureBanner(failure = failure, onRetry = retry, onLogin = onOpenCredentials)
                 }
-                item(key = "classes-header") { SectionHeader(if (gradeYear.isBlank()) "班级列表" else "$gradeYear 级班级") }
-                if (failure != null && classes != null) {
-                    item(key = "class-list-failure") {
-                        UiFailureBanner(failure = failure, onRetry = retry, onLogin = onOpenCredentials)
-                    }
+            }
+            when {
+                gradeYears.isEmpty() -> item(key = "classes-no-semester") {
+                    NullStatus(
+                        icon = Icons.Rounded.Groups,
+                        title = "学期未就绪",
+                        subtitle = "请先在课表设置同步学期",
+                    )
                 }
-                when {
-                    gradeYears.isEmpty() -> item(key = "classes-no-semester") {
-                        NullStatus(
-                            icon = Icons.Rounded.Groups,
-                            title = "学期未就绪",
-                            subtitle = "请先在课表设置同步学期",
-                        )
-                    }
-                    classes == null && failure != null -> item(key = "classes-error") {
-                        val loginAction: (@Composable () -> Unit)? =
-                            if (failure.isAuth) ({ GoLoginButton(onClick = onOpenCredentials) }) else null
-                        PrismErrorState(message = failure.message, onRetry = retry, action = loginAction)
-                    }
-                    classes == null -> item(key = "classes-loading") {
-                        PrismSkeletonList(
-                            rows = 4,
-                            showHero = false,
-                            showMetricRow = false,
-                            modifier = Modifier.semantics { contentDescription = "班级列表加载中" },
-                        )
-                    }
-                    classes.isEmpty() -> item(key = "classes-empty") {
-                        NullStatus(
-                            icon = Icons.Rounded.Groups,
-                            title = "该年级暂无班级",
-                            subtitle = "$gradeYear 级 · 可切换年级",
-                            action = { PrismTextButton(onClick = retry) { Text("刷新班级列表") } },
-                        )
-                    }
-                    matching.isEmpty() -> item(key = "classes-no-match") {
-                        NullStatus(
-                            icon = Icons.Rounded.Search,
-                            title = "没有匹配的班级",
-                            subtitle = "更换班级名或代码",
-                            action = { PrismTextButton(onClick = { query = "" }) { Text("清除搜索") } },
-                        )
-                    }
-                    else -> itemsIndexed(matching, key = { _, entry -> "class.${entry.code}" }) { index, entry ->
-                        ClassTimetablePickerRow(
-                            entry = entry,
-                            selected = entry.code == selectedCode,
-                            index = index,
-                            count = matching.size,
-                            onSelect = pick,
-                        )
-                    }
+                classes == null && failure != null -> item(key = "classes-error") {
+                    val loginAction: (@Composable () -> Unit)? =
+                        if (failure.isAuth) ({ GoLoginButton(onClick = onOpenCredentials) }) else null
+                    PrismErrorState(message = failure.message, onRetry = retry, action = loginAction)
                 }
+                classes == null -> item(key = "classes-loading") {
+                    PrismSkeletonList(
+                        rows = 4,
+                        showHero = false,
+                        showMetricRow = false,
+                        modifier = Modifier.semantics { contentDescription = "班级列表加载中" },
+                    )
+                }
+                classes.isEmpty() -> item(key = "classes-empty") {
+                    NullStatus(
+                        icon = Icons.Rounded.Groups,
+                        title = "该年级暂无班级",
+                        subtitle = "$gradeYear 级 · 可切换年级",
+                        action = { PrismTextButton(onClick = retry) { Text("刷新班级列表") } },
+                    )
+                }
+                matching.isEmpty() -> item(key = "classes-no-match") {
+                    NullStatus(
+                        icon = Icons.Rounded.Search,
+                        title = "没有匹配的班级",
+                        subtitle = "更换班级名或代码",
+                        action = { PrismTextButton(onClick = { query = "" }) { Text("清除搜索") } },
+                    )
+                }
+                else -> prismRecordItems(
+                    items = matching,
+                    leading = Icons.Rounded.Groups,
+                    title = { it.name },
+                    detail = { "班级代码 ${it.code}" },
+                    selected = { it.code == selectedCode },
+                    key = { "class.${it.code}" },
+                    onItemClick = pick,
+                )
             }
         }
     }
-}
-
-@Composable
-private fun ClassTimetablePickerRow(
-    entry: ClassTimetableEntry,
-    selected: Boolean,
-    index: Int,
-    count: Int,
-    onSelect: (ClassTimetableEntry) -> Unit,
-) {
-    PrismRecordRow(
-        entry = PrismRecordEntry(
-            title = entry.name,
-            detail = "班级代码 ${entry.code}",
-            selected = selected,
-            key = entry.code,
-        ),
-        leading = Icons.Rounded.Groups,
-        index = index,
-        count = count,
-        titleMaxLines = 2,
-        modifier = Modifier.semantics {
-            contentDescription = "${entry.name}，班级代码 ${entry.code}，查看课表"
-        },
-        onEntryClick = { onSelect(entry) },
-    )
 }
 
 /** 单周页面状态：有没有可显示的课；没有时是还在取，还是取失败了。 */
