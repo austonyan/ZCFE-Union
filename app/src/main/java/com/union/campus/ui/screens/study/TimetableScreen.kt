@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -67,10 +69,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.PlatformTextStyle
@@ -88,9 +93,11 @@ import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
 import com.union.campus.data.store.RecentClassTimetable
 import com.union.campus.di.ServiceLocator
+import com.union.campus.domain.AdministrativeClassEntry
 import com.union.campus.domain.BuildingGroup
 import com.union.campus.domain.ClassTimetableEntry
 import com.union.campus.domain.CourseCell
+import com.union.campus.domain.CourseSearchEntry
 import com.union.campus.domain.MorningSlot
 import com.union.campus.domain.Semester
 import com.union.campus.domain.SemesterCalc
@@ -113,6 +120,8 @@ import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
+import com.union.campus.ui.prism.PrismRecordEntry
+import com.union.campus.ui.prism.PrismRecordRow
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSegmented
 import com.union.campus.ui.prism.PrismSnapSheet
@@ -130,6 +139,7 @@ import com.union.campus.ui.prism.followDragFloat
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismCoursePalette
+import com.union.campus.ui.prism.prismAnimateItem
 import com.union.campus.ui.prism.prismRecordGroup
 import com.union.campus.ui.prism.prismRecordItems
 import com.union.campus.ui.prism.prismTextFaint
@@ -1020,7 +1030,67 @@ private fun classTimetableGradeYears(semesterDm: String, semesters: List<Semeste
     return (firstYear downTo year - 5).map(Int::toString)
 }
 
-/** 复用 SnapSheet 默认档位与公共惰性选择列表；最近查询跨年级直达，当前年级本地即时搜索。 */
+internal enum class ClassPickerSearchScope { Classes, Courses }
+
+/** 只活在抽屉内存中的搜索状态；切范围/重开清空查询，不进入 saved state 或 SettingsStore。 */
+internal data class ClassPickerSearchState(
+    val scope: ClassPickerSearchScope = ClassPickerSearchScope.Classes,
+    val query: String = "",
+    val revision: Int = 0,
+    val courses: CoursePickerPageState = CoursePickerPageState(),
+) {
+    fun reset(scope: ClassPickerSearchScope = ClassPickerSearchScope.Classes): ClassPickerSearchState =
+        copy(scope = scope, query = "", revision = revision + 1, courses = CoursePickerPageState())
+
+    fun changeScope(scope: ClassPickerSearchScope): ClassPickerSearchState =
+        if (this.scope == scope) this else reset(scope)
+
+    fun changeQuery(query: String): ClassPickerSearchState =
+        if (this.query == query) this else copy(query = query, revision = revision + 1, courses = CoursePickerPageState())
+
+    fun completeCoursePage(revision: Int, page: Int, entries: List<CourseSearchEntry>): ClassPickerSearchState =
+        if (this.revision != revision || scope != ClassPickerSearchScope.Courses) this
+        else copy(courses = courses.complete(page, entries))
+
+    fun failCoursePage(revision: Int, page: Int, failure: UiFailure): ClassPickerSearchState =
+        if (this.revision != revision || scope != ClassPickerSearchScope.Courses) this
+        else copy(courses = courses.fail(page, failure))
+}
+
+/** 无总数的分页：只认空页结束，短页和重复教学班都原样保留；失败不动已有快照。 */
+internal data class CoursePickerPageState(
+    val entries: List<CourseSearchEntry> = emptyList(),
+    val nextPage: Int = 1,
+    val exhausted: Boolean = false,
+    val hasSnapshot: Boolean = false,
+    val loadingPage: Int? = null,
+    val failedPage: Int? = null,
+    val failure: UiFailure? = null,
+) {
+    fun start(page: Int): CoursePickerPageState = copy(loadingPage = page, failedPage = null, failure = null)
+
+    fun complete(page: Int, entries: List<CourseSearchEntry>): CoursePickerPageState = copy(
+        entries = if (page == 1) entries else this.entries + entries,
+        nextPage = page + 1,
+        exhausted = entries.isEmpty(),
+        hasSnapshot = true,
+        loadingPage = null,
+        failedPage = null,
+        failure = null,
+    )
+
+    fun fail(page: Int, failure: UiFailure): CoursePickerPageState =
+        copy(loadingPage = null, failedPage = page, failure = failure)
+}
+
+private data class CoursePickerRequest(val page: Int = 1, val immediate: Boolean = false, val token: Int = 0)
+
+private data class TeachingClassExpansion(
+    val classes: List<AdministrativeClassEntry>? = null,
+    val failure: UiFailure? = null,
+)
+
+/** 复用 SnapSheet 默认档位与同一搜索框；班级本地筛选，课程远程搜索后先展开行政班。 */
 @Composable
 private fun ClassTimetablePickerSheet(
     visible: Boolean,
@@ -1035,20 +1105,66 @@ private fun ClassTimetablePickerSheet(
     val jw = ServiceLocator.jwRepository
     val gradeYears = remember(semesterDm, semesters) { classTimetableGradeYears(semesterDm, semesters) }
     var gradeYear by rememberSaveable(semesterDm) { mutableStateOf("") }
-    var query by rememberSaveable(semesterDm) { mutableStateOf("") }
+    var search by remember(semesterDm) { mutableStateOf(ClassPickerSearchState()) }
+    var courseRequest by remember(semesterDm) { mutableStateOf(CoursePickerRequest()) }
+    var expandedCourseRow by remember(semesterDm) { mutableStateOf<Int?>(null) }
+    val expansions = remember(semesterDm) { mutableStateMapOf<Int, TeachingClassExpansion>() }
+    var expansionRetry by remember(semesterDm) { mutableIntStateOf(0) }
+    var expansionGeneration by remember(semesterDm) { mutableIntStateOf(0) }
     val lists = remember { mutableStateMapOf<Pair<String, String>, List<ClassTimetableEntry>>() }
     val failures = remember { mutableStateMapOf<Pair<String, String>, UiFailure>() }
     var loadingQuery by remember { mutableStateOf<Pair<String, String>?>(null) }
     var refreshQuery by remember { mutableStateOf<Pair<String, String>?>(null) }
     var reloadTick by remember { mutableIntStateOf(0) }
 
+    fun clearExpansions() {
+        expansionGeneration++
+        expandedCourseRow = null
+        expansions.clear()
+    }
+
+    fun changeSearchQuery(value: String) {
+        if (value == search.query) return
+        search = search.changeQuery(value)
+        courseRequest = CoursePickerRequest(token = courseRequest.token + 1)
+        clearExpansions()
+    }
+
+    fun changeSearchScope(index: Int) {
+        val next = if (index == 1) ClassPickerSearchScope.Courses else ClassPickerSearchScope.Classes
+        if (search.scope == next) return
+        search = search.changeScope(next)
+        courseRequest = CoursePickerRequest(token = courseRequest.token + 1)
+        clearExpansions()
+    }
+
+    fun requestCoursePage(page: Int) {
+        if (!visible || search.scope != ClassPickerSearchScope.Courses || semesterDm.isBlank() ||
+            search.courses.loadingPage != null || search.query.isBlank()
+        ) return
+        if (page == 1) clearExpansions()
+        // 点击时即上锁，等下一帧 effect 启动前的连续点击也不能重复追加同一页。
+        search = search.copy(courses = search.courses.start(page))
+        courseRequest = CoursePickerRequest(page, immediate = true, token = courseRequest.token + 1)
+    }
+
+    LaunchedEffect(visible) {
+        if (visible) {
+            // 保留上次有效年级，但每次打开都回到班级范围与空搜索，不保存关键词。
+            search = search.reset()
+            courseRequest = CoursePickerRequest(token = courseRequest.token + 1)
+            clearExpansions()
+        }
+    }
     LaunchedEffect(visible, gradeYears) {
         if (visible && gradeYear !in gradeYears) {
             gradeYear = gradeYears.firstOrNull().orEmpty()
         }
     }
-    LaunchedEffect(visible, semesterDm, gradeYear, reloadTick) {
-        if (!visible || semesterDm.isBlank() || gradeYear.isBlank()) return@LaunchedEffect
+    LaunchedEffect(visible, semesterDm, gradeYear, reloadTick, search.scope) {
+        if (!visible || search.scope != ClassPickerSearchScope.Classes || semesterDm.isBlank() || gradeYear.isBlank()) {
+            return@LaunchedEffect
+        }
         val key = semesterDm to gradeYear
         val force = refreshQuery == key
         refreshQuery = null
@@ -1066,10 +1182,61 @@ private fun ClassTimetablePickerSheet(
         }
     }
 
+    // 与绑定电费远程输入相同的 400ms 防抖；换词、换范围、换学期及关抽屉都会取消旧请求。
+    // revision 再挡住已返回但尚未交回主线程的旧响应，分页本身不作为 effect key。
+    LaunchedEffect(visible, semesterDm, search.revision, courseRequest) {
+        val requestRevision = search.revision
+        val keyword = search.query.trim()
+        if (!visible || search.scope != ClassPickerSearchScope.Courses || semesterDm.isBlank() || keyword.isEmpty()) {
+            return@LaunchedEffect
+        }
+        if (!courseRequest.immediate) kotlinx.coroutines.delay(400)
+        val page = courseRequest.page
+        search = search.copy(courses = search.courses.start(page))
+        try {
+            val entries = withContext(Dispatchers.IO) { jw.searchTeachingClasses(semesterDm, keyword, page) }
+            currentCoroutineContext().ensureActive()
+            // 刷新保留旧行时仍可展开，但第 1 页真正替换后不能把旧行的行政班贴到新行上。
+            if (page == 1 && search.revision == requestRevision) clearExpansions()
+            search = search.completeCoursePage(requestRevision, page, entries)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            search = search.failCoursePage(requestRevision, page, UiFailure(e.userFacingMessage(), e is AppError.AuthExpired))
+        }
+    }
+
+    // 每行按原始顺序位置保留身份，教学班代码相同也不合并。只缓存本次搜索已成功的展开结果。
+    LaunchedEffect(visible, semesterDm, search.revision, expandedCourseRow, expansionRetry, expansionGeneration) {
+        val row = expandedCourseRow ?: return@LaunchedEffect
+        if (!visible || search.scope != ClassPickerSearchScope.Courses || semesterDm.isBlank()) return@LaunchedEffect
+        val entry = search.courses.entries.getOrNull(row) ?: return@LaunchedEffect
+        if (expansions[row]?.classes != null) return@LaunchedEffect
+        val requestRevision = search.revision
+        val requestGeneration = expansionGeneration
+        expansions[row] = TeachingClassExpansion()
+        try {
+            val classes = withContext(Dispatchers.IO) { jw.classesByTeachingClass(semesterDm, entry.teachingClassCode) }
+            currentCoroutineContext().ensureActive()
+            if (search.revision == requestRevision && expansionGeneration == requestGeneration && expandedCourseRow == row) {
+                expansions[row] = TeachingClassExpansion(classes = classes)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (search.revision == requestRevision && expansionGeneration == requestGeneration && expandedCourseRow == row) {
+                expansions[row] = TeachingClassExpansion(failure = UiFailure(e.userFacingMessage(), e is AppError.AuthExpired))
+            }
+        }
+    }
+
     val key = semesterDm to gradeYear
     val classes = lists[key]
     val failure = failures[key]
     val loading = loadingQuery == key
+    val query = search.query
+    val courseScope = search.scope == ClassPickerSearchScope.Courses
+    val coursePage = search.courses
     val needle = query.trim()
     val matching = remember(classes, needle) {
         classes.orEmpty().filter { it.name.contains(needle, ignoreCase = true) || it.code.contains(needle, ignoreCase = true) }
@@ -1098,125 +1265,355 @@ private fun ClassTimetablePickerSheet(
             Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
-                .prismRecordGroup(count = recentClasses.size + matching.size, selectable = true),
+                .prismRecordGroup(
+                    count = if (courseScope) {
+                        coursePage.entries.size + expandedCourseRow?.let { expansions[it]?.classes }.orEmpty().size
+                    } else recentClasses.size + matching.size,
+                    selectable = true,
+                ),
         ) {
             item(key = "picker-controls") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("选择班级", style = pageTitleStyle(), modifier = Modifier.weight(1f))
                         PrismRefreshButton(
-                            refreshing = loading,
-                            enabled = gradeYear.isNotBlank(),
-                            contentDescription = "刷新当前年级班级列表",
-                            onClick = retry,
+                            refreshing = if (courseScope) coursePage.loadingPage != null else loading,
+                            enabled = if (courseScope) semesterDm.isNotBlank() && needle.isNotEmpty() else gradeYear.isNotBlank(),
+                            contentDescription = if (courseScope) "刷新课程搜索结果" else "刷新当前年级班级列表",
+                            onClick = { if (courseScope) requestCoursePage(1) else retry() },
                         )
                     }
-                    Text(
-                        "年级",
-                        style = footnoteStyle(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    PrismSegmented(
+                        options = listOf("按班级", "按课程"),
+                        selectedIndex = if (courseScope) 1 else 0,
+                        onSelect = { focusManager.clearFocus(); changeSearchScope(it) },
+                        modifier = Modifier.semantics {
+                            contentDescription = "班级搜索范围"
+                            stateDescription = if (courseScope) "按课程" else "按班级"
+                        },
                     )
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
-                            .semantics { contentDescription = "选择年级" },
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        gradeYears.forEach { grade ->
-                            PrismChip(
-                                label = "$grade 级",
-                                selected = grade == gradeYear,
-                                onClick = { gradeYear = grade; query = "" },
-                                modifier = Modifier.semantics { contentDescription = "选择 $grade 级班级" },
-                            )
+                    if (!courseScope) {
+                        Text(
+                            "年级",
+                            style = footnoteStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
+                                .semantics { contentDescription = "选择年级" },
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            gradeYears.forEach { grade ->
+                                PrismChip(
+                                    label = "$grade 级",
+                                    selected = grade == gradeYear,
+                                    onClick = { gradeYear = grade; changeSearchQuery("") },
+                                    modifier = Modifier.semantics { contentDescription = "选择 $grade 级班级" },
+                                )
+                            }
                         }
                     }
                     PrismTextField(
                         value = query,
-                        onValueChange = { query = it },
-                        label = "搜索班级或代码",
+                        onValueChange = ::changeSearchQuery,
+                        label = if (courseScope) "搜索课程名或教师名" else "搜索班级或代码",
                         leadingIcon = Icons.Rounded.Search,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                        keyboardActions = KeyboardActions(onSearch = {
+                            focusManager.clearFocus()
+                            if (courseScope) requestCoursePage(1)
+                        }),
                         trailingIcon = if (query.isEmpty()) null else {
                             {
                                 PrismIconButton(
                                     icon = Icons.Rounded.Close,
-                                    contentDescription = "清除班级搜索",
-                                    onClick = { query = "" },
+                                    contentDescription = if (courseScope) "清除课程搜索" else "清除班级搜索",
+                                    onClick = { changeSearchQuery("") },
                                 )
                             }
                         },
                     )
                 }
             }
-            if (recentClasses.isNotEmpty()) {
-                item(key = "recent-header") { SectionHeader("最近查询") }
-                prismRecordItems(
-                    items = recentClasses,
-                    leading = Icons.Rounded.Groups,
-                    title = { it.name },
-                    detail = { "班级代码 ${it.code}" },
-                    selected = { it.code == selectedCode },
-                    key = { "recent.${it.code}" },
-                    onItemClick = { pick(ClassTimetableEntry(it.code, it.name, it.gradeYear)) },
+            if (courseScope) {
+                courseTimetableSearchItems(
+                    semesterReady = semesterDm.isNotBlank(),
+                    keyword = needle,
+                    page = coursePage,
+                    revision = search.revision,
+                    expandedRow = expandedCourseRow,
+                    expansions = expansions,
+                    selectedCode = selectedCode,
+                    onRetry = { requestCoursePage(coursePage.failedPage ?: 1) },
+                    onLoadMore = { requestCoursePage(coursePage.nextPage) },
+                    onClear = { changeSearchQuery("") },
+                    onToggle = { row -> expandedCourseRow = row.takeUnless { expandedCourseRow == it } },
+                    onRetryExpansion = { expansionRetry++ },
+                    onOpenCredentials = onOpenCredentials,
+                    // gethbbj 没有年级，不能借用当前年级或从班名猜；只传行政班代码。
+                    onSelect = { pick(coursePickerSelection(it)) },
                 )
-            }
-            item(key = "classes-header") { SectionHeader(if (gradeYear.isBlank()) "班级列表" else "$gradeYear 级班级") }
-            if (failure != null && classes != null) {
-                item(key = "class-list-failure") {
-                    UiFailureBanner(failure = failure, onRetry = retry, onLogin = onOpenCredentials)
-                }
-            }
-            when {
-                gradeYears.isEmpty() -> item(key = "classes-no-semester") {
-                    NullStatus(
-                        icon = Icons.Rounded.Groups,
-                        title = "学期未就绪",
-                        subtitle = "请先在课表设置同步学期",
+            } else {
+                if (recentClasses.isNotEmpty()) {
+                    item(key = "recent-header") { SectionHeader("最近查询") }
+                    prismRecordItems(
+                        items = recentClasses,
+                        leading = Icons.Rounded.Groups,
+                        title = { it.name },
+                        detail = { "班级代码 ${it.code}" },
+                        selected = { it.code == selectedCode },
+                        key = { "recent.${it.code}" },
+                        onItemClick = { pick(ClassTimetableEntry(it.code, it.name, it.gradeYear)) },
                     )
                 }
-                classes == null && failure != null -> item(key = "classes-error") {
-                    val loginAction: (@Composable () -> Unit)? =
-                        if (failure.isAuth) ({ GoLoginButton(onClick = onOpenCredentials) }) else null
-                    PrismErrorState(message = failure.message, onRetry = retry, action = loginAction)
+                item(key = "classes-header") { SectionHeader(if (gradeYear.isBlank()) "班级列表" else "$gradeYear 级班级") }
+                if (failure != null && classes != null) {
+                    item(key = "class-list-failure") {
+                        UiFailureBanner(failure = failure, onRetry = retry, onLogin = onOpenCredentials)
+                    }
                 }
-                classes == null -> item(key = "classes-loading") {
-                    PrismSkeletonList(
-                        rows = 4,
-                        showHero = false,
-                        showMetricRow = false,
-                        modifier = Modifier.semantics { contentDescription = "班级列表加载中" },
+                when {
+                    gradeYears.isEmpty() -> item(key = "classes-no-semester") {
+                        NullStatus(
+                            icon = Icons.Rounded.Groups,
+                            title = "学期未就绪",
+                            subtitle = "请先在课表设置同步学期",
+                        )
+                    }
+                    classes == null && failure != null -> item(key = "classes-error") {
+                        val loginAction: (@Composable () -> Unit)? =
+                            if (failure.isAuth) ({ GoLoginButton(onClick = onOpenCredentials) }) else null
+                        PrismErrorState(message = failure.message, onRetry = retry, action = loginAction)
+                    }
+                    classes == null -> item(key = "classes-loading") {
+                        PrismSkeletonList(
+                            rows = 4,
+                            showHero = false,
+                            showMetricRow = false,
+                            modifier = Modifier.semantics { contentDescription = "班级列表加载中" },
+                        )
+                    }
+                    classes.isEmpty() -> item(key = "classes-empty") {
+                        NullStatus(
+                            icon = Icons.Rounded.Groups,
+                            title = "该年级暂无班级",
+                            subtitle = "$gradeYear 级 · 可切换年级",
+                            action = { PrismTextButton(onClick = retry) { Text("刷新班级列表") } },
+                        )
+                    }
+                    matching.isEmpty() -> item(key = "classes-no-match") {
+                        NullStatus(
+                            icon = Icons.Rounded.Search,
+                            title = "没有匹配的班级",
+                            subtitle = "更换班级名或代码",
+                            action = { PrismTextButton(onClick = { changeSearchQuery("") }) { Text("清除搜索") } },
+                        )
+                    }
+                    else -> prismRecordItems(
+                        items = matching,
+                        leading = Icons.Rounded.Groups,
+                        title = { it.name },
+                        detail = { "班级代码 ${it.code}" },
+                        selected = { it.code == selectedCode },
+                        key = { "class.${it.code}" },
+                        onItemClick = pick,
                     )
                 }
-                classes.isEmpty() -> item(key = "classes-empty") {
-                    NullStatus(
-                        icon = Icons.Rounded.Groups,
-                        title = "该年级暂无班级",
-                        subtitle = "$gradeYear 级 · 可切换年级",
-                        action = { PrismTextButton(onClick = retry) { Text("刷新班级列表") } },
-                    )
-                }
-                matching.isEmpty() -> item(key = "classes-no-match") {
-                    NullStatus(
-                        icon = Icons.Rounded.Search,
-                        title = "没有匹配的班级",
-                        subtitle = "更换班级名或代码",
-                        action = { PrismTextButton(onClick = { query = "" }) { Text("清除搜索") } },
-                    )
-                }
-                else -> prismRecordItems(
-                    items = matching,
-                    leading = Icons.Rounded.Groups,
-                    title = { it.name },
-                    detail = { "班级代码 ${it.code}" },
-                    selected = { it.code == selectedCode },
-                    key = { "class.${it.code}" },
-                    onItemClick = pick,
-                )
             }
         }
     }
 }
+
+/** 教学班行原序分组，展开内容插在对应行后；不把教学班当成可选行政班。 */
+private fun LazyListScope.courseTimetableSearchItems(
+    semesterReady: Boolean,
+    keyword: String,
+    page: CoursePickerPageState,
+    revision: Int,
+    expandedRow: Int?,
+    expansions: Map<Int, TeachingClassExpansion>,
+    selectedCode: String,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+    onClear: () -> Unit,
+    onToggle: (Int) -> Unit,
+    onRetryExpansion: () -> Unit,
+    onOpenCredentials: () -> Unit,
+    onSelect: (AdministrativeClassEntry) -> Unit,
+) {
+    val failure = page.failure
+    when {
+        !semesterReady -> item(key = "courses-no-semester") {
+            NullStatus(
+                icon = Icons.AutoMirrored.Rounded.MenuBook,
+                title = "学期未就绪",
+                subtitle = "请先在课表设置同步学期",
+            )
+        }
+        keyword.isEmpty() -> item(key = "courses-prompt") {
+            NullStatus(icon = Icons.Rounded.Search, title = "输入课程名或教师名查找班级")
+        }
+        !page.hasSnapshot && failure != null -> item(key = "courses-error") {
+            val loginAction: (@Composable () -> Unit)? =
+                if (failure.isAuth) ({ GoLoginButton(onClick = onOpenCredentials) }) else null
+            PrismErrorState(message = failure.message, onRetry = onRetry, action = loginAction)
+        }
+        !page.hasSnapshot -> item(key = "courses-loading") {
+            PrismSkeletonList(
+                rows = 4,
+                showHero = false,
+                showMetricRow = false,
+                modifier = Modifier.semantics {
+                    contentDescription = "课程搜索中"
+                    progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                },
+            )
+        }
+        else -> {
+            if (failure != null) {
+                item(key = "course-list-failure") {
+                    UiFailureBanner(failure = failure, onRetry = onRetry, onLogin = onOpenCredentials)
+                }
+            }
+            if (page.entries.isEmpty()) {
+                item(key = "courses-empty") {
+                    NullStatus(
+                        icon = Icons.Rounded.Search,
+                        title = "没有找到相关课程",
+                        action = { PrismTextButton(onClick = onClear) { Text("清除搜索") } },
+                    )
+                }
+            } else {
+                fun recordRows(rows: List<IndexedValue<CourseSearchEntry>>) {
+                    items(rows, key = { "course.$revision.${it.index}" }) { row ->
+                        val expanded = row.index == expandedRow
+                        val expansion = expansions[row.index]
+                        val status = when {
+                            expansion?.failure != null -> if (expanded) "展开失败" else "重试展开"
+                            !expanded -> "可展开"
+                            expansion?.classes == null -> "加载中"
+                            else -> "已展开"
+                        }
+                        val title = row.value.courseName.ifBlank { "未命名课程" }
+                        val detail = coursePickerDetail(row.value)
+                        val motion = rememberPrismMotion()
+                        // 使用 prismRecordItems 同一行体、分组外形及追加动效；教学班是展开按钮，
+                        // 覆盖记录行默认的单选语义，避免读屏误称「未选中的行政班」。
+                        PrismRecordRow(
+                            entry = PrismRecordEntry(title, detail, amount = status),
+                            leading = Icons.AutoMirrored.Rounded.MenuBook,
+                            index = row.index - rows.first().index,
+                            count = rows.size,
+                            onEntryClick = { onToggle(row.index) },
+                            subtitleMaxLines = Int.MAX_VALUE,
+                            modifier = prismAnimateItem(Modifier, motion).clearAndSetSemantics {
+                                contentDescription = listOf(title, detail).filter { it.isNotBlank() }.joinToString("，")
+                                role = Role.Button
+                                collectionItemInfo = CollectionItemInfo(row.index, 1, 0, 1)
+                                stateDescription = when {
+                                    !expanded -> "已收起，$status"
+                                    status == "已展开" -> status
+                                    else -> "已展开，$status"
+                                }
+                                if (expanded && expansion?.classes == null && expansion?.failure == null) {
+                                    progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                                }
+                                onClick(label = if (expanded) "收起行政班" else "展开行政班") {
+                                    onToggle(row.index)
+                                    true
+                                }
+                            },
+                        )
+                    }
+                }
+                val rows = page.entries.withIndex().toList()
+                val expanded = expandedRow?.takeIf { it in page.entries.indices }
+                if (expanded == null) {
+                    recordRows(rows)
+                } else {
+                    recordRows(rows.take(expanded + 1))
+                    val expansion = expansions[expanded]
+                    val expansionFailure = expansion?.failure
+                    item(key = "course.$revision.$expanded.expansion") {
+                        Column(
+                            Modifier.fillMaxWidth().padding(start = 16.dp, top = 4.dp, bottom = 4.dp)
+                                .semantics { stateDescription = "教学班已展开" },
+                        ) {
+                            when {
+                                expansionFailure != null -> {
+                                    val loginAction: (@Composable () -> Unit)? =
+                                        if (expansionFailure.isAuth) ({ GoLoginButton(onClick = onOpenCredentials) }) else null
+                                    PrismErrorState(
+                                        message = expansionFailure.message,
+                                        onRetry = onRetryExpansion,
+                                        action = loginAction,
+                                    )
+                                }
+                                expansion?.classes == null -> PrismSkeletonList(
+                                    rows = 2,
+                                    showHero = false,
+                                    showMetricRow = false,
+                                    modifier = Modifier.semantics {
+                                        contentDescription = "行政班加载中"
+                                        progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                                    },
+                                )
+                                expansion.classes.isEmpty() -> NullStatus(
+                                    icon = Icons.Rounded.Groups,
+                                    title = "暂无可选行政班",
+                                )
+                                else -> SectionHeader("选择行政班")
+                            }
+                        }
+                    }
+                    if (!expansion?.classes.isNullOrEmpty()) {
+                        prismRecordItems(
+                            items = expansion.classes.orEmpty(),
+                            leading = Icons.Rounded.Groups,
+                            title = { it.name },
+                            detail = { "班级代码 ${it.code}" },
+                            selected = { it.code == selectedCode },
+                            key = { "course.$revision.$expanded.class.${it.code}" },
+                            onItemClick = onSelect,
+                        )
+                    }
+                    recordRows(rows.drop(expanded + 1))
+                }
+                // 显式加载行：追加时锁定，只有空页成功才去掉它；不足 10 条继续请求下一页。
+                if (!page.exhausted && failure == null) {
+                    item(key = "courses-load-more") {
+                        val loading = page.loadingPage != null
+                        PrismTextButton(
+                            onClick = onLoadMore,
+                            enabled = !loading,
+                            modifier = Modifier.fillMaxWidth().semantics {
+                                if (loading) {
+                                    stateDescription = "课程分页加载中"
+                                    progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                                }
+                            },
+                        ) {
+                            Text(if (loading) "加载中" else "加载更多课程")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 只展示上游提供的时间、地点与合班信息；hbrs 原文不加单位、不改写成容量或余量。 */
+internal fun coursePickerDetail(entry: CourseSearchEntry): String = listOfNotNull(
+    entry.teacher.takeIf { it.isNotBlank() }?.let { "教师 $it" },
+    entry.teachingClassName.takeIf { it.isNotBlank() }?.let { "教学班 $it" },
+    entry.sections.takeIf { it.isNotBlank() }?.let { "时间 $it" },
+    entry.location.takeIf { it.isNotBlank() }?.let { "地点 $it" },
+    entry.combinedStudentCount.takeIf { it.isNotBlank() }?.let { "合班人数 $it" },
+    entry.combinedClassNames.takeIf { it.isNotBlank() }?.let { "合班 $it" },
+).joinToString("\n")
+
+internal fun coursePickerSelection(entry: AdministrativeClassEntry): ClassTimetableEntry =
+    ClassTimetableEntry(entry.code, entry.name, gradeYear = "")
 
 /** 单周页面状态：有没有可显示的课；没有时是还在取，还是取失败了。 */
 private sealed interface WeekPage {
