@@ -67,7 +67,7 @@ import com.union.campus.work.UnionNotifications
 /**
  * 提醒中心：与真实生效范围一致——总开关联动、阈值可调。
  *
- * 开关行不再挂说明文字；需要调数值的开关在开启后于开关旁边露出数值胶囊，
+ * 开关行标明提醒出现的位置。需要调数值的开关在开启后于开关旁边露出数值胶囊，
  * 点胶囊从底部弹出滚轮选择（1–60），数值只作为行内动作存在，不再单独占一张卡片。
  */
 @Composable
@@ -153,6 +153,12 @@ fun RemindersCenterScreen(
         if (success != null) messenger.success(success)
     }
 
+    // 先按旧开关重置暂停来源的基线，再开启，避免两次后台轮询间的关开漏记。
+    suspend fun changeReminder(on: Boolean, save: suspend () -> Unit) {
+        if (on) ServiceLocator.xxtRepository.resetDisabledReminderBaselines()
+        save()
+    }
+
     // 状态卡片文案：先说清「偏好开着、系统没放行」的区别，再给出这一种缺口对应的唯一动作。
     val blockedTitle = when (delivery) {
         UnionNotifications.DeliveryStatus.Allowed -> null
@@ -236,13 +242,14 @@ fun RemindersCenterScreen(
                 PrismGroupedList {
                     PrismToggleRow(
                         title = "总开关",
+                        subtitle = "控制下方各项提醒",
                         leading = { IconBadge(Icons.Outlined.Notifications) },
                         checked = remindEnabled,
                         onCheckedChange = { on ->
-// 先申请系统通知权限（系统弹框要立即出现），再在持久化成功后给出提示。
+                            // 先申请系统通知权限，再在持久化成功后给出提示。
                             if (on) requestNotifications()
                             launchUi {
-                                settings.setRemindEnabled(on)
+                                changeReminder(on) { settings.setRemindEnabled(on) }
                                 if (on) {
                                     if (delivery == UnionNotifications.DeliveryStatus.Allowed) {
                                         messenger.success("提醒已开启")
@@ -255,7 +262,7 @@ fun RemindersCenterScreen(
                                         text = "已暂停全部提醒",
                                         tone = PrismMessageTone.Info,
                                         actionLabel = "撤销",
-                                        onAction = { set { settings.setRemindEnabled(true) } },
+                                        onAction = { set { changeReminder(true) { settings.setRemindEnabled(true) } } },
                                     )
                                 }
                             }
@@ -268,6 +275,7 @@ fun RemindersCenterScreen(
                 PrismGroupedList {
                     PrismToggleRow(
                         title = "上课提醒",
+                        subtitle = "系统通知和课前横幅",
                         leading = { IconBadge(Icons.Outlined.Schedule) },
                         checked = remindClass,
                         enabled = remindEnabled,
@@ -289,6 +297,7 @@ fun RemindersCenterScreen(
                     )
                     PrismToggleRow(
                         title = "考试提醒",
+                        subtitle = "仅今天待办",
                         leading = { IconBadge(Icons.Outlined.Grade) },
                         checked = remindExam,
                         enabled = remindEnabled,
@@ -296,6 +305,7 @@ fun RemindersCenterScreen(
                     )
                     PrismToggleRow(
                         title = "学业进展",
+                        subtitle = "仅今天待办",
                         leading = { IconBadge(Icons.Outlined.School) },
                         checked = remindAcademicProgress,
                         enabled = remindEnabled,
@@ -303,6 +313,7 @@ fun RemindersCenterScreen(
                     )
                     PrismToggleRow(
                         title = "评教待办",
+                        subtitle = "仅今天待办",
                         leading = { IconBadge(Icons.Outlined.RateReview) },
                         checked = remindEvaluation,
                         enabled = remindEnabled,
@@ -321,6 +332,7 @@ fun RemindersCenterScreen(
                 PrismGroupedList {
                     PrismToggleRow(
                         title = "低电量提醒",
+                        subtitle = "系统通知和今天待办",
                         leading = { IconBadge(Icons.Outlined.Bolt) },
                         checked = remindLowElectric,
                         enabled = remindEnabled,
@@ -338,6 +350,7 @@ fun RemindersCenterScreen(
                     )
                     PrismToggleRow(
                         title = "洗浴排队",
+                        subtitle = "仅洗浴页内到号提示",
                         leading = { IconBadge(Icons.Outlined.Shower) },
                         checked = remindShowerQueue,
                         enabled = remindEnabled,
@@ -350,17 +363,19 @@ fun RemindersCenterScreen(
                 PrismGroupedList {
                     PrismToggleRow(
                         title = "学习通作业",
+                        subtitle = "系统通知和今天待办",
                         leading = { IconBadge(Icons.AutoMirrored.Outlined.Assignment) },
                         checked = remindXxt,
                         enabled = remindEnabled,
-                        onCheckedChange = { on -> set { settings.setRemindXxtHomework(on) } },
+                        onCheckedChange = { on -> set { changeReminder(on) { settings.setRemindXxtHomework(on) } } },
                     )
                     PrismToggleRow(
                         title = "学习通通知",
+                        subtitle = "系统通知 · 新未读消息",
                         leading = { IconBadge(Icons.Outlined.Notifications) },
                         checked = remindXxtNotice,
                         enabled = remindEnabled,
-                        onCheckedChange = { on -> set { settings.setRemindXxtNotice(on) } },
+                        onCheckedChange = { on -> set { changeReminder(on) { settings.setRemindXxtNotice(on) } } },
                     )
                 }
             }
@@ -371,7 +386,7 @@ fun RemindersCenterScreen(
                         restoring = true
                         launchUi {
                             try {
-                                settings.restoreReminderDefaults()
+                                changeReminder(true) { settings.restoreReminderDefaults() }
                                 messenger.success("已恢复默认提醒设置")
                             } finally {
                                 restoring = false

@@ -6,6 +6,7 @@ import com.union.campus.data.repo.parseMyQueue
 import com.union.campus.data.repo.parseQueueCounts
 import com.union.campus.domain.ShowerArea
 import com.union.campus.domain.ShowerQueue
+import com.union.campus.ui.screens.life.shouldNotifyShowerTurn
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -100,5 +101,17 @@ class ShowerQueueTest {
     fun zeroWaitDoesNotOverrideAnExplicitBackPosition() {
         val third = ShowerQueue("875", "3层男浴室", position = 3, queueNum = 4, waitMinutes = 0)
         assertFalse(isShowerQueueTurn(third, idleCount = 2))
+    }
+
+    @Test
+    fun turnMessageRequiresBothSwitchesAndNoReservation() {
+        val queue = ShowerQueue("875", "3层男浴室", position = 1, queueNum = 2, waitMinutes = 0)
+        val turn = isShowerQueueTurn(queue, idleCount = 1)
+        assertTrue(turn)
+        assertTrue(shouldNotifyShowerTurn(enabled = true, remindQueue = true, turn = turn, reserved = false))
+        assertFalse(shouldNotifyShowerTurn(enabled = false, remindQueue = true, turn = turn, reserved = false))
+        assertFalse(shouldNotifyShowerTurn(enabled = true, remindQueue = false, turn = turn, reserved = false))
+        assertFalse(shouldNotifyShowerTurn(enabled = true, remindQueue = true, turn = turn, reserved = true))
+        assertFalse(shouldNotifyShowerTurn(enabled = true, remindQueue = true, turn = false, reserved = false))
     }
 }

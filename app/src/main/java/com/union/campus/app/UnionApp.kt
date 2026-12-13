@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.union.campus.di.ServiceLocator
+import com.union.campus.navigation.HomeworkTarget
 import com.union.campus.navigation.LocalScreenTitle
 import com.union.campus.navigation.Screen
 import com.union.campus.ui.common.ExpiredDetailScreen
@@ -166,9 +167,17 @@ fun UnionApp(modifier: Modifier = Modifier) {
         // 否则预约全屏页会被深链顶掉，倒计时与到期处理失去承载。
         if (lockedPage != null) return@LaunchedEffect
         AppState.deepLink = null
+        // 和电费页的 reload 一样，事件交给对应的返回栈项。已在作业页也能打开另一条。
+        if (link.startsWith("${HomeworkTarget.Route}?")) {
+            if (screen != Screen.Homework) {
+                navController.navigate(Screen.Homework.route) { launchSingleTop = true }
+            }
+            navController.currentBackStackEntry?.savedStateHandle?.set(HomeworkTarget.StateKey, link)
+            return@LaunchedEffect
+        }
         val target = when (link) {
             "electric" -> Screen.Electric
-            "homework" -> Screen.Homework
+            HomeworkTarget.Route -> Screen.Homework
             "timetable" -> Screen.Timetable
             "exams" -> Screen.Exams
             "evaluation" -> Screen.Evaluation
@@ -541,10 +550,18 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     onOpenCredentials = { openCredentials(navController, Screen.StudentRecord.route) },
                 )
             }
-            pushRoute(Screen.Homework.route, motion) {
+            pushRoute(Screen.Homework.route, motion) { entry ->
+                val handle = entry.savedStateHandle
+                val link by handle.getStateFlow<String?>(HomeworkTarget.StateKey, null).collectAsState()
                 HomeworkScreen(
                     onBack = { navController.popBackStack() },
                     onLogin = { navController.navigate(Screen.HomeworkLogin.route) },
+                    deepLink = link,
+                    onDeepLinkConsumed = { consumed ->
+                        if (handle.get<String>(HomeworkTarget.StateKey) == consumed) {
+                            handle.set<String?>(HomeworkTarget.StateKey, null)
+                        }
+                    },
                 )
             }
             pushRoute(Screen.HomeworkLogin.route, motion) {

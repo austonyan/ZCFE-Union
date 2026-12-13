@@ -13,6 +13,9 @@ import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.union.campus.domain.HomeworkReminder
+import java.net.URLDecoder
+import java.net.URLEncoder
 
 /**
  * 当前页面的路由标题。
@@ -22,6 +25,35 @@ import androidx.compose.ui.graphics.vector.ImageVector
  * 显式传入的 title 仍优先。默认空串：脱离导航层渲染（预览/测试）时不臆造标题。
  */
 val LocalScreenTitle = staticCompositionLocalOf { "" }
+
+/** 沿用待办的 homework 页面名。参数只经系统通知 extra 和目标页的 SavedStateHandle 传递。 */
+internal sealed interface HomeworkTarget {
+    data class Notice(val id: String) : HomeworkTarget
+    data class Assignment(val key: String) : HomeworkTarget
+
+    companion object {
+        const val Route = "homework"
+        const val StateKey = "homework_target"
+
+        fun link(reminder: HomeworkReminder): String {
+            if (reminder.key.isBlank()) return Route
+            val name = if (reminder.tag == "notice") "noticeId" else "homeworkKey"
+            return "$Route?$name=${URLEncoder.encode(reminder.key, "UTF-8")}"
+        }
+
+        fun parse(link: String?): HomeworkTarget? {
+            if (link == null || !link.startsWith("$Route?")) return null
+            val param = link.substringAfter('?').substringBefore('&')
+            val id = runCatching { URLDecoder.decode(param.substringAfter('=', ""), "UTF-8") }
+                .getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+            return when (param.substringBefore('=')) {
+                "noticeId" -> Notice(id)
+                "homeworkKey" -> Assignment(id)
+                else -> null
+            }
+        }
+    }
+}
 
 /**
  * 44 个屏幕的完整路由表。
@@ -65,7 +97,7 @@ enum class Screen(
     AcademicAffairs("academic-affairs", "教务事务"),
     StudentRecord("student-record", "学籍档案"),
     Notices("notices", "教务通知"),
-    Homework("homework", "学习通作业"),
+    Homework(HomeworkTarget.Route, "学习通作业"),
     HomeworkLogin("homework-login", "登录学习通"),
     NoticeDetail("notice-detail", "通知详情"),
 

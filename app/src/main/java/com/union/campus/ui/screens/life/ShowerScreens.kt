@@ -100,6 +100,9 @@ private data class ShowerEmptyState(
 
 private const val SHOWER_NO_ORG_MESSAGE = "未找到所属学校。到「我的 → 凭证中心」登录大白U帮。"
 
+internal fun shouldNotifyShowerTurn(enabled: Boolean, remindQueue: Boolean, turn: Boolean, reserved: Boolean) =
+    enabled && remindQueue && turn && !reserved
+
 /** 洗浴：位置/设备、预约等待、排队叫号与钱包入口；启动必须经过预约。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -154,7 +157,8 @@ fun ShowerScreen(
     var reservation by remember { mutableStateOf<ShowerReservation?>(null) }
     var reservationBusy by remember { mutableStateOf(false) }
     var locationSheet by remember { mutableStateOf(false) }
-    val remindShowerQueue by settings.remindShowerQueue.collectAsState(initial = true)
+    val remindEnabled by settings.remindEnabled.collectAsState(initial = false)
+    val remindShowerQueue by settings.remindShowerQueue.collectAsState(initial = false)
 
     fun loadOrgs() {
         loading = true
@@ -458,8 +462,9 @@ fun ShowerScreen(
     val queueCancelAreaId = queueInfo?.areaId?.takeIf { it.isNotBlank() } ?: areaId
 
     // 叫号提醒：仅在洗浴页打开时轮询到“已轮到”时提示一次
-    LaunchedEffect(queueTurn, remindShowerQueue, reservation?.deviceUuid, myQueueAtArea?.areaId, myQueueAtArea?.position) {
-        if (queueTurn && remindShowerQueue && reservation == null) {
+    val notifyTurn = shouldNotifyShowerTurn(remindEnabled, remindShowerQueue, queueTurn, reservation != null)
+    LaunchedEffect(notifyTurn, myQueueAtArea?.areaId, myQueueAtArea?.position) {
+        if (notifyTurn) {
             val key = "${myQueueAtArea?.areaId ?: areaId}:${myQueueAtArea?.position ?: 0}"
             if (queueNotifiedFor != key) {
                 queueNotifiedFor = key
