@@ -1,0 +1,23 @@
+{
+  "extra": [{"amount": "999"}],
+  "balanceLogList": [
+    {
+      "log_id": "log-a",
+      "handle_type": "Z-42",
+      "amount": "-1.20",
+      "balance": "30.05",
+      "create_time": "1794229500",
+      "extra": {"amount": 125}
+    },
+    {
+      "log_id": "log-b",
+      "handle_type": 17,
+      "amount": 0,
+      "after_balance": "29.00元",
+      "create_time": 1792683000000
+    },
+    {"unknown": {"amount": 5}},
+    null
+  ],
+  "ifLast": 0
+}

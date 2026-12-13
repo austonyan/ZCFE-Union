@@ -8,6 +8,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -47,15 +51,22 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
 import com.union.campus.data.repo.ElectricRepository.SessionState
+import com.union.campus.data.repo.ShowerRecordsPage
+import com.union.campus.data.repo.dedupeKey
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.ElectricLowState
@@ -69,11 +80,14 @@ import com.union.campus.domain.ElectricDates
 import com.union.campus.domain.ElectricDateRange
 import com.union.campus.domain.ElectricNumber
 import com.union.campus.domain.ElectricNumbers
+import com.union.campus.domain.ShowerBalanceLog
 import com.union.campus.domain.ShowerOrder
 import com.union.campus.domain.ShowerWallet
 import com.union.campus.ui.common.ExternalLinks
+import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiFailure
 import com.union.campus.ui.common.UiFailureBanner
+import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.formatUpdatedAt
 import com.union.campus.ui.common.launchUi
@@ -95,9 +109,11 @@ import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRecordEntry
+import com.union.campus.ui.prism.PrismRecordRow
 import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
+import com.union.campus.ui.prism.prismAnimateItem
 import com.union.campus.ui.prism.prismRecordGroup
 import com.union.campus.ui.prism.prismRecordItems
 import com.union.campus.ui.prism.PrismRow
@@ -117,6 +133,8 @@ import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.surfaceColorOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // ---------------- 钱包与账单 ----------------
@@ -186,11 +204,13 @@ private fun TopUpDialog(
     )
 }
 
-/** 洗浴钱包与账单：余额、押金、最近 10 条订单与充值入口。 */
+/** 洗浴钱包与账单：余额、押金、近期消费与余额流水入口。 */
 @Composable
 fun WalletScreen(
     onBack: () -> Unit,
+    onOpenBalanceLog: () -> Unit,
     onOpenAllOrders: () -> Unit,
+    onOpenOrder: (ShowerOrder) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shower = ServiceLocator.showerRepository
@@ -224,7 +244,11 @@ fun WalletScreen(
         TopUpDialog(url = ExternalLinks.ShowerTopUp, onDismiss = { topUpVisible = false })
     }
 
-    UnionScreenScaffold(onBack = onBack, modifier = modifier) { padding ->
+    UnionScreenScaffold(
+        onBack = onBack,
+        modifier = modifier,
+        actions = { PrismTextButton(onClick = onOpenBalanceLog) { Text("余额流水") } },
+    ) { padding ->
         Column(
             Modifier
                 .fillMaxSize()
@@ -294,16 +318,11 @@ fun WalletScreen(
                         if (orders.isEmpty()) {
                             NullStatus(Icons.AutoMirrored.Rounded.ReceiptLong, NO_RECORDS_TITLE)
                         } else {
-                            PrismRecordTable(
-                                entries = orders.map { o ->
-                                    PrismRecordEntry(
-                                        title = o.time,
-                                        detail = "${o.deviceName} · ${o.durationText.ifBlank { "时长 —" }}",
-                                        amount = formatLifeMoney(o.amount),
-                                    )
-                                },
-                                leading = Icons.AutoMirrored.Rounded.ReceiptLong,
-                            )
+                            Column(Modifier.prismRecordGroup(orders.size, selectable = false)) {
+                                orders.forEachIndexed { index, order ->
+                                    ShowerOrderRow(order, index, orders.size, onOpenOrder)
+                                }
+                            }
                         }
                     }
                 }
@@ -317,151 +336,199 @@ fun WalletScreen(
 /** 图表横轴与明细里的日期：统一走 TimeText 清洗成 `MM.dd`（兼容缺年份的 MM-dd/M月d日）。 */
 private fun monthDayLabel(raw: String): String = TimeText.monthDayFlexible(raw)
 
-/** 全部洗浴订单：分页加载，展示所有消费记录。 */
+/** 两个入口共用整行的按钮语义，不把导航操作标为单选。 */
+@Composable
+private fun ShowerOrderRow(
+    order: ShowerOrder,
+    index: Int,
+    count: Int,
+    onOpenOrder: (ShowerOrder) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = rememberPrismHaptics()
+    PrismRecordRow(
+        entry = PrismRecordEntry(
+            title = order.time,
+            detail = "${order.deviceName} · ${order.durationText.ifBlank { "时长 —" }}",
+            amount = formatLifeMoney(order.amount),
+        ),
+        leading = Icons.AutoMirrored.Rounded.ReceiptLong,
+        index = index,
+        count = count,
+        modifier = modifier.clickable(role = Role.Button, onClickLabel = "查看订单详情") {
+            haptics.tap()
+            onOpenOrder(order)
+        },
+    )
+}
+
 @Composable
 fun ShowerOrdersScreen(
     onBack: () -> Unit,
+    onOpenOrder: (ShowerOrder) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shower = ServiceLocator.showerRepository
-    val motion = rememberPrismMotion()
-    var orders by remember { mutableStateOf<List<ShowerOrder>>(emptyList()) }
-    // 分页序号用 rememberSaveable：从详情返回后继续从已加载到的页码往后翻。
-    var page by rememberSaveable { mutableIntStateOf(0) }
-    var isLast by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    fun loadNext() {
-        if (loading || isLast) return
-        loading = true
-        error = null
-        launchUi {
-            try {
-                val result = shower.ordersPage(page)
-                val known = orders.map { it.orderSn to it.time }.toSet()
-                val fresh = result.items.filter { (it.orderSn to it.time) !in known }
-                orders = orders + fresh
-                page += 1
-                isLast = result.isLast == true || result.items.isEmpty()
-            } catch (e: AppError) {
-                error = e.userMessage
-            } catch (e: Exception) {
-                error = "消费记录加载失败：${e.userFacingMessage()}"
-            } finally {
-                loading = false
-            }
+    ShowerRecordsScreen(
+        onBack = onBack,
+        modifier = modifier,
+        emptyTitle = NO_RECORDS_TITLE,
+        loadPage = { shower.ordersPage(it) },
+        keyOf = ShowerOrder::dedupeKey,
+    ) { orders ->
+        itemsIndexed(orders, key = { _, order -> order.dedupeKey() }) { index, order ->
+            ShowerOrderRow(
+                order, index, orders.size, onOpenOrder,
+                modifier = prismAnimateItem(Modifier, rememberPrismMotion()),
+            )
         }
     }
+}
 
-    LaunchedEffect(Unit) {
-        // 进程重建后 rememberSaveable 只恢复了 page，orders / isLast 是普通 remember 已经丢失：
-        // 若仍从 page=N 继续往后翻，会跳过前面已加载的记录（列表第 1 页永远缺失）。
-        // 所以进入时 orders 为空就把 page 归零，从头按同一套分页重新加载。
-        if (orders.isEmpty() && page != 0) page = 0
-        loadNext()
+@Composable
+fun ShowerBalanceLogScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val shower = ServiceLocator.showerRepository
+    ShowerRecordsScreen(
+        onBack = onBack,
+        modifier = modifier,
+        emptyTitle = "暂无余额流水",
+        loadPage = { shower.balanceLogPage(it) },
+        keyOf = ShowerBalanceLog::logId,
+        loadOnScroll = true,
+    ) { logs ->
+        prismRecordItems(
+            items = logs,
+            leading = Icons.AutoMirrored.Rounded.ReceiptLong,
+            title = { it.handleType.ifBlank { "余额变动" } },
+            detail = { log ->
+                listOfNotNull(
+                    log.time.takeIf { it.isNotBlank() },
+                    log.balance.takeIf { it.isNotBlank() }?.let { "余额 ${formatLifeMoney(it)}" },
+                ).joinToString(" · ")
+            },
+            amount = { log -> log.amount.takeIf { it.isNotBlank() }?.let(::formatLifeMoney) },
+            key = ShowerBalanceLog::logId,
+        )
+    }
+}
+
+/** 页码与记录同属当前返回栈项。详情返回时保留两者，进程重建后一起重置。 */
+internal class ShowerRecordPager<T>(private val keyOf: (T) -> String) : ViewModel() {
+    var state by mutableStateOf<UiState<List<T>>>(UiState.Loading)
+        private set
+    var isLast by mutableStateOf(false)
+        private set
+    var loading by mutableStateOf(false)
+        private set
+    var moreError by mutableStateOf<String?>(null)
+        private set
+    private var page = 0
+    private val seen = mutableSetOf<String>()
+    private var previousPage = emptyList<T>()
+
+    suspend fun loadNext(loadPage: suspend (Int) -> ShowerRecordsPage<T>) {
+        if (loading || isLast) return
+        loading = true
+        moreError = null
+        val records = (state as? UiState.Ready)?.data.orEmpty()
+        if (records.isEmpty()) state = UiState.Loading
+        try {
+            val result = loadPage(page)
+            // 无流水 ID 时同一时间、同额的两笔交易也可能都有效，只阻止重复整页。
+            val fresh = if (result.items == previousPage) emptyList() else result.items.filter {
+                val key = keyOf(it)
+                key.isBlank() || seen.add(key)
+            }
+            previousPage = result.items
+            val all = records + fresh
+            state = if (all.isEmpty()) UiState.Empty() else UiState.Ready(all)
+            isLast = result.isLast == true || fresh.isEmpty()
+            page++
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (records.isEmpty()) {
+                state = UiState.Failed(e.userFacingMessage(), isAuth = e is AppError.AuthExpired)
+            } else {
+                moreError = e.userFacingMessage()
+            }
+        } finally {
+            loading = false
+        }
+    }
+}
+
+@Composable
+private fun <T> ShowerRecordsScreen(
+    onBack: () -> Unit,
+    emptyTitle: String,
+    loadPage: suspend (Int) -> ShowerRecordsPage<T>,
+    keyOf: (T) -> String,
+    modifier: Modifier = Modifier,
+    loadOnScroll: Boolean = false,
+    rows: LazyListScope.(List<T>) -> Unit,
+) {
+    val pager = viewModel { ShowerRecordPager(keyOf) }
+    val scope = rememberCoroutineScope()
+    fun loadNext() {
+        scope.launch { pager.loadNext(loadPage) }
+    }
+    LaunchedEffect(pager) {
+        if (pager.state == UiState.Loading) pager.loadNext(loadPage)
     }
 
     UnionScreenScaffold(onBack = onBack, modifier = modifier) { padding ->
-        // 分页会不断追加记录：整页改由 LazyColumn 承载统计、明细行和尾项，
-        // 只组合可见行；不再把整表放进 verticalScroll、也不再对整表做高度动画。
-        // 行是同一集合的成员（原 PrismRecordTable 会自动补集合语义），
-        // 改惰性渲染后要自己挂上，读屏才会按「第 N 项，共 M 项」播报。
-        val recordGroup = if (orders.isEmpty()) {
-            Modifier
-        } else {
-            Modifier.prismRecordGroup(count = orders.size, selectable = false)
-        }
-        val phase: LifeContentPhase = when {
-            orders.isEmpty() && loading -> LifeContentPhase.Loading
-            orders.isEmpty() && error != null -> LifeContentPhase.Error(error ?: "")
-            orders.isEmpty() -> LifeContentPhase.NoData
-            else -> LifeContentPhase.Ready
-        }
-        AnimatedContent(
-            targetState = phase,
-            contentKey = { it::class },
-            transitionSpec = {
-                if (motion.enabled) {
-                    (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
-                        .using(SizeTransform { _, _ -> motion.defaultSpatial() })
-                } else {
-                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
+        StateContent(
+            state = pager.state,
+            modifier = Modifier.padding(padding).padding(horizontal = 16.dp),
+            emptyIcon = Icons.AutoMirrored.Rounded.ReceiptLong,
+            emptyTitle = emptyTitle,
+            onRetry = ::loadNext,
+        ) { records ->
+            val listState = rememberLazyListState()
+            if (loadOnScroll && !pager.isLast) {
+                LaunchedEffect(records.size) {
+                    // 第一项是总数。尾项进入可见区再翻页，失败后只由用户重试。
+                    snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
+                        .first { it == records.size + 1 }
+                    if (pager.moreError == null) loadNext()
                 }
-            },
-            modifier = Modifier.fillMaxSize().padding(padding),
-            label = "shower-orders-state",
-        ) { phaseState ->
-        LazyColumn(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp)
-                .then(recordGroup),
-        ) {
-            when (phaseState) {
-                LifeContentPhase.Loading -> item {
-                    PrismSkeletonList(Modifier.fillMaxWidth(), rows = 6)
-                }
-                is LifeContentPhase.Error -> item {
-                    PrismErrorState(
-                        message = phaseState.message,
-                        hint = "请登录大白U帮",
-                        onRetry = { loadNext() },
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().prismRecordGroup(records.size, selectable = false),
+            ) {
+                item {
+                    Text(
+                        "${records.size} 条记录",
+                        style = footnoteStyle(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 12.dp),
                     )
                 }
-                LifeContentPhase.NoData -> item {
-                    NullStatus(
-                        Icons.AutoMirrored.Rounded.ReceiptLong,
-                        NO_RECORDS_TITLE,
-                    )
-                }
-                else -> {
-                    item {
-                        Text(
-                            "${orders.size} 条记录",
-                            style = footnoteStyle(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 12.dp),
-                        )
-                    }
-                    prismRecordItems(
-                        items = orders,
-                        leading = Icons.AutoMirrored.Rounded.ReceiptLong,
-                        title = { it.time },
-                        detail = { "${it.deviceName} · ${it.durationText.ifBlank { "时长 —" }}" },
-                        amount = { formatLifeMoney(it.amount) },
-                        // 订单号 + 时间才是唯一标识：同一订单可能有多条记录，追加后不能按位置重排。
-                        key = { "${it.orderSn}·${it.time}" },
-                    )
-                    item {
-                        Column(
-                            Modifier.padding(top = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            if (!isLast) {
-                                PrismButton(
-                                    onClick = { loadNext() },
-                                    loading = loading,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text("加载更多")
-                                }
-                            } else {
-                                Text(
-                                    "已全部加载",
-                                    style = footnoteStyle(),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            error?.let {
+                rows(records)
+                item {
+                    Column(
+                        Modifier.padding(vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (pager.isLast) {
+                            Text("已全部加载", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            pager.moreError?.let {
                                 Text(it, color = MaterialTheme.colorScheme.error, style = subheadlineStyle())
+                            }
+                            PrismButton(
+                                onClick = ::loadNext,
+                                loading = pager.loading,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(if (pager.moreError == null) "加载更多" else "重试")
                             }
                         }
                     }
                 }
             }
-            item { Spacer(Modifier.height(12.dp)) }
-        }
         }
     }
 }

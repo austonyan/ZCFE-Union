@@ -16,26 +16,31 @@ import com.union.campus.data.store.CredentialStore
 import com.union.campus.data.store.EntityStore
 import com.union.campus.data.store.SettingsStore
 import com.union.campus.domain.ShowerArea
+import com.union.campus.domain.ShowerBalanceLog
 import com.union.campus.domain.ShowerBuilding
 import com.union.campus.domain.ShowerDevice
 import com.union.campus.domain.ShowerLastBooking
 import com.union.campus.domain.ShowerOrg
 import com.union.campus.domain.ShowerOrder
+import com.union.campus.domain.ShowerOrderDetail
 import com.union.campus.domain.ShowerQueue
 import com.union.campus.domain.ShowerReservation
 import com.union.campus.domain.ShowerSessionState
 import com.union.campus.domain.ShowerWallet
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.time.ZoneId
 import java.util.Locale
 
@@ -486,6 +491,19 @@ class ShowerRepository constructor(
         )
     }
 
+    /** 流水没有独立分页样例，沿用消费记录的 0 基页码。 */
+    suspend fun balanceLogPage(page: Int = 0, limit: Int = 10): ShowerRecordsPage<ShowerBalanceLog> =
+        withContext(Dispatchers.IO) {
+            val cred = credentials.load()
+            parseShowerBalanceLogPage(client.balanceLog(cred.showerUid, cred.showerMobile, page, limit))
+        }
+
+    suspend fun orderDetail(orderItemId: String, orderSn: String): ShowerOrderDetail? = withContext(Dispatchers.IO) {
+        if (orderItemId.isBlank() || orderSn.isBlank()) return@withContext null
+        val cred = credentials.load()
+        parseShowerOrderDetail(client.orderDetail(cred.showerMobile, cred.showerUid, orderItemId, orderSn))
+    }
+
     /**
      * 单页消费明细：原生接口返回 { consumptionList[], ifLast, totalAmount }。
      * 注意 `page` 是 **0 基**：page=0 才是最新一页，page=1 会跳过最新一页。
@@ -624,11 +642,60 @@ class ShowerRepository constructor(
     }
 }
 
-/** 一页消费明细：`isLast` 为 null 表示服务端没给 ifLast，需要继续探测下一页。 */
-data class ShowerOrdersPage(
-    val items: List<ShowerOrder>,
+/** 消费记录和余额流水共用分页约定。缺少 ifLast 时，继续探测到空页或重复页。 */
+data class ShowerRecordsPage<T>(
+    val items: List<T>,
     val isLast: Boolean?,
 )
+
+typealias ShowerOrdersPage = ShowerRecordsPage<ShowerOrder>
+
+/** 只读标量，防止字段结构变化时把嵌套对象、数组或 null 渲染成账单文字。 */
+private fun JsonObject.billValue(vararg keys: String): String = keys.firstNotNullOfOrNull { key ->
+    (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && !it.equals("null", true) }
+}.orEmpty()
+
+/** 原生总表只列请求参数。按钱包和消费样例兼容具名列表或直接数组，不递归拾取无关数组。 */
+internal fun parseShowerBalanceLogPage(data: JsonElement?): ShowerRecordsPage<ShowerBalanceLog> {
+    val root = data as? JsonObject
+    val body = root?.get("data") as? JsonObject ?: root
+    val list = data as? JsonArray ?: listOf("balanceLogList", "balanceList", "logList", "list", "data")
+        .firstNotNullOfOrNull { body?.get(it) as? JsonArray }
+    val items = Parse.objects(list).mapNotNull { row ->
+        val log = ShowerBalanceLog(
+            logId = row.billValue("log_id", "logId"),
+            handleType = row.billValue("handle_type", "handleType"),
+            amount = row.billValue("amount", "handle_amount", "change_amount"),
+            balance = row.billValue("after_balance", "balance_after", "balance"),
+            time = formatShowerEpoch(row.billValue("create_time", "handle_time", "createTime", "time")),
+        )
+        log.takeIf { it.handleType.isNotBlank() || it.amount.isNotBlank() || it.balance.isNotBlank() || it.time.isNotBlank() }
+    }
+    val last = parseShowerOrdersIfLast(body) ?: parseShowerOrdersIfLast(root)
+    return ShowerRecordsPage(items, isLast = if (items.isEmpty()) true else last)
+}
+
+/** 只在详情实际返回同名字段时复用原生消费样例的口径。状态码不翻译，金额不换算。 */
+internal fun parseShowerOrderDetail(data: JsonElement?): ShowerOrderDetail? {
+    val root = data as? JsonObject ?: return null
+    val body = root["data"] as? JsonObject ?: root
+    val order = body["orderDetail"] as? JsonObject ?: body
+    return ShowerOrderDetail(
+        orderSn = order.billValue("order_sn", "orderSn"),
+        orderItemId = order.billValue("order_item_id", "orderItemId"),
+        orderState = order.billValue("order_state", "orderState", "order_status"),
+        orderAmount = order.billValue("order_amount", "orderAmount"),
+        cashAmount = order.billValue("cash_amount", "cashAmount"),
+        couponAmount = order.billValue("coupon_amount", "couponAmount"),
+        refundAmount = order.billValue("refund_amount", "refundAmount"),
+        refundState = order.billValue("refund_state", "refundState"),
+        deviceName = order.billValue("device_name", "device_number", "deviceName"),
+        deviceType = order.billValue("device_type_key", "deviceTypeKey"),
+        startTime = formatShowerEpoch(order.billValue("start_time", "startTime")),
+        endTime = formatShowerEpoch(order.billValue("end_time", "endTime")),
+        durationText = formatShowerDuration(order.billValue("total_used_time", "totalUsedTime")),
+    )
+}
 
 /** 解析 `consumptionLog` 的一页数据；显式取 consumptionList，避免误取响应里的其它数组。 */
 internal fun parseShowerOrdersPage(data: JsonElement?): ShowerOrdersPage {
@@ -653,7 +720,8 @@ internal fun parseShowerOrdersIfLast(obj: JsonObject?): Boolean? {
  * `start_time` 为 0 / 缺失时继续尝试 `create_time`，不再直接显示空白。
  */
 internal fun parseShowerOrder(o: JsonObject): ShowerOrder = ShowerOrder(
-    orderSn = Parse.str(o, "order_sn", "orderSn", "id", "order_item_id"),
+    orderSn = o.billValue("order_sn", "orderSn"),
+    orderItemId = o.billValue("order_item_id", "orderItemId"),
     deviceName = Parse.str(o, "device_name", "device_number", "device_num", "name")
         .ifBlank { "洗浴设备" },
     durationText = formatShowerDuration(Parse.str(o, "total_used_time", "duration", "use_time")),
@@ -699,8 +767,8 @@ internal fun formatShowerEpoch(raw: String): String {
     return TimeText.dateTime(ms, ZoneId.of("Asia/Shanghai"))
 }
 
-private fun ShowerOrder.dedupeKey(): String =
-    orderSn.ifBlank { "$time|$deviceName|$amount|$durationText" }
+internal fun ShowerOrder.dedupeKey(): String =
+    if (orderSn.isNotBlank()) "$orderSn|$orderItemId|$time" else "$orderItemId|$time|$deviceName|$amount|$durationText"
 
 /**
  * 解析设备项。
