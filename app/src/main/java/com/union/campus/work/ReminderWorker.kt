@@ -6,8 +6,13 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.union.campus.data.repo.ElectricRepository
+import com.union.campus.data.store.CacheTtl
 import com.union.campus.di.ServiceLocator
-import com.union.campus.domain.ElectricLowState
+import com.union.campus.domain.ElectricStats
+import com.union.campus.domain.LowElectricMode
+import com.union.campus.domain.LowElectricReminder
+import com.union.campus.domain.LowElectricSettings
 import com.union.campus.widget.UnionWidgetRefreshWorker
 import kotlinx.coroutines.flow.first
 import java.util.Calendar
@@ -27,20 +32,18 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
         val electric = ServiceLocator.electricRepository
         if (!electric.isBound()) return Result.success()
-        val threshold = settings.lowElectricThreshold.first()
 
         return try {
-            val room = electric.resolveRoom() ?: return Result.success()
-            val balance = electric.balance(room.roomVerify) ?: return Result.success()
-            // 电费缓存刚更新：桌面小组件的电费/待办区块跟着重建（内部去重，无实例时 no-op）。
-            UnionWidgetRefreshWorker.requestRefresh(applicationContext)
-            if (ElectricLowState.isLow(balance, threshold)) {
+            checkLowElectric(
+                electric, settings.lowElectricSettings.first(),
+                onBalanceUpdated = { UnionWidgetRefreshWorker.requestRefresh(applicationContext) },
+            ) { title, text, deepLink ->
                 UnionNotifications.notify(
                     context = applicationContext,
                     id = 2001,
-                    title = "剩余电量低于 $threshold 度",
-                    text = "${room.fullName} 剩余 ${balance.kwh} 度，建议充值",
-                    deepLink = "electric",
+                    title = title,
+                    text = text,
+                    deepLink = deepLink,
                 )
             }
             Result.success()
@@ -68,4 +71,26 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
             )
         }
     }
+}
+
+/** 每日检查与 Android 通知投递分开，余额请求途中可能发生切房或换账号。 */
+internal suspend fun checkLowElectric(
+    electric: ElectricRepository,
+    settings: LowElectricSettings,
+    onBalanceUpdated: () -> Unit,
+    notify: (title: String, text: String, deepLink: String) -> Unit,
+) {
+    val identity = electric.verifiedIdentityKey() ?: return
+    val room = electric.resolveRoom() ?: return
+    val balance = electric.balance(room.roomVerify, forceRefresh = settings.mode == LowElectricMode.DAYS) ?: return
+    onBalanceUpdated()
+    if (electric.verifiedIdentityKey() != identity || electric.cachedRoom()?.roomVerify != room.roomVerify) return
+    val reminder = ElectricStats.lowElectricReminder(
+        room.roomVerify, balance, settings, System.currentTimeMillis(), CacheTtl.ELECTRIC_BALANCE,
+    ) ?: return
+    val text = when (reminder) {
+        is LowElectricReminder.Days -> "${room.fullName} · ${reminder.cutoff}，建议充值"
+        is LowElectricReminder.Kwh -> "${room.fullName} 剩余 ${balance.kwh} 度，建议充值"
+    }
+    notify(reminder.title, text, "electric")
 }

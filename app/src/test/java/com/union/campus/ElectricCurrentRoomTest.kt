@@ -1,11 +1,14 @@
 package com.union.campus
 
 import com.union.campus.core.AppError
+import com.union.campus.core.TimeText
 import com.union.campus.data.remote.electric.ElectricGateway
 import com.union.campus.data.remote.electric.ElectricRequestContext
 import com.union.campus.data.repo.ElectricRepository
+import com.union.campus.data.repo.cachedLowElectricTodo
 import com.union.campus.data.store.*
 import com.union.campus.domain.*
+import com.union.campus.work.checkLowElectric
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -205,12 +208,85 @@ class ElectricCurrentRoomTest {
         assertEquals(b, f.repo.cachedBalance("B"))
     }
 
-    private inner class Fixture {
+    @Test fun workerAndCachedTodoUseTheSameCurrentRoomForecastAndElectricLink() = runBlocking {
+        val f = Fixture(Clock.system(ElectricDates.Zone))
+        val settings = LowElectricSettings(LowElectricMode.DAYS, kwhThreshold = 5, daysThreshold = 10)
+        f.repo.selectCurrentRoom("B")
+        f.repo.balance("B", true)
+        val before = f.gateway.calls.size
+        val notifications = mutableListOf<Triple<String, String, String>>()
+        checkLowElectric(f.repo, settings, onBalanceUpdated = {}) { title, text, link ->
+            notifications += Triple(title, text, link)
+        }
+        // 每日天数检查即使刚有缓存也要拿本次余额和完整日用量。
+        val requests = f.gateway.calls.drop(before)
+        assertEquals(listOf("h5_getstuindexpage", "gettimeusedetail"), requests.map { it.cmd })
+        assertTrue(requests.all { it.extra["roomverify"] == "B" })
+        val now = f.repo.cachedBalance("B")!!.fetchedAt
+        val cutoff = "数据截至 ${TimeText.date(ElectricDates.completedWeek().end)}"
+        val todo = f.repo.cachedLowElectricTodo(settings, now)!!
+        assertEquals("电量预计可用 10 天", todo.title) // 19.9 / 2 = 9.95
+        assertEquals("fixture B · $cutoff", todo.subtitle)
+        assertEquals("electric", todo.deepLink)
+        assertEquals(Triple(todo.title, "${todo.subtitle}，建议充值", todo.deepLink), notifications.single())
+        assertNull(f.repo.cachedLowElectricTodo(settings, now + CacheTtl.ELECTRIC_BALANCE))
+        f.repo.selectCurrentRoom("A")
+        assertNull(f.repo.cachedLowElectricTodo(settings, now))
+        assertEquals(before + requests.size, f.gateway.calls.size)
+    }
+
+    @Test fun workerAndTodoUseKwhCopyOnlyWhenPredictionFailsOrKwhIsSelected() = runBlocking {
+        val f = Fixture(Clock.system(ElectricDates.Zone))
+        f.repo.selectCurrentRoom("B")
+        val settings = LowElectricSettings(LowElectricMode.DAYS, kwhThreshold = 21)
+        val sent = mutableListOf<String>()
+        suspend fun check(config: LowElectricSettings) {
+            checkLowElectric(f.repo, config, onBalanceUpdated = {}) { title, text, link ->
+                assertEquals("剩余电量低于 21 度", title)
+                assertEquals("electric", link)
+                sent += text
+            }
+        }
+        check(settings) // 9.95 天，不能因度数低于 21 而触发
+        assertTrue(sent.isEmpty())
+        assertNull(f.repo.cachedLowElectricTodo(settings, System.currentTimeMillis()))
+        f.gateway.failPrediction = true
+        check(settings)
+        val now = f.repo.cachedBalance("B")!!.fetchedAt
+        val fallback = f.repo.cachedLowElectricTodo(settings, now)!!
+        assertEquals("剩余电量低于 21 度", fallback.title)
+        assertEquals("fixture B · 剩余 19.9 度 · ${TimeText.dateTime(now)}", fallback.subtitle)
+        val fixed = settings.copy(mode = LowElectricMode.KWH)
+        val before = f.gateway.calls.size
+        check(fixed)
+        assertEquals(before, f.gateway.calls.size)
+        assertEquals(fallback, f.repo.cachedLowElectricTodo(fixed, now))
+        assertEquals(List(2) { "fixture B 剩余 19.9 度，建议充值" }, sent)
+    }
+
+    @Test fun workerDropsInFlightOldRoomResultAndNeverReusesBalanceOnAnEmptyResponse() = runBlocking {
+        val f = Fixture(Clock.system(ElectricDates.Zone))
+        val settings = LowElectricSettings(LowElectricMode.DAYS, daysThreshold = 10)
+        f.repo.selectCurrentRoom("B")
+        f.gateway.delay = { f.repo.selectCurrentRoom("A") }
+        checkLowElectric(f.repo, settings, onBalanceUpdated = {}) { _, _, _ -> fail("切房后不能发 B 的提醒") }
+        assertEquals("A", f.repo.cachedRoom()?.roomVerify)
+        assertNull(f.repo.cachedLowElectricTodo(settings, System.currentTimeMillis()))
+        f.gateway.delay = {}
+        f.repo.selectCurrentRoom("B")
+        assertNotNull(f.repo.cachedLowElectricTodo(settings, System.currentTimeMillis()))
+        f.gateway.emptyBalance = true
+        checkLowElectric(f.repo, settings, onBalanceUpdated = { fail("空响应没有更新余额") }) { _, _, _ ->
+            fail("本次没有余额时不能取上次缓存投递")
+        }
+    }
+
+    private inner class Fixture(repoClock: Clock = clock) {
         val credentials = FakeCredentials(verified().copy(electricAccount = "fixture-A", electricSelectedRoom = "A"))
         val cache = FakeCache()
         val settings = FakeSettings()
         val gateway = FakeGateway()
-        val repo = ElectricRepository(gateway, cache, credentials, settings, clock)
+        val repo = ElectricRepository(gateway, cache, credentials, settings, repoClock)
     }
     private class FakeCredentials(var value: CredentialStore.Credentials) : CredentialAccess {
         override fun load() = value
@@ -236,6 +312,7 @@ class ElectricCurrentRoomTest {
         val calls = mutableListOf<Call>()
         var rooms = listOf("A", "B")
         var delay: suspend (ElectricRequestContext) -> Unit = { }
+        var emptyBalance = false
         var failPrediction = false
         override suspend fun request(context: ElectricRequestContext, cmd: String, extra: Map<String, String>, write: Boolean): JsonObject {
             calls += Call(cmd, extra.toMap())
@@ -243,7 +320,8 @@ class ElectricCurrentRoomTest {
             return when (cmd) {
                 "getbindroom" -> obj(if (rooms.isEmpty()) """{"existflag":"0"}""" else
                     """{"existflag":"2","roomlist":[${rooms.joinToString(",") { """{"roomverify":"$it","roomfullname":"fixture $it"}""" }}]}""")
-                "h5_getstuindexpage" -> obj("""{"modlist":[{"odd":"${if (extra["roomverify"] == "A") "100" else "19.9"}","price":"0.56","todayuse":"2"}]}""")
+                "h5_getstuindexpage" -> if (emptyBalance) obj("{}") else
+                    obj("""{"modlist":[{"odd":"${if (extra["roomverify"] == "A") "100" else "19.9"}","price":"0.56","todayuse":"2"}]}""")
                 "gettimeusedetail" -> {
                     if (failPrediction) throw IOException("fake complete-day endpoint unavailable")
                     val start = LocalDate.parse(extra.getValue("startdate"))

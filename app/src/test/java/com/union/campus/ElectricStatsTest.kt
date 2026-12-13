@@ -1,5 +1,10 @@
 package com.union.campus
 
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.union.campus.data.store.CacheTtl
+import com.union.campus.data.store.SettingsStore
 import com.union.campus.domain.*
 import com.union.campus.widget.WidgetSnapshotBuilder
 import org.junit.Assert.*
@@ -19,6 +24,17 @@ class ElectricStatsTest {
         recentCompleteDays = days,
     )
     private fun completeWeek(use: String = "4") = ElectricDates.completedWeek(clock).dates.map { day(it.toString(), use) }
+    private val byDays = LowElectricSettings(mode = LowElectricMode.DAYS)
+    private fun reminder(
+        kwh: String,
+        days: List<ElectricUsageDay> = completeWeek(),
+        settings: LowElectricSettings = byDays,
+        fetchedAt: Long = clock.millis(),
+        currentRoom: String = "room",
+    ) = ElectricStats.lowElectricReminder(
+        currentRoom, balance(kwh = kwh, days = days).copy(fetchedAt = fetchedAt),
+        settings, clock.millis(), CacheTtl.ELECTRIC_BALANCE,
+    )
 
     @Test fun numericParserAcceptsWhitespaceAndLegalThousandsButNeverNaNInfinityUnitsOrBadGrouping() {
         mapOf(" 1,234.50 " to 1234.5, "\t0\n" to 0.0, "-2.5" to -2.5, ".56" to 0.56, "+20" to 20.0).forEach { (text, expected) ->
@@ -151,5 +167,85 @@ class ElectricStatsTest {
     @Test fun formattingUsesTwoDecimalsForMoney() {
         assertEquals("5.60", ElectricStats.formatMoney(5.6))
         assertEquals("5.6", ElectricStats.formatKwh(5.6))
+    }
+
+    @Test fun daysCompareUnroundedForecastAndNeverDoubleCheckKwhForAValidWeek() {
+        // 日均 4 度。原值不足 3 天，显示进位到 3 天仍须提醒。
+        val almost = reminder("11.96", settings = byDays.copy(kwhThreshold = 1)) as LowElectricReminder.Days
+        assertEquals(2.99, almost.prediction.availableDays, 0.000001)
+        assertEquals("电量预计可用 3 天", almost.title)
+        assertEquals("数据截至 2026.01.03", almost.cutoff)
+        assertTrue(reminder("0") is LowElectricReminder.Days)
+        assertTrue(reminder("8") is LowElectricReminder.Days)
+        assertNull(reminder("12")) // 恰好 3 天，虽然低于 20 度也不提醒
+        assertNull(reminder("12.04"))
+        assertNull(reminder("16"))
+        assertTrue(reminder("16", settings = byDays.copy(daysThreshold = 5)) is LowElectricReminder.Days)
+    }
+
+    @Test fun missingInvalidConflictingOrZeroUsageFallsBackOnlyToSavedKwhThreshold() {
+        val week = completeWeek()
+        val settings = byDays.copy(kwhThreshold = 8)
+        listOf(
+            emptyList(), week.drop(1), completeWeek("0"), completeWeek("-1"),
+            week.drop(1) + day(today.toString(), "100"),
+            week.drop(1) + day(week.first().date, "NaN"),
+            week + day(week.first().date, "5"),
+        ).forEach { days ->
+            assertEquals(LowElectricReminder.Kwh(8), reminder("7.9", days, settings))
+            assertNull(reminder("8", days, settings))
+            assertNull(reminder("9", days, settings))
+        }
+        listOf("", "NaN", "未知", "0度").forEach { kwh ->
+            assertNull(reminder(kwh))
+            assertNull(reminder(kwh, emptyList()))
+        }
+    }
+
+    @Test fun daysRejectAnotherRoomAndExpiredBalancesEvenForFallback() {
+        val expires = clock.millis() - CacheTtl.ELECTRIC_BALANCE
+        assertTrue(reminder("8", fetchedAt = expires + 1) is LowElectricReminder.Days)
+        for (days in listOf(completeWeek(), emptyList())) {
+            assertNull(reminder("8", days, currentRoom = "other"))
+            assertNull(reminder("8", days, currentRoom = ""))
+            for (time in listOf(0L, expires, expires - 1, clock.millis() + 1)) {
+                assertNull(reminder("8", days, fetchedAt = time))
+            }
+        }
+    }
+
+    @Test fun originalKwhModeIgnoresForecastAndKeepsLegacyCachedThresholdBehavior() {
+        val settings = LowElectricSettings(kwhThreshold = 10)
+        assertEquals(LowElectricReminder.Kwh(10), reminder("9.9", settings = settings, fetchedAt = 0L))
+        assertNull(reminder("10", settings = settings))
+        assertNull(reminder("11", settings = settings))
+        assertNull(reminder("", settings = settings))
+    }
+
+    @Test fun legacyPreferencesNeedNoRewriteAndSwitchingModesPreservesBothValues() {
+        val prefs = mutablePreferencesOf()
+        val kwh = intPreferencesKey("low_electric_threshold")
+        val mode = stringPreferencesKey("low_electric_mode")
+        val days = intPreferencesKey("low_electric_days_threshold")
+        fun read() = SettingsStore.readLowElectricSettings(prefs)
+        assertEquals(LowElectricSettings(LowElectricMode.KWH, 20, 3), read())
+        prefs[kwh] = 37
+        assertEquals(LowElectricSettings(LowElectricMode.KWH, 37, 3), read())
+        assertEquals(setOf(kwh), prefs.asMap().keys)
+        prefs[mode] = "days"
+        assertEquals(LowElectricSettings(LowElectricMode.DAYS, 37, 3), read())
+        prefs[days] = 14
+        prefs[mode] = "kwh"
+        assertEquals(LowElectricSettings(LowElectricMode.KWH, 37, 14), read())
+        prefs[kwh] = 12
+        prefs[mode] = "days"
+        assertEquals(LowElectricSettings(LowElectricMode.DAYS, 12, 14), read())
+        prefs[mode] = "unknown"
+        assertEquals(LowElectricMode.KWH, read().mode)
+        for ((raw, expected) in mapOf(0 to 3, 1 to 1, 14 to 14, 15 to 3)) {
+            prefs[days] = raw
+            assertEquals(expected, read().daysThreshold)
+            assertEquals(12, read().kwhThreshold)
+        }
     }
 }

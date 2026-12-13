@@ -43,7 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.union.campus.di.ServiceLocator
-import com.union.campus.domain.ElectricLowState
+import com.union.campus.domain.LowElectricMode
+import com.union.campus.domain.LowElectricSettings
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.IconBadge
@@ -54,6 +55,8 @@ import com.union.campus.ui.prism.PrismInlineActionReveal
 import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismNumberWheelSheet
 import com.union.campus.ui.prism.PrismSection
+import com.union.campus.ui.prism.PrismSegmented
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismToggleRow
 import com.union.campus.ui.prism.PrismValueChip
@@ -68,7 +71,7 @@ import com.union.campus.work.UnionNotifications
  * 提醒中心：与真实生效范围一致——总开关联动、阈值可调。
  *
  * 开关行标明提醒出现的位置。需要调数值的开关在开启后于开关旁边露出数值胶囊，
- * 点胶囊从底部弹出滚轮选择（1–60），数值只作为行内动作存在，不再单独占一张卡片。
+ * 点胶囊从底部弹出滚轮选择，数值只作为行内动作存在，不再单独占一张卡片。
  */
 @Composable
 fun RemindersCenterScreen(
@@ -136,7 +139,10 @@ fun RemindersCenterScreen(
     val remindXxtNotice by settings.remindXxtNotice.collectAsState(initial = true)
     val remindShowerQueue by settings.remindShowerQueue.collectAsState(initial = true)
     val classLead by settings.remindClassLead.collectAsState(initial = 10)
-    val lowThreshold by settings.lowElectricThreshold.collectAsState(initial = ElectricLowState.DefaultThreshold)
+    val lowElectric by settings.lowElectricSettings.collectAsState(initial = null)
+    val lowByDays = lowElectric?.mode == LowElectricMode.DAYS
+    val lowUnit = if (lowByDays) "天" else "度"
+    val lowThreshold = if (lowByDays) lowElectric?.daysThreshold else lowElectric?.kwhThreshold
 
     var classLeadSheet by rememberSaveable { mutableStateOf(false) }
     var thresholdSheet by rememberSaveable { mutableStateOf(false) }
@@ -330,24 +336,42 @@ fun RemindersCenterScreen(
 
             PrismSection("生活") {
                 PrismGroupedList {
-                    PrismToggleRow(
-                        title = "低电量提醒",
-                        subtitle = "系统通知和今天待办",
-                        leading = { IconBadge(Icons.Outlined.Bolt) },
-                        checked = remindLowElectric,
-                        enabled = remindEnabled,
-                        inlineAction = {
-                            PrismInlineActionReveal(visible = remindLowElectric) {
-                                PrismValueChip(
-                                    text = "$lowThreshold 度",
+                    Column(Modifier.animateContentSize(motion.defaultSpatial())) {
+                        PrismToggleRow(
+                            title = "低电量提醒",
+                            subtitle = "系统通知和今天待办",
+                            leading = { IconBadge(Icons.Outlined.Bolt) },
+                            checked = remindLowElectric,
+                            enabled = remindEnabled,
+                            onCheckedChange = { on -> set { settings.setRemindLowElectric(on) } },
+                        )
+                        if (remindLowElectric && lowThreshold != null) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = PrismSpace.RowHorizontal).padding(bottom = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                PrismSegmented(
+                                    options = listOf("按剩余度数", "按预计天数"),
+                                    selectedIndex = if (lowByDays) 1 else 0,
+                                    onSelect = { index ->
+                                        set {
+                                            settings.setLowElectricMode(if (index == 1) LowElectricMode.DAYS else LowElectricMode.KWH)
+                                            ServiceLocator.todoRepository.notifySourcesChanged()
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
                                     enabled = remindEnabled,
-                                    purpose = "低电量阈值",
+                                )
+                                PrismValueChip(
+                                    text = "$lowThreshold $lowUnit",
+                                    enabled = remindEnabled,
+                                    purpose = if (lowByDays) "预计可用天数阈值" else "低电量阈值",
                                     onClick = { thresholdSheet = true },
                                 )
                             }
-                        },
-                        onCheckedChange = { on -> set { settings.setRemindLowElectric(on) } },
-                    )
+                        }
+                    }
                     PrismToggleRow(
                         title = "洗浴排队",
                         subtitle = "仅洗浴页内到号提示",
@@ -423,17 +447,26 @@ fun RemindersCenterScreen(
         onDismiss = { classLeadSheet = false },
     )
 
-    PrismNumberWheelSheet(
-        visible = thresholdSheet,
-        title = "低电量阈值",
-        subtitle = "剩余电量低于该值时提醒（每天约 20:00 检查）",
-        unit = "度",
-        range = 1..60,
-        value = lowThreshold,
-        onConfirm = { kwh ->
-            thresholdSheet = false
-            set("低电量提醒已设为 $kwh 度") { settings.setLowElectricThreshold(kwh) }
-        },
-        onDismiss = { thresholdSheet = false },
-    )
+    if (lowThreshold != null) {
+        PrismNumberWheelSheet(
+            visible = thresholdSheet,
+            title = if (lowByDays) "预计可用天数阈值" else "低电量阈值",
+            subtitle = if (lowByDays) "按近 7 天用量预计，低于该天数时提醒" else "剩余电量低于该值时提醒（每天约 20:00 检查）",
+            unit = lowUnit,
+            range = if (lowByDays) LowElectricSettings.DaysRange else 1..60,
+            value = lowThreshold,
+            onConfirm = { value ->
+                thresholdSheet = false
+                set("低电量提醒已设为 $value $lowUnit") {
+                    if (lowByDays) {
+                        settings.setLowElectricDaysThreshold(value)
+                        ServiceLocator.todoRepository.notifySourcesChanged()
+                    } else {
+                        settings.setLowElectricThreshold(value)
+                    }
+                }
+            },
+            onDismiss = { thresholdSheet = false },
+        )
+    }
 }

@@ -1,6 +1,7 @@
 package com.union.campus.data.store
 
 import android.content.Context
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -8,6 +9,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.union.campus.domain.ElectricLowState
+import com.union.campus.domain.LowElectricMode
+import com.union.campus.domain.LowElectricSettings
 import com.union.campus.domain.ThemePreferences
 import com.union.campus.domain.ShowerLastBooking
 import kotlinx.coroutines.flow.Flow
@@ -59,6 +62,8 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
         val remindAcademicProgress = booleanPreferencesKey("remind_academic_progress")
         val remindLowElectric = booleanPreferencesKey("remind_low_electric")
         val lowElectricThreshold = intPreferencesKey("low_electric_threshold")
+        val lowElectricMode = stringPreferencesKey("low_electric_mode")
+        val lowElectricDaysThreshold = intPreferencesKey("low_electric_days_threshold")
         val remindEvaluation = booleanPreferencesKey("remind_evaluation")
         val remindShowerQueue = booleanPreferencesKey("remind_shower_queue")
         val remindXxtHomework = booleanPreferencesKey("remind_xxt_homework")
@@ -95,6 +100,15 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
         val recentClasses = stringPreferencesKey("recent_classes")
     }
 
+    companion object {
+        /** 同一份偏好快照读取模式和两个阈值。旧版只有度数键，读取时无需写回。 */
+        internal fun readLowElectricSettings(prefs: Preferences) = LowElectricSettings(
+            mode = LowElectricMode.entries.firstOrNull { it.key == prefs[K.lowElectricMode] } ?: LowElectricMode.KWH,
+            kwhThreshold = ElectricLowState.threshold(prefs[K.lowElectricThreshold] ?: ElectricLowState.DefaultThreshold),
+            daysThreshold = LowElectricSettings.normalizeDays(prefs[K.lowElectricDaysThreshold]),
+        )
+    }
+
     val onboardingDone: Flow<Boolean> = context.dataStore.data.map { it[K.onboardingDone] ?: false }
     val boundDone: Flow<Boolean> = context.dataStore.data.map { it[K.boundDone] ?: false }
     val remindEnabled: Flow<Boolean> = context.dataStore.data.map { it[K.remindEnabled] ?: true }
@@ -103,7 +117,8 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
     val remindExam: Flow<Boolean> = context.dataStore.data.map { it[K.remindExam] ?: true }
     val remindAcademicProgress: Flow<Boolean> = context.dataStore.data.map { it[K.remindAcademicProgress] ?: true }
     val remindLowElectric: Flow<Boolean> = context.dataStore.data.map { it[K.remindLowElectric] ?: true }
-    val lowElectricThreshold: Flow<Int> = context.dataStore.data.map { ElectricLowState.threshold(it[K.lowElectricThreshold] ?: 20) }
+    val lowElectricSettings: Flow<LowElectricSettings> = context.dataStore.data.map { readLowElectricSettings(it) }
+    val lowElectricThreshold: Flow<Int> = lowElectricSettings.map { it.kwhThreshold }
     val remindEvaluation: Flow<Boolean> = context.dataStore.data.map { it[K.remindEvaluation] ?: true }
     val remindShowerQueue: Flow<Boolean> = context.dataStore.data.map { it[K.remindShowerQueue] ?: true }
     val remindXxtHomework: Flow<Boolean> = context.dataStore.data.map { it[K.remindXxtHomework] ?: true }
@@ -161,6 +176,10 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
     suspend fun setRemindAcademicProgress(v: Boolean) = context.dataStore.edit { it[K.remindAcademicProgress] = v }
     suspend fun setRemindLowElectric(v: Boolean) = context.dataStore.edit { it[K.remindLowElectric] = v }
     suspend fun setLowElectricThreshold(v: Int) = context.dataStore.edit { it[K.lowElectricThreshold] = ElectricLowState.threshold(v) }
+    suspend fun setLowElectricMode(mode: LowElectricMode) = context.dataStore.edit { it[K.lowElectricMode] = mode.key }
+    suspend fun setLowElectricDaysThreshold(v: Int) = context.dataStore.edit {
+        it[K.lowElectricDaysThreshold] = LowElectricSettings.normalizeDays(v)
+    }
     suspend fun setRemindEvaluation(v: Boolean) = context.dataStore.edit { it[K.remindEvaluation] = v }
     suspend fun setRemindShowerQueue(v: Boolean) = context.dataStore.edit { it[K.remindShowerQueue] = v }
     suspend fun setRemindXxtHomework(v: Boolean) = context.dataStore.edit { it[K.remindXxtHomework] = v }
@@ -175,6 +194,8 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
         it[K.remindAcademicProgress] = true
         it[K.remindLowElectric] = true
         it[K.lowElectricThreshold] = ElectricLowState.DefaultThreshold
+        it[K.lowElectricMode] = LowElectricMode.KWH.key
+        it[K.lowElectricDaysThreshold] = LowElectricSettings.DefaultDays
         it[K.remindEvaluation] = true
         it[K.remindXxtHomework] = true
         it[K.remindXxtNotice] = true

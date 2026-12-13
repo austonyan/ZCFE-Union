@@ -1,6 +1,8 @@
 package com.union.campus.domain
 
+import com.union.campus.core.TimeText
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
@@ -68,6 +70,34 @@ data class ElectricPrediction(
     val availableDays: Double,
     val projectedMonthlyCost: Double?,
 )
+
+enum class LowElectricMode(val key: String) { KWH("kwh"), DAYS("days") }
+
+data class LowElectricSettings(
+    val mode: LowElectricMode = LowElectricMode.KWH,
+    val kwhThreshold: Int = ElectricLowState.DefaultThreshold,
+    val daysThreshold: Int = DefaultDays,
+) {
+    companion object {
+        const val DefaultDays = 3
+        val DaysRange = 1..14
+        fun normalizeDays(value: Int?) = value?.takeIf { it in DaysRange } ?: DefaultDays
+    }
+}
+
+/** 实际触发依据。天数模式缺少可靠预测时也可能返回 [Kwh]。 */
+sealed interface LowElectricReminder {
+    val title: String
+
+    data class Kwh(val threshold: Int) : LowElectricReminder {
+        override val title = "剩余电量低于 $threshold 度"
+    }
+
+    data class Days(val prediction: ElectricPrediction) : LowElectricReminder {
+        override val title = "电量预计可用 ${"%.0f".format(Locale.CHINA, prediction.availableDays)} 天"
+        val cutoff = "数据截至 ${TimeText.date(prediction.range.end)}"
+    }
+}
 
 /** 统一有限数值、有效记录口径、费用与预测门槛。 */
 object ElectricStats {
@@ -146,6 +176,29 @@ object ElectricStats {
         val average = stats.average?.takeIf { it > 0.0 } ?: return null
         val days = (kwh / average).takeIf { it.isFinite() } ?: return null
         return ElectricPrediction(range, average, days, cost(average, unitPrice(balance))?.times(30)?.takeIf { it.isFinite() })
+    }
+
+    /** 仅预测不可用才按度数兜底。有效预测即使未触发，也不能再用度数比较一次。 */
+    fun lowElectricReminder(
+        currentRoomVerify: String,
+        balance: ElectricBalance?,
+        settings: LowElectricSettings,
+        now: Long,
+        balanceTtlMillis: Long,
+    ): LowElectricReminder? {
+        if (currentRoomVerify.isBlank() || balance == null || balance.roomVerify != currentRoomVerify) return null
+        if (settings.mode == LowElectricMode.DAYS) {
+            // 过期余额不是本次检查结果，不能用它预测，也不能拿它做度数兜底。
+            if (balance.fetchedAt <= 0L || now - balance.fetchedAt !in 0L until balanceTtlMillis) return null
+            val clock = Clock.fixed(Instant.ofEpochMilli(now), ElectricDates.Zone)
+            val forecast = prediction(balance, clock)
+            if (forecast != null) {
+                return if (forecast.availableDays < settings.daysThreshold) LowElectricReminder.Days(forecast) else null
+            }
+        }
+        return if (ElectricLowState.isLow(balance, settings.kwhThreshold)) {
+            LowElectricReminder.Kwh(settings.kwhThreshold)
+        } else null
     }
 
     fun projectedMonthlyCost(balance: ElectricBalance?, clock: Clock = Clock.system(ElectricDates.Zone)): Double? =

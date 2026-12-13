@@ -2,11 +2,13 @@ package com.union.campus.data.repo
 
 import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
+import com.union.campus.data.store.CacheTtl
 import com.union.campus.data.store.SettingsStore
 import com.union.campus.domain.AcademicProgressCalc
-import com.union.campus.domain.ElectricBalance
-import com.union.campus.domain.ElectricLowState
+import com.union.campus.domain.ElectricStats
 import com.union.campus.domain.EvaluationItem
+import com.union.campus.domain.LowElectricReminder
+import com.union.campus.domain.LowElectricSettings
 import com.union.campus.domain.SemesterCalc
 import com.union.campus.domain.TodoItem
 import kotlinx.coroutines.CancellationException
@@ -159,16 +161,8 @@ class TodoRepository constructor(
 
         // 低电费：只读缓存（今天页刷新电费后写入，待办从同一批数据派生）
         if (settings.remindLowElectric.first() && electric.isBound()) {
-            agg.cached {
-                val threshold = settings.lowElectricThreshold.first()
-                val room = electric.cachedRoom()
-                val balance = room?.let { electric.cachedBalance(it.roomVerify) }
-                if (room != null && balance != null) {
-                    if (ElectricLowState.isLow(balance, threshold)) {
-                        todos += lowElectricTodo(room.fullName, balance, threshold, now)
-                    }
-                }
-            }
+            agg.cached { electric.cachedLowElectricTodo(settings.lowElectricSettings.first(), now) }
+                ?.let { todos += it }
         }
 
         // 学习通作业：缓存优先，显式刷新时同步一次（未绑定/失败都保留已有的作业项）
@@ -280,12 +274,7 @@ class TodoRepository constructor(
         }
 
         if (settings.remindLowElectric.first()) runCatching {
-            val threshold = settings.lowElectricThreshold.first()
-            val room = electric.cachedRoom() ?: return@runCatching
-            val balance = electric.cachedBalance(room.roomVerify) ?: return@runCatching
-            if (ElectricLowState.isLow(balance, threshold)) {
-                todos += lowElectricTodo(room.fullName, balance, threshold, now)
-            }
+            electric.cachedLowElectricTodo(settings.lowElectricSettings.first(), now)?.let { todos += it }
         }
 
         if (settings.remindXxtHomework.first()) runCatching {
@@ -327,18 +316,24 @@ class TodoRepository constructor(
         if (t is CancellationException) throw t
         null
     }
+}
 
-    private fun lowElectricTodo(
-        fullName: String,
-        balance: ElectricBalance,
-        threshold: Int,
-        now: Long,
-    ): TodoItem = TodoItem(
+/** 今天页和纯缓存聚合都只读当前房间的同一份余额、七日用量快照。 */
+internal fun ElectricRepository.cachedLowElectricTodo(settings: LowElectricSettings, now: Long): TodoItem? {
+    val room = cachedRoom() ?: return null
+    val balance = cachedBalance(room.roomVerify) ?: return null
+    val reminder = ElectricStats.lowElectricReminder(
+        room.roomVerify, balance, settings, now, CacheTtl.ELECTRIC_BALANCE,
+    ) ?: return null
+    return TodoItem(
         id = "low_electric",
         source = "electric",
         type = "lowElectric",
-        title = "剩余电量低于 $threshold 度",
-        subtitle = "$fullName · 剩余 ${balance.kwh} 度 · ${TimeText.dateTime(now)}",
+        title = reminder.title,
+        subtitle = when (reminder) {
+            is LowElectricReminder.Days -> "${room.fullName} · ${reminder.cutoff}"
+            is LowElectricReminder.Kwh -> "${room.fullName} · 剩余 ${balance.kwh} 度 · ${TimeText.dateTime(now)}"
+        },
         deepLink = "electric",
     )
 }
