@@ -303,11 +303,15 @@ fun RemindersCenterScreen(
                     )
                     PrismToggleRow(
                         title = "考试提醒",
-                        subtitle = "仅今天待办",
+                        subtitle = "系统通知和今天待办",
                         leading = { IconBadge(Icons.Outlined.Grade) },
                         checked = remindExam,
                         enabled = remindEnabled,
-                        onCheckedChange = { on -> set { settings.setRemindExam(on) } },
+                        onCheckedChange = { on ->
+                            set { settings.setRemindExam(on) }
+                            // 与上课提醒一致：开启即补系统通知权限，否则“系统通知”实际送达不了。
+                            if (on) requestNotifications()
+                        },
                     )
                     PrismToggleRow(
                         title = "学业进展",

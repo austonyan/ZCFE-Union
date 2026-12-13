@@ -30,17 +30,29 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.union.campus.UnionApplicationHolder
 import com.union.campus.core.TimeText
 import com.union.campus.domain.CourseCell
 import com.union.campus.domain.Exam
+import com.union.campus.domain.ExamGroups
 import com.union.campus.domain.Grade
 import com.union.campus.domain.GradeBand
 import com.union.campus.domain.assessmentText
+import com.union.campus.domain.classifyExams
 import com.union.campus.domain.gradeBandOf
+import com.union.campus.domain.isCancelled
+import com.union.campus.domain.parseExamTimeRange
 import com.union.campus.ui.common.GoLoginButton
 import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiFailure
@@ -66,8 +78,7 @@ import com.union.campus.ui.prism.prismCourseOnContainer
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
-import java.time.LocalDate
-import java.time.ZoneId
+import kotlinx.coroutines.delay
 
 // ---------------- 课程详情 ----------------
 
@@ -315,7 +326,7 @@ fun GradeDetailScreen(
 
 // ---------------- 考试 ----------------
 
-/** 考试：最近考试倒计时、全部考试、冲突提醒、加入日历。 */
+/** 考试：最近考试、备考中和已结束分组、冲突提醒、加入日历。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExamsScreen(
@@ -351,14 +362,15 @@ fun ExamsScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val conflict = findExamConflict(exams)
+            val groups = rememberExamGroups(exams)
+            val conflict = remember(exams) { findExamConflict(exams) }
             if (conflict != null) {
                 PrismNoticeBanner(
                     title = "冲突提醒",
                     message = "$conflict 请与教务确认",
                     tone = PrismNoticeTone.Warning,
                 )
-            } else if (hasUnknownExamTime(exams)) {
+            } else if (groups.unknown.isNotEmpty()) {
                 // A21：时间待定或无法解析的时段跳过自动核对，明确说明无法自动判断。
                 PrismNoticeBanner(
                     title = "部分考试时间待定",
@@ -370,12 +382,12 @@ fun ExamsScreen(
             // 加载/失败/空白/内容统一走 StateContent：骨架与内容按状态类交叉淡化（进 Quick / 退 Fast）。
             // 只有真的没有数据时才整页报错；刷新失败保留上次结果并说明。
             val currentError = error
-            val examsState: UiState<List<Exam>> = when {
+            val examsState: UiState<ExamGroups> = when {
                 loading -> UiState.Loading
-                currentError != null && exams.isEmpty() ->
+                currentError != null && groups.isEmpty ->
                     UiState.Failed(currentError, isAuth = isAuth)
-                exams.isEmpty() -> UiState.Empty()
-                else -> UiState.Ready(exams)
+                groups.isEmpty -> UiState.Empty()
+                else -> UiState.Ready(groups)
             }
             val loginAction: (@Composable () -> Unit)? =
                 onOpenCredentials?.let { login -> ({ GoLoginButton(onClick = login) }) }
@@ -402,32 +414,25 @@ fun ExamsScreen(
                             onLogin = onOpenCredentials,
                         )
                     }
-                    val first = currentExams.first()
-                    PrismCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
-                    ) {
-                        Text(first.courseName, style = pageTitleStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "${first.time}\n${first.location}" + (if (first.seatNo.isNotBlank()) " · 座位号 ${first.seatNo}" else ""),
-                            style = subheadlineStyle(),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
-                    PrismSection(title = "全部考试") {
-                        PrismGroupedList {
-                            exams.forEach { exam ->
-                                PrismRow(
-                                    title = exam.courseName,
-                                    subtitle = "${TimeText.normalize(exam.time)} · ${exam.location}",
-                                    leading = { IconBadge(Icons.Rounded.Event) },
-                                    onClick = { onOpenExam(exam) },
-                                )
-                            }
+                    currentExams.nearest?.exam?.let { first ->
+                        PrismCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentPadding = PaddingValues(20.dp),
+                        ) {
+                            Text(first.courseName, style = pageTitleStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "${TimeText.normalize(first.time)}\n${first.location}" +
+                                    (if (first.seatNo.isNotBlank()) " · 座位号 ${first.seatNo}" else ""),
+                                style = subheadlineStyle(),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
                         }
                     }
+                    // 无法确认结束的场次放在备考列表末尾供查阅，不参与最近考试的选择。
+                    ExamSection("备考中", currentExams.preparingRows, onOpenExam)
+                    ExamSection("已结束", currentExams.ended.map { it.exam }, onOpenExam)
                     // A20：批量创建不再连续拉起日历编辑器；日程创建收敛到单场考试详情页。
                 }
             }
@@ -436,55 +441,48 @@ fun ExamsScreen(
     }
 }
 
-/** 考试时间段：[startMs, endMs) 的绝对毫秒区间。 */
-private data class ExamTimeRange(val startMs: Long, val endMs: Long)
-
-private val examDateRegex = Regex("""(\d{4})\D{1,3}(\d{1,2})\D{1,3}(\d{1,2})""")
-private val examClockRegex = Regex("""(\d{1,2}):(\d{2})""")
-
-/**
- * A21：解析考试时间文本为同日区间。文本里取日期 + 起止时刻（HH:mm），
- * 无法解析或缺起止时刻时返回 null（视为未知时段，跳过自动核对）。
- */
-private fun parseExamTimeRange(raw: String): ExamTimeRange? {
-    if (raw.isBlank() || raw.contains("待定")) return null
-    val date = examDateRegex.find(raw)?.let { match ->
-        runCatching {
-            LocalDate.of(
-                match.groupValues[1].toInt(),
-                match.groupValues[2].toInt(),
-                match.groupValues[3].toInt(),
-            )
-        }.getOrNull()
-    } ?: return null
-    val clocks = examClockRegex.findAll(raw).map { it.destructured }.toList()
-    if (clocks.size < 2) return null
-    fun toMinute(parts: MatchResult.Destructured): Int? {
-        val hour = parts.component1().toIntOrNull() ?: return null
-        val minute = parts.component2().toIntOrNull() ?: return null
-        if (hour !in 0..23 || minute !in 0..59) return null
-        return hour * 60 + minute
+/** 停留到交卷时刻或从后台回来时，按当前时间重新分组。 */
+@Composable
+private fun rememberExamGroups(exams: List<Exam>): ExamGroups {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var now by remember(exams) { mutableLongStateOf(System.currentTimeMillis()) }
+    val groups = remember(exams, now) { classifyExams(exams, now) }
+    val nextEnd = groups.preparing.minOfOrNull { it.range.endMs }
+    LaunchedEffect(lifecycleOwner, exams, nextEnd) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            now = System.currentTimeMillis()
+            if (nextEnd != null && nextEnd > now) {
+                delay(nextEnd - now)
+                now = System.currentTimeMillis()
+            }
+        }
     }
-    val startMinute = toMinute(clocks[0]) ?: return null
-    val endMinute = toMinute(clocks[1]) ?: return null
-    if (endMinute <= startMinute) return null
-    val base = date.atStartOfDay(ZoneId.systemDefault())
-    return ExamTimeRange(
-        base.plusMinutes(startMinute.toLong()).toInstant().toEpochMilli(),
-        base.plusMinutes(endMinute.toLong()).toInstant().toEpochMilli(),
-    )
+    return groups
 }
 
-/** 存在无法解析的时段（时间待定/缺起止），自动核对会跳过这些考试。 */
-fun hasUnknownExamTime(exams: List<Exam>): Boolean =
-    exams.any { parseExamTimeRange(it.time) == null }
+@Composable
+private fun ExamSection(title: String, exams: List<Exam>, onOpenExam: (Exam) -> Unit) {
+    if (exams.isEmpty()) return
+    PrismSection(title = title) {
+        PrismGroupedList {
+            exams.forEach { exam ->
+                PrismRow(
+                    title = exam.courseName,
+                    subtitle = "${TimeText.normalize(exam.time)} · ${exam.location}",
+                    leading = { IconBadge(Icons.Rounded.Event) },
+                    onClick = { onOpenExam(exam) },
+                )
+            }
+        }
+    }
+}
 
 /**
- * A21：检测同日时间区间相交的考试。只比较解析出的起止时刻，重叠但文本不同的时段也能报出；
+ * A21：检测时间区间相交的考试。只比较解析出的起止时刻，重叠但文本不同的时段也能报出；
  * 无法解析的考试跳过，不参与误报。
  */
 fun findExamConflict(exams: List<Exam>): String? {
-    val ranges = exams.map { parseExamTimeRange(it.time) }
+    val ranges = exams.map { if (it.isCancelled) null else parseExamTimeRange(it.time) }
     for (i in exams.indices) for (j in i + 1 until exams.size) {
         val a = ranges[i] ?: continue
         val b = ranges[j] ?: continue
