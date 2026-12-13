@@ -87,7 +87,10 @@ import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.ElectricLowState
 import com.union.campus.domain.ElectricNumbers
 import com.union.campus.domain.ElectricStats
+import com.union.campus.domain.DayDataStatus
 import com.union.campus.domain.MorningSlot
+import com.union.campus.domain.NowTomorrowResolver
+import com.union.campus.domain.ResolverSnapshot
 import com.union.campus.domain.SemesterCalc
 import com.union.campus.domain.ShowerArea
 import com.union.campus.domain.TimetableData
@@ -181,6 +184,10 @@ fun TodayScreen(
 
     // ---- 每个来源独立的状态：未绑定 / 加载中 / 就绪 / 失败 + 数据 + 最近成功时间 + 原因 ----
     var timetable by remember { mutableStateOf(TodaySource<TimetableData>()) }
+    // 明天所在周的数据与目标（学期，周次）：与今天同一周时直接复用今天那周，
+    // 跨周/跨学期时单独拉取；拉取失败保留 null，由解析器标为未同步，不写成没课。
+    var tomorrowDataState by remember { mutableStateOf<TimetableData?>(null) }
+    var tomorrowTargetState by remember { mutableStateOf<Pair<String, Int>?>(null) }
     var electricBalance by remember { mutableStateOf(TodaySource<ElectricBalance>()) }
     var electricIdentity by remember { mutableStateOf<String?>(null) }
     var showerArea by remember { mutableStateOf(TodaySource<ShowerArea>()) }
@@ -209,11 +216,48 @@ fun TodayScreen(
             val week = SemesterCalc.currentWeek(sem, weekStart)
             semesterDm = sem
             if (!withContext(Dispatchers.IO) { jw.isBound() }) {
+                tomorrowDataState = null
+                tomorrowTargetState = null
                 timetable = timetable.copy(status = TodaySourceStatus.Unbound, error = "")
                 return@runCatching LoadOutcome.NotAttempted
             }
             val data = jw.timetable(sem, week, forceRefresh = force)
             timetable = TodaySource(TodaySourceStatus.Ready, data, data.fetchedAt)
+            // 顺带把明天那周备到手：同一周直接复用，跨周/跨学期才另拉；
+            // 明天拉取失败只让明天标未同步，不能把已经拿到的今天课表拖成失败。
+            val tConfig = TimetableScheduleConfig.fromStored(
+                jLate = withContext(Dispatchers.IO) { settings.timetableJLate.first() },
+                fallbackValue = withContext(Dispatchers.IO) { settings.timetableFallbackGroup.first() },
+            )
+            val tSnapshot = ResolverSnapshot(
+                currentSemesterDm = sem,
+                timetableSemesterDm = withContext(Dispatchers.IO) {
+                    settings.timetableSemesterDm.first()
+                },
+                firstWeekStartMs = weekStart,
+                scheduleConfig = tConfig,
+            )
+            val tTarget = NowTomorrowResolver.tomorrowTarget(
+                tSnapshot, System.currentTimeMillis(), data,
+            )
+            tomorrowTargetState = tTarget
+            tomorrowDataState = if (tTarget.first == sem && tTarget.second == week) {
+                data
+            } else if (tTarget.first != sem) {
+                // 跨学期只读缓存不联网拉：jw.timetable 拉下学期第 1 周会经 saveWeekStart
+                // 把全局周锚点改写成下学期周一，当天按旧学期算周次立刻错位（旧周横幅）。
+                // 下学期没同步就按未同步呈现，不为明天首课污染锚点既有写入语义。
+                jw.cachedTimetable(tTarget.first, tTarget.second)
+            } else {
+                try {
+                    jw.timetable(tTarget.first, tTarget.second, forceRefresh = force)
+                        .takeIf { it.semesterDm == tTarget.first && it.week == tTarget.second }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
             LoadOutcome.Success
         }
         return result.getOrElse {
@@ -483,9 +527,46 @@ fun TodayScreen(
         val endMs = info?.end?.let { SemesterCalc.timeToMillisToday(it, nowTick) }
         startMs == null || endMs == null || endMs <= startMs
     }
-    val (current, next) = remember(todayCells, scheduleOf, nowTick) {
+    // 与桌面组件共用的「此刻/明天」定位：现行教务学期 + 既有周锚点，课表页浏览学期不参与。
+    // 解析器只吃已在内存的两周数据（同步查表），联网预取走 loadTimetable，不在重组里发请求。
+    val timetableSemesterSetting by settings.timetableSemesterDm.collectAsState(initial = "")
+    val resolverSnapshot = remember(semesterDm, timetableSemesterSetting, firstWeekStartMs, scheduleConfig) {
+        ResolverSnapshot(
+            currentSemesterDm = semesterDm,
+            timetableSemesterDm = timetableSemesterSetting,
+            firstWeekStartMs = firstWeekStartMs,
+            scheduleConfig = scheduleConfig,
+        )
+    }
+    val resolution = remember(resolverSnapshot, data, tomorrowDataState, nowTick) {
+        if (semesterDm.isBlank()) {
+            null
+        } else {
+            NowTomorrowResolver.resolve(resolverSnapshot, nowTick) { sem, week ->
+                listOfNotNull(data, tomorrowDataState)
+                    .firstOrNull { it.semesterDm == sem && it.week == week }
+            }
+        }
+    }
+    val (legacyCurrent, legacyNext) = remember(todayCells, scheduleOf, nowTick) {
         computeCurrentNext(todayCells, scheduleOf, nowTick)
     }
+    val current = resolution?.current?.cell ?: legacyCurrent
+    val next = resolution?.next?.cell ?: legacyNext
+    // 今天没有任何定时剩余、也没有未知作息的课可能在今天剩余时，顶部切到明天三态；
+    // 今天有未知作息课时它可能就是今天的课，仍保留「今天的课程时间未知」，不跳明天。
+    // 跨周/跨学期那周尚未预取就位时先不切（避免把「预取中」闪成「明天课表未同步」）；
+    // 与今天同一周时明天数据就在今天那份里，无需等预取标记。
+    val tomorrowDerivedTarget = resolution?.tomorrow?.let { it.semesterDm to it.week }
+    val tomorrowPrefetched = tomorrowDerivedTarget != null &&
+        (tomorrowTargetState == tomorrowDerivedTarget ||
+            (data != null && tomorrowDerivedTarget.first == data.semesterDm &&
+                tomorrowDerivedTarget.second == data.week))
+    val showTomorrow = weekCovered && resolution != null && tomorrowPrefetched &&
+        current == null && next == null &&
+        !resolution.hasUnknownToday &&
+        resolution.today.status != DayDataStatus.NotSynced
+    val tomorrowFirstCell = resolution.takeIf { showTomorrow }?.tomorrowFirstCell
     val courseGroups = remember(todayCells, scheduleOf) {
         groupTodayCells(todayCells, scheduleOf)
     }
@@ -568,6 +649,19 @@ fun TodayScreen(
         if (loadedWeek in 1 until weekNow || loadedWeek > weekNow) {
             loadTimetable(force = false)
         }
+    }
+    // 跨日后解析器推出的明天目标与已预取目标不一致时补拉一次（就绪后才补，避免开屏重复请求）；
+    // loadTimetable 无论成败都记下目标，失败不会循环重试，先按未同步呈现。
+    LaunchedEffect(
+        resolution?.tomorrow?.semesterDm,
+        resolution?.tomorrow?.week,
+        tomorrowTargetState,
+        timetable.status,
+    ) {
+        if (timetable.status != TodaySourceStatus.Ready) return@LaunchedEffect
+        val derived = resolution?.tomorrow?.let { it.semesterDm to it.week }
+            ?: return@LaunchedEffect
+        if (tomorrowTargetState != derived) loadTimetable(force = false)
     }
 
     val todayDate = remember(nowTick) { LocalDate.now() }
@@ -694,8 +788,16 @@ fun TodayScreen(
                         hasTimetable = weekCovered,
                         hasClassesToday = todayCells.isNotEmpty(),
                         hasUnknownClassTime = hasUnknownClassTime,
+                        showTomorrow = showTomorrow,
+                        tomorrowFirst = tomorrowFirstCell,
+                        tomorrowInfo = resolution?.tomorrowFirstTimed?.info,
+                        tomorrowStatus = resolution?.tomorrow?.status,
+                        tomorrowLabel = resolution?.let {
+                            "明天 · " + todayWeekLabel(it.tomorrow.day)
+                        }.orEmpty(),
                         now = heroNow,
                         onClick = onOpenTimetable,
+                        onOpenTomorrowCourse = onOpenCourse,
                         modifier = Modifier.animateItem(
                             fadeInSpec = motion.defaultEffects(),
                             placementSpec = motion.defaultSpatial(),
@@ -838,6 +940,8 @@ private data class HeroContent(
     val course: CourseCell?,
     val info: CourseScheduleInfo?,
     val isCurrent: Boolean,
+    val isTomorrow: Boolean,
+    val dayLabel: String,
     val idleTitle: String,
     val idleSubtitle: String?,
 )
@@ -854,21 +958,49 @@ private fun NextClassHero(
     now: Long,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    showTomorrow: Boolean = false,
+    tomorrowFirst: CourseCell? = null,
+    tomorrowInfo: CourseScheduleInfo? = null,
+    tomorrowStatus: DayDataStatus? = null,
+    tomorrowLabel: String = "",
+    onOpenTomorrowCourse: (CourseCell) -> Unit = {},
 ) {
     val motion = rememberPrismMotion()
+    val tomorrowCourse = if (showTomorrow && current == null && next == null) tomorrowFirst else null
     val content = HeroContent(
-        course = current ?: next,
-        info = if (current != null) currentInfo else nextInfo,
+        course = current ?: next ?: tomorrowCourse,
+        info = when {
+            current != null -> currentInfo
+            next != null -> nextInfo
+            else -> tomorrowInfo
+        },
         isCurrent = current != null,
-        // 没有可识别的当前/下一节课不等于全部已结束：仍有未知作息时单独说明。
+        isTomorrow = current == null && next == null && tomorrowCourse != null,
+        dayLabel = tomorrowLabel,
+        // 没有可识别的当前/下一节课不等于全部已结束：仍有未知作息时单独说明，
+        // 其余今天确无剩余时按明天三态：有首课走课程行、已加载无课、未同步。
         idleTitle = when {
+            showTomorrow && tomorrowStatus == DayDataStatus.Empty -> "明天没有课"
+            showTomorrow && tomorrowStatus == DayDataStatus.NotSynced -> "明天课表未同步"
             hasClassesToday && hasUnknownClassTime -> "今天的课程时间未知"
             hasClassesToday -> "今天的课已结束"
             !hasTimetable -> "课表未同步"
             else -> "今天没有课"
         },
-        idleSubtitle = if (!hasTimetable) "查看本周课表" else null,
+        idleSubtitle = when {
+            showTomorrow && tomorrowStatus == DayDataStatus.NotSynced -> "查看课表"
+            !hasTimetable -> "查看本周课表"
+            else -> null
+        },
     )
+    // 明天首课整卡走课程详情（CourseCell 本身不带日期上下文，详情页只读课程字段，对明日课程成立）；
+    // 其余状态仍落课表页，与原行为一致。
+    val tomorrowCellForClick = tomorrowCourse
+    val cardOnClick: () -> Unit = if (tomorrowCellForClick != null) {
+        { onOpenTomorrowCourse(tomorrowCellForClick) }
+    } else {
+        onClick
+    }
     val containerColor = if (current != null) prismCourseContainer(current.name) else surfaceColorOf(SurfaceLevel.Card)
     val railShape = prismShape(PrismCorner.Sm)
     val stacked = LocalDensity.current.fontScale >= HERO_STACK_FONT_SCALE
@@ -877,14 +1009,16 @@ private fun NextClassHero(
 
     PrismCard(
         modifier = modifier.fillMaxWidth(),
-        onClick = onClick,
+        onClick = cardOnClick,
         containerColor = containerColor,
         corner = PrismCorner.Xxl,
         contentPadding = PaddingValues(20.dp),
     ) {
         AnimatedContent(
             targetState = content,
-            contentKey = { hero -> hero.course?.let { it.id to hero.isCurrent } ?: hero.idleTitle },
+            contentKey = { hero ->
+                hero.course?.let { Triple(it.id, hero.isCurrent, hero.isTomorrow) } ?: hero.idleTitle
+            },
             transitionSpec = {
                 if (motion.enabled) {
                     (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
@@ -917,9 +1051,16 @@ private fun NextClassHero(
                             .padding(bottom = 16.dp),
                     ) {
                         HeroHeadline(
-                            status = if (hero.isCurrent) "正在上课" else "下一节",
+                            status = when {
+                                hero.isCurrent -> "正在上课"
+                                hero.isTomorrow -> hero.dayLabel.ifBlank { "明天" }
+                                else -> "下一节"
+                            },
+                            // 明天首课只给开始时刻、不给相对倒计时（相对量会随停留时长过期）；
+                            // 起止区间在下方副行。未知作息的明天首课没有时刻，如实显示未知。
                             countdown = when {
                                 hero.isCurrent -> currentRemainingText(hero.info, now)
+                                hero.isTomorrow -> hero.info?.start
                                 else -> countdownText(hero.info, now)
                             } ?: "时间未知",
                             stacked = stacked,
@@ -950,7 +1091,11 @@ private fun NextClassHero(
                             )
                         }
                     }
-                    HeroProgress(classProgress(hero.info, hero.isCurrent, progressNow), onContainer, railShape)
+                    HeroProgress(
+                        if (hero.isTomorrow) 0f else classProgress(hero.info, hero.isCurrent, progressNow),
+                        onContainer,
+                        railShape,
+                    )
                 } else {
                     Column(
                         Modifier

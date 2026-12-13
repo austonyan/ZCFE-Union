@@ -1,18 +1,23 @@
 package com.union.campus.widget
 
 import com.union.campus.di.ServiceLocator
-import com.union.campus.domain.SemesterCalc
 import com.union.campus.domain.ElectricBalance
-import com.union.campus.domain.TimetableData
+import com.union.campus.domain.NowTomorrowResolver
+import com.union.campus.domain.ResolverSnapshot
 import com.union.campus.domain.TimetableScheduleConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 
 /**
- * 小组件数据装配：只读 EntityStore / 仓库缓存，全程不发起网络请求。
+ * 小组件数据装配：与今天页共用 [NowTomorrowResolver] 同一套定位
+ * （现行教务学期 + 既有周锚点，不再优先课表页浏览学期）。
  *
- * 数据新鲜度跟随 App 内的同步节奏（课表/考试页刷新、学习通 Worker、低电费 Worker、
- * 今天页刷新都会更新对应缓存并顺手让小组件重建），这里只负责把缓存读出来交给
- * [WidgetSnapshotBuilder]。
+ * 取数顺序：先读对应周的本地缓存；明天那周缓存缺失且教务已绑定时，
+ * 经仓库既有周缓存路径拉一次进缓存（命中不联网，未命中走网络，与课表页邻周预取同路），
+ * 再读缓存构建快照。预取失败不清空已渲染快照——本次用已有缓存构建（取不到则明天标未同步），
+ * 电费/洗浴各自兜错互不影响。跨学期（明天属下学期）只读缓存不联网拉：仓库 timetable
+ * 拉下学期第 1 周会经 saveWeekStart 改写全局周锚点，当天仍按旧学期算周次会立刻错位；
+ * 下学期未同步就标未同步，不改锚点既有写入语义。
  */
 object WidgetDataLoader {
 
@@ -23,23 +28,41 @@ object WidgetDataLoader {
      */
     suspend fun load(now: Long = System.currentTimeMillis()): WidgetSnapshot {
         val settings = ServiceLocator.settings
-        // 学期代码只看本地设置（与上课提醒的兜底口径一致）；解不出按月份估算。
-        val semesterDm = settings.timetableSemesterDm.first()
-            .ifBlank { settings.currentSemesterDm.first() }
-            .ifBlank { SemesterCalc.guessSemesterDm() }
-        val week = SemesterCalc.currentWeek(semesterDm, settings.firstWeekStart.first(), now)
+        val jw = ServiceLocator.jwRepository
         val config = TimetableScheduleConfig.fromStored(
             jLate = settings.timetableJLate.first(),
             fallbackValue = settings.timetableFallbackGroup.first(),
         )
-
-        // 课表：读本周缓存，取今天的 cell。EntityStore 自吞解析异常，read 失败即 null。
-        val timetableEntry = ServiceLocator.entities.read(
-            timetableKey(semesterDm, week),
-            TimetableData.serializer(),
+        // 统一口径：定位学期只认现行教务学期（缺失由解析器按月份估算）；浏览学期只进快照备查、不参与定位。
+        val snapshot = ResolverSnapshot(
+            currentSemesterDm = settings.currentSemesterDm.first(),
+            timetableSemesterDm = settings.timetableSemesterDm.first(),
+            firstWeekStartMs = settings.firstWeekStart.first(),
+            scheduleConfig = config,
         )
-        val todayCells = timetableEntry?.data?.days
-            ?.firstOrNull { it.day == SemesterCalc.dayOfWeek(now) }?.cells.orEmpty()
+
+        // 预取明天那周：目标由解析器按今天那周的 maxWeek 推导；缓存已有则不联网。
+        runCatching {
+            val (todaySemester, todayWeek) = NowTomorrowResolver.todayTarget(snapshot, now)
+            val todayCached = jw.cachedTimetable(todaySemester, todayWeek)
+            val (tomorrowSemester, tomorrowWeek) =
+                NowTomorrowResolver.tomorrowTarget(snapshot, now, todayCached)
+            val tomorrowCached = if (tomorrowSemester == todaySemester && tomorrowWeek == todayWeek) {
+                todayCached
+            } else {
+                jw.cachedTimetable(tomorrowSemester, tomorrowWeek)
+            }
+            // 跨学期明天只读缓存（见类注释）；同学期跨周/同周缺失才经仓库拉取进缓存。
+            if (tomorrowCached == null && tomorrowSemester == todaySemester && jw.isBound()) {
+                jw.timetable(tomorrowSemester, tomorrowWeek, forceRefresh = false)
+            }
+        }.exceptionOrNull()?.let { error ->
+            if (error is CancellationException) throw error
+        }
+
+        val resolution = NowTomorrowResolver.resolve(snapshot, now) { semesterDm, week ->
+            jw.cachedTimetable(semesterDm, week)
+        }
 
         // 电费：只读缓存（不看 TTL，宁旧勿空）；没绑定或没同步过则为 null。
         val (balance, threshold) = runCatching {
@@ -78,18 +101,14 @@ object WidgetDataLoader {
         }.getOrNull()
 
         return WidgetSnapshotBuilder.build(
-            todayCells = todayCells,
-            hasTimetableCache = timetableEntry != null,
-            config = config,
+            resolution = resolution,
             now = now,
             balance = balance,
             lowThreshold = threshold,
-            weekText = "第 $week 周",
-            day = SemesterCalc.dayOfWeek(now),
+            weekText = "第 ${resolution.today.week} 周",
+            day = resolution.today.day,
             shower = shower,
         )
     }
 
-    /** 课表缓存 key：与 JwRepository.timetable 写入的完全一致。 */
-    private fun timetableKey(semesterDm: String, week: Int) = "jw.timetable.$semesterDm.w$week"
 }

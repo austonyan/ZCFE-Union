@@ -67,12 +67,15 @@ class TimetableWidget : GlanceAppWidget() {
 private fun TimetableRoot(snapshot: WidgetSnapshot, size: DpSize, context: Context) {
     val courses = snapshot.courses
     // 每条课卡固定 34dp：148dp 的 4x2 放 3 条，拉到更高时放 4 条，更低时放 2 条。
+    // 行序已在快照里排成当前→剩余→明天首课，这里截取前面几行，当前课恒在首行不被截掉；
+    // 行数不够且明天无课/未同步时，末行留给明天占位文案。
     val maxRows = when {
         size.height >= 175.dp -> 4
         size.height >= 125.dp -> 3
         else -> 2
     }
-    val overflow = (courses.items.size - maxRows).coerceAtLeast(0)
+    val shown = courses.visibleItems(maxRows)
+    val overflow = (courses.items.size - shown.size).coerceAtLeast(0)
 
     Box(
         modifier = GlanceModifier
@@ -89,25 +92,34 @@ private fun TimetableRoot(snapshot: WidgetSnapshot, size: DpSize, context: Conte
             )
             Spacer(modifier = GlanceModifier.height(4.dp))
             when {
+                courses.items.isNotEmpty() -> Column(
+                    modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
+                ) {
+                    shown.forEachIndexed { index, course ->
+                        CourseRow(course = course, accentIndex = index)
+                        if (index != shown.lastIndex || courses.reservesTomorrowRow(maxRows)) {
+                            Spacer(modifier = GlanceModifier.height(4.dp))
+                        }
+                    }
+                    if (courses.reservesTomorrowRow(maxRows)) {
+                        TomorrowMessageRow(text = courses.tomorrowMessage.orEmpty())
+                    }
+                }
                 !courses.hasCache -> TimetableEmpty(
                     title = "打开应用同步课表",
                     highlight = true,
                     modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
                 )
-                courses.items.isEmpty() -> TimetableEmpty(
+                courses.tomorrowMessage != null -> TimetableEmpty(
+                    title = courses.tomorrowMessage,
+                    highlight = false,
+                    modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
+                )
+                else -> TimetableEmpty(
                     title = "今天没有课",
                     highlight = false,
                     modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
                 )
-                else -> Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
-                    val shown = courses.items.take(maxRows)
-                    shown.forEachIndexed { index, course ->
-                        CourseRow(course = course, accentIndex = index)
-                        if (index != shown.lastIndex) {
-                            Spacer(modifier = GlanceModifier.height(4.dp))
-                        }
-                    }
-                }
             }
         }
     }
@@ -183,7 +195,15 @@ private fun CourseRow(course: WidgetCourse, accentIndex: Int) {
                 maxLines = 1,
             )
             Text(
-                text = courseSubtitle(course),
+                // 明天行在副行首段带「明天 · 周X」前缀（写日期前缀而非相对倒计时，文案不过期）；
+                // 课程名保持优先宽度，截断先吃副行尾段。
+                text = if (course.isTomorrow) {
+                    listOf(course.dayLabel, courseSubtitle(course))
+                        .filter { it.isNotBlank() }
+                        .joinToString(" · ")
+                } else {
+                    courseSubtitle(course)
+                },
                 style = textStyleSecondary(9.sp),
                 maxLines = 1,
             )
@@ -200,6 +220,29 @@ private fun CourseRow(course: WidgetCourse, accentIndex: Int) {
                 maxLines = 1,
             )
         }
+    }
+}
+
+/**
+ * 明天占位行（明天没有课 / 明天课表未同步）：与课程行同高同底，文案与今天页一致，
+ * 只在今天的行没占满高度时出现。不写「X 分钟后」类相对量（30 分钟刷新周期后会过期）。
+ */
+@GlanceComposable
+@Composable
+private fun TomorrowMessageRow(text: String) {
+    Box(
+        modifier = GlanceModifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .background(ImageProvider(R.drawable.widget_card_bg))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = textStyleSecondary(10.sp, FontWeight.Medium),
+            maxLines = 1,
+        )
     }
 }
 

@@ -315,6 +315,16 @@ class JwRepository constructor(
         return data
     }
 
+    /**
+     * 只读缓存：某学期某周的自有课表（不打网络，键与 [timetable] 写入的完全一致）。
+     * 学期/周次对不上缓存数据时返回 null，供今天/明天解析器区分「缺失」与「已加载为空」。
+     */
+    fun cachedTimetable(semesterDm: String, week: Int): TimetableData? {
+        if (semesterDm.isBlank() || week <= 0) return null
+        return store.read("jw.timetable.$semesterDm.w$week", TimetableData.serializer())?.data
+            ?.takeIf { it.semesterDm == semesterDm && it.week == week }
+    }
+
     /** 年级下的全量行政班列表；搜索由页面本地过滤，不上传搜索关键字。 */
     suspend fun classList(
         semesterDm: String,

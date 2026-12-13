@@ -1,14 +1,18 @@
 package com.union.campus.widget
 
 import com.union.campus.domain.CourseCell
+import com.union.campus.domain.DayDataStatus
 import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.ElectricLowState
 import com.union.campus.domain.ElectricNumbers
 import com.union.campus.domain.ElectricStats
-import com.union.campus.domain.TimetableSchedule
+import com.union.campus.domain.NowTomorrowResolution
+import com.union.campus.domain.NowTomorrowResolver
+import com.union.campus.domain.TimedCourse
 import com.union.campus.domain.TimetableScheduleConfig
-import com.union.campus.domain.SemesterCalc
 import com.union.campus.ui.screens.study.displayLocation
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * 桌面小组件的渲染模型（纯数据）：由 [WidgetSnapshotBuilder] 从各仓库缓存一次性算出，
@@ -29,13 +33,32 @@ data class WidgetSnapshot(
     val shower: WidgetShower? = null,
 )
 
-/** 今天课表区块：只留是否读到缓存与逐条课程，明细在 App 课表页。 */
+/**
+ * 课表区块：行序为「当前课 → 今天剩余 → 明天首课」，已结束的课不在其中，
+ * 组件按高度截取时当前课恒在首行（旧口径按当天全部课程截取，第四节上课时当前课会被截掉）。
+ */
 data class WidgetCourses(
-    /** 是否读到了本周课表缓存（false → 提示打开应用同步课表）。 */
+    /** 今天那周的课表是否已同步（已加载或已加载为空都为 true；false → 提示打开应用同步课表）。 */
     val hasCache: Boolean,
-    /** 今天全部课程（按上课时间升序），课表小组件逐条展示。 */
+    /** 截取前的完整行序：当前课（正在上课语义保留）→ 今天剩余定时课 →（有行时）明天首课。 */
     val items: List<WidgetCourse> = emptyList(),
-)
+    /** 明天的数据状态；null 表示旧入口未解析明天（仅兼容旧调用）。 */
+    val tomorrowStatus: DayDataStatus? = null,
+    /** 明天已加载无课 / 未同步时的占位行文案；明天有首课（已进 [items]）时为 null。不写相对倒计时。 */
+    val tomorrowMessage: String? = null,
+    /** 明天行前缀，如「明天 · 周二」；非明天行为空串。 */
+    val tomorrowLabel: String = "",
+) {
+    /** 今天的行没占满高度、且明天没有首课行时，末行留给 [tomorrowMessage]。 */
+    fun reservesTomorrowRow(maxRows: Int): Boolean =
+        tomorrowMessage != null && items.isNotEmpty() && items.size < maxRows
+
+    /** 按组件高度截取后实际展示的课程行（留了明天占位行时相应少展示一条课）。 */
+    fun visibleItems(maxRows: Int): List<WidgetCourse> {
+        val cap = if (reservesTomorrowRow(maxRows)) maxRows - 1 else maxRows
+        return items.take(cap.coerceAtLeast(0))
+    }
+}
 
 /** 一节课的展示信息；时间取自楼栋对应作息（J1–J6 / S1–S6、J7 两套）。 */
 data class WidgetCourse(
@@ -50,6 +73,12 @@ data class WidgetCourse(
     val isCurrent: Boolean = false,
     /** 当前课剩余分钟；非当前课为 0。 */
     val remainingMinutes: Int = 0,
+    /** 结束时刻文案（HH:mm）；未知作息为空串。 */
+    val endText: String = "",
+    /** 是否是明天的课（行序末尾的明天首课）；今天的课为 false。 */
+    val isTomorrow: Boolean = false,
+    /** 明天行前缀，如「明天 · 周二」；今天行空串。与今天页 Hero 标签同口径。 */
+    val dayLabel: String = "",
 )
 
 /**
@@ -93,6 +122,83 @@ data class WidgetElectric(
  */
 object WidgetSnapshotBuilder {
 
+    /**
+     * 主入口：与今天页共用同一份 [NowTomorrowResolution]。
+     * 行序 = 当前课（正在上课语义保留）→ 今天剩余 → 明天首课；已结束的今天课程不进入列表，
+     * 组件按高度截取前面几行时当前课恒可见。明天无课/未同步不编课程行，走 [WidgetCourses.tomorrowMessage]。
+     * 已知边界：今天无剩余时若明天只有未知作息课，按节次首课补一行（无开始时刻），不冒充默认时刻；
+     * 今天那周未同步但明天那周已同步时，明天首课仍展示。
+     */
+    fun build(
+        resolution: NowTomorrowResolution,
+        now: Long,
+        balance: ElectricBalance?,
+        lowThreshold: Int,
+        weekText: String,
+        day: Int,
+        shower: WidgetShower? = null,
+    ): WidgetSnapshot {
+        // 星期短名就地映射（与 WidgetCommon.weekDayShort 同一张表）：不引用 WidgetCommon，
+        // 避免纯逻辑构建器在单测里初始化其 Android 配色静态字段。
+        val tomorrowLabel = "明天 · " + listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+            .getOrElse(resolution.tomorrow.day - 1) { "周一" }
+        val items = mutableListOf<WidgetCourse>()
+        resolution.todayRemaining.forEach { timed ->
+            items += timedCourseOf(
+                timed = timed,
+                now = now,
+                isCurrent = timed == resolution.current,
+            )
+        }
+        val tomorrowFirstTimed = resolution.tomorrowFirstTimed
+        if (tomorrowFirstTimed != null) {
+            items += timedCourseOf(
+                timed = tomorrowFirstTimed,
+                now = now,
+                isCurrent = false,
+                isTomorrow = true,
+                dayLabel = tomorrowLabel,
+            )
+        } else {
+            resolution.tomorrowFirstUnknown?.let { cell ->
+                items += WidgetCourse(
+                    name = cell.name,
+                    location = displayLocation(cell.location).ifBlank { "地点未知" },
+                    startText = "",
+                    periodText = periodTextOf(cell),
+                    teacher = cell.teacher,
+                    endText = "",
+                    isTomorrow = true,
+                    dayLabel = tomorrowLabel,
+                )
+            }
+        }
+
+        val tomorrowMessage = when (resolution.tomorrow.status) {
+            DayDataStatus.Empty -> "明天没有课"
+            DayDataStatus.NotSynced -> "明天课表未同步"
+            DayDataStatus.Loaded -> null
+        }
+
+        return WidgetSnapshot(
+            day = day,
+            weekText = weekText,
+            courses = WidgetCourses(
+                hasCache = resolution.today.status != DayDataStatus.NotSynced,
+                items = items,
+                tomorrowStatus = resolution.tomorrow.status,
+                tomorrowMessage = tomorrowMessage,
+                tomorrowLabel = tomorrowLabel,
+            ),
+            electric = balance?.let { buildElectric(it, lowThreshold) },
+            shower = shower,
+        )
+    }
+
+    /**
+     * 兼容旧入口（仅旧单测在用）：只知今天的课，按同一过滤口径只留未结束的定时课，
+     * 未知作息的课跳过；不解析明天（明天字段留空，组件回落旧「今天没有课」空态）。
+     */
     fun build(
         todayCells: List<CourseCell>,
         hasTimetableCache: Boolean,
@@ -104,12 +210,15 @@ object WidgetSnapshotBuilder {
         day: Int,
         shower: WidgetShower? = null,
     ): WidgetSnapshot {
-        // 按上课时间升序，算不出发作息的课（无节次信息）直接跳过
-        val courses = todayCells
-            .sortedBy { courseStartAt(it, config, now) ?: Long.MAX_VALUE }
-            .mapNotNull { cell -> courseOf(cell, config, now) }
-
-        val electric = balance?.let { buildElectric(it, lowThreshold) }
+        val todayDate = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
+        val (timedAll, _) = NowTomorrowResolver.partitionDay(todayCells, config, todayDate)
+        val courses = timedAll.filter { it.endAt > now }.map { timed ->
+            timedCourseOf(
+                timed = timed,
+                now = now,
+                isCurrent = timed.startAt <= now && now < timed.endAt,
+            )
+        }
 
         return WidgetSnapshot(
             day = day,
@@ -118,32 +227,35 @@ object WidgetSnapshotBuilder {
                 hasCache = hasTimetableCache,
                 items = courses,
             ),
-            electric = electric,
+            electric = balance?.let { buildElectric(it, lowThreshold) },
             shower = shower,
         )
     }
 
-    /** 课程的起始时刻（毫秒）；作息解析不出来返回 null。 */
-    private fun courseStartAt(cell: CourseCell, config: TimetableScheduleConfig, now: Long): Long? {
-        val info = TimetableSchedule.courseSchedule(cell, config) ?: return null
-        return SemesterCalc.timeToMillisToday(info.start, now)
-    }
-
-    /** 把一节今天的课换算成展示信息；节次/作息解析不出来返回 null。 */
-    private fun courseOf(cell: CourseCell, config: TimetableScheduleConfig, now: Long): WidgetCourse? {
-        val info = TimetableSchedule.courseSchedule(cell, config) ?: return null
-        val startAt = SemesterCalc.timeToMillisToday(info.start, now) ?: return null
-        val endAt = SemesterCalc.timeToMillisToday(info.end, now) ?: return null
-        val isCurrent = startAt <= now && now < endAt
+    private fun timedCourseOf(
+        timed: TimedCourse,
+        now: Long,
+        isCurrent: Boolean,
+        isTomorrow: Boolean = false,
+        dayLabel: String = "",
+    ): WidgetCourse {
+        val cell = timed.cell
         return WidgetCourse(
             name = cell.name,
             // 与课表页共用同一套地点过滤（只留方括号里的教室号），两处文案才不会打架。
             location = displayLocation(cell.location).ifBlank { "地点未知" },
-            startText = info.start,
+            startText = timed.info.start,
             periodText = periodTextOf(cell),
             teacher = cell.teacher,
             isCurrent = isCurrent,
-            remainingMinutes = if (isCurrent) ((endAt - now) / 60_000L).toInt() else 0,
+            remainingMinutes = if (isCurrent) {
+                ((timed.endAt - now) / 60_000L).toInt().coerceAtLeast(0)
+            } else {
+                0
+            },
+            endText = timed.info.end,
+            isTomorrow = isTomorrow,
+            dayLabel = dayLabel,
         )
     }
 

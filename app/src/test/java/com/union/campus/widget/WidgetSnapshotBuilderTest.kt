@@ -2,17 +2,24 @@ package com.union.campus.widget
 
 import com.union.campus.domain.BuildingGroup
 import com.union.campus.domain.CourseCell
+import com.union.campus.domain.DayCourses
+import com.union.campus.domain.DayDataStatus
 import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.MorningSlot
+import com.union.campus.domain.NowTomorrowResolver
+import com.union.campus.domain.ResolverSnapshot
+import com.union.campus.domain.TimetableData
 import com.union.campus.domain.TimetableScheduleConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Calendar
 
-/** 小组件快照构建：课程列表/当前课、楼栋作息、低电量判断与洗浴状态。 */
+/** 小组件快照构建：课程行序（当前→剩余→明天首课）与高度截取、楼栋作息、低电量判断与洗浴状态。 */
 class WidgetSnapshotBuilderTest {
 
     // J1–J6 用 10:20 的第 3 节（Early 作息）；第 5 节 14:30 两套作息相同。
@@ -204,5 +211,294 @@ class WidgetSnapshotBuilderTest {
         assertTrue(snapshot.courses.hasCache)
         assertTrue(snapshot.courses.items.isEmpty())
         assertFalse(snapshot.electric?.isLow == true)
+    }
+
+    // ---- 与今天页共用解析器的新入口：行序、截断、明天三态 ----
+
+    private val anchorMs = LocalDate.of(2026, 9, 7)
+        .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    private val wedW8 = LocalDate.of(2026, 10, 28)
+    private val sunW8 = LocalDate.of(2026, 11, 1)
+
+    private fun atDate(date: LocalDate, hour: Int, minute: Int): Long =
+        Calendar.getInstance().apply {
+            set(Calendar.YEAR, date.year)
+            set(Calendar.MONTH, date.monthValue - 1)
+            set(Calendar.DAY_OF_MONTH, date.dayOfMonth)
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+    private fun cellAt(id: String, day: Int, startSection: Int, location: String = "J1-101") = CourseCell(
+        id = id,
+        name = "课程$id",
+        teacher = "张老师",
+        location = location,
+        day = day,
+        sections = "$startSection 节",
+        startSection = startSection,
+        endSection = startSection,
+        weeks = "1-16",
+    )
+
+    private fun weekDataAt(
+        semesterDm: String,
+        week: Int,
+        cellsByDay: Map<Int, List<CourseCell>> = emptyMap(),
+        maxWeek: Int = 25,
+    ) = TimetableData(
+        semesterDm = semesterDm,
+        week = week,
+        days = (1..7).map { day -> DayCourses(day, cellsByDay[day].orEmpty()) },
+        fetchedAt = 0L,
+        maxWeek = maxWeek,
+    )
+
+    private fun buildFromResolution(
+        now: Long,
+        weeks: Map<Pair<String, Int>, TimetableData?>,
+        config: TimetableScheduleConfig = this.config,
+    ): WidgetSnapshot {
+        val resolution = NowTomorrowResolver.resolve(
+            ResolverSnapshot("20260", "", anchorMs, config), now,
+        ) { sem, week -> weeks[sem to week] }
+        return WidgetSnapshotBuilder.build(
+            resolution = resolution,
+            now = now,
+            balance = null,
+            lowThreshold = 20,
+            weekText = "第 ${resolution.today.week} 周",
+            day = resolution.today.day,
+        )
+    }
+
+    @Test
+    fun legacyBuildFiltersEndedCourses() {
+        val now = at(10, 30) // 第 1 节已结束、第 3 节进行中（Early 作息）
+        val snapshot = WidgetSnapshotBuilder.build(
+            todayCells = listOf(cell("a", 1), cell("b", 3)),
+            hasTimetableCache = true,
+            config = config,
+            now = now,
+            balance = null,
+            lowThreshold = 20,
+            weekText = "第 8 周",
+            day = 1,
+        )
+        assertEquals(listOf("高等数学b"), snapshot.courses.items.map { it.name })
+        assertTrue(snapshot.courses.items.single().isCurrent)
+    }
+
+    @Test
+    fun resolutionRowsAreCurrentThenRemainingThenTomorrowFirst() {
+        val now = atDate(wedW8, 10, 30) // 第 3 节进行中（Early）
+        val snapshot = buildFromResolution(
+            now,
+            mapOf(
+                ("20260" to 8) to weekDataAt(
+                    "20260", 8,
+                    mapOf(
+                        3 to listOf(cellAt("t1", 3, 1), cellAt("t3", 3, 3), cellAt("t5", 3, 5)),
+                        4 to listOf(cellAt("m1", 4, 1)),
+                    ),
+                ),
+            ),
+        )
+        // 已结束的第 1 节不再占行；当前课第一行，明天首课带日期前缀排最后。
+        assertEquals(listOf("课程t3", "课程t5", "课程m1"), snapshot.courses.items.map { it.name })
+        assertTrue(snapshot.courses.items[0].isCurrent)
+        assertEquals(35, snapshot.courses.items[0].remainingMinutes)
+        val tomorrowRow = snapshot.courses.items.last()
+        assertTrue(tomorrowRow.isTomorrow)
+        assertEquals("明天 · 周四", tomorrowRow.dayLabel)
+        assertEquals("08:20", tomorrowRow.startText)
+        assertFalse(tomorrowRow.isCurrent)
+        assertNull(snapshot.courses.tomorrowMessage)
+        assertEquals(DayDataStatus.Loaded, snapshot.courses.tomorrowStatus)
+    }
+
+    @Test
+    fun truncationKeepsCurrentCourseVisibleInFirstRow() {
+        // 四节课：上课时已是第 3 节（第 5 节进行中），旧口径截前 2 行会把当前课截掉。
+        val now = atDate(wedW8, 14, 40) // 第 5 节 14:30–15:15 进行中
+        val snapshot = buildFromResolution(
+            now,
+            mapOf(
+                ("20260" to 8) to weekDataAt(
+                    "20260", 8,
+                    mapOf(
+                        3 to listOf(
+                            cellAt("t1", 3, 1), cellAt("t3", 3, 3),
+                            cellAt("t5", 3, 5), cellAt("t7", 3, 7),
+                        ),
+                        4 to listOf(cellAt("m1", 4, 1)),
+                    ),
+                ),
+            ),
+        )
+        assertEquals(listOf("课程t5", "课程t7", "课程m1"), snapshot.courses.items.map { it.name })
+        val twoRows = snapshot.courses.visibleItems(2)
+        assertEquals(2, twoRows.size)
+        assertEquals("课程t5", twoRows.first().name)
+        assertTrue(twoRows.first().isCurrent)
+        assertEquals(3, snapshot.courses.visibleItems(4).size)
+    }
+
+    @Test
+    fun allEndedAndTomorrowEmptyShowsTomorrowNoClassMessage() {
+        val now = atDate(wedW8, 20, 30)
+        val snapshot = buildFromResolution(
+            now,
+            mapOf(
+                ("20260" to 8) to weekDataAt(
+                    "20260", 8,
+                    mapOf(3 to listOf(cellAt("t1", 3, 1))),
+                ),
+            ),
+        )
+        assertTrue(snapshot.courses.hasCache)
+        assertTrue(snapshot.courses.items.isEmpty())
+        assertEquals(DayDataStatus.Empty, snapshot.courses.tomorrowStatus)
+        assertEquals("明天没有课", snapshot.courses.tomorrowMessage)
+    }
+
+    @Test
+    fun allEndedSundayAndNextWeekMissingShowsTomorrowNotSynced() {
+        val now = atDate(sunW8, 21, 0)
+        val snapshot = buildFromResolution(
+            now,
+            mapOf(
+                ("20260" to 8) to weekDataAt(
+                    "20260", 8,
+                    mapOf(7 to listOf(cellAt("su1", 7, 1))),
+                ),
+            ),
+        )
+        assertTrue(snapshot.courses.items.isEmpty())
+        assertEquals(DayDataStatus.NotSynced, snapshot.courses.tomorrowStatus)
+        assertEquals("明天课表未同步", snapshot.courses.tomorrowMessage)
+    }
+
+    @Test
+    fun tomorrowMessageReservesLastRowOnlyWhenRowsRemain() {
+        val now = atDate(wedW8, 9, 50)
+        val oneLeft = buildFromResolution(
+            now,
+            mapOf(
+                ("20260" to 8) to weekDataAt(
+                    "20260", 8,
+                    mapOf(3 to listOf(cellAt("t5", 3, 5))),
+                ),
+            ),
+        )
+        assertEquals("明天没有课", oneLeft.courses.tomorrowMessage)
+        assertTrue(oneLeft.courses.reservesTomorrowRow(3))
+        assertEquals(listOf("课程t5"), oneLeft.courses.visibleItems(3).map { it.name })
+        assertFalse(oneLeft.courses.reservesTomorrowRow(1))
+        assertEquals(listOf("课程t5"), oneLeft.courses.visibleItems(1).map { it.name })
+
+        val full = buildFromResolution(
+            now,
+            mapOf(
+                ("20260" to 8) to weekDataAt(
+                    "20260", 8,
+                    mapOf(
+                        3 to listOf(cellAt("t3", 3, 3), cellAt("t5", 3, 5), cellAt("t7", 3, 7)),
+                    ),
+                ),
+            ),
+        )
+        assertFalse(full.courses.reservesTomorrowRow(3))
+        assertEquals(3, full.courses.visibleItems(3).size)
+    }
+
+    @Test
+    fun sundayCrossWeekTomorrowRowUsesNextWeekMonday() {
+        val now = atDate(sunW8, 21, 0)
+        val snapshot = buildFromResolution(
+            now,
+            mapOf(
+                ("20260" to 8) to weekDataAt(
+                    "20260", 8,
+                    mapOf(7 to listOf(cellAt("su1", 7, 1))),
+                ),
+                ("20260" to 9) to weekDataAt(
+                    "20260", 9,
+                    mapOf(1 to listOf(cellAt("m2", 1, 2))),
+                ),
+            ),
+        )
+        val row = snapshot.courses.items.single()
+        assertTrue(row.isTomorrow)
+        assertEquals("明天 · 周一", row.dayLabel)
+        assertEquals("09:15", row.startText)
+        assertEquals("课程m2", row.name)
+    }
+
+    @Test
+    fun tomorrowUnknownOnlyStillGetsOneRowWithoutFakeStartTime() {
+        val now = atDate(wedW8, 20, 30)
+        val snapshot = buildFromResolution(
+            now,
+            mapOf(
+                ("20260" to 8) to weekDataAt(
+                    "20260", 8,
+                    mapOf(
+                        3 to listOf(cellAt("t1", 3, 1)),
+                        4 to listOf(cellAt("mbad", 4, 0)),
+                    ),
+                ),
+            ),
+        )
+        val row = snapshot.courses.items.single()
+        assertTrue(row.isTomorrow)
+        assertEquals("课程mbad", row.name)
+        assertEquals("", row.startText)
+        assertEquals(DayDataStatus.Loaded, snapshot.courses.tomorrowStatus)
+        assertNull(snapshot.courses.tomorrowMessage)
+    }
+
+    @Test
+    fun todayNotSyncedButTomorrowSyncedStillShowsTomorrowRow() {
+        val now = atDate(sunW8, 21, 0)
+        val snapshot = buildFromResolution(
+            now,
+            mapOf(
+                ("20260" to 9) to weekDataAt(
+                    "20260", 9,
+                    mapOf(1 to listOf(cellAt("m1", 1, 1))),
+                ),
+            ),
+        )
+        assertFalse(snapshot.courses.hasCache)
+        val row = snapshot.courses.items.single()
+        assertTrue(row.isTomorrow)
+        assertEquals("明天 · 周一", row.dayLabel)
+    }
+
+    @Test
+    fun swappedBuildingConfigChangesTomorrowFirstStartText() {
+        // 另一套配置：J 组 Late 时 S 组 Early，第 3 节 10:20；明天首课在 S 楼时按其作息显示。
+        val swapped = TimetableScheduleConfig(
+            j1ToJ6Slot = MorningSlot.Late,
+            fallbackGroup = BuildingGroup.J1ToJ6,
+        )
+        val now = atDate(wedW8, 20, 30)
+        val snapshot = buildFromResolution(
+            now,
+            mapOf(
+                ("20260" to 8) to weekDataAt(
+                    "20260", 8,
+                    mapOf(
+                        3 to listOf(cellAt("t1", 3, 1)),
+                        4 to listOf(cellAt("ms", 4, 3, location = "S2-201")),
+                    ),
+                ),
+            ),
+            config = swapped,
+        )
+        assertEquals("10:20", snapshot.courses.items.single().startText)
     }
 }
