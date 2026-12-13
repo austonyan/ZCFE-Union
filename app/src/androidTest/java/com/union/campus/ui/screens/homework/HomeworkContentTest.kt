@@ -1,6 +1,8 @@
 package com.union.campus.ui.screens.homework
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithText
@@ -147,6 +149,38 @@ class HomeworkContentTest {
         compose.onNodeWithText("学习通通知 · 1 条未读").assertExists()
         compose.onNodeWithText("关于期末考试安排的通知").assertExists()
         compose.onNodeWithText("3 门课程", substring = true).assertExists()
+    }
+
+    @Test
+    fun opensRowsBeyondTheViewportAndFallsBackToTheNoticeSectionOnTheSamePage() {
+        val snapshot = XxtHomeworkSnapshot(
+            items = (1..18).map { hw("h$it", "作业 $it", null).copy(questionCount = it) },
+            notices = (1..16).map { XxtNotice("n$it", "通知 $it", content = "完整正文 $it", sender = "学院") },
+            syncedAt = now,
+            courseCount = 1,
+            errors = listOf("部分课程未更新"),
+        )
+        val link = mutableStateOf<String?>("homework?noticeId=n16")
+        val all = mutableStateOf(false)
+        compose.setContent {
+            UnionTheme(darkTheme = false, dynamicColor = false, presetColor = "teal") {
+                HomeworkReadyContent(
+                    snapshot = snapshot,
+                    showAll = all.value,
+                    syncing = false,
+                    progress = "",
+                    onShowAllChange = { all.value = it },
+                    deepLink = link.value,
+                    onDeepLinkConsumed = { if (link.value == it) link.value = null },
+                )
+            }
+        }
+        compose.onNodeWithText("完整正文 16").assertIsDisplayed()
+        compose.runOnIdle { link.value = "homework?homeworkKey=h18" }
+        compose.onNodeWithText("共 18 题").assertIsDisplayed()
+        compose.runOnIdle { link.value = "homework?noticeId=removed" }
+        compose.onNodeWithText("学习通通知 · 16 条未读").assertIsDisplayed()
+        compose.onNodeWithText("共 18 题").assertDoesNotExist()
     }
 
     @Test

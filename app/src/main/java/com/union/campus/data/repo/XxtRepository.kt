@@ -8,17 +8,21 @@ import com.union.campus.core.maskAccount
 import com.union.campus.core.toAccountCheck
 import com.union.campus.data.remote.xxt.XxtClient
 import com.union.campus.data.store.CacheTtl
-import com.union.campus.data.store.CredentialStore
-import com.union.campus.data.store.EntityStore
+import com.union.campus.data.store.CredentialAccess
+import com.union.campus.data.store.EntityCache
 import com.union.campus.data.store.SettingsStore
 import com.union.campus.domain.XxtHomework
 import com.union.campus.domain.XxtHomeworkRules
 import com.union.campus.domain.XxtHomeworkSnapshot
-import com.union.campus.domain.XxtNotice
+import com.union.campus.domain.XxtReminderSettings
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import java.util.concurrent.TimeUnit
@@ -26,15 +30,26 @@ import java.util.concurrent.TimeUnit
 /**
  * 学习通仓库：会话恢复、课程与作业同步、缓存、提醒去重日志。
  *
- * 同步策略与 xxt-assistant 一致：课程列表与作业列表每轮都拉（列表很轻），
+ * 手动刷新同步作业和通知，后台仅同步开启的来源。同步作业时每轮拉课程与作业列表，
  * 详情页只为“未完成且没读到截止时间”的作业补，每次最多 8 条、失败不中断整轮。
  */
-class XxtRepository constructor(
+class XxtRepository internal constructor(
     private val client: XxtClient,
-    private val store: EntityStore,
-    private val credentials: CredentialStore,
-    private val settings: SettingsStore,
+    private val store: EntityCache,
+    private val credentials: CredentialAccess,
+    private val reminderSettings: suspend () -> XxtReminderSettings,
 ) {
+    constructor(client: XxtClient, store: EntityCache, credentials: CredentialAccess, settings: SettingsStore) :
+        this(client, store, credentials, {
+            XxtReminderSettings(
+                enabled = settings.remindEnabled.first(),
+                homework = settings.remindXxtHomework.first(),
+                notices = settings.remindXxtNotice.first(),
+            )
+        })
+
+    // 后台和手动同步共享同一个客户端与快照，串行合并，避免旧结果覆盖刚更新的另一路。
+    private val syncLock = Mutex()
 
     private val _sessionState = MutableStateFlow(SessionState.UNKNOWN)
     val sessionState: StateFlow<SessionState> = _sessionState
@@ -92,7 +107,7 @@ class XxtRepository constructor(
     /**
      * 登录并保存会话。remember=true 时保存密码（Keystore 加密），否则只留账号。
      */
-    suspend fun login(account: String, password: String, remember: Boolean) {
+    suspend fun login(account: String, password: String, remember: Boolean) = syncLock.withLock {
         val name = account.trim()
         if (name.isBlank() || password.isBlank()) {
             throw AppError.Validation("输入学习通账号与密码")
@@ -105,9 +120,11 @@ class XxtRepository constructor(
             xxtCookies = client.exportCookies(),
         ) }
         store.remove(KEY_SNAPSHOT)
+        store.remove(KEY_JOURNAL)
         _sessionState.value = SessionState.VALID
     }
 
+    @Synchronized
     fun logout() {
         client.clearSession()
         credentials.update { it.copy(xxtAccount = "", xxtPassword = "", xxtCookies = "") }
@@ -146,6 +163,7 @@ class XxtRepository constructor(
 
     // ---------------------------------------------------------------- 缓存与同步
 
+    @Synchronized
     fun cached(): XxtHomeworkSnapshot? = store.read(KEY_SNAPSHOT, XxtHomeworkSnapshot.serializer())?.data
 
     /** 有缓存先用缓存（页面首次进入不空窗）；refresh=true 强制拉取，同步时透传阶段进度。 */
@@ -153,23 +171,134 @@ class XxtRepository constructor(
         refresh: Boolean = false,
         onProgress: (String) -> Unit = {},
     ): XxtHomeworkSnapshot {
-        val entry = store.read(KEY_SNAPSHOT, XxtHomeworkSnapshot.serializer())
-        if (!refresh && entry != null &&
-            System.currentTimeMillis() - entry.updatedAt < CacheTtl.XXT_HOMEWORK
-        ) {
-            return entry.data
+        // 单路刷新或重置基线都会重写缓存文件，文件修改时间不能代表两路同步时间。
+        val cached = cached()
+        if (!refresh && cached != null && System.currentTimeMillis() - cached.syncedAt < CacheTtl.XXT_HOMEWORK) {
+            return cached
         }
         return sync(onProgress)
     }
 
-    suspend fun sync(onProgress: (String) -> Unit = {}): XxtHomeworkSnapshot {
+    /** 手动刷新仍请求两路，课程请求失败照旧向今天页报告失败。 */
+    suspend fun sync(onProgress: (String) -> Unit = {}): XxtHomeworkSnapshot = syncLock.withLock {
+        syncSources(background = null, onProgress = onProgress).snapshot
+    }
+
+    internal data class SyncResult(val snapshot: XxtHomeworkSnapshot, val fresh: XxtReminderSettings)
+
+    internal suspend fun syncForReminders(): SyncResult? = syncLock.withLock {
+        if (!isBound()) return@withLock null
+        val enabled = reminderSettings()
+        resetDisabledBaselines(enabled)
+        if (!enabled.anyEnabled) return@withLock null
+        syncSources(background = enabled, onProgress = {})
+    }
+
+    /** 开启前调用，覆盖两次 Worker 之间的关→开、撤销暂停和恢复默认值。 */
+    internal suspend fun resetDisabledReminderBaselines() = withContext(Dispatchers.IO) {
+        resetDisabledBaselines(reminderSettings())
+    }
+
+    @Synchronized
+    private fun resetDisabledBaselines(enabled: XxtReminderSettings) {
+        if (enabled.homework && enabled.notices) return
+        val previous = cached() ?: return
+        val reset = previous.copy(
+            homeworkBaselineAt = if (enabled.homework) previous.homeworkBaselineAt else 0L,
+            noticesBaselineAt = if (enabled.notices) previous.noticesBaselineAt else 0L,
+        )
+        if (reset != previous) store.write(KEY_SNAPSHOT, XxtHomeworkSnapshot.serializer(), reset)
+    }
+
+    private suspend fun syncSources(
+        background: XxtReminderSettings?,
+        onProgress: (String) -> Unit,
+    ): SyncResult {
         onProgress("正在检查学习通登录状态…")
         ensureLogin()
         val now = System.currentTimeMillis()
-        val previous = cached()
-        val prevItems = previous?.items.orEmpty().associateBy { it.key }
+        val previous = cached() ?: XxtHomeworkSnapshot()
         val errors = mutableListOf<String>()
+        val homework = if (background == null || background.homework) {
+            try {
+                syncHomework(previous, now, errors, onProgress)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (background == null) throw e
+                errors += "作业列表未更新"
+                null
+            }
+        } else null
+        val notices = if (background == null || background.notices) {
+            onProgress("正在同步学习通通知…")
+            try {
+                val prev = previous.notices.associateBy { it.noticeId }
+                client.fetchNotices().distinctBy { it.noticeId }.map { notice ->
+                    notice.copy(firstSeenAt = prev[notice.noticeId]?.firstSeenAt ?: now)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (background == null && e is AppError.AuthExpired) throw e
+                errors += if (e is AppError) "通知：${e.userMessage}" else "学习通通知未更新"
+                null
+            }
+        } else null
 
+        // 网络请求可能跨过一次关开或解绑。落盘前重读开关与基线，失败/跳过的来源不参与投递。
+        val enabled = reminderSettings()
+        return synchronized(this) {
+            if (!isBound()) throw AppError.AuthExpired(AppError.Module.XXT)
+            val base = cached() ?: XxtHomeworkSnapshot()
+            val fresh = XxtReminderSettings(
+                enabled = true,
+                homework = enabled.homework && homework?.updated == true,
+                notices = enabled.notices && notices != null,
+            )
+            if (background != null && homework?.updated != true && notices == null) {
+                return@synchronized SyncResult(base, fresh)
+            }
+            val updatedAt = System.currentTimeMillis()
+            val homeworkAt = if (homework?.updated == true) updatedAt else base.homeworkSyncedAt
+            val noticesAt = if (notices != null) updatedAt else base.noticesSyncedAt
+            val work = homework?.takeIf { background == null || it.updated }
+            val snapshot = XxtHomeworkSnapshot(
+                items = work?.items ?: base.items,
+                courseCount = work?.courseCount ?: base.courseCount,
+                notices = notices ?: base.notices,
+                errors = errors,
+                syncedAt = minOf(homeworkAt, noticesAt),
+                homeworkSyncedAt = homeworkAt,
+                noticesSyncedAt = noticesAt,
+                homeworkBaselineAt = when {
+                    !enabled.homework -> 0L
+                    fresh.homework && base.homeworkBaselineAt == 0L -> now
+                    else -> base.homeworkBaselineAt
+                },
+                noticesBaselineAt = when {
+                    !enabled.notices -> 0L
+                    fresh.notices && base.noticesBaselineAt == 0L -> now
+                    else -> base.noticesBaselineAt
+                },
+            )
+            seedJournal(base, snapshot)
+            store.write(KEY_SNAPSHOT, XxtHomeworkSnapshot.serializer(), snapshot)
+            persistSession()
+            _sessionState.value = SessionState.VALID
+            SyncResult(snapshot, fresh)
+        }
+    }
+
+    private data class HomeworkResult(val items: List<XxtHomework>, val courseCount: Int, val updated: Boolean)
+
+    private suspend fun syncHomework(
+        previous: XxtHomeworkSnapshot,
+        now: Long,
+        errors: MutableList<String>,
+        onProgress: (String) -> Unit,
+    ): HomeworkResult {
+        val prevItems = previous.items.associateBy { it.key }
         onProgress("正在获取课程列表…")
         val courses = client.fetchCourses()
         if (courses.isEmpty()) {
@@ -177,10 +306,13 @@ class XxtRepository constructor(
         }
 
         val items = mutableListOf<XxtHomework>()
+        var updated = false
         courses.forEachIndexed { index, course ->
             onProgress("正在同步 ${index + 1}/${courses.size} · ${course.name}")
             val page = try {
                 client.fetchHomeworkList(course)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: AppError) {
                 errors += "${course.name}：${e.userMessage}"
                 return@forEachIndexed
@@ -190,6 +322,7 @@ class XxtRepository constructor(
                 errors += "${course.name}：作业同步未完成"
                 return@forEachIndexed
             }
+            updated = true // 成功的空列表同样是有效结果。
             page.items.forEach { work ->
                 val key = XxtHomeworkRules.assignmentKey(
                     course.courseId, course.clazzId, work.url, work.title,
@@ -216,23 +349,13 @@ class XxtRepository constructor(
         }
 
         fillDetails(items, now, onProgress, errors)
-        onProgress("正在同步学习通通知…")
-        val notices = syncNotices(previous, errors)
-
-        val snapshot = XxtHomeworkSnapshot(
+        return HomeworkResult(
             items = items.sortedWith(
                 compareBy({ it.done }, { if (it.deadlineAt == 0L) Long.MAX_VALUE else it.deadlineAt }),
             ),
-            notices = notices,
-            syncedAt = System.currentTimeMillis(),
             courseCount = courses.size,
-            errors = errors,
+            updated = updated,
         )
-        store.write(KEY_SNAPSHOT, XxtHomeworkSnapshot.serializer(), snapshot)
-        persistSession()
-        seedJournalIfFirstRun(previous, items, notices, now)
-        _sessionState.value = SessionState.VALID
-        return snapshot
     }
 
     /** 只补“未完成且没读到时间”的详情，每次最多 8 条；失败不打断整轮。 */
@@ -249,6 +372,8 @@ class XxtRepository constructor(
             onProgress("正在补全截止时间 · ${item.title}")
             val detail = try {
                 client.fetchHomeworkDetail(item.url)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: AppError) {
                 if (e is AppError.Upstream && e.userMessage.contains("验证码")) {
                     errors += e.userMessage
@@ -274,58 +399,37 @@ class XxtRepository constructor(
         }
     }
 
-    /** 通知：失败不打断整轮；未读状态以服务端为准，首次出现时间沿用上一轮。 */
-    private suspend fun syncNotices(
-        previous: XxtHomeworkSnapshot?,
-        errors: MutableList<String>,
-    ): List<XxtNotice> {
-        val now = System.currentTimeMillis()
-        val prev = previous?.notices.orEmpty().associateBy { it.noticeId }
-        return try {
-            client.fetchNotices().map { notice ->
-                notice.copy(firstSeenAt = prev[notice.noticeId]?.firstSeenAt ?: now)
+    /** 两路各自首次成功才记入日志。另一来源有缓存或旧日志均不能跳过本次建基线。 */
+    private fun seedJournal(previous: XxtHomeworkSnapshot, snapshot: XxtHomeworkSnapshot) {
+        val seeds = buildList {
+            if (previous.homeworkBaselineAt == 0L && snapshot.homeworkBaselineAt > 0L) {
+                snapshot.items.forEach { add(it.key to "new") }
             }
-        } catch (e: AppError.AuthExpired) {
-            throw e
-        } catch (e: AppError) {
-            errors += "通知：${e.userMessage}"
-            previous?.notices.orEmpty()
-        } catch (e: Exception) {
-            errors += "学习通通知未更新"
-            previous?.notices.orEmpty()
+            if (previous.noticesBaselineAt == 0L && snapshot.noticesBaselineAt > 0L) {
+                snapshot.notices.forEach { add(it.noticeId to "notice") }
+            }
         }
-    }
-
-    /** 首次同步不补发“新作业/新通知”，只把当前条目记进日志。 */
-    private suspend fun seedJournalIfFirstRun(
-        previous: XxtHomeworkSnapshot?,
-        items: List<XxtHomework>,
-        notices: List<XxtNotice>,
-        now: Long,
-    ) {
-        if (previous != null) return
-        if (store.read(KEY_JOURNAL, jsonMap) != null) return
-        val journal = items.associate { "${it.key}|new" to now }.toMutableMap()
-        notices.forEach { journal["${it.noticeId}|notice"] = now }
-        store.write(KEY_JOURNAL, jsonMap, journal)
+        markReminded(seeds, snapshot)
     }
 
     // ---------------------------------------------------------------- 提醒日志
 
     /** "key|tag" → 发送时间，用于同一档只提醒一次。 */
+    @Synchronized
     fun journal(): Map<String, Long> = store.read(KEY_JOURNAL, jsonMap)?.data.orEmpty()
 
-    fun markReminded(entries: List<Pair<String, String>>) {
+    @Synchronized
+    fun markReminded(entries: List<Pair<String, String>>, snapshot: XxtHomeworkSnapshot) {
         if (entries.isEmpty()) return
         val now = System.currentTimeMillis()
+        // 同一通知可能长期未读或移出窗口后再次返回。通知 ID 随解绑/清缓存清除，不按作业档位过期。
+        val current = snapshot.items.mapTo(mutableSetOf()) { "${it.key}|new" }
         val journal = journal()
-            .filterValues { now - it < JOURNAL_KEEP_MS }
+            .filter { (key, at) -> key.endsWith("|notice") || key in current || now - at < JOURNAL_KEEP_MS }
             .toMutableMap()
         entries.forEach { (key, tag) -> journal["$key|$tag"] = now }
         store.write(KEY_JOURNAL, jsonMap, journal)
     }
-
-    suspend fun remindersEnabled(): Boolean = settings.remindXxtHomework.first()
 
     /** 待办聚合用的最小信息：未完成数量 + 最近一条截止。 */
     fun pendingHomework(): List<XxtHomework> = cached()?.pending.orEmpty()

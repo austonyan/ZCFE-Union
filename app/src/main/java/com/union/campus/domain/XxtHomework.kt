@@ -60,13 +60,26 @@ data class XxtNotice(
 data class XxtHomeworkSnapshot(
     val items: List<XxtHomework> = emptyList(),
     val notices: List<XxtNotice> = emptyList(),
+    /** 两路都已同步到的时间，单独更新一路不能把另一份旧缓存也标成新鲜。 */
     val syncedAt: Long = 0L,
     val courseCount: Int = 0,
     val errors: List<String> = emptyList(),
+    val homeworkSyncedAt: Long = syncedAt,
+    val noticesSyncedAt: Long = syncedAt,
+    /** 首次成功同步的时间。0 表示下次成功才建立基线，旧版已有数据按原同步时间接续。 */
+    val homeworkBaselineAt: Long = if (items.isEmpty() && errors.isNotEmpty()) 0L else homeworkSyncedAt,
+    val noticesBaselineAt: Long = if (notices.isEmpty() && errors.isNotEmpty()) 0L else noticesSyncedAt,
 ) {
     val pending: List<XxtHomework> get() = items.filter { !it.done }
     val pendingCount: Int get() = items.count { !it.done }
     val unreadNotices: List<XxtNotice> get() = notices.filter { !it.read }
+}
+
+/** 总开关与两个独立开关共同决定本轮要拉取、投递的来源。 */
+internal class XxtReminderSettings(enabled: Boolean, homework: Boolean, notices: Boolean) {
+    val homework = enabled && homework
+    val notices = enabled && notices
+    val anyEnabled get() = homework || notices
 }
 
 /** 提醒档位：进入更近的一档才补一次，同一档只响一次。 */
@@ -90,6 +103,27 @@ object XxtHomeworkRules {
     )
 
     val DEFAULT_THRESHOLDS = listOf(24, 6, 1)
+
+    /** 只从本轮成功的来源投递。首次出现基线只管「新」，截止档位仍独立计算。 */
+    internal fun reminders(
+        snapshot: XxtHomeworkSnapshot,
+        fresh: XxtReminderSettings,
+        now: Long,
+        alreadySent: Set<String>,
+    ): List<HomeworkReminder> = buildList {
+        if (fresh.homework) {
+            val pending = snapshot.pending
+            if (snapshot.homeworkBaselineAt > 0L) {
+                val new = pending.filter { it.firstSeenAt > snapshot.homeworkBaselineAt }
+                addAll(newHomeworkReminders(new, now, alreadySent))
+            }
+            addAll(dueReminders(pending, now, alreadySent = alreadySent))
+        }
+        if (fresh.notices && snapshot.noticesBaselineAt > 0L) {
+            val new = snapshot.unreadNotices.filter { it.firstSeenAt > snapshot.noticesBaselineAt }
+            addAll(newNoticeReminders(new, alreadySent))
+        }
+    }
 
     fun isPending(status: String): Boolean = DONE_MARKS.none { status.contains(it) }
 
@@ -200,6 +234,7 @@ object XxtHomeworkRules {
         alreadySent: Set<String> = emptySet(),
     ): List<HomeworkReminder> = notices
         .filter { !it.read && "${it.noticeId}|notice" !in alreadySent }
+        .distinctBy { it.noticeId }
         .map { notice ->
             HomeworkReminder(
                 key = notice.noticeId,

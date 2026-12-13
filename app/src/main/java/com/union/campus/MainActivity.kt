@@ -20,6 +20,7 @@ import com.union.campus.app.AppState
 import com.union.campus.app.UnionApp
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ThemePreferences
+import com.union.campus.navigation.HomeworkTarget
 import com.union.campus.ui.lock.AutoLockClock
 import com.union.campus.ui.lock.LockGate
 import com.union.campus.ui.theme.UnionTheme
@@ -95,7 +96,11 @@ class MainActivity : FragmentActivity() {
 
     private fun consumeDeepLink(intent: Intent?) {
         val link = intent?.getStringExtra(UnionNotifications.EXTRA_DEEP_LINK)
-        if (!link.isNullOrBlank()) AppState.deepLink = link
+        if (!link.isNullOrBlank()) {
+            AppState.deepLink = link
+            // 已交给 AppState 暂存，旋转重建时不要再次展开用户刚收起的条目。
+            if (link.startsWith("${HomeworkTarget.Route}?")) intent.removeExtra(UnionNotifications.EXTRA_DEEP_LINK)
+        }
     }
 
     override fun onPause() {

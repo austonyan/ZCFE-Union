@@ -4,6 +4,7 @@ import android.app.Notification
 import android.content.Context
 import androidx.core.app.NotificationManagerCompat
 import com.union.campus.domain.HomeworkReminder
+import com.union.campus.navigation.HomeworkTarget
 
 /**
  * 学习通作业提醒的本地通知：与其它提醒共用 [UnionNotifications] 的渠道与深链，
@@ -20,7 +21,7 @@ object XxtNotifications {
             id = key.hashCode(),
             title = reminder.title,
             text = reminder.body,
-            deepLink = "homework",
+            deepLink = HomeworkTarget.link(reminder),
             urgent = reminder.urgent,
         )
     }

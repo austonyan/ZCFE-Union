@@ -1,9 +1,16 @@
 package com.union.campus
 
+import com.union.campus.domain.HomeworkReminder
 import com.union.campus.domain.XxtHomework
 import com.union.campus.domain.XxtHomeworkRules
+import com.union.campus.domain.XxtHomeworkSnapshot
 import com.union.campus.domain.XxtNotice
+import com.union.campus.domain.XxtReminderSettings
+import com.union.campus.navigation.HomeworkTarget
+import com.union.campus.ui.screens.homework.HomeworkLanding
+import com.union.campus.ui.screens.homework.homeworkLanding
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.TimeUnit
@@ -99,5 +106,58 @@ class XxtReminderTest {
         assertTrue(first[0].title.contains("考试安排"))
         assertTrue(first[0].body.contains("教务处"))
         assertTrue(XxtHomeworkRules.newNoticeReminders(notices, setOf("n1|notice")).isEmpty())
+    }
+
+    @Test
+    fun firstSeenBaselineDoesNotSuppressDueBucketsOrResendOldUnread() {
+        val snapshot = XxtHomeworkSnapshot(
+            items = listOf(homework("a", 5.0).copy(firstSeenAt = now)),
+            notices = listOf(
+                XxtNotice("old", "存量未读", firstSeenAt = now - 100),
+                XxtNotice("at-baseline", "同轮未读", firstSeenAt = now),
+                XxtNotice("new", "新未读", firstSeenAt = now + 1),
+            ),
+            syncedAt = now + 20,
+            homeworkBaselineAt = now,
+            noticesBaselineAt = now,
+        )
+        val both = XxtReminderSettings(enabled = true, homework = true, notices = true)
+        val result = XxtHomeworkRules.reminders(snapshot, both, now + 20, emptySet())
+        assertEquals(listOf("a|h6", "new|notice"), result.map { "${it.key}|${it.tag}" })
+    }
+
+    @Test
+    fun notificationLinksReachHiddenAndReadRowsOrFallBackToTheirSection() {
+        val id = "n +&/?=中文%"
+        val notification = HomeworkReminder(id, "notice", "通知", "正文", false)
+        val target = HomeworkTarget.parse(HomeworkTarget.link(notification))
+        assertEquals(HomeworkTarget.Notice(id), target)
+        val snapshot = XxtHomeworkSnapshot(
+            notices = (1..6).map { XxtNotice("n$it", "通知 $it") } + XxtNotice(id, "目标"),
+        )
+        assertEquals(
+            HomeworkLanding("notice:$id", expandNotices = true, noticeSection = true),
+            homeworkLanding(snapshot, target),
+        )
+        val read = snapshot.copy(notices = listOf(XxtNotice(id, "目标", read = true)))
+        assertEquals(HomeworkLanding("notice:$id", showAll = true, noticeSection = true), homeworkLanding(read, target))
+        assertEquals(HomeworkLanding(noticeSection = true), homeworkLanding(XxtHomeworkSnapshot(), target))
+    }
+
+    @Test
+    fun newAndDueLinksUseStableAssignmentKeyAndMissingKeysOpenThePage() {
+        val key = "2001:3001:999"
+        val snapshot = XxtHomeworkSnapshot(items = listOf(homework(key, 1.0, done = true)))
+        for (tag in listOf("new", "h24", "h6", "h1")) {
+            val reminder = HomeworkReminder(key, tag, "作业", "正文", false)
+            val target = HomeworkTarget.parse(HomeworkTarget.link(reminder))
+            assertEquals(HomeworkTarget.Assignment(key), target)
+            assertEquals(HomeworkLanding(key, showAll = true), homeworkLanding(snapshot, target))
+            assertEquals(HomeworkLanding(), homeworkLanding(XxtHomeworkSnapshot(), target))
+            assertEquals("homework", HomeworkTarget.link(reminder.copy(key = "")))
+        }
+        for (bad in listOf(null, "homework", "homework?noticeId=", "homework?homeworkKey=%", "other?noticeId=n1")) {
+            assertNull(HomeworkTarget.parse(bad))
+        }
     }
 }

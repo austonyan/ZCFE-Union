@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
@@ -37,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -45,10 +46,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +71,7 @@ import com.union.campus.domain.XxtHomework
 import com.union.campus.domain.XxtNotice
 import com.union.campus.domain.XxtHomeworkRules
 import com.union.campus.domain.XxtHomeworkSnapshot
+import com.union.campus.navigation.HomeworkTarget
 import com.union.campus.ui.common.GoLoginButton
 import com.union.campus.ui.common.UiFailure
 import com.union.campus.ui.common.UiFailureBanner
@@ -105,7 +111,10 @@ import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 /**
@@ -118,6 +127,8 @@ fun HomeworkScreen(
     onBack: () -> Unit,
     onLogin: () -> Unit,
     modifier: Modifier = Modifier,
+    deepLink: String? = null,
+    onDeepLinkConsumed: (String) -> Unit = {},
 ) {
     val repo = ServiceLocator.xxtRepository
     val messenger = LocalPrismMessenger.current
@@ -132,6 +143,8 @@ fun HomeworkScreen(
     var showAll by rememberSaveable { mutableStateOf(false) }
     // 列表位置、展开项与通知“查看全部”都提到状态切换之外：同步成功后内容树复用，不回顶部。
     val contentState = rememberHomeworkContentState()
+    var pendingLink by remember { mutableStateOf<String?>(null) }
+    var firstResume by remember { mutableStateOf(true) }
 
     /** 失败落到状态上：有快照就保留 Ready 只叠横幅，没快照才整页 Failed。 */
     fun applyFailure(f: UiFailure) {
@@ -194,8 +207,30 @@ fun HomeworkScreen(
         }
     }
 
-    // 从登录页返回时重新读绑定状态（首次进入同样由 ON_RESUME 触发）。
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { load(refresh = false) }
+    // 系统通知由已落盘的快照生成。无论冷启动还是已在本页，先读最新缓存，
+    // 即使另一来源过期或断网也能打开正文，找不到记录时回到相应列表。
+    LaunchedEffect(deepLink) {
+        if (deepLink != null) {
+            bound = repo.isBound()
+            if (!bound) {
+                pendingLink = deepLink
+                return@LaunchedEffect
+            }
+            val cached = withContext(Dispatchers.IO) { repo.cached() }
+            if (cached != null) {
+                screen = screen.withPhase(UiState.Ready(cached, cached.syncedAt))
+                failure = null
+            } else {
+                load(refresh = false)
+            }
+        }
+        pendingLink = deepLink
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        // 导航转场结束前可能已经定位并清空了深链，此时不再用另一来源的 TTL 发起整轮请求。
+        if (!bound || (deepLink == null && (!firstResume || screen.data == null))) load(refresh = false)
+        firstResume = false
+    }
 
     UnionScreenScaffold(
         onBack = onBack,
@@ -278,6 +313,8 @@ fun HomeworkScreen(
                     onShowAllChange = { showAll = it },
                     modifier = Modifier.padding(padding),
                     contentState = contentState,
+                    deepLink = pendingLink?.takeIf { it == deepLink },
+                    onDeepLinkConsumed = onDeepLinkConsumed,
                     failure = failure,
                     onRetry = { load(refresh = true) },
                     onLogin = onLogin,
@@ -371,7 +408,11 @@ private fun HomeworkHero(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (pending.isEmpty()) "暂无未交作业" else "未交 ${pending.size} 项",
+                    when {
+                        snapshot.homeworkNotSynced -> "作业尚未同步"
+                        pending.isEmpty() -> "暂无未交作业"
+                        else -> "未交 ${pending.size} 项"
+                    },
                     style = MaterialTheme.typography.titleLarge,
                     color = content,
                 )
@@ -420,6 +461,8 @@ private fun HomeworkHero(
     }
 }
 
+private val XxtHomeworkSnapshot.homeworkNotSynced get() = homeworkSyncedAt == 0L && items.isEmpty()
+
 @Composable
 private fun HomeworkEmpty(
     snapshot: XxtHomeworkSnapshot,
@@ -428,14 +471,20 @@ private fun HomeworkEmpty(
     PrismCard(modifier = modifier) {
         Text(
             // 作业区自己判断空态：同步成功但没有作业，和「未交已清空」不是同一件事。
-            if (snapshot.items.isEmpty()) "课程里还没有作业" else "暂无未交作业",
+            when {
+                snapshot.homeworkNotSynced -> "作业尚未同步"
+                snapshot.items.isEmpty() -> "课程里还没有作业"
+                else -> "暂无未交作业"
+            },
             style = headlineStyle(),
             color = PrismTextRole.Primary.color(),
         )
         if (snapshot.items.isEmpty()) {
             Spacer(Modifier.height(4.dp))
             Text(
-                if (snapshot.errors.isEmpty()) {
+                if (snapshot.homeworkSyncedAt == 0L) {
+                    "点右上角同步作业。"
+                } else if (snapshot.errors.isEmpty()) {
                     "已同步课程，课程内暂无作业。"
                 } else {
                     // errors 里同时可能有通知同步错误，不能一律说成「课程未同步」。
@@ -663,7 +712,7 @@ private const val HomeworkSyncFailure = "作业同步失败，请稍后重试"
 
 /** 作业入口与登录页共用的说明文案，避免只读承诺和提醒路径漂移。 */
 internal object HomeworkCopy {
-    const val Reminder = "提醒需在「我的 → 提醒中心」开启总开关和作业提醒，并允许系统通知。"
+    const val Reminder = "在「我的 → 提醒中心」开启总开关，分别选择作业或通知提醒，并允许系统通知。"
     const val ReadOnly = "只读同步 · 登录凭证仅加密保存在本机，不改学习通数据。"
 }
 
@@ -677,6 +726,52 @@ internal fun previewNotices(
     showAll: Boolean,
     expanded: Boolean,
 ): List<XxtNotice> = if (showAll || expanded) notices else notices.take(NoticePreviewLimit)
+
+internal data class HomeworkLanding(
+    val expandedKey: String? = null,
+    val showAll: Boolean = false,
+    val expandNotices: Boolean = false,
+    val noticeSection: Boolean = false,
+)
+
+/** 已读/已交须切到「全部」。通知移出同步窗口时仍滚到通知区，作业消失则回页首。 */
+internal fun homeworkLanding(snapshot: XxtHomeworkSnapshot, target: HomeworkTarget?): HomeworkLanding =
+    when (target) {
+        is HomeworkTarget.Notice -> {
+            val notice = snapshot.notices.firstOrNull { it.noticeId == target.id }
+            HomeworkLanding(
+                expandedKey = notice?.let { "notice:${it.noticeId}" },
+                showAll = notice?.read == true,
+                expandNotices = snapshot.unreadNotices.indexOfFirst { it.noticeId == target.id } >= NoticePreviewLimit,
+                noticeSection = true,
+            )
+        }
+        is HomeworkTarget.Assignment -> {
+            val item = snapshot.items.firstOrNull { it.key == target.key }
+            HomeworkLanding(expandedKey = item?.key, showAll = item?.done == true)
+        }
+        null -> HomeworkLanding()
+    }
+
+/** 每个分组是一个 LazyColumn item，先让目标组进入组合，再按实测行顶对齐吸顶筛选栏下沿。 */
+private class HomeworkAnchor {
+    private val list = CompletableDeferred<LayoutCoordinates>()
+    private val row = CompletableDeferred<LayoutCoordinates>()
+    val listModifier = Modifier.onGloballyPositioned { list.complete(it) }
+    val rowModifier = Modifier.onGloballyPositioned { row.complete(it) }
+
+    suspend fun reveal(state: LazyListState, sectionIndex: Int) {
+        state.scrollToItem(sectionIndex)
+        val container = list.await()
+        val target = row.await()
+        // 等本帧布局完成再滚动，避免在 onGloballyPositioned 回调里触发同步重测。
+        withFrameNanos { }
+        if (!container.isAttached || !target.isAttached) return
+        val y = container.localPositionOf(target, Offset.Zero).y
+        val filtersHeight = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "filters" }?.size ?: 0
+        state.scrollBy(y - filtersHeight)
+    }
+}
 
 /**
  * 内容就绪态：概览卡 + 筛选 + 按截止压力分组。
@@ -694,21 +789,50 @@ internal fun HomeworkReadyContent(
     failure: UiFailure? = null,
     onRetry: (() -> Unit)? = null,
     onLogin: (() -> Unit)? = null,
+    deepLink: String? = null,
+    onDeepLinkConsumed: (String) -> Unit = {},
 ) {
-    val visible = if (showAll) snapshot.items else snapshot.pending
+    val landing = remember(deepLink, snapshot) {
+        deepLink?.let { homeworkLanding(snapshot, HomeworkTarget.parse(it)) }
+    }
+    val anchor = remember(deepLink, snapshot) { if (landing != null) HomeworkAnchor() else null }
+    val all = landing?.showAll ?: showAll
+    val visible = if (all) snapshot.items else snapshot.pending
+    val groups = homeworkGroups(visible)
     // 通知：未读在两种筛选下都要看得到；已读只在「全部」回看，避免「未交」被旧通知占位。
     val unreadNotices = snapshot.unreadNotices
-    val visibleNotices = if (showAll) snapshot.notices else unreadNotices
+    val visibleNotices = if (all) snapshot.notices else unreadNotices
     // 「全部」下用户已明确要看全部，不再套同一份预览上限；默认视图保留 5 条预览 + 展开入口。
-    val renderedNotices =
-        previewNotices(visibleNotices, showAll, contentState.noticesExpanded.value)
+    val noticesExpanded = landing?.expandNotices ?: contentState.noticesExpanded.value
+    val renderedNotices = previewNotices(visibleNotices, all, noticesExpanded)
     val hiddenNoticeCount = visibleNotices.size - renderedNotices.size
     val motion = rememberPrismMotion()
-    val expandedKey = contentState.expandedKey.value
+    // 同页换目标时直接测量最终高度，避免过渡中的预览高度限制滚动范围。
+    val resize = if (anchor == null) Modifier.animateContentSize(motion.defaultSpatial()) else Modifier
+    val expandedKey = if (landing != null) landing.expandedKey else contentState.expandedKey.value
     val activeFailure = failure
+    LaunchedEffect(deepLink, anchor, activeFailure) {
+        if (deepLink == null || landing == null || anchor == null) return@LaunchedEffect
+        onShowAllChange(landing.showAll)
+        contentState.expandedKey.value = landing.expandedKey
+        contentState.noticesExpanded.value = landing.expandNotices
+        // 概览、筛选栏、可选的失败横幅和同步错误各占一个 item。空作业区仍占一项。
+        val firstGroup = 2 + (if (activeFailure != null) 1 else 0) + (if (snapshot.errors.isNotEmpty()) 1 else 0)
+        val groupIndex = groups.indexOfFirst { group -> group.items.any { it.key == landing.expandedKey } }
+        try {
+            when {
+                landing.noticeSection -> anchor.reveal(contentState.listState, firstGroup + groups.size.coerceAtLeast(1))
+                groupIndex >= 0 -> anchor.reveal(contentState.listState, firstGroup + groupIndex)
+                else -> contentState.listState.scrollToItem(0)
+            }
+        } finally {
+            // 用户手势可中断滚动，之后仍应能自行切筛选、收起详情。
+            onDeepLinkConsumed(deepLink)
+        }
+    }
     LazyColumn(
         state = contentState.listState,
-        modifier = modifier.fillMaxSize().pageWidth(),
+        modifier = modifier.fillMaxSize().pageWidth().then(anchor?.listModifier ?: Modifier),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -730,13 +854,13 @@ internal fun HomeworkReadyContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 PrismChip(
-                    label = "未交 ${snapshot.pendingCount}",
-                    selected = !showAll,
+                    label = if (snapshot.homeworkNotSynced) "未交" else "未交 ${snapshot.pendingCount}",
+                    selected = !all,
                     onClick = { onShowAllChange(false) },
                 )
                 PrismChip(
-                    label = "全部 ${snapshot.items.size}",
-                    selected = showAll,
+                    label = if (snapshot.homeworkNotSynced) "全部" else "全部 ${snapshot.items.size}",
+                    selected = all,
                     onClick = { onShowAllChange(true) },
                 )
             }
@@ -775,23 +899,21 @@ internal fun HomeworkReadyContent(
                 )
             }
         } else {
-            homeworkGroups(visible).forEach { group ->
+            groups.forEach { group ->
                 item(key = "group-${group.key}") {
                     PrismSection(
                         title = group.title,
-                        modifier = homeworkAnimateItem(Modifier, motion),
+                        modifier = if (anchor == null) homeworkAnimateItem(Modifier, motion) else Modifier,
                     ) {
                         PrismGroupedList(
                             modifier = Modifier
                                 .prismEdge(prismShape(PrismShapeRole.GroupOuter))
-                                .animateContentSize(motion.defaultSpatial()),
+                                .then(resize),
                         ) {
                             group.items.forEach { item ->
                                 val expanded = expandedKey == item.key
                                 Column(
-                                    modifier = Modifier.animateContentSize(
-                                        motion.defaultSpatial(),
-                                    ),
+                                    modifier = if (expanded && anchor != null) anchor.rowModifier else resize,
                                 ) {
                                     HomeworkRow(
                                         item = item,
@@ -813,7 +935,7 @@ internal fun HomeworkReadyContent(
         }
         // 「未交」下始终保留通知区：没有未读也要给出“暂无未读通知”；
         // 「全部」下只在确有通知时出现，已读随全部列出，避免空页多一块死区。
-        if (!showAll || snapshot.notices.isNotEmpty()) {
+        if (!all || snapshot.notices.isNotEmpty()) {
             item(key = "notices") {
                 PrismSection(
                     title = if (unreadNotices.isEmpty()) {
@@ -821,11 +943,15 @@ internal fun HomeworkReadyContent(
                     } else {
                         "学习通通知 · ${unreadNotices.size} 条未读"
                     },
-                    modifier = homeworkAnimateItem(Modifier, motion),
+                    modifier = when {
+                        anchor == null -> homeworkAnimateItem(Modifier, motion)
+                        landing?.noticeSection == true && expandedKey == null -> anchor.rowModifier
+                        else -> Modifier
+                    },
                 ) {
                     if (visibleNotices.isEmpty()) {
                         Text(
-                            "暂无未读通知",
+                            if (snapshot.noticesSyncedAt == 0L) "通知尚未同步" else "暂无未读通知",
                             style = subheadlineStyle(),
                             color = PrismTextRole.Secondary.color(),
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -834,15 +960,13 @@ internal fun HomeworkReadyContent(
                         PrismGroupedList(
                             modifier = Modifier
                                 .prismEdge(prismShape(PrismShapeRole.GroupOuter))
-                                .animateContentSize(motion.defaultSpatial()),
+                                .then(resize),
                         ) {
                             renderedNotices.forEach { notice ->
                                 val noticeKey = "notice:${notice.noticeId}"
                                 val expanded = expandedKey == noticeKey
                                 Column(
-                                    modifier = Modifier.animateContentSize(
-                                        motion.defaultSpatial(),
-                                    ),
+                                    modifier = if (expanded && anchor != null) anchor.rowModifier else resize,
                                 ) {
                                     NoticeRow(
                                         notice = notice,
@@ -859,7 +983,7 @@ internal fun HomeworkReadyContent(
                             }
                         }
                         // 预览之外还有通知时给出带剩余数量的入口，标题统计和列表可见数量才对得上。
-                        if (!showAll && (hiddenNoticeCount > 0 || contentState.noticesExpanded.value)) {
+                        if (!all && (hiddenNoticeCount > 0 || noticesExpanded)) {
                             PrismTextButton(
                                 onClick = {
                                     contentState.noticesExpanded.value = !contentState.noticesExpanded.value
@@ -867,7 +991,7 @@ internal fun HomeworkReadyContent(
                                 modifier = Modifier.padding(horizontal = 8.dp),
                             ) {
                                 Text(
-                                    if (contentState.noticesExpanded.value) "收起"
+                                    if (noticesExpanded) "收起"
                                     else "展开全部（还有 $hiddenNoticeCount 条）",
                                 )
                             }
@@ -878,10 +1002,15 @@ internal fun HomeworkReadyContent(
         }
         item(key = "updated") {
             Text(
-                listOfNotNull(
-                    formatUpdatedAt(snapshot.syncedAt).takeIf { it.isNotBlank() },
-                    "${snapshot.courseCount} 门课程",
-                ).joinToString(" · "),
+                buildList {
+                    if (snapshot.homeworkSyncedAt == snapshot.noticesSyncedAt) {
+                        if (snapshot.syncedAt > 0L) add(formatUpdatedAt(snapshot.syncedAt))
+                    } else {
+                        if (snapshot.homeworkSyncedAt > 0L) add("作业 ${formatUpdatedAt(snapshot.homeworkSyncedAt)}")
+                        if (snapshot.noticesSyncedAt > 0L) add("通知 ${formatUpdatedAt(snapshot.noticesSyncedAt)}")
+                    }
+                    if (snapshot.homeworkSyncedAt > 0L) add("${snapshot.courseCount} 门课程")
+                }.joinToString(" · "),
                 style = footnoteStyle(),
                 color = PrismTextRole.Secondary.color(),
                 modifier = homeworkAnimateItem(Modifier, motion),
