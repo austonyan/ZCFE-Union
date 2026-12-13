@@ -28,6 +28,7 @@ import com.union.campus.domain.GradeBand
 import com.union.campus.domain.GradesData
 import com.union.campus.domain.JwNotice
 import com.union.campus.domain.RemainingCourse
+import com.union.campus.domain.SchoolCalendar
 import com.union.campus.domain.SectionTime
 import com.union.campus.domain.Semester
 import com.union.campus.domain.SemesterCalc
@@ -84,6 +85,11 @@ class JwRepository constructor(
     private val courseSearchQueries = CourseSearchQueries(
         search = client::searchTeachingClasses,
         expand = client::classesByTeachingClass,
+    )
+
+    private val schoolCalendarQueries = SchoolCalendarQueries(
+        store = store,
+        request = { semesterDm -> client.schoolCalendar(semesterDm) },
     )
 
     private val _sessionState = MutableStateFlow(SessionState.UNKNOWN)
@@ -270,6 +276,19 @@ class JwRepository constructor(
         SectionTime(9, "18:30", "19:15"),
         SectionTime(10, "19:25", "20:10"),
     )
+
+    // ---------------- 校历 ----------------
+
+    /** 某学期校历；缓存优先（与 grades/exams 同口径，无 TTL），forceRefresh 绕过缓存重拉。 */
+    suspend fun schoolCalendar(semesterDm: String, forceRefresh: Boolean = false): SchoolCalendar =
+        schoolCalendarQueries.schoolCalendar(
+            semesterDm.ifBlank { currentSemesterDm() },
+            forceRefresh,
+        )
+
+    /** 只读缓存：某学期校历快照（不打网络），供页面失败时保留上次内容。 */
+    fun cachedSchoolCalendar(semesterDm: String): SchoolCalendar? =
+        schoolCalendarQueries.cached(semesterDm)
 
     // ---------------- 课表 ----------------
 
@@ -765,6 +784,69 @@ private fun academicProgressCredits(raw: String): Double {
 }
 
 private val academicCreditPattern = Regex("\\d+(?:\\.\\d+)?")
+
+/** getxl 校历解析：探针形状为顶层单个对象（skksrq/skjsrq/jqksrq/jqjsrq/zcks/bz），无条目列表。 */
+internal fun parseSchoolCalendar(element: JsonElement, semesterDm: String, fetchedAt: Long = 0L): SchoolCalendar {
+    val obj = schoolCalendarObject(element)
+    return SchoolCalendar(
+        semesterDm = semesterDm,
+        classStartDate = academicProgressField(obj, "skksrq"),
+        classEndDate = academicProgressField(obj, "skjsrq"),
+        holidayStartDate = academicProgressField(obj, "jqksrq"),
+        holidayEndDate = academicProgressField(obj, "jqjsrq"),
+        totalWeeks = schoolCalendarWeeks(academicProgressField(obj, "zcks")),
+        note = academicProgressField(obj, "bz"),
+        fetchedAt = fetchedAt,
+    )
+}
+
+private val schoolCalendarKeys = listOf("skksrq", "skjsrq", "jqksrq", "jqjsrq", "zcks", "bz")
+
+/** 只认标量字段所在的单对象：顶层对象优先，其次 result 对象、resultSet 首行；其余归一为空对象。 */
+private fun schoolCalendarObject(element: JsonElement): JsonObject {
+    val root = element as? JsonObject
+        ?: return (element as? JsonArray)?.firstOrNull() as? JsonObject ?: JsonObject(emptyMap())
+    if (schoolCalendarKeys.any { root.containsKey(it) }) return root
+    (root["result"] as? JsonObject)?.let { return it }
+    return Parse.objects(root["resultSet"] as? JsonArray).firstOrNull() ?: root
+}
+
+/** zcks 容忍数字与数字字符串（含 "20.0"）；空白、null、不可解析与负数归一为 0。 */
+private fun schoolCalendarWeeks(raw: String): Int {
+    val text = raw.trim()
+    if (text.isEmpty()) return 0
+    text.toIntOrNull()?.let { return it.takeIf { weeks -> weeks >= 0 } ?: 0 }
+    val value = text.toDoubleOrNull() ?: return 0
+    if (!value.isFinite() || value < 0.0 || value != value.toInt().toDouble()) return 0
+    return value.toInt()
+}
+
+internal fun schoolCalendarCacheKey(semesterDm: String): String = "jw.calendar.$semesterDm"
+
+/**
+ * 校历只读路径：按学期分键缓存，缓存优先、forceRefresh 绕过（与 grades/exams 同口径）。
+ * semesterDm 以请求参数为准；缓存读回时校验 dm 一致，避免错学期快照串页。
+ */
+internal class SchoolCalendarQueries(
+    private val store: EntityCache,
+    private val request: suspend (String) -> JsonElement,
+) {
+    suspend fun schoolCalendar(semesterDm: String, forceRefresh: Boolean = false): SchoolCalendar {
+        if (semesterDm.isBlank()) throw AppError.Validation("请选择学期")
+        if (!forceRefresh) cached(semesterDm)?.let { return it }
+        val data = parseSchoolCalendar(
+            request(semesterDm), semesterDm, fetchedAt = System.currentTimeMillis(),
+        )
+        store.write(schoolCalendarCacheKey(semesterDm), SchoolCalendar.serializer(), data)
+        return data
+    }
+
+    fun cached(semesterDm: String): SchoolCalendar? {
+        if (semesterDm.isBlank()) return null
+        return store.read(schoolCalendarCacheKey(semesterDm), SchoolCalendar.serializer())?.data
+            ?.takeIf { it.semesterDm == semesterDm }
+    }
+}
 
 /**
  * 按课程查班的只读路径：复用 JwClient.h5Call 的编码通道与错误类型，不吞鉴权/网络/取消异常。

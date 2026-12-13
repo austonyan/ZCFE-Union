@@ -22,6 +22,27 @@ data class Semester(val dm: String, val name: String, val isCurrent: Boolean = f
 @Serializable
 data class SectionTime(val section: Int, val start: String, val end: String)
 
+/**
+ * 校历（getxl）：按学期 dm 返回单个对象。日期为空串、总周数为 0、备注为空串均表示该项未公布，
+ * 解析层已把 null/空白归一为空。
+ */
+@Serializable
+data class SchoolCalendar(
+    val semesterDm: String,
+    val classStartDate: String = "", // skksrq 上课开始日期
+    val classEndDate: String = "", // skjsrq 上课结束日期
+    val holidayStartDate: String = "", // jqksrq 假期开始日期
+    val holidayEndDate: String = "", // jqjsrq 假期结束日期
+    val totalWeeks: Int = 0, // zcks 总周数；数字或数字字符串均可解析，缺失/不可解析为 0
+    val note: String = "", // bz 备注
+    val fetchedAt: Long = 0L,
+) {
+    val isEmpty: Boolean
+        get() = classStartDate.isBlank() && classEndDate.isBlank() &&
+            holidayStartDate.isBlank() && holidayEndDate.isBlank() &&
+            totalWeeks <= 0 && note.isBlank()
+}
+
 /** 班级课表的行政班条目；code 必须使用接口 bjdm，不能从名称前缀推导。 */
 @Serializable
 data class ClassTimetableEntry(val code: String, val name: String, val gradeYear: String)

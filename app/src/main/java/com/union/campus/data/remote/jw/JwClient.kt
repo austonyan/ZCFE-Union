@@ -35,6 +35,8 @@ class JwClient(
 
     private val courseSearchRequests = CourseSearchRequests { action, params -> h5Call(action, params) }
 
+    private val schoolCalendarRequests = SchoolCalendarRequests { action, params -> h5Call(action, params) }
+
     /**
      * 与其它客户端共用连接池 / 线程池，只保留本模块超时。
      * cookieJar 必须显式传入：教务会话只存在本实例的 [UnionCookieJar] 里，
@@ -231,6 +233,10 @@ class JwClient(
     /** 教学班代码来自 getckkb.skbj，响应 resultSet 内的 bjdm 才是行政班代码。 */
     suspend fun classesByTeachingClass(semesterDm: String, teachingClassCode: String): JsonElement =
         courseSearchRequests.classesByTeachingClass(semesterDm, teachingClassCode)
+
+    /** 校历详情（getxl）：按学期单个对象返回，参数拆分见 [SchoolCalendarRequests]。 */
+    suspend fun schoolCalendar(semesterDm: String): JsonElement =
+        schoolCalendarRequests.schoolCalendar(semesterDm)
 
     /**
      * 统一 H5 调用：注入通用参数 → 拼接 qs → of_encrypt/getMd5_2 → POST /wap/{name}.action。
@@ -509,6 +515,23 @@ private val CAPTCHA_HINTS = listOf(
 )
 
 internal inline fun <T> Response.useBody(block: (Response) -> T): T = use(block)
+
+/** 与客户端共用的只读请求构造器；注入 H5 调用，匿名 fake 可以核实实际发送的参数。 */
+internal class SchoolCalendarRequests(
+    private val request: suspend (String, Map<String, String>) -> JsonElement,
+) {
+    suspend fun schoolCalendar(semesterDm: String): JsonElement {
+        if (semesterDm.isBlank()) throw AppError.Validation("请选择学期")
+        return request(
+            "getxl",
+            mapOf(
+                "xnxq" to semesterDm,
+                "xn" to semesterDm.take(4),
+                "xq" to semesterDm.drop(4),
+            ),
+        )
+    }
+}
 
 /** 与客户端共用的只读请求构造器；注入 H5 调用，匿名 fake 可以核实实际发送的参数。 */
 internal class CourseSearchRequests(

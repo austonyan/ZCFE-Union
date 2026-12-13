@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -123,7 +124,7 @@ private fun AffairRefreshColumn(
 @Composable
 fun AcademicAffairsScreen(
     onBack: () -> Unit,
-    onOpen: (String) -> Unit, // "record" / "progress" / "select" / "freeClassrooms" / "evaluation" / "notices"
+    onOpen: (String) -> Unit, // "record" / "progress" / "calendar" / "select" / "freeClassrooms" / "evaluation" / "notices"
     modifier: Modifier = Modifier,
 ) {
     UnionScreenScaffold(
@@ -133,12 +134,13 @@ fun AcademicAffairsScreen(
         val entries = listOf(
             "学籍档案" to ("姓名、院系、专业与学籍状态" to Icons.Rounded.Badge),
             "学业进展" to ("学分进度与未修课程" to Icons.AutoMirrored.Rounded.TrendingUp),
+            "校历" to ("学期起止与总周数" to Icons.Rounded.CalendarMonth),
             "选课" to ("可选课程预览" to Icons.Rounded.Event),
             "空闲教室" to ("按日期查询" to Icons.Rounded.MeetingRoom),
             "教学评价" to ("待评课程" to Icons.Rounded.RateReview),
             "教务通知" to ("新闻、公告、调课与停课" to Icons.Rounded.Campaign),
         )
-        val links = listOf("record", "progress", "select", "freeClassrooms", "evaluation", "notices")
+        val links = listOf("record", "progress", "calendar", "select", "freeClassrooms", "evaluation", "notices")
         Column(
             Modifier
                 .fillMaxSize()

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Grade
@@ -286,6 +287,12 @@ fun AcademicsScreen(
                     subtitle = "学分进度与未修课程",
                     leading = { IconBadge(Icons.AutoMirrored.Rounded.TrendingUp) },
                     onClick = { onOpen("progress") },
+                )
+                PrismRow(
+                    title = "校历",
+                    subtitle = "学期起止与总周数",
+                    leading = { IconBadge(Icons.Rounded.CalendarMonth) },
+                    onClick = { onOpen("calendar") },
                 )
                 PrismRow(
                     title = "教务通知",

@@ -24,7 +24,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 val LocalScreenTitle = staticCompositionLocalOf { "" }
 
 /**
- * 43 个屏幕的完整路由表。
+ * 44 个屏幕的完整路由表。
  * tab 图标两套：未选中用描边，选中用实心（P4 图标语言）。
  */
 enum class Screen(
@@ -56,6 +56,7 @@ enum class Screen(
     Grades("grades", "成绩"),
     GradeDetail("grade-detail", "成绩详情"),
     Progress("academic-progress", "学业进展"),
+    SchoolCalendar("school-calendar", "校历"),
     Exams("exams", "考试安排"),
     ExamDetail("exam-detail", "考试详情"),
     CourseSelect("course-select", "选课预览"),

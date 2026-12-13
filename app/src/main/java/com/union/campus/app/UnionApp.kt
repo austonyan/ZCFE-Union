@@ -74,6 +74,7 @@ import com.union.campus.ui.screens.onboarding.OnboardingCopy
 import com.union.campus.ui.screens.onboarding.WelcomeScreen
 import com.union.campus.ui.screens.study.AcademicAffairsScreen
 import com.union.campus.ui.screens.study.AcademicProgressScreen
+import com.union.campus.ui.screens.study.SchoolCalendarScreen
 import com.union.campus.ui.screens.study.AcademicsScreen
 import com.union.campus.ui.screens.study.ConfirmSelectionScreen
 import com.union.campus.ui.screens.study.CourseDetailScreen
@@ -376,6 +377,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                             "evaluation" -> navController.navigate(Screen.Evaluation.route)
                             "record" -> navController.navigate(Screen.StudentRecord.route)
                             "progress" -> navController.navigate(Screen.Progress.route)
+                            "calendar" -> navController.navigate(Screen.SchoolCalendar.route)
                             "notices" -> navController.navigate(Screen.Notices.route)
                             "homework" -> navController.navigate(Screen.Homework.route)
                             "affairs" -> navController.navigate(Screen.AcademicAffairs.route)
@@ -455,6 +457,12 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     onOpenCredentials = { openCredentials(navController, Screen.Progress.route) },
                 )
             }
+            pushRoute(Screen.SchoolCalendar.route, motion) {
+                SchoolCalendarScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenCredentials = { openCredentials(navController, Screen.SchoolCalendar.route) },
+                )
+            }
             pushRoute(Screen.Exams.route, motion) {
                 ExamsRoute(
                     onOpenExam = { e ->
@@ -517,6 +525,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                         when (link) {
                             "record" -> navController.navigate(Screen.StudentRecord.route)
                             "progress" -> navController.navigate(Screen.Progress.route)
+                            "calendar" -> navController.navigate(Screen.SchoolCalendar.route)
                             "select" -> navController.navigate(Screen.CourseSelect.route)
                             "evaluation" -> navController.navigate(Screen.Evaluation.route)
                             "notices" -> navController.navigate(Screen.Notices.route)
