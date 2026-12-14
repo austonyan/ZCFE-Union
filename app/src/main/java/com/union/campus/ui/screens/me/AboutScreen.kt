@@ -62,7 +62,8 @@ import com.union.campus.data.remote.update.UpdateChecker
 import com.union.campus.data.remote.update.normalizeVersion
 import com.union.campus.ui.common.ExternalLinks
 import com.union.campus.ui.common.UnionScreenScaffold
-import com.union.campus.ui.common.openExternalLink
+import com.union.campus.ui.common.ScrollablePageColumn
+import com.union.campus.ui.common.openExternalLinkOrError
 import com.union.campus.ui.prism.CardHeader
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
@@ -179,7 +180,7 @@ fun AboutScreen(
     }
 
     fun openUrl(url: String) {
-        if (!openExternalLink(url)) messenger.error("链接未打开，检查浏览器是否可用后请稍后重试")
+        openExternalLinkOrError(url, messenger, "链接未打开，检查浏览器是否可用后请稍后重试")
     }
 
     fun checkUpdate() {
@@ -342,13 +343,8 @@ fun AboutScreen(
         onBack = onBack,
         modifier = modifier,
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
+        ScrollablePageColumn(
+            padding = padding,
         ) {
             // 外圈 2.5dp 扫光描边：整块铺满旋转 sweep 渐变（四角也覆盖），
             // 再由内层纯色卡盖住中心，只露出这一圈。

@@ -12,10 +12,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.KSerializer
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.Clock
@@ -282,7 +279,7 @@ class ElectricCurrentRoomTest {
 
     private inner class Fixture(repoClock: Clock = clock) {
         val credentials = FakeCredentials(verified().copy(electricAccount = "fixture-A", electricSelectedRoom = "A"))
-        val cache = FakeCache()
+        val cache = MemoryEntityCache(now = { System.currentTimeMillis() })
         val settings = FakeSettings()
         val gateway = FakeGateway()
         val repo = ElectricRepository(gateway, cache, credentials, settings, repoClock)
@@ -290,17 +287,6 @@ class ElectricCurrentRoomTest {
     private class FakeCredentials(var value: CredentialStore.Credentials) : CredentialAccess {
         override fun load() = value
         override fun save(credentials: CredentialStore.Credentials) { value = credentials }
-    }
-    private class FakeCache : EntityCache {
-        val values = linkedMapOf<String, String>()
-        var reads = 0
-        override fun <T> read(key: String, serializer: KSerializer<T>): EntityStore.Entry<T>? {
-            reads++
-            return values[key]?.let { EntityStore.Entry(Json.decodeFromString(serializer, it), System.currentTimeMillis()) }
-        }
-        override fun <T> write(key: String, serializer: KSerializer<T>, data: T) { values[key] = Json.encodeToString(serializer, data) }
-        override fun remove(key: String) { values.remove(key) }
-        override fun removeByPrefix(prefix: String) { values.keys.removeAll { it.startsWith(prefix) } }
     }
     private class FakeSettings : ElectricRoomSettings {
         override val lastElectricRoom = MutableStateFlow("")
@@ -317,23 +303,22 @@ class ElectricCurrentRoomTest {
             calls += Call(cmd, extra.toMap())
             delay(context)
             return when (cmd) {
-                "getbindroom" -> obj(if (rooms.isEmpty()) """{"existflag":"0"}""" else
+                "getbindroom" -> jsonObjectOf(if (rooms.isEmpty()) """{"existflag":"0"}""" else
                     """{"existflag":"2","roomlist":[${rooms.joinToString(",") { """{"roomverify":"$it","roomfullname":"fixture $it"}""" }}]}""")
-                "h5_getstuindexpage" -> if (emptyBalance) obj("{}") else
-                    obj("""{"modlist":[{"odd":"${if (extra["roomverify"] == "A") "100" else "19.9"}","price":"0.56","todayuse":"2"}]}""")
+                "h5_getstuindexpage" -> if (emptyBalance) jsonObjectOf("{}") else
+                    jsonObjectOf("""{"modlist":[{"odd":"${if (extra["roomverify"] == "A") "100" else "19.9"}","price":"0.56","todayuse":"2"}]}""")
                 "gettimeusedetail" -> {
                     if (failPrediction) throw IOException("fake complete-day endpoint unavailable")
                     val start = LocalDate.parse(extra.getValue("startdate"))
                     val end = LocalDate.parse(extra.getValue("enddate"))
                     val list = generateSequence(start) { it.plusDays(1) }.takeWhile { it <= end }.joinToString(",") { """{"date":"$it","use":"2"}""" }
-                    obj("""{"dayuselist":[$list],"sumuse":"14"}""")
+                    jsonObjectOf("""{"dayuselist":[$list],"sumuse":"14"}""")
                 }
-                else -> obj("{}")
+                else -> jsonObjectOf("{}")
             }
         }
     }
     companion object {
-        private fun obj(raw: String) = Json.parseToJsonElement(raw).jsonObject
         private fun verified(account: String = "fixture-A", generation: String = "generation-A") = CredentialStore.Credentials(
             jwStudentNo = account, electricAccount = account, electricGeneration = generation,
         )

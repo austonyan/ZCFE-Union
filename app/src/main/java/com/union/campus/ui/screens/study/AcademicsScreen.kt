@@ -25,7 +25,6 @@ import androidx.compose.material.icons.rounded.Grade
 import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -343,15 +342,7 @@ fun AcademicsScreen(
                             PrismRow(
                                 title = notice.title,
                                 subtitle = "${TimeText.normalize(notice.date)} · ${notice.source}",
-                                leading = {
-                                    IconBadge(
-                                        when (notice.kind) {
-                                            "change" -> Icons.Rounded.SwapHoriz
-                                            "news" -> Icons.Rounded.Campaign
-                                            else -> Icons.AutoMirrored.Rounded.Assignment
-                                        },
-                                    )
-                                },
+                                leading = { IconBadge(noticeKindIcon(notice.kind)) },
                                 onClick = { onOpenNotice(notice) },
                             )
                         }

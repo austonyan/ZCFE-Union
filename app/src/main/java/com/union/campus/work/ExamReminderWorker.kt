@@ -4,9 +4,6 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.union.campus.core.TimeText
 import com.union.campus.data.store.EntityCache
@@ -43,16 +40,20 @@ class ExamReminderWorker(context: Context, params: WorkerParameters) : Coroutine
 
     companion object {
         fun schedule(context: Context) {
-            val wm = WorkManager.getInstance(context)
-            wm.enqueueUniquePeriodicWork(
+            enqueuePeriodic<ExamReminderWorker>(
+                context,
                 "union_exam_reminder",
                 ExistingPeriodicWorkPolicy.KEEP,
-                PeriodicWorkRequestBuilder<ExamReminderWorker>(30, TimeUnit.MINUTES).build(),
+                30,
+                TimeUnit.MINUTES,
             )
             // 周期任务首次执行要等满一个周期；App 启动时立即补投一轮（期刊去重，多跑无害），
             // 避免安装/更新后首次打开已在 24 小时窗口内却等不到下一轮。与上课提醒的 kick 同模式。
-            val kick = OneTimeWorkRequestBuilder<ExamReminderWorker>().build()
-            wm.enqueueUniqueWork("union_exam_reminder_kick", ExistingWorkPolicy.REPLACE, kick)
+            enqueueOnce<ExamReminderWorker>(
+                context,
+                "union_exam_reminder_kick",
+                ExistingWorkPolicy.REPLACE,
+            )
         }
     }
 }

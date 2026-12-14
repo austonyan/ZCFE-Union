@@ -5,10 +5,9 @@ import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.union.campus.work.enqueueOnce
+import com.union.campus.work.enqueuePeriodic
 import java.util.concurrent.TimeUnit
 
 /**
@@ -38,14 +37,20 @@ class UnionWidgetRefreshWorker(context: Context, params: WorkerParameters) :
 
         /** 兜底周期 + 启动即刷一次（应用进程被拉起时保证小组件尽快对上缓存）。 */
         fun schedule(context: Context) {
-            val wm = WorkManager.getInstance(context)
-            val periodic = PeriodicWorkRequestBuilder<UnionWidgetRefreshWorker>(30, TimeUnit.MINUTES)
-                .build()
             // UPDATE：调整周期时对已存在的排期也生效（对齐 ClassReminderWorker 的做法）。
-            wm.enqueueUniquePeriodicWork(PERIODIC_NAME, ExistingPeriodicWorkPolicy.UPDATE, periodic)
+            enqueuePeriodic<UnionWidgetRefreshWorker>(
+                context,
+                PERIODIC_NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                30,
+                TimeUnit.MINUTES,
+            )
 
-            val kick = OneTimeWorkRequestBuilder<UnionWidgetRefreshWorker>().build()
-            wm.enqueueUniqueWork("$ONE_SHOT_NAME.kick", ExistingWorkPolicy.REPLACE, kick)
+            enqueueOnce<UnionWidgetRefreshWorker>(
+                context,
+                "$ONE_SHOT_NAME.kick",
+                ExistingWorkPolicy.REPLACE,
+            )
         }
 
         /**
@@ -53,12 +58,7 @@ class UnionWidgetRefreshWorker(context: Context, params: WorkerParameters) :
          * 用 REPLACE 去重：今天页刷新 + 学习通 Worker + 低电费 Worker 挤在一起时只跑一轮。
          */
         fun requestRefresh(context: Context) {
-            val request = OneTimeWorkRequestBuilder<UnionWidgetRefreshWorker>().build()
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                ONE_SHOT_NAME,
-                ExistingWorkPolicy.REPLACE,
-                request,
-            )
+            enqueueOnce<UnionWidgetRefreshWorker>(context, ONE_SHOT_NAME, ExistingWorkPolicy.REPLACE)
         }
     }
 }

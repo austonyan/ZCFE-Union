@@ -1,7 +1,6 @@
 package com.union.campus.ui.screens.me
 
 import com.union.campus.data.remote.electric.electricSetupDescription
-import com.union.campus.data.remote.electric.hasConfirmedElectricRoom
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -15,14 +14,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Bolt
@@ -55,6 +51,7 @@ import com.union.campus.core.maskedAccountOrNull
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.UnionScreenScaffold
+import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
@@ -183,12 +180,7 @@ fun CredentialsCenterScreen(
         )
     }
 
-    val bound = mapOf(
-        AccountPlatform.Jw to cred.jwStudentNo.isNotBlank(),
-        AccountPlatform.Xxt to cred.xxtAccount.isNotBlank(),
-        AccountPlatform.Shower to cred.showerToken.isNotBlank(),
-        AccountPlatform.Electric to cred.hasConfirmedElectricRoom(),
-    )
+    val bound = cred.boundPlatforms()
 
     // 补绑/首次绑定成功后：如果提醒开着却还没拿到系统通知权限，自动申请一次。
     // 未走过引导（跳过绑定）的用户原本永远拿不到 Android 13+ 的通知授权，
@@ -218,13 +210,8 @@ fun CredentialsCenterScreen(
         onBack = onBack,
         modifier = modifier,
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
+        ScrollablePageColumn(
+            padding = padding,
         ) {
             Text(
                 "四个平台分别登录，凭证仅在本机加密保存。",

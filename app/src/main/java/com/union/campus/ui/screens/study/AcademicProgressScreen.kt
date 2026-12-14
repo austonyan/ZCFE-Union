@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -46,6 +45,7 @@ import com.union.campus.domain.AcademicProgressCalc
 import com.union.campus.domain.AcademicProgressCategory
 import com.union.campus.domain.AcademicProgressData
 import com.union.campus.domain.RemainingCourse
+import com.union.campus.domain.formatCredits
 import com.union.campus.domain.TrainingCourse
 import com.union.campus.ui.common.GoLoginButton
 import com.union.campus.ui.common.UiFailure
@@ -64,15 +64,12 @@ import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismScreenState
 import com.union.campus.ui.prism.PrismScreenStateContent
 import com.union.campus.ui.prism.PrismSection
-import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.SectionFooter
 import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.metricSmallStyle
-import com.union.campus.ui.prism.prismRecordGroup
-import com.union.campus.ui.prism.prismRecordItems
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import java.util.Locale
@@ -486,37 +483,30 @@ private fun AcademicTrainingPlanSection(
         }
     }
     if (termGroups.isNotEmpty()) {
-        PrismSnapSheet(visible = sheetOpen, onDismiss = { sheetOpen = false }, paneTitle = "选择学期") {
-            LazyColumn(
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = PrismSpace.Page, vertical = 8.dp)
-                    .prismRecordGroup(count = termGroups.size, selectable = true),
-            ) {
-                prismRecordItems(
-                    items = termGroups,
-                    leading = Icons.Rounded.Event,
-                    title = { it.title },
-                    detail = { group ->
-                        val earned = earnedCourseNames
-                        if (earned == null) {
-                            ""
-                        } else {
-                            // 分子分母同口径（仅 !isPractice）：实践环节不计入分母，否则比例永不达标。
-                            val done = AcademicProgressCalc.earnedTrainingCourseCount(group.courses, earned)
-                            val total = AcademicProgressCalc.theoryCourseCount(group.courses)
-                            if (earnedNamesComplete == true) "已修 $done/$total" else "已修 $done/$total+"
-                        }
-                    },
-                    selected = { it.title == selectedGroup?.title },
-                    key = { it.title },
-                    onItemClick = { group ->
-                        selectedTermTitle = group.title
-                        sheetOpen = false
-                    },
-                )
-            }
-        }
+        SemesterPickerSheet(
+            visible = sheetOpen,
+            onDismiss = { sheetOpen = false },
+            items = termGroups,
+            leading = Icons.Rounded.Event,
+            title = { it.title },
+            detail = { group ->
+                val earned = earnedCourseNames
+                if (earned == null) {
+                    ""
+                } else {
+                    // 分子分母同口径（仅 !isPractice）：实践环节不计入分母，否则比例永不达标。
+                    val done = AcademicProgressCalc.earnedTrainingCourseCount(group.courses, earned)
+                    val total = AcademicProgressCalc.theoryCourseCount(group.courses)
+                    if (earnedNamesComplete == true) "已修 $done/$total" else "已修 $done/$total+"
+                }
+            },
+            selected = { it.title == selectedGroup?.title },
+            key = { it.title },
+            onItemClick = { group ->
+                selectedTermTitle = group.title
+                sheetOpen = false
+            },
+        )
     }
 }
 
@@ -525,7 +515,7 @@ private fun AcademicTrainingCourseRow(course: TrainingCourse, earnedCourseNames:
     AcademicCourseRow(
         title = course.name.ifBlank { course.code.ifBlank { "未命名课程" } },
         subtitle = buildList {
-            add("${progressCredits(course.credits).removeSuffix(".0")} 学分")
+            add("${formatCredits(course.credits)} 学分")
             add(course.category.ifBlank { "未分类" })
         }.joinToString(" · "),
         suggestedTermRaw = course.suggestedTermRaw,
@@ -537,7 +527,7 @@ private fun AcademicTrainingCourseRow(course: TrainingCourse, earnedCourseNames:
 @Composable
 private fun ProgressCreditMetric(label: String, credits: Double, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(progressCredits(credits), style = metricSmallStyle())
+        Text(formatCredits(credits), style = metricSmallStyle())
         Text(label, style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -554,9 +544,9 @@ private fun AcademicCategoryRow(category: AcademicProgressCategory) {
     ) {
         Text(name, style = bodyStyle())
         Text(
-            "当前应修 ${progressCredits(currentRequired)} · " +
-                "已获 ${progressCredits(category.obtainedCredits)} · " +
-                "未获 ${progressCredits(category.notObtainedCredits)} 学分",
+            "当前应修 ${formatCredits(currentRequired)} · " +
+                "已获 ${formatCredits(category.obtainedCredits)} · " +
+                "未获 ${formatCredits(category.notObtainedCredits)} 学分",
             style = subheadlineStyle(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -593,8 +583,8 @@ private fun AcademicCreditRail(
     )
     Box(
         Modifier.clearAndSetSemantics {
-            contentDescription = "$label，已获 ${progressCredits(obtainedCredits)} 学分，" +
-                "未获 ${progressCredits(notObtainedCredits)} 学分"
+            contentDescription = "$label，已获 ${formatCredits(obtainedCredits)} 学分，" +
+                "未获 ${formatCredits(notObtainedCredits)} 学分"
             progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
         },
     ) {
@@ -617,7 +607,7 @@ private fun AcademicCreditRail(
 private fun AcademicRemainingCourseRow(course: RemainingCourse, category: String, overdue: Boolean) {
     AcademicCourseRow(
         title = course.name.ifBlank { course.code.ifBlank { "未命名课程" } },
-        subtitle = "${progressCredits(course.credits)} 学分 · $category",
+        subtitle = "${formatCredits(course.credits)} 学分 · $category",
         suggestedTermRaw = course.suggestedTermRaw,
         overdue = overdue,
     )
@@ -690,7 +680,5 @@ private fun AcademicCourseRow(
         }
     }
 }
-
-private fun progressCredits(value: Double): String = String.format(Locale.ROOT, "%.1f", value).removeSuffix(".0")
 
 private fun obtainedRate(fraction: Float): String = String.format(Locale.ROOT, "%.1f%%", fraction * 100f)

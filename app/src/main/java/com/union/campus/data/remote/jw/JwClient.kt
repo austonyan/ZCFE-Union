@@ -1,11 +1,13 @@
 package com.union.campus.data.remote.jw
 
 import com.union.campus.core.AppError
+import com.union.campus.core.AppJson
 import com.union.campus.core.crypto.JwCrypto
 import com.union.campus.data.remote.HttpBase
+import com.union.campus.data.remote.executeText
+import com.union.campus.data.remote.executeTextString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -18,7 +20,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 /**
  * 教务系统客户端：CAS 统一认证 + 喜鹊儿 H5 JSON API。
@@ -30,7 +31,7 @@ class JwClient(
     val authUrl = "https://authserver.zzife.edu.cn/authserver"
     val jwUrl = "https://jw.zzife.edu.cn"
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = AppJson.instance
 
     private val courseSearchRequests = CourseSearchRequests { action, params -> h5Call(action, params) }
 
@@ -41,13 +42,13 @@ class JwClient(
      * cookieJar 必须显式传入：教务会话只存在本实例的 [UnionCookieJar] 里，
      * 基础 client 不带任何 cookie 存储。
      */
-    private val client: OkHttpClient = HttpBase.derivedBuilder()
-        .cookieJar(cookieJar)
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(20, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    private val client: OkHttpClient = HttpBase.derivedClient(
+        connectSec = 20,
+        readSec = 30,
+        writeSec = 20,
+        cookieJar = cookieJar,
+        followRedirects = true,
+    )
 
     var studentNo: String = ""
 
@@ -67,7 +68,7 @@ class JwClient(
             .header("User-Agent", UA)
             .get()
             .build()
-        client.newCall(req).execute().use { resp ->
+        client.executeText(req, networkError = { it }) { resp ->
             val body = resp.body.string()
             if (!resp.isSuccessful || body.isEmpty()) throw AppError.Network("登录页响应异常 HTTP ${resp.code}")
             val salt = Regex("id=\"pwdEncryptSalt\"\\s+value=\"([^\"]+)\"").find(body)?.groupValues?.get(1)
@@ -104,7 +105,7 @@ class JwClient(
                 .header("Accept", "application/json, text/plain, */*")
                 .get()
                 .build()
-            client.newCall(req).execute().use { it.body.string() }
+            client.executeTextString(req)
         }.getOrDefault("")
         val isNeed = parseCheckNeedCaptcha(jsonBody)
         if (isNeed != null) return@withContext isNeed
@@ -117,7 +118,7 @@ class JwClient(
             .build()
         val legacyBody = runCatching {
             val req = Request.Builder().url(legacyUrl).header("User-Agent", UA).get().build()
-            client.newCall(req).execute().use { it.body.string() }
+            client.executeTextString(req)
         }.getOrDefault("")
         parseLegacyNeedCaptcha(legacyBody)
     }
@@ -133,7 +134,7 @@ class JwClient(
             .header("Referer", "$authUrl/login")
             .get()
             .build()
-        client.newCall(req).execute().use { resp ->
+        client.executeText(req, networkError = { it }) { resp ->
             if (!resp.isSuccessful) throw AppError.Network("验证码获取失败 HTTP ${resp.code}")
             resp.body.bytes()
         }
@@ -183,7 +184,7 @@ class JwClient(
             .header("Referer", postUrl)
             .post(form)
             .build()
-        client.newCall(req).execute().use { resp ->
+        client.executeText(req, networkError = { it }) { resp ->
             if (!resp.isSuccessful) {
                 val snippet = runCatching { resp.body.string().take(120) }.getOrNull().orEmpty()
                 throw AppError.Upstream("登录请求失败 HTTP ${resp.code}${if (snippet.isBlank()) "" else "：$snippet"}")
@@ -219,7 +220,7 @@ class JwClient(
                 .header("User-Agent", UA)
                 .get()
                 .build()
-            client.newCall(req).execute().body.string().contains("KINGOSOFT") == true
+            client.executeText(req) { it.body.string().contains("KINGOSOFT") == true }
         }.getOrDefault(false)
     }
 
@@ -277,13 +278,9 @@ class JwClient(
                 .header("Referer", "$jwUrl/h5/index.html")
                 .post(form)
                 .build()
-            val body = try {
-                (if (allowRetry) client else singleAttemptClient).newCall(req).execute().use { resp ->
-                    if (!allowRetry && !resp.isSuccessful) throw java.io.IOException("HTTP ${resp.code}")
-                    resp.body.string()
-                }
-            } catch (e: Exception) {
-                throw AppError.Network(e.message)
+            val body = (if (allowRetry) client else singleAttemptClient).executeText(req) { resp ->
+                if (!allowRetry && !resp.isSuccessful) throw java.io.IOException("HTTP ${resp.code}")
+                resp.body.string()
             }
             detectSessionInvalid(body)
             parseResponse(action, body)

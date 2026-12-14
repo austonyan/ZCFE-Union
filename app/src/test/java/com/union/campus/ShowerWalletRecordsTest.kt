@@ -21,13 +21,9 @@ import org.junit.Test
 
 /** 合成的 data.data。apidoc.md 第 133、139 行只有请求，响应借用 native-api.md §9.3、9.4 的钱包与消费字段。 */
 class ShowerWalletRecordsTest {
-    private fun fixture(name: String) = Json.parseToJsonElement(
-        requireNotNull(javaClass.getResource("/fixtures/shower_${name}_synthetic.json")).readText(),
-    )
-
     @Test
     fun balanceLogKeepsOriginalAmountsTypesAndOnlyTheNamedList() {
-        val page = parseShowerBalanceLogPage(fixture("balance_log"))
+        val page = parseShowerBalanceLogPage(fixtureJson("/fixtures/shower_balance_log_synthetic.json"))
         assertEquals(false, page.isLast)
         assertEquals(
             listOf(
@@ -44,7 +40,7 @@ class ShowerWalletRecordsTest {
         val requests = mutableListOf<Int>()
         pager.loadNext { page ->
             requests += page
-            parseShowerBalanceLogPage(fixture("balance_log"))
+            parseShowerBalanceLogPage(fixtureJson("/fixtures/shower_balance_log_synthetic.json"))
         }
         val loaded = pager.state
         pager.loadNext { page ->
@@ -117,7 +113,7 @@ class ShowerWalletRecordsTest {
 
     @Test
     fun detailUsesWalletFormattingAndPreservesUnknownStatusCodes() {
-        val detail = requireNotNull(parseShowerOrderDetail(fixture("order_detail")))
+        val detail = requireNotNull(parseShowerOrderDetail(fixtureJson("/fixtures/shower_order_detail_synthetic.json")))
         assertEquals("1.20", detail.cashAmount)
         assertEquals(
             mapOf(

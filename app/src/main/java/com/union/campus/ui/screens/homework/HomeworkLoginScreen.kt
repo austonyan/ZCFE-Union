@@ -1,23 +1,14 @@
 package com.union.campus.ui.screens.homework
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,13 +33,14 @@ import com.union.campus.core.logDebugDetail
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.UnionScreenScaffold
+import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.rememberDiscardInputGuard
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismIconButton
+import com.union.campus.ui.prism.PasswordVisibilityTrailingIcon
 import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismSpace
@@ -60,6 +52,7 @@ import com.union.campus.ui.prism.color
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.withAlpha
+import com.union.campus.ui.screens.onboarding.OnboardingCopy
 import com.union.campus.ui.screens.onboarding.OnboardingError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -116,7 +109,7 @@ fun HomeworkLoginScreen(
     fun submit() {
         if (loading) return
         val name = account.trim()
-        // 字段级校验：错误同时挂到输入框（isError/supportingText）与读屏语义上。
+        // 字段级校验：错误同时挂到输入框（isError/errorText）与读屏语义上。
         accountError = if (name.isBlank()) "请输入学习通手机号或学号" else null
         passwordError = if (password.isBlank()) "请输入学习通密码" else null
         formError = null
@@ -155,20 +148,15 @@ fun HomeworkLoginScreen(
         onBack = guardedBack,
         modifier = modifier,
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
+        ScrollablePageColumn(
+            padding = padding,
+            ime = true,
         ) {
             if (showProgress) {
                 PrismProgressRail(
                     step = 3,
                     total = 5,
-                    labels = listOf("欢迎", "教务", "学习通", "洗浴", "电费"),
+                    labels = OnboardingCopy.StepLabels,
                 )
             }
             HomeworkIntroCard(
@@ -199,11 +187,13 @@ fun HomeworkLoginScreen(
                 modifier = Modifier.focusRequester(accountFocus),
                 contentType = ContentType.Username,
                 leadingIcon = Icons.Outlined.Person,
-                supportingText = accountError,
+                errorText = accountError,
                 isError = accountError != null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                 enabled = !loading,
             )
+            // 错误统一走 errorText（与教务/洗浴登录页一致）；密码框前导 Lock 图标各屏原样保留
+            // （本屏 Outlined、教务/洗浴 Rounded），这里只统一尾部显隐按钮，visualTransformation 仍留调用点。
             PrismTextField(
                 value = password,
                 onValueChange = { password = it; passwordError = null; formError = null },
@@ -211,16 +201,15 @@ fun HomeworkLoginScreen(
                 modifier = Modifier.focusRequester(passwordFocus),
                 contentType = ContentType.Password,
                 leadingIcon = Icons.Outlined.Lock,
-                supportingText = passwordError,
+                errorText = passwordError,
                 isError = passwordError != null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 visualTransformation = if (passwordVisible) VisualTransformation.None
                 else PasswordVisualTransformation(),
                 trailingIcon = {
-                    PrismIconButton(
-                        icon = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                        contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
-                        onClick = { passwordVisible = !passwordVisible },
+                    PasswordVisibilityTrailingIcon(
+                        visible = passwordVisible,
+                        onToggle = { passwordVisible = !passwordVisible },
                     )
                 },
                 enabled = !loading,

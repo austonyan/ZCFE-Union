@@ -2,22 +2,16 @@ package com.union.campus.ui.screens.me
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,19 +24,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import com.union.campus.ui.common.ExpandChevron
 import com.union.campus.ui.common.ExternalLinks
 import com.union.campus.ui.common.UnionScreenScaffold
-import com.union.campus.ui.common.openExternalLink
+import com.union.campus.ui.common.ScrollablePageColumn
+import com.union.campus.ui.common.openExternalLinkOrError
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismIconButton
-import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
@@ -277,13 +269,8 @@ fun HelpScreen(
         onBack = onBack,
         modifier = modifier,
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
+        ScrollablePageColumn(
+            padding = padding,
         ) {
             // 例外登记（P15/D10）：搜索框与计数行配对紧贴，保留 2dp。
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -379,9 +366,11 @@ fun HelpScreen(
                         subtitle = "在 GitHub Issues 反馈，附上版本号与复现步骤",
                         leading = { IconBadge(Icons.AutoMirrored.Outlined.Chat) },
                         onClick = {
-                            openExternalLink(ExternalLinks.Feedback, onFailure = {
-                                messenger.error("无法打开反馈页面")
-                            })
+                            openExternalLinkOrError(
+                                ExternalLinks.Feedback,
+                                messenger,
+                                "无法打开反馈页面",
+                            )
                         },
                     )
                 }
@@ -402,28 +391,16 @@ private fun HelpQaRow(
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
-    val motion = rememberPrismMotion()
-    val arrowAngle by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = motion.defaultSpatial(),
-        label = "help-qa-arrow",
-    )
     PrismRow(
         title = qa.question,
         onClick = onToggle,
         titleMaxLines = Int.MAX_VALUE,
         trailing = {
-            Icon(
-                imageVector = Icons.Outlined.ExpandMore,
-                contentDescription = null,
+            ExpandChevron(
+                expanded = expanded,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .size(PrismIconSize.Chevron)
-                    .rotate(arrowAngle),
+                icon = Icons.Outlined.ExpandMore,
             )
-        },
-        modifier = Modifier.semantics {
-            stateDescription = if (expanded) "已展开" else "已收起"
         },
     )
 }

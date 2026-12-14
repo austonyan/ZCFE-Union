@@ -6,12 +6,9 @@ import com.union.campus.data.remote.jw.SchoolCalendarRequests
 import com.union.campus.data.repo.SchoolCalendarQueries
 import com.union.campus.data.repo.parseSchoolCalendar
 import com.union.campus.data.repo.schoolCalendarCacheKey
-import com.union.campus.data.store.EntityCache
-import com.union.campus.data.store.EntityStore
 import com.union.campus.domain.SchoolCalendar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import org.junit.Assert.assertEquals
@@ -26,7 +23,7 @@ import org.junit.Test
 class SchoolCalendarRepositoryTest {
     @Test
     fun mapsConfirmedTopLevelFieldsFromProbeShape() {
-        val calendar = parseSchoolCalendar(fixture("school_calendar.json"), "20260", fetchedAt = 42L)
+        val calendar = parseSchoolCalendar(fixtureJson("/fixtures/school_calendar.json"), "20260", fetchedAt = 42L)
 
         assertEquals(
             SchoolCalendar(
@@ -48,7 +45,7 @@ class SchoolCalendarRepositoryTest {
 
     @Test
     fun normalizesNullBlankMissingAndNestedValuesToEmptyFields() {
-        val raw = json(
+        val raw = jsonElement(
             """
             {"skksrq":null,"skjsrq":" ","jqksrq":"null","jqjsrq":{"nested":"UNUSED"},"zcks":null,"bz":["UNUSED"]}
             """,
@@ -58,13 +55,13 @@ class SchoolCalendarRepositoryTest {
         assertEquals(SchoolCalendar(semesterDm = "20261", fetchedAt = 7L), calendar)
         assertTrue(calendar.isEmpty)
         listOf("{}", "null", "[]").forEach {
-            assertTrue(parseSchoolCalendar(json(it), "20261").isEmpty)
+            assertTrue(parseSchoolCalendar(jsonElement(it), "20261").isEmpty)
         }
         // 顶层键优先于包裹层；无顶层键时才回落到 result 对象。
-        val wrapped = json("""{"result":{"skksrq":"2026-09-01","zcks":"18"}}""")
+        val wrapped = jsonElement("""{"result":{"skksrq":"2026-09-01","zcks":"18"}}""")
         assertEquals("2026-09-01", parseSchoolCalendar(wrapped, "20260").classStartDate)
         assertEquals(18, parseSchoolCalendar(wrapped, "20260").totalWeeks)
-        val topLevelWins = json("""{"skksrq":"2026-09-01","result":{"skksrq":"UNUSED_DATE","zcks":99}}""")
+        val topLevelWins = jsonElement("""{"skksrq":"2026-09-01","result":{"skksrq":"UNUSED_DATE","zcks":99}}""")
         val parsed = parseSchoolCalendar(topLevelWins, "20260")
         assertEquals("2026-09-01", parsed.classStartDate)
         assertEquals(0, parsed.totalWeeks)
@@ -84,7 +81,7 @@ class SchoolCalendarRepositoryTest {
             assertEquals(
                 "zcks=$raw",
                 expected,
-                parseSchoolCalendar(json("""{"zcks":$raw}"""), "20260").totalWeeks,
+                parseSchoolCalendar(jsonElement("""{"zcks":$raw}"""), "20260").totalWeeks,
             )
         }
         val invalid = listOf("null", "\"\"", "\"abc\"", "\"20.5\"", "-3", "true", "\"20周\"")
@@ -92,7 +89,7 @@ class SchoolCalendarRepositoryTest {
             assertEquals(
                 "zcks=$raw",
                 0,
-                parseSchoolCalendar(json("""{"zcks":$raw}"""), "20260").totalWeeks,
+                parseSchoolCalendar(jsonElement("""{"zcks":$raw}"""), "20260").totalWeeks,
             )
         }
     }
@@ -197,8 +194,8 @@ class SchoolCalendarRepositoryTest {
 
     private class Fixture {
         val calls = mutableListOf<Call>()
-        val cache = MemoryCache()
-        var response: JsonElement = fixture("school_calendar.json")
+        val cache = MemoryEntityCache(now = { 1L })
+        var response: JsonElement = fixtureJson("/fixtures/school_calendar.json")
         var failure: Exception? = null
         val requests = SchoolCalendarRequests { action, params ->
             calls += Call(action, params)
@@ -211,27 +208,4 @@ class SchoolCalendarRepositoryTest {
         )
     }
 
-    private class MemoryCache : EntityCache {
-        val values = linkedMapOf<String, String>()
-        val readKeys = mutableListOf<String>()
-
-        override fun <T> read(key: String, serializer: KSerializer<T>): EntityStore.Entry<T>? {
-            readKeys += key
-            return values[key]?.let { EntityStore.Entry(Json.decodeFromString(serializer, it), 1L) }
-        }
-
-        override fun <T> write(key: String, serializer: KSerializer<T>, data: T) {
-            values[key] = Json.encodeToString(serializer, data)
-        }
-
-        override fun remove(key: String) { values.remove(key) }
-        override fun removeByPrefix(prefix: String) { values.keys.removeAll { it.startsWith(prefix) } }
-    }
-
-    private companion object {
-        fun json(raw: String): JsonElement = Json.parseToJsonElement(raw.trimIndent())
-        fun fixture(name: String): JsonElement = requireNotNull(
-            SchoolCalendarRepositoryTest::class.java.getResourceAsStream("/fixtures/$name"),
-        ).bufferedReader().use { json(it.readText()) }
-    }
 }

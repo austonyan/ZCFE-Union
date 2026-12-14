@@ -1,16 +1,11 @@
 package com.union.campus.ui.screens.life
 
-import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
@@ -42,6 +37,7 @@ import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ShowerDevice
 import com.union.campus.domain.ShowerReservation
 import kotlinx.coroutines.flow.first
+import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.common.launchUi
@@ -54,7 +50,6 @@ import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismRefreshButton
-import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.footnoteStyle
@@ -91,7 +86,6 @@ fun DeviceDetailScreen(
     val shower = ServiceLocator.showerRepository
     val settings = ServiceLocator.settings
     val messenger = LocalPrismMessenger.current
-    val motion = rememberPrismMotion()
     var reserveConfirm by remember { mutableStateOf(false) }
     // 初次预约提交防重：提交前同步置位，整段请求 finally 释放。
     var reserving by remember { mutableStateOf(false) }
@@ -296,10 +290,7 @@ fun DeviceDetailScreen(
             onDismiss = { reserveConfirm = false },
         )
     }
-    if (result != null) {
-        PrismAlertDialog(title = "洗浴操作结果", body = result ?: "", confirmText = "关闭", dismissText = null,
-            onConfirm = { result = null }, onDismiss = { result = null })
-    }
+    LifeResultDialog(title = "洗浴操作结果", message = result, onDismiss = { result = null })
 
     // 预约存在时整页切换为全屏锁定页：与洗浴中页共用同一骨架，系统返回也只提示。
     // 启动走 startLockedReservation()，以预约数据定位设备，而不是详情页当前的 device。
@@ -339,15 +330,8 @@ fun DeviceDetailScreen(
             onRefresh = { refreshDeviceStatus() },
             modifier = Modifier.padding(padding),
         ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                // 预约卡/提示条出现或消失时整页高度平滑让位，避免下方内容被硬顶一下。
-                .animateContentSize(motion.defaultSpatial())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
-        ) {
+        // 预约卡/提示条出现或消失时整页高度平滑让位，避免下方内容被硬顶一下。
+        ScrollablePageColumn(padding = PaddingValues(0.dp), animateSize = true) {
             val (deviceContainer, deviceOnContainer, deviceIcon) = deviceStatusColors(deviceState.state, reservedHere)
             PrismCard(
                 modifier = Modifier.fillMaxWidth(),

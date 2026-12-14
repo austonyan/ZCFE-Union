@@ -4,12 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -58,6 +52,7 @@ import com.union.campus.ui.prism.LocalPrismDark
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismMotion
+import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.prismTextFaint
@@ -209,14 +204,7 @@ fun ElectricBarChart(
                                 if (bar.value > 0.0) {
                                     AnimatedContent(
                                         targetState = electricChartValue(bar.value, valueSuffix, valueFormat),
-                                        transitionSpec = {
-                                            if (motion.enabled) {
-                                                (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
-                                                    .using(SizeTransform { _, _ -> motion.defaultSpatial() })
-                                            } else {
-                                                (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                                            }
-                                        },
+                                        transitionSpec = { PrismSpec.fadeContentTransform(motion) },
                                         modifier = Modifier.fillMaxWidth(),
                                         label = "electric-bar-value",
                                     ) { text ->

@@ -9,11 +9,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.outlined.Bolt
@@ -45,6 +42,7 @@ import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.LowElectricMode
 import com.union.campus.domain.LowElectricSettings
 import com.union.campus.ui.common.UnionScreenScaffold
+import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
@@ -224,13 +222,8 @@ fun RemindersCenterScreen(
         onBack = onBack,
         modifier = modifier,
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
+        ScrollablePageColumn(
+            padding = padding,
         ) {
             AnimatedVisibility(
                 visible = blockedContent != null,

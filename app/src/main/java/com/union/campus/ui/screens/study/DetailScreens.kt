@@ -1,19 +1,15 @@
 package com.union.campus.ui.screens.study
 
 import android.content.Intent
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Event
@@ -51,6 +47,7 @@ import com.union.campus.domain.gradeBandOf
 import com.union.campus.domain.isCancelled
 import com.union.campus.domain.parseExamTimeRange
 import com.union.campus.ui.common.GoLoginButton
+import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiFailure
 import com.union.campus.ui.common.UiFailureBanner
@@ -75,7 +72,6 @@ import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismCourseContainer
 import com.union.campus.ui.prism.prismCourseOnContainer
-import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.delay
 
@@ -95,16 +91,7 @@ fun CourseDetailScreen(
         modifier = modifier,
     ) { padding ->
         val messenger = LocalPrismMessenger.current
-        val motion = rememberPrismMotion()
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .animateContentSize(motion.defaultSpatial())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
-        ) {
+        ScrollablePageColumn(padding = padding, animateSize = true) {
             PrismCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = prismCourseContainer(cell.name),
@@ -261,6 +248,33 @@ private fun addExamToCalendar(exam: Exam): ExamCalendarResult {
     }
 }
 
+/**
+ * 详情页 Hero 卡（成绩详情/考试列表/考试详情/选课确认共用）：主容器色标题 + 副行说明。
+ * 课程详情按课名取色、带图标与周次行，不走此卡。
+ */
+@Composable
+internal fun DetailHeroCard(title: String, subtitle: String) {
+    PrismCard(
+        modifier = Modifier.fillMaxWidth(),
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        corner = PrismShapeRole.Hero,
+        contentPadding = PaddingValues(PrismSpace.CardHero),
+    ) {
+        Text(title, style = pageTitleStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            subtitle,
+            style = subheadlineStyle(),
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+    }
+}
+
+/** 考试 Hero 副行：归一化时间、地点与可选座位号，考试列表与详情共用。 */
+private fun examHeroSubtitle(exam: Exam): String =
+    "${TimeText.normalize(exam.time)}\n${exam.location}" +
+        (if (exam.seatNo.isNotBlank()) " · 座位号 ${exam.seatNo}" else "")
+
 // ---------------- 成绩详情 ----------------
 
 /** 成绩详情：单门成绩与绩点解释。 */
@@ -271,34 +285,15 @@ fun GradeDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val motion = rememberPrismMotion()
     UnionScreenScaffold(
         onBack = onBack,
         modifier = modifier,
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .animateContentSize(motion.defaultSpatial())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
-        ) {
-            PrismCard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                corner = PrismShapeRole.Hero,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(PrismSpace.CardHero),
-            ) {
-                Text(grade.courseName, style = pageTitleStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "${grade.score} · ${grade.gpa.ifBlank { "—" }} 绩点 · ${grade.credits.ifBlank { "—" }} 学分",
-                    style = subheadlineStyle(),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
+        ScrollablePageColumn(padding = padding, animateSize = true) {
+            DetailHeroCard(
+                title = grade.courseName,
+                subtitle = "${grade.score} · ${grade.gpa.ifBlank { "—" }} 绩点 · ${grade.credits.ifBlank { "—" }} 学分",
+            )
 
             PrismSection(title = "成绩详情") {
                 PrismGroupedList {
@@ -353,13 +348,7 @@ fun ExamsScreen(
             onRefresh = onRetry,
             modifier = Modifier.padding(padding),
         ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
-        ) {
+        ScrollablePageColumn(padding = PaddingValues(0.dp)) {
             val groups = rememberExamGroups(exams)
             val conflict = remember(exams) { findExamConflict(exams) }
             if (conflict != null) {
@@ -413,21 +402,7 @@ fun ExamsScreen(
                         )
                     }
                     currentExams.nearest?.exam?.let { first ->
-                        PrismCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            corner = PrismShapeRole.Hero,
-                            contentPadding = PaddingValues(PrismSpace.CardHero),
-                        ) {
-                            Text(first.courseName, style = pageTitleStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "${TimeText.normalize(first.time)}\n${first.location}" +
-                                    (if (first.seatNo.isNotBlank()) " · 座位号 ${first.seatNo}" else ""),
-                                style = subheadlineStyle(),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
+                        DetailHeroCard(title = first.courseName, subtitle = examHeroSubtitle(first))
                     }
                     // 无法确认结束的场次放在备考列表末尾供查阅，不参与最近考试的选择。
                     ExamSection("备考中", currentExams.preparingRows, onOpenExam)
@@ -505,24 +480,8 @@ fun ExamDetailScreen(
         onBack = onBack,
         modifier = modifier,
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
-        ) {
-            PrismCard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                corner = PrismShapeRole.Hero,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(PrismSpace.CardHero),
-            ) {
-                Text(exam.courseName, style = pageTitleStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Spacer(Modifier.height(4.dp))
-                Text("${TimeText.normalize(exam.time)}\n${exam.location}" + (if (exam.seatNo.isNotBlank()) " · 座位号 ${exam.seatNo}" else ""), style = subheadlineStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
+        ScrollablePageColumn(padding = padding) {
+            DetailHeroCard(title = exam.courseName, subtitle = examHeroSubtitle(exam))
             PrismSection(title = "考试信息") {
                 PrismGroupedList {
                     PrismRow(title = "考试地点", subtitle = exam.location, leading = { IconBadge(Icons.Rounded.Info) })

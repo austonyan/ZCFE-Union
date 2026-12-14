@@ -7,21 +7,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.Login
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Schedule
@@ -55,12 +49,14 @@ import com.union.campus.core.logDebugDetail
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.ExternalLinks
 import com.union.campus.ui.common.UnionScreenScaffold
-import com.union.campus.ui.common.openExternalLink
+import com.union.campus.ui.common.ScrollablePageColumn
+import com.union.campus.ui.common.openExternalLinkOrError
 import com.union.campus.ui.common.rememberDiscardInputGuard
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismButton
+import com.union.campus.ui.prism.PasswordVisibilityTrailingIcon
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismProgressRail
@@ -224,14 +220,10 @@ fun LoginAcademicScreen(
             )
         },
     ) { padding ->
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(padding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
+        ScrollablePageColumn(
+            padding = padding,
+            modifier = modifier,
+            ime = true,
         ) {
             if (showProgress) {
                 PrismProgressRail(
@@ -294,11 +286,12 @@ fun LoginAcademicScreen(
                     } else {
                         PasswordVisualTransformation()
                     },
+                    // 尾部显隐按钮统一走 PasswordVisibilityTrailingIcon；前导 Lock 图标（本屏 Rounded）
+                    // 与 visualTransformation 仍留调用点，只换尾部。
                     trailingIcon = {
-                        PrismIconButton(
-                            icon = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
-                            onClick = { passwordVisible = !passwordVisible },
+                        PasswordVisibilityTrailingIcon(
+                            visible = passwordVisible,
+                            onToggle = { passwordVisible = !passwordVisible },
                         )
                     },
                     keyboardOptions = KeyboardOptions(
@@ -417,9 +410,11 @@ fun LoginAcademicScreen(
                 }
                 PrismTextButton(
                     onClick = {
-                        openExternalLink(ExternalLinks.RetrievePassword, onFailure = {
-                            messenger.error("找回密码页面未打开，可重试")
-                        })
+                        openExternalLinkOrError(
+                            ExternalLinks.RetrievePassword,
+                            messenger,
+                            "找回密码页面未打开，可重试",
+                        )
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {

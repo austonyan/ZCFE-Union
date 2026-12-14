@@ -3,8 +3,6 @@ package com.union.campus.work
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.union.campus.data.repo.ElectricRepository
 import com.union.campus.data.store.CacheTtl
@@ -61,13 +59,13 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
             target.set(Calendar.MINUTE, 0)
             if (target.before(now)) target.add(Calendar.DAY_OF_YEAR, 1)
             val delay = target.timeInMillis - now.timeInMillis
-            val request = PeriodicWorkRequestBuilder<ReminderWorker>(1, TimeUnit.DAYS)
-                .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-                .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            enqueuePeriodic<ReminderWorker>(
+                context,
                 "union_daily_reminders",
                 ExistingPeriodicWorkPolicy.KEEP,
-                request,
+                1,
+                TimeUnit.DAYS,
+                initialDelayMillis = delay,
             )
         }
     }

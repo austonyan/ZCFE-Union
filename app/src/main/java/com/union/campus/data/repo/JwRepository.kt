@@ -3,7 +3,7 @@ package com.union.campus.data.repo
 import com.union.campus.core.AccountCheck
 import com.union.campus.core.AccountCheckState
 import com.union.campus.core.AppError
-import com.union.campus.core.toAccountCheck
+import com.union.campus.core.runAccountCheck
 import com.union.campus.data.remote.jw.JwClient
 import com.union.campus.data.store.CacheTtl
 import com.union.campus.data.store.CredentialStore
@@ -166,16 +166,9 @@ class JwRepository constructor(
     }
 
     /** 会话体检：区分未绑定、登录失效与网络/上游异常。 */
-    suspend fun checkAccount(): AccountCheck {
-        if (!isBound()) return AccountCheck(AccountCheckState.UNBOUND)
-        return try {
-            semesterList(forceRefresh = true)
-            AccountCheck(AccountCheckState.OK)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            e.toAccountCheck()
-        }
+    suspend fun checkAccount(): AccountCheck = runAccountCheck(bound = isBound()) {
+        semesterList(forceRefresh = true)
+        AccountCheck(AccountCheckState.OK)
     }
 
     /** 会话保活/探测：getxnxq_xl。 */

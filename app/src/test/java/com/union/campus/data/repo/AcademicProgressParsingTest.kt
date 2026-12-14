@@ -1,6 +1,7 @@
 package com.union.campus.data.repo
 
 import com.union.campus.domain.AcademicProgressCalc
+import com.union.campus.fixtureJson
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
@@ -10,13 +11,9 @@ import org.junit.Test
 
 /** 当前修读统计与培养方案分开；真实分组匿名小样本和合成异常值分别注明来源。 */
 class AcademicProgressParsingTest {
-    private fun fixture(name: String) = Json.parseToJsonElement(
-        requireNotNull(javaClass.getResource("/academic_progress/$name.json")).readText(),
-    )
-
     @Test
     fun parsesDocumentedResultObjectAndPreservesCreditsAndFetchTime() {
-        val data = parseAcademicProgressData(fixture("xqjs_documented_anonymous"), 42L)
+        val data = parseAcademicProgressData(fixtureJson("/academic_progress/xqjs_documented_anonymous.json"), 42L)
         assertEquals("2024", data.gradeYearRaw)
         assertEquals("示例专业", data.majorRaw)
         assertEquals(42L, data.fetchedAt)
@@ -31,7 +28,7 @@ class AcademicProgressParsingTest {
 
     @Test
     fun probePreservesDynamicFourthCategoryAndEmptyCreditStrings() {
-        val data = parseAcademicProgressData(fixture("xqjs_probe_anonymous"))
+        val data = parseAcademicProgressData(fixtureJson("/academic_progress/xqjs_probe_anonymous.json"))
         assertEquals(listOf("必修", "限选", "任选", "环节"), data.categories.map { it.name })
         assertEquals(0.0, data.categories[2].currentRequiredCredits, 0.0)
         assertEquals(4.0, data.categories[2].obtainedCredits, 0.0)
@@ -44,7 +41,7 @@ class AcademicProgressParsingTest {
 
     @Test
     fun syntheticCurrentNotObtainedDetailsPreserveRawFieldsWithoutInventingGraduationRequirements() {
-        val data = parseAcademicProgressData(fixture("xqjs_synthetic_incomplete"))
+        val data = parseAcademicProgressData(fixtureJson("/academic_progress/xqjs_synthetic_incomplete.json"))
         assertEquals(listOf("专业必修", "环节", "拓展"), data.categories.map { it.name })
         val category = data.categories.first()
         assertEquals("36", category.courseCountRaw)
@@ -103,7 +100,7 @@ class AcademicProgressParsingTest {
 
     @Test
     fun missingUserIdEmptyResponseIsAnEmptyPlanNotEvidenceThatTheSchoolHasNoPlan() {
-        assertTrue(parseTrainingPlanCourses(fixture("pyfa_missing_user_id_empty")).isEmpty())
+        assertTrue(parseTrainingPlanCourses(fixtureJson("/academic_progress/pyfa_missing_user_id_empty.json")).isEmpty())
         listOf("null", "[]", "{}", "{\"resultSet\":[]}", "{\"resultSet\":null}").forEach {
             assertTrue(it, parseTrainingPlanCourses(Json.parseToJsonElement(it)).isEmpty())
         }
@@ -111,7 +108,7 @@ class AcademicProgressParsingTest {
 
     @Test
     fun officialGroupedPlanInheritsParentTermAndReadsPracticeNamesAndCategories() {
-        val courses = parseTrainingPlanCourses(fixture("pyfa_grouped_anonymous"))
+        val courses = parseTrainingPlanCourses(fixtureJson("/academic_progress/pyfa_grouped_anonymous.json"))
         assertEquals(4, courses.size)
         assertTrue(courses.all { it.code.isEmpty() })
         assertEquals("示例理论必修甲", courses[0].name)
@@ -133,7 +130,7 @@ class AcademicProgressParsingTest {
 
     @Test
     fun groupedPlanUsesParentRelativeTermIgnoresUnconfirmedCodesAndSkipsMalformedRows() {
-        val courses = parseTrainingPlanCourses(fixture("pyfa_synthetic_edge_cases"))
+        val courses = parseTrainingPlanCourses(fixtureJson("/academic_progress/pyfa_synthetic_edge_cases.json"))
         assertEquals(6, courses.size)
         assertTrue(courses.all { it.code.isEmpty() })
         assertEquals("合成相对必修", courses[0].name)

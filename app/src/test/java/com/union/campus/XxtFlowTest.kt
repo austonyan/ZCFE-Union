@@ -7,14 +7,10 @@ import com.union.campus.data.remote.xxt.XxtEndpoints
 import com.union.campus.data.repo.XxtRepository
 import com.union.campus.data.store.CredentialAccess
 import com.union.campus.data.store.CredentialStore
-import com.union.campus.data.store.EntityCache
-import com.union.campus.data.store.EntityStore
 import com.union.campus.domain.XxtHomeworkSnapshot
 import com.union.campus.domain.XxtReminderSettings
 import com.union.campus.work.runXxtReminders
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.KSerializer
-import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,7 +33,7 @@ class XxtFlowTest {
     private val responses = ConcurrentHashMap<String, Pair<Int, String>>()
     private val requests = CopyOnWriteArrayList<String>()
     private var settings = XxtReminderSettings(enabled = true, homework = true, notices = true)
-    private val cache = MemoryCache()
+    private val cache = MemoryEntityCache(now = { System.currentTimeMillis() })
     private val credentials = object : CredentialAccess {
         var value = CredentialStore.Credentials(xxtAccount = "fixture", xxtCookies = "JSESSIONID=fixture")
         override fun load() = value
@@ -311,19 +307,6 @@ class XxtFlowTest {
         assertTrue(poll(repo).isEmpty())
         notices("outside", "new")
         assertEquals(listOf("new|notice"), poll(repo))
-    }
-
-    private class MemoryCache : EntityCache {
-        val values = mutableMapOf<String, String>()
-        override fun <T> read(key: String, serializer: KSerializer<T>): EntityStore.Entry<T>? =
-            values[key]?.let { EntityStore.Entry(Json.decodeFromString(serializer, it), System.currentTimeMillis()) }
-
-        override fun <T> write(key: String, serializer: KSerializer<T>, data: T) {
-            values[key] = Json.encodeToString(serializer, data)
-        }
-
-        override fun remove(key: String) { values.remove(key) }
-        override fun removeByPrefix(prefix: String) { values.keys.removeAll { it.startsWith(prefix) } }
     }
 
     /** 极简 HTTP/1.1 服务：顺序处理、每请求一连接、固定 Set-Cookie。 */

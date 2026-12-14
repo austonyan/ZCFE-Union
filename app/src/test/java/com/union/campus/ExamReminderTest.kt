@@ -1,14 +1,10 @@
 package com.union.campus
 
-import com.union.campus.data.store.EntityCache
-import com.union.campus.data.store.EntityStore
 import com.union.campus.domain.Exam
 import com.union.campus.domain.ExamsData
 import com.union.campus.work.ExamReminder
 import com.union.campus.work.dueExamReminders
 import com.union.campus.work.runExamReminders
-import kotlinx.serialization.KSerializer
-import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -23,7 +19,7 @@ class ExamReminderTest {
     private val start = day.atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     private val hour = TimeUnit.HOURS.toMillis(1)
     private val exam = Exam("ks-1", "软件工程", "2026-12-15 09:00-11:00", "J1-101", "05")
-    private val cache = MemoryCache()
+    private val cache = MemoryEntityCache(now = { 1L })
 
     private fun save(vararg exams: Exam) {
         cache.write("jw.exams.$term", ExamsData.serializer(), ExamsData(term, exams.toList(), 1L))
@@ -135,16 +131,4 @@ class ExamReminderTest {
         )
     }
 
-    private class MemoryCache : EntityCache {
-        private val values = mutableMapOf<String, String>()
-        override fun <T> read(key: String, serializer: KSerializer<T>): EntityStore.Entry<T>? =
-            values[key]?.let { EntityStore.Entry(Json.decodeFromString(serializer, it), 1L) }
-
-        override fun <T> write(key: String, serializer: KSerializer<T>, data: T) {
-            values[key] = Json.encodeToString(serializer, data)
-        }
-
-        override fun remove(key: String) { values.remove(key) }
-        override fun removeByPrefix(prefix: String) { values.keys.removeAll { it.startsWith(prefix) } }
-    }
 }

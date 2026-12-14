@@ -28,7 +28,7 @@ import org.junit.Test
 class CourseSearchRepositoryTest {
     @Test
     fun mapsConfirmedTeachingClassFieldsAndTreatsHbrsAsCombinedStudentCount() {
-        val entries = parseCourseSearchEntries(fixture("course_search_teaching_classes.json"))
+        val entries = parseCourseSearchEntries(fixtureJson("/fixtures/course_search_teaching_classes.json"))
 
         assertEquals(10, entries.size)
         assertEquals(
@@ -56,7 +56,7 @@ class CourseSearchRepositoryTest {
 
     @Test
     fun keepsTeachingClassRowsEvenWhenCourseOrTeacherMatchesAndDoesNotInventDeduplicationRules() {
-        val raw = json("""
+        val raw = jsonElement("""
             {"resultSet":[
               {"skbj":"TEACHING_A","kcmc":"示例课程甲","ls":"示例教师甲","jc":"周一第1-2节"},
               {"skbj":"TEACHING_B","kcmc":"示例课程甲","ls":"示例教师甲","jc":"周二第3-4节"},
@@ -71,7 +71,7 @@ class CourseSearchRepositoryTest {
 
     @Test
     fun skipsMissingTeachingClassCodesAndNeverConvertsNestedObjectsIntoDisplayStrings() {
-        val raw = json("""
+        val raw = jsonElement("""
             {"resultSet":[
               {"skbj":" TEACHING_A ","kcmc":null,"ls":{"yhdm":"UNUSED_NESTED_ID"},"skbjmc":[],"hbrs":0},
               {"skbj":"TEACHING_B","kcmc":" 示例课程乙 ","teacher":"不接受猜测别名"},
@@ -92,11 +92,11 @@ class CourseSearchRepositoryTest {
     @Test
     fun doesNotReadMetadataArraysAsSearchResultsOrAdministrativeClasses() {
         listOf(
-            fixture("course_search_empty_page.json"),
-            json("{}"),
-            json("null"),
-            json("""{"metadata":[{"skbj":"UNUSED_TEACHING","bjdm":"UNUSED_ADMIN","bjmc":"无关班级"}]}"""),
-            json("""{"resultSet":{},"other":[{"skbj":"UNUSED_TEACHING","bjdm":"UNUSED_ADMIN","bjmc":"无关班级"}]}"""),
+            fixtureJson("/fixtures/course_search_empty_page.json"),
+            jsonElement("{}"),
+            jsonElement("null"),
+            jsonElement("""{"metadata":[{"skbj":"UNUSED_TEACHING","bjdm":"UNUSED_ADMIN","bjmc":"无关班级"}]}"""),
+            jsonElement("""{"resultSet":{},"other":[{"skbj":"UNUSED_TEACHING","bjdm":"UNUSED_ADMIN","bjmc":"无关班级"}]}"""),
         ).forEach { raw ->
             assertTrue(parseCourseSearchEntries(raw).isEmpty())
             assertTrue(parseAdministrativeClassEntries(raw).isEmpty())
@@ -183,9 +183,9 @@ class CourseSearchRepositoryTest {
         val f = Fixture()
         f.responseFor = { call ->
             when (call.params["page"]) {
-                "1" -> fixture("course_search_teaching_classes.json")
-                "2" -> json("""{"resultSet":[{"skbj":"TEACHING_NEXT","kcmc":"示例课程甲","page":"2"}]}""")
-                else -> fixture("course_search_empty_page.json")
+                "1" -> fixtureJson("/fixtures/course_search_teaching_classes.json")
+                "2" -> jsonElement("""{"resultSet":[{"skbj":"TEACHING_NEXT","kcmc":"示例课程甲","page":"2"}]}""")
+                else -> fixtureJson("/fixtures/course_search_empty_page.json")
             }
         }
 
@@ -206,7 +206,7 @@ class CourseSearchRepositoryTest {
     fun expandsUsingSearchSkbjAndSemesterTermUnderXqMThenReturnsEveryAdministrativeClass() = runBlocking {
         val f = Fixture()
         val searchEntry = f.queries.searchTeachingClasses("20261", "示例课程甲").first()
-        f.response = fixture("course_search_administrative_classes.json")
+        f.response = fixtureJson("/fixtures/course_search_administrative_classes.json")
 
         val classes = f.queries.classesByTeachingClass("20261", searchEntry.teachingClassCode)
 
@@ -228,7 +228,7 @@ class CourseSearchRepositoryTest {
 
     @Test
     fun administrativeClassParserDeduplicatesCodesAndSkipsIncompleteRows() {
-        val raw = json("""
+        val raw = jsonElement("""
             {"resultSet":[
               {"bjdm":" ADMIN_A ","bjmc":" 示例甲班 "},
               {"bjdm":"ADMIN_A","bjmc":"重复班级"},
@@ -246,11 +246,11 @@ class CourseSearchRepositoryTest {
 
     @Test
     fun stripsPersonalAndUnrelatedFieldsFromBothModelsRatherThanKeepingRawResponses() {
-        val searchRaw = json("""
+        val searchRaw = jsonElement("""
             {"resultSet":[{"skbj":"TEACHING_A","kcmc":"示例课程甲","ls":"示例教师甲",
               "jsdm":"UNUSED_TEACHER_ID","yhdm":"UNUSED_PERSON_ID","fdyxm":"UNUSED_PERSON_NAME","page":"8"}]}
         """)
-        val classRaw = json("""
+        val classRaw = jsonElement("""
             {"resultSet":[{"bjdm":"ADMIN_A","bjmc":"示例行政甲班","yhdm":"UNUSED_PERSON_ID",
               "fdygh":"UNUSED_PERSON_CODE","fdyxm":"UNUSED_PERSON_NAME","fdydh":"UNUSED_CONTACT"}]}
         """)
@@ -290,22 +290,25 @@ class CourseSearchRepositoryTest {
         val f = Fixture()
 
         f.queries.searchTeachingClasses("20260", "示例课程甲")
-        f.response = fixture("course_search_empty_page.json")
+        f.response = fixtureJson("/fixtures/course_search_empty_page.json")
         assertTrue(f.queries.searchTeachingClasses("20260", "示例课程甲").isEmpty())
-        f.response = fixture("course_search_administrative_classes.json")
+        f.response = fixtureJson("/fixtures/course_search_administrative_classes.json")
         assertEquals(2, f.queries.classesByTeachingClass("20260", "TEACHING_A").size)
-        f.response = fixture("course_search_empty_page.json")
+        f.response = fixtureJson("/fixtures/course_search_empty_page.json")
         assertTrue(f.queries.classesByTeachingClass("20260", "TEACHING_A").isEmpty())
         assertEquals(listOf("getckkb", "getckkb", "gethbbj", "gethbbj"), f.calls.map { it.action })
 
         listOf(CourseSearchQueries::class.java, CourseSearchRequests::class.java).forEach { type ->
             assertTrue(type.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
                 .all { it.type.name.startsWith("kotlin.jvm.functions.Function") })
-            val bytecode = requireNotNull(type.getResourceAsStream("${type.simpleName}.class"))
-                .use { String(it.readBytes(), Charsets.ISO_8859_1) }
-            listOf("EntityCache", "EntityStore", "SettingsStore", "saveWeekStart", "setFirstWeekStart").forEach { forbidden ->
-                assertFalse(bytecode.contains(forbidden))
-            }
+            classBytesNotContain(
+                type,
+                "EntityCache",
+                "EntityStore",
+                "SettingsStore",
+                "saveWeekStart",
+                "setFirstWeekStart",
+            )
         }
     }
 
@@ -339,7 +342,7 @@ class CourseSearchRepositoryTest {
 
     private class Fixture {
         val calls = mutableListOf<Call>()
-        var response: JsonElement = fixture("course_search_teaching_classes.json")
+        var response: JsonElement = fixtureJson("/fixtures/course_search_teaching_classes.json")
         var responseFor: ((Call) -> JsonElement)? = null
         var failure: Exception? = null
         val requests = CourseSearchRequests { action, params ->
@@ -355,11 +358,6 @@ class CourseSearchRepositoryTest {
     }
 
     private companion object {
-        fun json(raw: String): JsonElement = Json.parseToJsonElement(raw.trimIndent())
-        fun fixture(name: String): JsonElement = requireNotNull(
-            CourseSearchRepositoryTest::class.java.getResourceAsStream("/fixtures/$name"),
-        ).bufferedReader().use { json(it.readText()) }
-
         fun roundTrip(entries: List<CourseSearchEntry>): List<CourseSearchEntry> {
             val serializer = ListSerializer(CourseSearchEntry.serializer())
             return Json.decodeFromString(serializer, Json.encodeToString(serializer, entries))

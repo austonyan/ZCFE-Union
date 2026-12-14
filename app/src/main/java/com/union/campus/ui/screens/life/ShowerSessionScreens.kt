@@ -218,16 +218,7 @@ fun ShowerSessionScreen(
             onDismiss = { endConfirm = false },
         )
     }
-    if (result != null) {
-        PrismAlertDialog(
-            title = "结束结果",
-            body = result ?: "",
-            confirmText = "关闭",
-            dismissText = null,
-            onConfirm = { result = null },
-            onDismiss = { result = null },
-        )
-    }
+    LifeResultDialog(title = "结束结果", message = result, onDismiss = { result = null })
 
     val elapsedText = String.format(Locale.ROOT, "%02d:%02d", elapsedSec / 60, elapsedSec % 60)
 

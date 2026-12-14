@@ -23,6 +23,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -473,5 +474,53 @@ fun PrismCheckMark(
         contentDescription = if (checked) "已选择" else null,
         tint = MaterialTheme.colorScheme.primary.withAlpha(alpha),
         modifier = modifier.size(20.dp).scale(scale),
+    )
+}
+
+/**
+ * 单选选项行：[PrismRow] 外观 + 按压/焦点环 + selectable 单选语义。
+ * 选中尾部对勾、未选尾部 ChevronRight，尾部图标对读屏隐藏（选中态已由单选语义播报）；
+ * 调用方在外层列表补 Modifier.selectableGroup()。点击先触发统一 select 触觉，再回调 [onClick]。
+ */
+@Composable
+fun SelectableOptionRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val haptics = rememberPrismHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    PrismRow(
+        title = title,
+        subtitle = subtitle,
+        modifier = modifier
+            .prismPressScale(interaction, target = PrismPressScale.CardRow)
+            .prismFocusRing(interaction, prismShape(PrismShapeRole.GroupInner))
+            .selectable(
+                selected = selected,
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.RadioButton,
+                onClick = {
+                    haptics.select()
+                    onClick()
+                },
+            ),
+        trailing = if (selected) {
+            {
+                PrismCheckMark(checked = true, modifier = Modifier.clearAndSetSemantics {})
+            }
+        } else {
+            {
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(PrismIconSize.Chevron),
+                )
+            }
+        },
     )
 }

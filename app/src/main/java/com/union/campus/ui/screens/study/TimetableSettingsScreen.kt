@@ -1,29 +1,19 @@
 package com.union.campus.ui.screens.study
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material3.MaterialTheme
@@ -54,16 +44,15 @@ import com.union.campus.domain.TimetableScheduleConfig
 import com.union.campus.ui.common.GoLoginButton
 import com.union.campus.ui.common.UiFailure
 import com.union.campus.ui.common.UiFailureBanner
+import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.TimetableSchedulePicker
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismRecordEntry
 import com.union.campus.ui.prism.PrismRow
-import com.union.campus.ui.prism.PrismSnapSheet
-import com.union.campus.ui.prism.prismRecordGroup
-import com.union.campus.ui.prism.prismRecordItems
 import com.union.campus.ui.prism.PrismSkeleton
+import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
@@ -178,26 +167,12 @@ fun TimetableSettingsScreen(
         onBack = onBack,
         modifier = modifier,
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
-        ) {
+        ScrollablePageColumn(padding = padding) {
             PrismSection(title = "学期") {
             AnimatedContent(
                 targetState = semesterCardContent,
                 contentKey = { it::class },
-                transitionSpec = {
-                    if (motion.enabled) {
-                        (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
-                            .using(SizeTransform { _, _ -> motion.defaultSpatial() })
-                    } else {
-                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                    }
-                },
+                transitionSpec = { PrismSpec.fadeContentTransform(motion) },
                 label = "semester-list-state",
             ) { content ->
                 when (content) {
@@ -341,42 +316,31 @@ fun TimetableSettingsScreen(
                 )
             }
         }
-        PrismSnapSheet(
+        SemesterPickerSheet(
             visible = semesterSheetOpen,
             onDismiss = { semesterSheetOpen = false },
-            paneTitle = "选择学期",
-        ) {
-            LazyColumn(
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = PrismSpace.Page, vertical = 8.dp)
-                    .prismRecordGroup(count = semesterEntries.size, selectable = true),
-            ) {
-                item(key = "current-semester-label") {
-                    Text(
-                        text = currentSemesterLabel,
-                        style = footnoteStyle(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            items = semesterEntries,
+            leading = Icons.Rounded.Event,
+            title = { it.title },
+            detail = { it.detail },
+            selected = { it.selected },
+            key = { it.key.orEmpty() },
+            // 学期单选即时生效：写入后关闭面板，不再提供确认钮。
+            onItemClick = { entry ->
+                val target = entry.key.orEmpty()
+                if (savedSemesterDm != target) {
+                    launchUi { settings.setTimetableSemesterDm(target) }
                 }
-                prismRecordItems(
-                    items = semesterEntries,
-                    leading = Icons.Rounded.Event,
-                    title = { it.title },
-                    detail = { it.detail },
-                    selected = { it.selected },
-                    key = { it.key.orEmpty() },
-                    // 学期单选即时生效：写入后关闭面板，不再提供确认钮。
-                    onItemClick = { entry ->
-                        val target = entry.key.orEmpty()
-                        if (savedSemesterDm != target) {
-                            launchUi { settings.setTimetableSemesterDm(target) }
-                        }
-                        semesterSheetOpen = false
-                    },
+                semesterSheetOpen = false
+            },
+            header = {
+                Text(
+                    text = currentSemesterLabel,
+                    style = footnoteStyle(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-        }
+            },
+        )
     }
 }
 

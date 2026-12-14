@@ -3,6 +3,7 @@ package com.union.campus.data.repo
 import com.union.campus.core.AccountCheck
 import com.union.campus.core.AccountCheckState
 import com.union.campus.core.AppError
+import com.union.campus.core.runAccountCheck
 import com.union.campus.core.toAccountCheck
 import com.union.campus.data.remote.electric.ElectricBindResult
 import com.union.campus.data.remote.electric.ElectricBindSnapshot
@@ -100,22 +101,19 @@ class ElectricRepository constructor(
     }
 
     /** 强制只读回源；getbindroom 无鉴权，成功只说明接口可达，不证明服务端核验了本人。 */
-    suspend fun checkAccount(): AccountCheck {
-        if (currentContext() == null) return AccountCheck(
-            AccountCheckState.UNBOUND, "未绑定电费", identityVerified = false,
+    suspend fun checkAccount(): AccountCheck = runAccountCheck(
+        bound = currentContext() != null,
+        unboundResult = {
+            AccountCheck(AccountCheckState.UNBOUND, "未绑定电费", identityVerified = false)
+        },
+        onError = { it.toAccountCheck().copy(identityVerified = false, serviceReachable = false) },
+    ) {
+        val list = rooms(forceRefresh = true)
+        AccountCheck(
+            if (list.isEmpty()) AccountCheckState.UNBOUND else AccountCheckState.OK,
+            if (list.isEmpty()) "尚无绑定房间" else "已有绑定房间",
+            identityVerified = false, serviceReachable = true, hasBoundRooms = list.isNotEmpty(),
         )
-        return try {
-            val list = rooms(forceRefresh = true)
-            AccountCheck(
-                if (list.isEmpty()) AccountCheckState.UNBOUND else AccountCheckState.OK,
-                if (list.isEmpty()) "尚无绑定房间" else "已有绑定房间",
-                identityVerified = false, serviceReachable = true, hasBoundRooms = list.isNotEmpty(),
-            )
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            e.toAccountCheck().copy(identityVerified = false, serviceReachable = false)
-        }
     }
 
     suspend fun probe(): Boolean = checkAccount().isOk

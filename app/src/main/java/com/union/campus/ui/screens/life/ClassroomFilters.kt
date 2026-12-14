@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -39,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -48,11 +46,9 @@ import androidx.compose.ui.unit.dp
 import com.union.campus.domain.TeachingBuilding
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismButton
-import com.union.campus.ui.prism.PrismCheckMark
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismPressScale
-import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismShape
+import com.union.campus.ui.prism.SelectableOptionRow
 import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SurfaceLevel
@@ -60,7 +56,6 @@ import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
-import com.union.campus.ui.prism.prismFocusRing
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.prismPressScale
@@ -69,8 +64,6 @@ import com.union.campus.ui.prism.withAlpha
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismSection
-import com.union.campus.ui.prism.PrismShapeRole
-import com.union.campus.ui.prism.prismShape
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -461,37 +454,12 @@ private fun BuildingSelectRow(
     onClick: () -> Unit,
     subtitle: String? = null,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val haptics = rememberPrismHaptics()
-    PrismRow(
+    // 单选行外观/语义/触觉统一走 SelectableOptionRow（外层已补 selectableGroup，点选即生效并关面板仍由 onClick 承担）。
+    SelectableOptionRow(
         title = title,
         subtitle = subtitle,
-        modifier = Modifier
-            .prismPressScale(interaction, target = PrismPressScale.CardRow)
-            .prismFocusRing(interaction, prismShape(PrismShapeRole.GroupInner))
-            .selectable(
-                selected = selected,
-                interactionSource = interaction,
-                indication = LocalIndication.current,
-                role = Role.RadioButton,
-                onClick = {
-                    haptics.select()
-                    onClick()
-                },
-            ),
-        trailing = if (selected) {
-            { PrismCheckMark(checked = true, modifier = Modifier.clearAndSetSemantics {}) }
-        } else {
-            // 与 PrismRow(onClick=…) 默认的右侧箭头保持一致；只有选中态换成勾选图标。
-            {
-                Icon(
-                    Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(PrismIconSize.Chevron),
-                )
-            }
-        },
+        selected = selected,
+        onClick = onClick,
     )
 }
 

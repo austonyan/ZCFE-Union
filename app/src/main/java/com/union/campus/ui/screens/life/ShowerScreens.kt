@@ -1,13 +1,7 @@
 package com.union.campus.ui.screens.life
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,8 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Schedule
@@ -59,6 +51,7 @@ import com.union.campus.domain.ShowerDevice
 import com.union.campus.domain.ShowerOrg
 import com.union.campus.domain.ShowerQueue
 import com.union.campus.domain.ShowerReservation
+import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.NullStatus
@@ -78,6 +71,7 @@ import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismSkeletonList
+import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.footnoteStyle
@@ -852,10 +846,7 @@ fun ShowerScreen(
             onDismiss = { cancelQueueConfirm = false },
         )
     }
-    if (result != null) {
-        PrismAlertDialog(title = "洗浴操作结果", body = result ?: "", confirmText = "关闭", dismissText = null,
-            onConfirm = { result = null }, onDismiss = { result = null })
-    }
+    LifeResultDialog(title = "洗浴操作结果", message = result, onDismiss = { result = null })
 
     // 预约存在时整页切换为全屏锁定页：不渲染设备列表/排队，也不显示返回箭头。
     // 启动仍复用 startReserved()（先向服务端核对预约，再进入启动确认）。
@@ -898,14 +889,7 @@ fun ShowerScreen(
             onRefresh = { refresh() },
             modifier = Modifier.padding(padding),
         ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .animateContentSize(motion.defaultSpatial())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
-        ) {
+        ScrollablePageColumn(padding = PaddingValues(0.dp), animateSize = true) {
             if (hasActiveSession) {
                 PrismCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -1091,14 +1075,7 @@ fun ShowerScreen(
             AnimatedContent(
                 targetState = devicesPhase,
                 contentKey = { it::class },
-                transitionSpec = {
-                    if (motion.enabled) {
-                        (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
-                            .using(SizeTransform { _, _ -> motion.defaultSpatial() })
-                    } else {
-                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                    }
-                },
+                transitionSpec = { PrismSpec.fadeContentTransform(motion) },
                 label = "shower-devices",
             ) { dp ->
             when {

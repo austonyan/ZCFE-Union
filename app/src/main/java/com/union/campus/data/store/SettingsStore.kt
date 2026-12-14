@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.union.campus.core.AppJson
 import com.union.campus.domain.ElectricLowState
 import com.union.campus.domain.LowElectricMode
 import com.union.campus.domain.LowElectricSettings
@@ -18,8 +19,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.Json
-
 private val Context.dataStore by preferencesDataStore(name = "union_settings")
 
 @Serializable
@@ -49,7 +48,7 @@ interface ElectricRoomSettings {
 
 class SettingsStore(private val context: Context) : ElectricRoomSettings {
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = AppJson.instance
     private val recentClassesSerializer = ListSerializer(RecentClassTimetable.serializer())
 
     private object K {

@@ -18,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.union.campus.domain.ShowerReservation
-import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismStatus
@@ -51,16 +50,11 @@ fun ShowerReservationScreen(
 
     // 预约锁定期间不允许系统返回离开本页；只提示先启动或取消。
     BackHandler { backAttempted = true }
-    if (backAttempted) {
-        PrismAlertDialog(
-            title = "已预约",
-            body = "请先启动设备或取消预约。",
-            confirmText = "关闭",
-            dismissText = null,
-            onConfirm = { backAttempted = false },
-            onDismiss = { backAttempted = false },
-        )
-    }
+    LifeResultDialog(
+        title = "已预约",
+        message = if (backAttempted) "请先启动设备或取消预约。" else null,
+        onDismiss = { backAttempted = false },
+    )
 
     val urgent = remaining <= 60
     val timerColor = if (urgent) PrismStatus.warning() else MaterialTheme.colorScheme.primary

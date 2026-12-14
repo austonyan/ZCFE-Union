@@ -2,18 +2,13 @@ package com.union.campus.ui.screens.study
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,8 +18,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
@@ -45,11 +38,8 @@ import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismScreenState
 import com.union.campus.ui.prism.PrismScreenStateContent
-import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.SectionFooter
-import com.union.campus.ui.prism.prismRecordGroup
-import com.union.campus.ui.prism.prismRecordItems
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -254,30 +244,23 @@ fun SchoolCalendarScreen(
     }
 
     if (semesters.isNotEmpty()) {
-        PrismSnapSheet(visible = sheetOpen, onDismiss = { sheetOpen = false }, paneTitle = "选择学期") {
-            LazyColumn(
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = PrismSpace.Page, vertical = 8.dp)
-                    .prismRecordGroup(count = semesters.size, selectable = true),
-            ) {
-                prismRecordItems(
-                    items = semesters,
-                    leading = Icons.Rounded.Event,
-                    title = { it.name },
-                    detail = { if (it.isCurrent) "当前学期" else "" },
-                    selected = { it.dm == selectedDm },
-                    key = { it.dm },
-                    onItemClick = { semester ->
-                        sheetOpen = false
-                        if (semester.dm != selectedDm) {
-                            selectedDm = semester.dm
-                            load(semester.dm, forceRefresh = false)
-                        }
-                    },
-                )
-            }
-        }
+        SemesterPickerSheet(
+            visible = sheetOpen,
+            onDismiss = { sheetOpen = false },
+            items = semesters,
+            leading = Icons.Rounded.Event,
+            title = { it.name },
+            detail = { if (it.isCurrent) "当前学期" else "" },
+            selected = { it.dm == selectedDm },
+            key = { it.dm },
+            onItemClick = { semester ->
+                sheetOpen = false
+                if (semester.dm != selectedDm) {
+                    selectedDm = semester.dm
+                    load(semester.dm, forceRefresh = false)
+                }
+            },
+        )
     }
 }
 

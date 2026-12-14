@@ -23,6 +23,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AccountCheck
 import com.union.campus.core.AccountCheckState
+import com.union.campus.data.remote.electric.hasConfirmedElectricRoom
+import com.union.campus.data.store.CredentialStore
 import com.union.campus.ui.prism.PrismLoadingIndicator
 import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismStatus
@@ -51,6 +53,20 @@ internal enum class AccountPlatform(val label: String) {
         val All: List<AccountPlatform> = entries.toList()
     }
 }
+
+/**
+ * 四个平台是否已绑定：全应用唯一的 bound 映射。
+ *
+ * 洗浴以 token 是否存在为准（不是手机号字段）：洗浴页的账号行也按同一 token 守卫
+ * 决定是否展示，总之「有没有绑定」只认这一份事实。电费须有已确认房间才算绑定。
+ * 平台顺序与 [AccountPlatform.All] 一致；图标仍留各调用点，不在这里决定。
+ */
+internal fun CredentialStore.Credentials.boundPlatforms(): Map<AccountPlatform, Boolean> = mapOf(
+    AccountPlatform.Jw to jwStudentNo.isNotBlank(),
+    AccountPlatform.Xxt to xxtAccount.isNotBlank(),
+    AccountPlatform.Shower to showerToken.isNotBlank(),
+    AccountPlatform.Electric to hasConfirmedElectricRoom(),
+)
 
 /** 体检结论的界面状态；Idle 表示还没检查过，只看「已保存 / 未绑定」。 */
 internal enum class AccountCheckUi { Idle, Checking, Ok, Unbound, Expired, Unavailable }

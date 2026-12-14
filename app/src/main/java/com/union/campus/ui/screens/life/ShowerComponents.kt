@@ -1,13 +1,7 @@
 package com.union.campus.ui.screens.life
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,20 +12,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shower
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,8 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,12 +43,10 @@ import com.union.campus.domain.ShowerOrg
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismActionRow
 import com.union.campus.ui.prism.PrismCard
-import com.union.campus.ui.prism.PrismCheckMark
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismLoadingIndicator
-import com.union.campus.ui.prism.PrismPressScale
-import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSnapSheet
+import com.union.campus.ui.prism.SelectableOptionRow
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismValueChip
 import com.union.campus.ui.prism.SectionHeader
@@ -71,15 +56,12 @@ import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.subheadlineStyle
-import com.union.campus.ui.prism.prismFocusRing
-import com.union.campus.ui.prism.prismPressScale
 import com.union.campus.ui.prism.rememberPrismHaptics
+import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.MetaChip
-import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismShapeRole
-import com.union.campus.ui.prism.prismShape
 import java.util.Locale
 
 internal const val SHOWER_STATUS_IDLE = "空闲"
@@ -164,7 +146,6 @@ internal fun ShowerLocationSheet(
     onSelectBuilding: (String) -> Unit,
     onSelectArea: (String) -> Unit,
 ) {
-    val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
     // 默认落在第一个未选层级；点上方已选摘要可回到任意已完成层级修改。
     val autoLevel = when {
@@ -214,14 +195,7 @@ internal fun ShowerLocationSheet(
             AnimatedContent(
                 targetState = editLevel,
                 contentKey = { it },
-                transitionSpec = {
-                    if (motion.enabled) {
-                        (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
-                            .using(SizeTransform { _, _ -> motion.defaultSpatial() })
-                    } else {
-                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                    }
-                },
+                transitionSpec = { PrismSpec.fadeContentTransform(motion) },
                 label = "shower-location-level",
             ) { level ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -231,19 +205,19 @@ internal fun ShowerLocationSheet(
                             options = orgs.map { it.id to it.name },
                             selectedId = selectedOrgId,
                             loading = loading,
-                            onPick = { haptics.select(); onSelectOrg(it); editLevel = 1 },
+                            onPick = { onSelectOrg(it); editLevel = 1 },
                         )
                         1 -> LocationOptionList(
                             options = orgAreas.map { it.id to it.name },
                             selectedId = selectedOrgAreaId,
                             loading = loading,
-                            onPick = { haptics.select(); onSelectOrgArea(it); editLevel = 2 },
+                            onPick = { onSelectOrgArea(it); editLevel = 2 },
                         )
                         2 -> LocationOptionList(
                             options = buildings.map { it.id to buildingLabel(it.name) },
                             selectedId = selectedBuildingId,
                             loading = loading,
-                            onPick = { haptics.select(); onSelectBuilding(it); editLevel = 3 },
+                            onPick = { onSelectBuilding(it); editLevel = 3 },
                         )
                         else -> if (areas.isEmpty()) {
                             // 加载中显示骨架/加载文案，不把"还没回来"误报成"暂无可选项"。
@@ -255,7 +229,7 @@ internal fun ShowerLocationSheet(
                                         title = areaLabel(area),
                                         subtitle = "空闲 ${area.idleNum}/${area.totalNum} · 排队 ${area.queueNum} 人",
                                         selected = area.id == selectedAreaId,
-                                        onClick = { haptics.select(); onSelectArea(area.id) },
+                                        onClick = { onSelectArea(area.id) },
                                     )
                                 }
                             }
@@ -333,36 +307,12 @@ private fun LocationOption(
     subtitle: String? = null,
     onClick: () -> Unit,
 ) {
-    // 对齐 RecordTable 规范模式：行用单选语义（Role.RadioButton），外层列表已带 selectableGroup；
-    // 勾选图标对读屏隐藏，避免与行标题重复朗读；视觉仍是「未选箭头 / 选中对勾」。
-    val interaction = remember { MutableInteractionSource() }
-    PrismRow(
+    // 单选行外观/语义/触觉统一走 SelectableOptionRow（外层列表已带 selectableGroup）。
+    SelectableOptionRow(
         title = title,
         subtitle = subtitle,
-        modifier = Modifier
-            .prismPressScale(interaction, target = PrismPressScale.CardRow)
-            .prismFocusRing(interaction, prismShape(PrismShapeRole.GroupInner))
-            .selectable(
-                selected = selected,
-                interactionSource = interaction,
-                indication = LocalIndication.current,
-                role = Role.RadioButton,
-                onClick = onClick,
-            ),
-        trailing = if (selected) {
-            {
-                PrismCheckMark(checked = true, modifier = Modifier.clearAndSetSemantics {})
-            }
-        } else {
-            {
-                Icon(
-                    Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(PrismIconSize.Chevron),
-                )
-            }
-        },
+        selected = selected,
+        onClick = onClick,
     )
 }
 

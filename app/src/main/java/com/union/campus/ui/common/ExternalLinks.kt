@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.Context
 import androidx.core.net.toUri
 import com.union.campus.UnionApplicationHolder
+import com.union.campus.ui.prism.PrismMessenger
 
 /** 外部跳转地址：充值小程序与教务找回密码。 */
 object ExternalLinks {
@@ -32,3 +33,14 @@ fun openExternalLink(
     if (!opened) onFailure()
     return opened
 }
+
+/**
+ * 带全局轻提示的打开：失败时经 [messenger] 播报调用方给定的 [failureMessage]。
+ * 各站失败文案不同，由调用方传入；返回值与 [openExternalLink] 一致。
+ */
+fun openExternalLinkOrError(
+    url: String,
+    messenger: PrismMessenger,
+    failureMessage: String,
+    context: Context? = UnionApplicationHolder.appContext,
+): Boolean = openExternalLink(url, context) { messenger.error(failureMessage) }

@@ -1,12 +1,9 @@
 package com.union.campus.work
 
-import com.union.campus.data.store.EntityCache
-import com.union.campus.data.store.EntityStore
+import com.union.campus.MemoryEntityCache
 import com.union.campus.domain.Grade
 import com.union.campus.domain.JwNotice
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.KSerializer
-import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -19,7 +16,7 @@ import org.junit.Test
 class JwChangeTest {
 
     private val term = "20260"
-    private val cache = MemoryCache()
+    private val cache = MemoryEntityCache(now = { 1L })
 
     private fun notice(
         title: String,
@@ -277,16 +274,4 @@ class JwChangeTest {
         assertTrue(g2.isEmpty())
     }
 
-    private class MemoryCache : EntityCache {
-        private val values = mutableMapOf<String, String>()
-        override fun <T> read(key: String, serializer: KSerializer<T>): EntityStore.Entry<T>? =
-            values[key]?.let { EntityStore.Entry(Json.decodeFromString(serializer, it), 1L) }
-
-        override fun <T> write(key: String, serializer: KSerializer<T>, data: T) {
-            values[key] = Json.encodeToString(serializer, data)
-        }
-
-        override fun remove(key: String) { values.remove(key) }
-        override fun removeByPrefix(prefix: String) { values.keys.removeAll { it.startsWith(prefix) } }
-    }
 }

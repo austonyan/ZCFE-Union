@@ -4,9 +4,9 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
+import com.union.campus.core.AppJson
 import com.union.campus.data.remote.electric.ElectricPendingBinding
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -51,7 +51,7 @@ class CredentialStore(private val context: Context) : CredentialAccess {
     )
 
     private val file by lazy { java.io.File(context.filesDir, "credentials.bin") }
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = AppJson.instance
 
     private val key: SecretKey by lazy {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

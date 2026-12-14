@@ -1,5 +1,7 @@
 package com.union.campus.core
 
+import kotlinx.coroutines.CancellationException
+
 /**
  * 账号检查结果。
  *
@@ -39,6 +41,31 @@ internal fun Throwable.toAccountCheck(): AccountCheck = when (this) {
     is AppError.BadCredentials -> AccountCheck(AccountCheckState.EXPIRED, userMessage)
     is AppError -> AccountCheck(AccountCheckState.UNAVAILABLE, userMessage)
     else -> AccountCheck(AccountCheckState.UNAVAILABLE)
+}
+
+/**
+ * 账号体检骨架：未绑定直接返回结论，绑定后跑 [probe]，异常统一转结论。
+ *
+ * - [bound] 由调用方按本模块口径先算好（如电费以已保存账号上下文为准），
+ *   未绑定时返回 [unboundResult]，不再发任何探测请求；
+ * - [CancellationException] 原样上抛，不得吞成「不可用」结论误导上层协程框架；
+ * - 其余异常走 [onError]，默认 [toAccountCheck]；个别模块的字段后处理
+ *   （如电费失败时强制 `identityVerified = false`）由调用方在 [onError] 里保留。
+ */
+internal suspend fun runAccountCheck(
+    bound: Boolean,
+    unboundResult: () -> AccountCheck = { AccountCheck(AccountCheckState.UNBOUND) },
+    onError: (Throwable) -> AccountCheck = { it.toAccountCheck() },
+    probe: suspend () -> AccountCheck,
+): AccountCheck {
+    if (!bound) return unboundResult()
+    return try {
+        probe()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        onError(e)
+    }
 }
 
 /**

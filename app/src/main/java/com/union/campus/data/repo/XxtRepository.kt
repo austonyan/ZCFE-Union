@@ -4,7 +4,7 @@ import android.util.Log
 import com.union.campus.core.AccountCheck
 import com.union.campus.core.AccountCheckState
 import com.union.campus.core.AppError
-import com.union.campus.core.toAccountCheck
+import com.union.campus.core.runAccountCheck
 import com.union.campus.data.remote.xxt.XxtClient
 import com.union.campus.data.store.CacheTtl
 import com.union.campus.data.store.CredentialAccess
@@ -75,16 +75,9 @@ class XxtRepository internal constructor(
      * 与教务/洗浴/电费同一套结论：cookie 还活着就是正常；cookie 失效但有保存的密码时
      * 自动续期一次（和后台同步的行为一致），没有密码才算「登录失效」。
      */
-    suspend fun checkAccount(): AccountCheck {
-        if (!isBound()) return AccountCheck(AccountCheckState.UNBOUND)
-        return try {
-            ensureLogin()
-            AccountCheck(AccountCheckState.OK)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            e.toAccountCheck()
-        }
+    suspend fun checkAccount(): AccountCheck = runAccountCheck(bound = isBound()) {
+        ensureLogin()
+        AccountCheck(AccountCheckState.OK)
     }
 
     /** 冷启动恢复 cookie；cookie 失效时不主动登录，等用户操作或后台同步再处理。 */

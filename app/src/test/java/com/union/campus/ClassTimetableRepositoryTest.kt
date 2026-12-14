@@ -5,13 +5,10 @@ import com.union.campus.data.repo.ClassTimetableQueries
 import com.union.campus.data.repo.classTimetableCacheKey
 import com.union.campus.data.repo.parseClassTimetableEntries
 import com.union.campus.data.repo.parseTimetableData
-import com.union.campus.data.store.EntityCache
-import com.union.campus.data.store.EntityStore
 import com.union.campus.domain.ClassTimetableEntry
 import com.union.campus.domain.TimetableData
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -26,7 +23,7 @@ import org.junit.Test
 class ClassTimetableRepositoryTest {
     @Test
     fun parsesOfficialClassFieldsWithoutDerivingInternalCodeFromDisplayName() {
-        val entries = parseClassTimetableEntries(fixture("class_timetable_classes.json"), "2025")
+        val entries = parseClassTimetableEntries(fixtureJson("/fixtures/class_timetable_classes.json"), "2025")
 
         assertEquals(
             listOf(
@@ -42,7 +39,7 @@ class ClassTimetableRepositoryTest {
 
     @Test
     fun toleratesAliasesNullFieldsAndDuplicateCodesButSkipsIncompleteRows() {
-        val raw = json("""
+        val raw = jsonElement("""
             {"resultSet":[
               {"bjdm":" ","dm":"CLASS_A","bjmc":null,"mc":"示例甲班","fdyxm":"UNUSED_VALUE"},
               {"code":"CLASS_B","name":" 示例乙班 "},
@@ -56,13 +53,13 @@ class ClassTimetableRepositoryTest {
             parseClassTimetableEntries(raw, "2025"),
         )
         listOf("""{"resultSet":[]}""", "{}", "[]", "null").forEach {
-            assertTrue(parseClassTimetableEntries(json(it), "2025").isEmpty())
+            assertTrue(parseClassTimetableEntries(jsonElement(it), "2025").isEmpty())
         }
     }
 
     @Test
     fun reusesTimetableParserForClassWeekAndEmptyWeek() {
-        val data = parseTimetableData(fixture("class_timetable_week.json"), "20260", 10, "示例学期")
+        val data = parseTimetableData(fixtureJson("/fixtures/class_timetable_week.json"), "20260", 10, "示例学期")
 
         assertEquals(10, data.week)
         assertEquals(20, data.maxWeek)
@@ -75,16 +72,16 @@ class ClassTimetableRepositoryTest {
         assertEquals(listOf(2, 6), monday.map { it.endSection })
         assertEquals("示例楼102", monday.first().location)
 
-        val empty = parseTimetableData(json("""{"zc":"10","maxzc":"20","qssj":"2026-11-02","week1":[],"week2":[],"week3":[],"week4":[],"week5":[],"week6":[],"week7":[]}"""), "20260", 10)
+        val empty = parseTimetableData(jsonElement("""{"zc":"10","maxzc":"20","qssj":"2026-11-02","week1":[],"week2":[],"week3":[],"week4":[],"week5":[],"week6":[],"week7":[]}"""), "20260", 10)
         assertEquals(10, empty.week)
         assertTrue(empty.days.all { it.cells.isEmpty() })
-        assertTrue(parseTimetableData(json("{}"), "20260", 10).days.all { it.cells.isEmpty() })
+        assertTrue(parseTimetableData(jsonElement("{}"), "20260", 10).days.all { it.cells.isEmpty() })
     }
 
     @Test
     fun requestsFullClassListWithConfirmedParametersAndCachesOnlyPublicFields() = runBlocking {
         val f = Fixture()
-        f.response = json("""{"resultSet":[{"bjdm":"CLASS_A","bjmc":"示例班级","fdyxm":"UNUSED_VALUE","fdygh":"UNUSED_CODE","fdydh":"UNUSED_CONTACT"}]}""")
+        f.response = jsonElement("""{"resultSet":[{"bjdm":"CLASS_A","bjmc":"示例班级","fdyxm":"UNUSED_VALUE","fdygh":"UNUSED_CODE","fdydh":"UNUSED_CONTACT"}]}""")
 
         val first = f.queries.classList("20260", "2025")
         assertEquals("getAllbj", f.calls.single().action)
@@ -106,7 +103,7 @@ class ClassTimetableRepositoryTest {
     @Test
     fun cachesEmptyClassListAndRejectsInvalidGradeBeforeSendingARequest() = runBlocking {
         val f = Fixture()
-        f.response = json("""{"resultSet":[]}""")
+        f.response = jsonElement("""{"resultSet":[]}""")
         assertTrue(f.queries.classList("20260", "2022").isEmpty())
         assertTrue(f.queries.classList("20260", "2022").isEmpty())
         assertEquals(1, f.calls.size)
@@ -125,7 +122,7 @@ class ClassTimetableRepositoryTest {
     fun classCacheNeverReadsOrOverwritesMyTimetableAndIsolatesClassWeekAndSemester() = runBlocking {
         val f = Fixture()
         val personalKey = "jw.timetable.20260.w10"
-        val personal = parseTimetableData(json("""{"zc":"10","qssj":"2026-09-07"}"""), "20260", 10)
+        val personal = parseTimetableData(jsonElement("""{"zc":"10","qssj":"2026-09-07"}"""), "20260", 10)
         f.cache.write(personalKey, TimetableData.serializer(), personal)
         val personalSnapshot = f.cache.values.getValue(personalKey)
 
@@ -141,9 +138,9 @@ class ClassTimetableRepositoryTest {
         assertEquals(data, f.queries.timetableByClass("20260", 10, "CLASS_A"))
         assertEquals(1, f.calls.size)
         f.queries.timetableByClass("20260", 10, "CLASS_B")
-        f.response = json("""{"zc":"11","qssj":"2026-11-09"}""")
+        f.response = jsonElement("""{"zc":"11","qssj":"2026-11-09"}""")
         f.queries.timetableByClass("20260", 11, "CLASS_A")
-        f.response = json("""{"zc":"10","qssj":"2027-03-01"}""")
+        f.response = jsonElement("""{"zc":"10","qssj":"2027-03-01"}""")
         f.queries.timetableByClass("20261", 10, "CLASS_A")
         assertEquals(4, f.calls.size)
         assertEquals(5, f.cache.values.size)
@@ -160,9 +157,9 @@ class ClassTimetableRepositoryTest {
     fun forceRefreshBypassesCacheAndImplicitWeekIsStoredUnderServerWeekOnly() = runBlocking {
         val f = Fixture()
         f.queries.timetableByClass("20260", 10, "CLASS_A")
-        f.response = json("""{"zc":"10","qssj":"2026-11-03"}""")
+        f.response = jsonElement("""{"zc":"10","qssj":"2026-11-03"}""")
         assertEquals("2026-11-03", f.queries.timetableByClass("20260", 10, "CLASS_A", forceRefresh = true).weekStart)
-        f.response = json("""{"zc":"12","qssj":"2026-11-16"}""")
+        f.response = jsonElement("""{"zc":"12","qssj":"2026-11-16"}""")
         assertEquals(12, f.queries.timetableByClass("20260", 0, "CLASS_A").week)
         assertFalse(f.calls.last().params.containsKey("week"))
         assertEquals("CLASS_A", f.calls.last().params["bjdm"])
@@ -193,9 +190,9 @@ class ClassTimetableRepositoryTest {
             CancellationException("fixture cancelled"),
         ).forEach { failure ->
             val f = Fixture()
-            f.response = fixture("class_timetable_classes.json")
+            f.response = fixtureJson("/fixtures/class_timetable_classes.json")
             f.queries.classList("20260", "2025")
-            f.response = fixture("class_timetable_week.json")
+            f.response = fixtureJson("/fixtures/class_timetable_week.json")
             f.queries.timetableByClass("20260", 10, "CLASS_A")
             val before = f.cache.values.toMap()
             f.failure = failure
@@ -222,21 +219,16 @@ class ClassTimetableRepositoryTest {
         assertTrue(type.declaredConstructors.all { ctor ->
             ctor.parameterTypes.none { it.simpleName == "SettingsStore" }
         })
-        val bytecode = requireNotNull(type.getResourceAsStream("ClassTimetableQueries.class"))
-            .use { String(it.readBytes(), Charsets.ISO_8859_1) }
-        assertFalse(bytecode.contains("SettingsStore"))
-        assertFalse(bytecode.contains("saveWeekStart"))
-        assertFalse(bytecode.contains("setFirstWeekStart"))
-        assertFalse(bytecode.contains("first_week_start"))
+        classBytesNotContain(type, "SettingsStore", "saveWeekStart", "setFirstWeekStart", "first_week_start")
     }
 
     @Test
     fun semesterLookupAuthFailurePropagatesWithoutCachingAPartialClassWeek() = runBlocking {
-        val cache = MemoryCache()
+        val cache = MemoryEntityCache(now = { 1L })
         val failure = AppError.AuthExpired(AppError.Module.JW)
         val queries = ClassTimetableQueries(
             store = cache,
-            request = { _, _ -> fixture("class_timetable_week.json") },
+            request = { _, _ -> fixtureJson("/fixtures/class_timetable_week.json") },
             semesterName = { throw failure },
         )
 
@@ -253,8 +245,8 @@ class ClassTimetableRepositoryTest {
 
     private class Fixture {
         val calls = mutableListOf<Call>()
-        val cache = MemoryCache()
-        var response: JsonElement = fixture("class_timetable_week.json")
+        val cache = MemoryEntityCache(now = { 1L })
+        var response: JsonElement = fixtureJson("/fixtures/class_timetable_week.json")
         var failure: Exception? = null
         val queries = ClassTimetableQueries(
             store = cache,
@@ -267,27 +259,4 @@ class ClassTimetableRepositoryTest {
         )
     }
 
-    private class MemoryCache : EntityCache {
-        val values = linkedMapOf<String, String>()
-        val readKeys = mutableListOf<String>()
-
-        override fun <T> read(key: String, serializer: KSerializer<T>): EntityStore.Entry<T>? {
-            readKeys += key
-            return values[key]?.let { EntityStore.Entry(Json.decodeFromString(serializer, it), 1L) }
-        }
-
-        override fun <T> write(key: String, serializer: KSerializer<T>, data: T) {
-            values[key] = Json.encodeToString(serializer, data)
-        }
-
-        override fun remove(key: String) { values.remove(key) }
-        override fun removeByPrefix(prefix: String) { values.keys.removeAll { it.startsWith(prefix) } }
-    }
-
-    private companion object {
-        fun json(raw: String): JsonElement = Json.parseToJsonElement(raw.trimIndent())
-        fun fixture(name: String): JsonElement = requireNotNull(
-            ClassTimetableRepositoryTest::class.java.getResourceAsStream("/fixtures/$name"),
-        ).bufferedReader().use { json(it.readText()) }
-    }
 }

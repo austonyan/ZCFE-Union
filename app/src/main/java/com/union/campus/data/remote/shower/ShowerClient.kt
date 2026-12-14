@@ -1,11 +1,12 @@
 package com.union.campus.data.remote.shower
 
 import com.union.campus.core.AppError
+import com.union.campus.core.AppJson
 import com.union.campus.core.crypto.ShowerCrypto
 import com.union.campus.data.remote.HttpBase
+import com.union.campus.data.remote.executeTextString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -14,7 +15,6 @@ import kotlinx.serialization.json.put
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.util.concurrent.TimeUnit
 
 /**
  * 洗浴（大白U帮原生 lz 接口）客户端：DES 信封 + ztechMsg 表单。
@@ -26,13 +26,10 @@ class ShowerClient {
     var token: String = ""
         private set
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = AppJson.instance
 
     /** 与其它客户端共用连接池 / 线程池，只保留本模块超时。 */
-    private val client: OkHttpClient = HttpBase.derivedBuilder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .build()
+    private val client: OkHttpClient = HttpBase.derivedClient(connectSec = 15, readSec = 20)
 
     fun updateToken(token: String, serviceHost: String? = null) {
         this.token = token
@@ -77,11 +74,7 @@ class ShowerClient {
                 .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
                 .post(form)
                 .build()
-            val respBody = try {
-                client.newCall(req).execute().use { resp -> resp.body.string() }
-            } catch (e: Exception) {
-                throw AppError.Network(e.message)
-            }
+            val respBody = client.executeTextString(req)
             if (respBody.isBlank()) throw AppError.Upstream("$path 空响应（HTTP 层异常）")
             val envelopeJson = try {
                 json.parseToJsonElement(respBody).jsonObject

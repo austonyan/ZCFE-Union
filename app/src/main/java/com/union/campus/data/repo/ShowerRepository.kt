@@ -5,7 +5,7 @@ import com.union.campus.core.AccountCheckState
 import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
 import com.union.campus.core.combineAccountChecks
-import com.union.campus.core.toAccountCheck
+import com.union.campus.core.runAccountCheck
 import com.union.campus.data.remote.shower.ShowerClient
 import com.union.campus.data.remote.shower.formatShowerCountdown
 import com.union.campus.data.remote.shower.showerAlreadyStoppedMessage
@@ -175,9 +175,8 @@ class ShowerRepository constructor(
      * `getWalletInfo` 是本人钱包，能独立证明 token 有效。
      * 任一端点成功即视为正常，避免单个接口失败把已连接账号报成异常。
      */
-    suspend fun checkAccount(): AccountCheck {
-        if (!isBound()) return AccountCheck(AccountCheckState.UNBOUND)
-        return combineAccountChecks(
+    suspend fun checkAccount(): AccountCheck = runAccountCheck(bound = isBound()) {
+        combineAccountChecks(
             listOf(
                 probeOnce { orgs() },
                 probeOnce { wallet() },
@@ -185,14 +184,11 @@ class ShowerRepository constructor(
         )
     }
 
-    private suspend fun probeOnce(block: suspend () -> Unit): AccountCheck = try {
-        block()
-        AccountCheck(AccountCheckState.OK)
-    } catch (e: kotlinx.coroutines.CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        e.toAccountCheck()
-    }
+    private suspend fun probeOnce(block: suspend () -> Unit): AccountCheck =
+        runAccountCheck(bound = true) {
+            block()
+            AccountCheck(AccountCheckState.OK)
+        }
 
     /** 兼容旧调用：只关心“是否正常”。 */
     suspend fun probe(): Boolean = checkAccount().isOk

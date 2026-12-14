@@ -3,8 +3,6 @@ package com.union.campus.work
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.union.campus.data.repo.XxtRepository
 import com.union.campus.di.ServiceLocator
@@ -36,12 +34,12 @@ class XxtHomeworkWorker(context: Context, params: WorkerParameters) :
 
         /** 每 2 小时一次；WorkManager 不保证准时，系统省电时会顺延。 */
         fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<XxtHomeworkWorker>(2, TimeUnit.HOURS)
-                .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            enqueuePeriodic<XxtHomeworkWorker>(
+                context,
                 UNIQUE_NAME,
                 ExistingPeriodicWorkPolicy.KEEP,
-                request,
+                2,
+                TimeUnit.HOURS,
             )
         }
     }

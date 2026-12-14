@@ -3,10 +3,7 @@ package com.union.campus
 import com.union.campus.data.repo.formatShowerEpoch
 import com.union.campus.data.repo.parseShowerOrdersIfLast
 import com.union.campus.data.repo.parseShowerOrdersPage
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,12 +14,10 @@ import org.junit.Test
 /** 消费明细：分页、ifLast、start_time=0 兜底与东八区格式化。 */
 class ShowerOrderParseTest {
 
-    private fun obj(text: String): JsonObject = Json.parseToJsonElement(text).jsonObject
-
     @Test
     fun parsesConsumptionListAndKeepsEveryItem() {
         val page = parseShowerOrdersPage(
-            obj(
+            jsonObjectOf(
                 """
                 {
                   "consumptionList": [
@@ -45,7 +40,7 @@ class ShowerOrderParseTest {
     @Test
     fun fallsBackToCreateTimeWhenStartTimeIsZero() {
         val page = parseShowerOrdersPage(
-            obj(
+            jsonObjectOf(
                 """
                 {
                   "consumptionList": [

@@ -5,10 +5,7 @@ import androidx.core.content.edit
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.union.campus.di.ServiceLocator
@@ -53,14 +50,17 @@ class ClassReminderWorker(context: Context, params: WorkerParameters) :
          * 周期从 15 分钟降到 30 分钟：只做兜底，降低唤醒频率。
          */
         fun schedule(context: Context) {
-            val wm = WorkManager.getInstance(context)
-            val periodic = PeriodicWorkRequestBuilder<ClassReminderWorker>(30, TimeUnit.MINUTES).build()
             // 用 UPDATE 让新的周期对已存在的工作也生效（KEEP 会保留旧的 15 分钟）。
-            wm.enqueueUniquePeriodicWork(PERIODIC_NAME, ExistingPeriodicWorkPolicy.UPDATE, periodic)
+            enqueuePeriodic<ClassReminderWorker>(
+                context,
+                PERIODIC_NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                30,
+                TimeUnit.MINUTES,
+            )
 
             // 启动时立即补排一次，避免要等一个周期才排上今天的课。
-            val kick = OneTimeWorkRequestBuilder<ClassReminderWorker>().build()
-            wm.enqueueUniqueWork(KICK_NAME, ExistingWorkPolicy.REPLACE, kick)
+            enqueueOnce<ClassReminderWorker>(context, KICK_NAME, ExistingWorkPolicy.REPLACE)
         }
     }
 }
@@ -173,8 +173,13 @@ internal object ClassReminderScheduler {
 
     private fun enqueue(context: Context, target: ClassReminderPlan.Target, now: Long) {
         val delay = ClassReminderPlan.delayMillis(target, now)
-        val builder = OneTimeWorkRequestBuilder<ClassReminderFireWorker>()
-            .setInputData(
+        // 唯一工作名 = 日期 + 课次：同一课次只会存在一个待执行任务。
+        enqueueOnce<ClassReminderFireWorker>(
+            context,
+            FIRE_PREFIX + target.key,
+            ExistingWorkPolicy.KEEP,
+        ) {
+            setInputData(
                 workDataOf(
                     ClassReminderFireWorker.KEY_TARGET_KEY to target.key,
                     ClassReminderFireWorker.KEY_START_AT to target.startAt,
@@ -183,19 +188,14 @@ internal object ClassReminderScheduler {
                     ClassReminderFireWorker.KEY_LOCATION to target.location,
                 ),
             )
-        if (delay > 0L) {
-            builder.setInitialDelay(delay, TimeUnit.MILLISECONDS)
-        } else {
-            // 已进入该提醒窗口（如 App 启动时补排）：用 expedited 尽量立刻发出，
-            // 超出配额时降级为普通任务。exact alarm 需要特殊权限，这里不用。
-            builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            if (delay > 0L) {
+                setInitialDelay(delay, TimeUnit.MILLISECONDS)
+            } else {
+                // 已进入该提醒窗口（如 App 启动时补排）：用 expedited 尽量立刻发出，
+                // 超出配额时降级为普通任务。exact alarm 需要特殊权限，这里不用。
+                setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            }
         }
-        // 唯一工作名 = 日期 + 课次：同一课次只会存在一个待执行任务。
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            FIRE_PREFIX + target.key,
-            ExistingWorkPolicy.KEEP,
-            builder.build(),
-        )
     }
 }
 

@@ -6,12 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -42,8 +39,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
@@ -55,6 +52,7 @@ import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.JwNotice
 import com.union.campus.domain.StudentRecord
 import com.union.campus.ui.common.GoLoginButton
+import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.UiFailure
 import com.union.campus.ui.common.UiFailureBanner
 import com.union.campus.ui.common.UiState
@@ -136,14 +134,7 @@ fun AcademicAffairsScreen(
             "教务通知" to ("新闻、公告、调课与停课" to Icons.Rounded.Campaign),
         )
         val links = listOf("record", "progress", "calendar", "select", "freeClassrooms", "evaluation", "notices")
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
-        ) {
+        ScrollablePageColumn(padding = padding) {
             PrismGroupedList {
                 entries.forEachIndexed { i, (title, pair) ->
                     val (subtitle, icon) = pair
@@ -540,15 +531,7 @@ fun NoticesScreen(
                                         TimeText.normalize(n.date).takeIf { it.isNotBlank() },
                                         htmlToPlainText(n.source).takeIf { it.isNotBlank() },
                                     ).joinToString(" · "),
-                                    leading = {
-                                        IconBadge(
-                                            when (n.kind) {
-                                                "change" -> Icons.Rounded.SwapHoriz
-                                                "news" -> Icons.Rounded.Campaign
-                                                else -> Icons.AutoMirrored.Rounded.Assignment
-                                            },
-                                        )
-                                    },
+                                    leading = { IconBadge(noticeKindIcon(n.kind)) },
                                     onClick = { onOpenNotice(n) },
                                 )
                             }
@@ -607,6 +590,13 @@ private fun noticeKindLabel(kind: String): String = when (kind) {
     else -> kind
 }
 
+/** 通知类型图标：与 [noticeKindLabel] 同口径，教务首页最近通知复用同一映射。 */
+internal fun noticeKindIcon(kind: String): ImageVector = when (kind) {
+    "change" -> Icons.Rounded.SwapHoriz
+    "news" -> Icons.Rounded.Campaign
+    else -> Icons.AutoMirrored.Rounded.Assignment
+}
+
 /** 本页真实存在的类型，按新闻 → 调课 → 公告 → 其他排序，避免出现空的筛选胶囊。 */
 private fun noticeKindsOf(notices: List<JwNotice>): List<String> {
     val order = listOf("news", "change", "general")
@@ -656,14 +646,7 @@ fun NoticeDetailScreen(
         onBack = onBack,
         modifier = modifier,
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
-        ) {
+        ScrollablePageColumn(padding = padding) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, style = pageTitleStyle())
                 Text(

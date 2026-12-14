@@ -1,12 +1,6 @@
 package com.union.campus.ui.screens.life
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,6 +43,7 @@ import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SurfaceLevel
+import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.surfaceColorOf
 import kotlinx.coroutines.Dispatchers
@@ -276,14 +271,7 @@ private fun ElectricServiceCard(
     AnimatedContent(
         targetState = state,
         contentKey = { it::class },
-        transitionSpec = {
-            if (motion.enabled) {
-                (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
-                    .using(SizeTransform { _, _ -> motion.defaultSpatial() })
-            } else {
-                (EnterTransition.None togetherWith ExitTransition.None).using(null)
-            }
-        },
+        transitionSpec = { PrismSpec.fadeContentTransform(motion) },
         modifier = Modifier.fillMaxWidth(),
         label = "electric-service-state",
     ) { cardState ->
@@ -369,14 +357,7 @@ private fun ShowerServiceCard(
     AnimatedContent(
         targetState = state,
         contentKey = { it::class },
-        transitionSpec = {
-            if (motion.enabled) {
-                (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
-                    .using(SizeTransform { _, _ -> motion.defaultSpatial() })
-            } else {
-                (EnterTransition.None togetherWith ExitTransition.None).using(null)
-            }
-        },
+        transitionSpec = { PrismSpec.fadeContentTransform(motion) },
         modifier = Modifier.fillMaxWidth(),
         label = "shower-service-state",
     ) { cardState ->

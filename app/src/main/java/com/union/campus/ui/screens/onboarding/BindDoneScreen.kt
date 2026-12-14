@@ -1,19 +1,13 @@
 package com.union.campus.ui.screens.onboarding
 
 import com.union.campus.data.remote.electric.electricSetupDescription
-import com.union.campus.data.remote.electric.hasConfirmedElectricRoom
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Assignment
@@ -41,6 +35,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.union.campus.core.maskAccount
 import com.union.campus.di.ServiceLocator
+import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.IconBadge
@@ -48,13 +43,14 @@ import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
-import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismToggleRow
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
+import com.union.campus.ui.screens.me.AccountPlatform
+import com.union.campus.ui.screens.me.boundPlatforms
 import com.union.campus.work.UnionNotifications
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -162,22 +158,20 @@ fun BindDoneScreen(
     }
 
     val credSnapshot = cred
-    val jwBound = credSnapshot?.jwStudentNo?.isNotBlank() == true
-    val xxtBound = credSnapshot?.xxtAccount?.isNotBlank() == true
-    val showerBound = credSnapshot?.showerToken?.isNotBlank() == true
-    val electricBound = credSnapshot?.hasConfirmedElectricRoom() == true
-    val boundCount = listOf(jwBound, xxtBound, showerBound, electricBound).count { it }
+    // bound 映射统一走 Credentials.boundPlatforms()（洗浴按 token 守卫，与下方账号行展示同一事实）；
+    // 各行图标仍留调用点。凭证未加载时为空映射，四项自然都算未绑定，且加载中本就只显示占位行。
+    val bound = credSnapshot?.boundPlatforms() ?: emptyMap()
+    val jwBound = bound[AccountPlatform.Jw] == true
+    val xxtBound = bound[AccountPlatform.Xxt] == true
+    val showerBound = bound[AccountPlatform.Shower] == true
+    val electricBound = bound[AccountPlatform.Electric] == true
+    val boundCount = bound.values.count { it }
 
     UnionScreenScaffold(
         modifier = modifier,
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
+        ScrollablePageColumn(
+            padding = padding,
         ) {
             Surface(
                 shape = RoundedCornerShape(checkCorner, checkCorner, BindDoneCheckCornerSmall, checkCorner),

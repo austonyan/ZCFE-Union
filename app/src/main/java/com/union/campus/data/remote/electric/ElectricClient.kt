@@ -1,10 +1,11 @@
 package com.union.campus.data.remote.electric
 
 import com.union.campus.core.AppError
+import com.union.campus.core.AppJson
 import com.union.campus.data.remote.HttpBase
+import com.union.campus.data.remote.executeText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -18,7 +19,6 @@ import okio.BufferedSink
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 /**
  * 电费（完美校园 智能水电 SWAEServlet）客户端。
@@ -29,13 +29,10 @@ class ElectricClient : ElectricGateway {
 
     private val apiBase = "https://xqh5.17wanxiao.com/smartWaterAndElectricityService"
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = AppJson.instance
 
     /** 与其它客户端共用连接池 / 线程池，只保留本模块超时。 */
-    private val client: OkHttpClient = HttpBase.derivedBuilder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .build()
+    private val client: OkHttpClient = HttpBase.derivedClient(connectSec = 15, readSec = 20)
 
     // 业务层一次循环仍不足以保证写不重放：关闭连接/重定向重试，body 也标记 one-shot，
     // 阻止 OkHttp 对 408/503/认证等 follow-up 的重发。
@@ -81,14 +78,15 @@ class ElectricClient : ElectricGateway {
             val attempts = if (write) 1 else 3
             repeat(attempts) { attempt ->
                 try {
-                    (if (write) writeClient else client).newCall(req).execute().use { resp ->
+                    // IOException 保持原样交给外层循环重试/拼最终文案，不在此转 AppError 中断重试。
+                    return@withContext (if (write) writeClient else client).executeText(req, networkError = { it }) { resp ->
                         if (!resp.isSuccessful) throw java.io.IOException("HTTP ${resp.code}")
                         val body = resp.body.string()
                         val outer = json.parseToJsonElement(body).jsonObject
                         val code_ = (outer["code_"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0
                         if (code_ == 8099) throw AppError.Upstream("学校编码无效（8099），请检查绑定设置")
                         if (code_ != 0) throw AppError.Upstream("网关异常 code_=$code_")
-                        return@withContext swaeInnerBody(outer)
+                        swaeInnerBody(outer)
                     }
                 } catch (e: AppError) {
                     throw e
@@ -140,8 +138,6 @@ class ElectricClient : ElectricGateway {
 
 }
 
-private val SWAE_JSON = Json { ignoreUnknownKeys = true }
-
 internal fun oneShotElectricBody(body: RequestBody): RequestBody = object : RequestBody() {
     override fun contentType() = body.contentType()
     override fun contentLength() = body.contentLength()
@@ -157,5 +153,5 @@ internal fun oneShotElectricBody(body: RequestBody): RequestBody = object : Requ
 internal fun swaeInnerBody(outer: JsonObject): JsonObject {
     val bodyStr = (outer["body"] as? JsonPrimitive)?.content
         ?: throw AppError.Upstream("网关响应缺少 body")
-    return SWAE_JSON.parseToJsonElement(bodyStr).jsonObject
+    return AppJson.instance.parseToJsonElement(bodyStr).jsonObject
 }

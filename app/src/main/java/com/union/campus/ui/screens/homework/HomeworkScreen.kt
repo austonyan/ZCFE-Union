@@ -5,7 +5,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,9 +31,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,7 +48,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -81,14 +76,14 @@ import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.failWith
 import com.union.campus.ui.common.formatUpdatedAt
-import com.union.campus.ui.common.openExternalLink
+import com.union.campus.ui.common.ExpandChevron
+import com.union.campus.ui.common.openExternalLinkOrError
 import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismChip
 import com.union.campus.ui.prism.PrismErrorState
-import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
@@ -532,12 +527,6 @@ internal fun homeworkGroups(items: List<XxtHomework>, now: Long = System.current
 
 @Composable
 private fun HomeworkRow(item: XxtHomework, expanded: Boolean, onToggle: () -> Unit) {
-    val motion = rememberPrismMotion()
-    val arrowAngle by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = motion.defaultSpatial(),
-        label = "homework-arrow",
-    )
     // 倒计时在徽标与顶部概览里已经各有一份，行尾只保留“什么时候截止”，
     // 副标题只留课程名，避免 “高等数学 · 截止 11-2…” 被 ellipsis 截断。
     val remain = XxtHomeworkRules.remainHours(item.deadlineAt)
@@ -562,18 +551,10 @@ private fun HomeworkRow(item: XxtHomework, expanded: Boolean, onToggle: () -> Un
                     )
                     Spacer(Modifier.width(4.dp))
                 }
-                Icon(
-                    imageVector = Icons.Rounded.ExpandMore,
-                    contentDescription = null,
-                    tint = PrismTextRole.Secondary.color(),
-                    modifier = Modifier
-                        .size(PrismIconSize.Chevron)
-                        .rotate(arrowAngle),
-                )
+                ExpandChevron(expanded = expanded)
             }
         },
         subtitleMaxLines = 1,
-        modifier = Modifier.semantics { stateDescription = if (expanded) "已展开" else "已收起" },
     )
 }
 
@@ -596,7 +577,7 @@ private fun HomeworkExpandedDetail(item: XxtHomework) {
         if (item.url.isNotBlank()) {
             PrismTextButton(
                 onClick = {
-                    openExternalLink(item.url, onFailure = { messenger.error("无法打开作业页面") })
+                    openExternalLinkOrError(item.url, messenger, "无法打开作业页面")
                 },
             ) {
                 Text("在浏览器打开作业")
@@ -1055,12 +1036,6 @@ private fun LazyItemScope.homeworkAnimateItem(
 /** 通知行：未读标出来，正文压成一行副标题；点击展开全文，再点收起。 */
 @Composable
 private fun NoticeRow(notice: XxtNotice, expanded: Boolean, onToggle: () -> Unit) {
-    val motion = rememberPrismMotion()
-    val arrowAngle by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = motion.defaultSpatial(),
-        label = "homework-notice-arrow",
-    )
     PrismRow(
         title = notice.title,
         subtitle = listOfNotNull(
@@ -1081,18 +1056,10 @@ private fun NoticeRow(notice: XxtNotice, expanded: Boolean, onToggle: () -> Unit
                     )
                     Spacer(Modifier.width(4.dp))
                 }
-                Icon(
-                    imageVector = Icons.Rounded.ExpandMore,
-                    contentDescription = null,
-                    tint = PrismTextRole.Secondary.color(),
-                    modifier = Modifier
-                        .size(PrismIconSize.Chevron)
-                        .rotate(arrowAngle),
-                )
+                ExpandChevron(expanded = expanded)
             }
         },
         subtitleMaxLines = if (expanded) 1 else 2,
-        modifier = Modifier.semantics { stateDescription = if (expanded) "已展开" else "已收起" },
     )
 }
 

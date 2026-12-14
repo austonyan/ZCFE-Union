@@ -1,13 +1,7 @@
 package com.union.campus.ui.screens.today
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -114,6 +108,7 @@ import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SurfaceLevel
@@ -1024,14 +1019,7 @@ private fun NextClassHero(
             contentKey = { hero ->
                 hero.course?.let { Triple(it.id, hero.isCurrent, hero.isTomorrow) } ?: hero.idleTitle
             },
-            transitionSpec = {
-                if (motion.enabled) {
-                    (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
-                        .using(SizeTransform { _, _ -> motion.defaultSpatial() })
-                } else {
-                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                }
-            },
+            transitionSpec = { PrismSpec.fadeContentTransform(motion) },
             label = "today-hero-state",
             modifier = Modifier.fillMaxWidth(),
         ) { hero ->
@@ -1189,14 +1177,7 @@ private fun HeroCountdown(countdown: String, color: Color) {
     val motion = rememberPrismMotion()
     AnimatedContent(
         targetState = countdown,
-        transitionSpec = {
-            if (motion.enabled) {
-                (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
-                    .using(SizeTransform { _, _ -> motion.defaultSpatial() })
-            } else {
-                (EnterTransition.None togetherWith ExitTransition.None).using(null)
-            }
-        },
+        transitionSpec = { PrismSpec.fadeContentTransform(motion) },
         label = "today-hero-countdown",
     ) { text ->
         Text(

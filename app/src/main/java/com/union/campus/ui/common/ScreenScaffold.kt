@@ -1,20 +1,26 @@
 package com.union.campus.ui.common
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.rounded.Inbox
@@ -42,6 +48,7 @@ import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismSkeletonList
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
@@ -126,6 +133,33 @@ fun UnionScreenScaffold(
             }
         }
     }
+}
+
+/**
+ * 页面滚动列：消费 Scaffold 的 [padding] 后依次接键盘避让（可选）、纵向滚动、
+ * 尺寸动画（可选），最后落 Page 横边距与底部留白；条目间距统一走 [PrismSpace.Item]。
+ * 登录类页面传 `ime = true` 保持风险提示/按钮不被键盘遮挡，需要高度变化平滑的页面传 `animateSize = true`。
+ */
+@Composable
+fun ScrollablePageColumn(
+    padding: PaddingValues,
+    modifier: Modifier = Modifier,
+    ime: Boolean = false,
+    animateSize: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val motion = rememberPrismMotion()
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(padding)
+            .then(if (ime) Modifier.imePadding() else Modifier)
+            .verticalScroll(rememberScrollState())
+            .then(if (animateSize) Modifier.animateContentSize(motion.defaultSpatial()) else Modifier)
+            .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+        verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
+        content = content,
+    )
 }
 
 /**

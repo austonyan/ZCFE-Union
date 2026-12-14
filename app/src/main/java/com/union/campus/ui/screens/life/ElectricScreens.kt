@@ -1,13 +1,7 @@
 package com.union.campus.ui.screens.life
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -92,6 +86,7 @@ import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiFailure
 import com.union.campus.ui.common.UiFailureBanner
 import com.union.campus.ui.common.UiState
+import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.formatUpdatedAt
 import com.union.campus.ui.common.launchUi
@@ -128,7 +123,7 @@ import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.CardHeader
 import com.union.campus.ui.prism.LocalPrismMessenger
-import com.union.campus.ui.prism.PrismSegmented
+import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.footnoteStyle
@@ -270,14 +265,7 @@ fun WalletScreen(
             PrismTextButton(onClick = onOpenBalanceLog) { Text("余额流水") }
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
-        ) {
+        ScrollablePageColumn(padding = padding) {
             val phase: LifeContentPhase = when {
                 // 只有首屏（还没有钱包内容）才整页骨架；已有内容刷新只转顶栏按钮。
                 loading && wallet == null -> LifeContentPhase.Loading
@@ -287,14 +275,7 @@ fun WalletScreen(
             AnimatedContent(
                 targetState = phase,
                 contentKey = { it::class },
-                transitionSpec = {
-                    if (motion.enabled) {
-                        (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
-                            .using(SizeTransform { _, _ -> motion.defaultSpatial() })
-                    } else {
-                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                    }
-                },
+                transitionSpec = { PrismSpec.fadeContentTransform(motion) },
                 modifier = Modifier.fillMaxWidth(),
                 label = "wallet-state",
             ) { phaseState ->
@@ -588,6 +569,45 @@ private sealed interface LifeContentPhase {
     data object Ready : LifeContentPhase
 }
 
+/**
+ * 指标口径派生统一：无单价时强制「用量」（费用不可估算），图表层走用量分支、不丢有效点。
+ * 首页与用量明细两处同用这一份派生。
+ */
+private fun effectiveElectricMetric(metric: String, price: Double?): String =
+    if (price == null) "use" else metric
+
+/**
+ * 电费柱状图三调用收口：用量/费用换算与后缀/格式/柱色三件套只维护这一份；
+ * 标签生成与高亮下标仍由调用方传入。[value] 对日记录取有效值（validRecords 已保证非空）。
+ */
+@Composable
+private fun <T> ElectricMetricBarChart(
+    items: List<T>,
+    effectiveMetric: String,
+    price: Double?,
+    highlightIndex: Int?,
+    label: (T) -> String,
+    value: (T) -> Double,
+) {
+    val isCost = effectiveMetric == "cost"
+    ElectricBarChart(
+        bars = items.mapNotNull { item ->
+            val use = value(item)
+            val converted = if (isCost) ElectricStats.cost(use, price) ?: return@mapNotNull null else use
+            ElectricBar(label = label(item), value = converted)
+        },
+        valueSuffix = if (isCost) "元" else "度",
+        valueFormat = if (isCost) {
+            { ElectricStats.formatMoney(it) }
+        } else {
+            { ElectricStats.formatKwh(it) }
+        },
+        barColor = if (isCost) MaterialTheme.colorScheme.tertiary
+        else MaterialTheme.colorScheme.primary,
+        highlightIndex = highlightIndex,
+    )
+}
+
 /** 电费：余额、预计可用天数、本周用量与充值引导。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -763,10 +783,7 @@ fun ElectricScreen(
             onDismiss = { unbindConfirm = false },
         )
     }
-    if (result != null) {
-        PrismAlertDialog(title = "解绑结果", body = result ?: "", confirmText = "关闭", dismissText = null,
-            onConfirm = { result = null }, onDismiss = { result = null })
-    }
+    LifeResultDialog(title = "解绑结果", message = result, onDismiss = { result = null })
     if (topUpVisible) {
         TopUpDialog(url = ExternalLinks.ElectricTopUp, onDismiss = { topUpVisible = false })
     }
@@ -864,13 +881,7 @@ fun ElectricScreen(
             onRefresh = { refresh() },
             modifier = Modifier.padding(padding),
         ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
-        ) {
+        ScrollablePageColumn(padding = PaddingValues(0.dp)) {
             PrismTextButton(
                 onClick = { roomMenu = true },
                 enabled = rooms.size > 1,
@@ -901,14 +912,7 @@ fun ElectricScreen(
             AnimatedContent(
                 targetState = phase,
                 contentKey = { it::class },
-                transitionSpec = {
-                    if (motion.enabled) {
-                        (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
-                            .using(SizeTransform { _, _ -> motion.defaultSpatial() })
-                    } else {
-                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                    }
-                },
+                transitionSpec = { PrismSpec.fadeContentTransform(motion) },
                 label = "electric-state",
             ) { phaseState ->
             when {
@@ -969,7 +973,7 @@ fun ElectricScreen(
                     val remainingValue = ElectricStats.remainingValue(b)
                     val isLow = ElectricLowState.isLow(b, lowThreshold)
                     var metric by rememberSaveable { mutableStateOf("use") }
-                    val effectiveMetric = if (price == null) "use" else metric
+                    val effectiveMetric = effectiveElectricMetric(metric, price)
 
                     LifeServiceCard(
                         title = "剩余电量",
@@ -1066,8 +1070,7 @@ fun ElectricScreen(
                             )
                             if (price != null) {
                                 Spacer(Modifier.height(8.dp))
-                                PrismSegmented(
-                                    options = listOf("用量", "费用"),
+                                ElectricUsageMetricSelector(
                                     selectedIndex = if (effectiveMetric == "cost") 1 else 0,
                                     onSelect = { index -> metric = if (index == 0) "use" else "cost" },
                                     groupLabel = if (effectiveMetric == "cost") "本周费用" else "本周用量",
@@ -1077,24 +1080,13 @@ fun ElectricScreen(
                             if (weekDays.isEmpty()) {
                                 Text("暂无有效记录", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             } else {
-                                ElectricBarChart(
-                                    bars = weekDays.mapNotNull { day ->
-                                        val use = day.value!!
-                                        val value = if (effectiveMetric == "cost") ElectricStats.cost(use, price) ?: return@mapNotNull null else use
-                                        ElectricBar(
-                                            label = monthDayLabel(day.date.toString()),
-                                            value = value,
-                                        )
-                                    },
-                                    valueSuffix = if (effectiveMetric == "cost") "元" else "度",
-                                    valueFormat = if (effectiveMetric == "cost") {
-                                        { ElectricStats.formatMoney(it) }
-                                    } else {
-                                        { ElectricStats.formatKwh(it) }
-                                    },
-                                    barColor = if (effectiveMetric == "cost") MaterialTheme.colorScheme.tertiary
-                                    else MaterialTheme.colorScheme.primary,
+                                ElectricMetricBarChart(
+                                    items = weekDays,
+                                    effectiveMetric = effectiveMetric,
+                                    price = price,
                                     highlightIndex = weekDays.lastIndex,
+                                    label = { monthDayLabel(it.date.toString()) },
+                                    value = { it.value!! },
                                 )
                             }
                             Text(weekStats.compactCoverageText(), style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1115,24 +1107,13 @@ fun ElectricScreen(
                     if (b.monthUseList.isNotEmpty()) {
                         PrismSection(title = "近 6 个月") {
                             PrismCard(modifier = Modifier.fillMaxWidth()) {
-                                ElectricBarChart(
-                                    bars = months.mapNotNull { month ->
-                                        val use = month.value
-                                        val value = if (effectiveMetric == "cost") ElectricStats.cost(use, price) ?: return@mapNotNull null else use
-                                        ElectricBar(
-                                            label = TimeText.yearMonth(month.month.toString()),
-                                            value = value,
-                                        )
-                                    },
-                                    valueSuffix = if (effectiveMetric == "cost") "元" else "度",
-                                    valueFormat = if (effectiveMetric == "cost") {
-                                        { ElectricStats.formatMoney(it) }
-                                    } else {
-                                        { ElectricStats.formatKwh(it) }
-                                    },
-                                    barColor = if (effectiveMetric == "cost") MaterialTheme.colorScheme.tertiary
-                                    else MaterialTheme.colorScheme.primary,
+                                ElectricMetricBarChart(
+                                    items = months,
+                                    effectiveMetric = effectiveMetric,
+                                    price = price,
                                     highlightIndex = months.lastIndex,
+                                    label = { TimeText.yearMonth(it.month.toString()) },
+                                    value = { it.value },
                                 )
                                 if (monthStats.invalidCount > 0 || monthStats.conflictCount > 0) Text(
                                     "无效 ${monthStats.invalidCount} 条 · 冲突 ${monthStats.conflictCount} 月",
@@ -1319,13 +1300,7 @@ fun UsageDetailScreen(
             onRefresh = { refresh() },
             modifier = Modifier.padding(padding),
         ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
-        ) {
+        ScrollablePageColumn(padding = PaddingValues(0.dp)) {
             // L07：明确标出这份用量属于哪间房——与首页指标、明细导航是同一间。
             if (session == SessionState.PENDING && onOpenBind != null) {
                 PrismNoticeBanner(
@@ -1374,14 +1349,7 @@ fun UsageDetailScreen(
             AnimatedContent(
                 targetState = phase,
                 contentKey = { it::class },
-                transitionSpec = {
-                    if (motion.enabled) {
-                        (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
-                            .using(SizeTransform { _, _ -> motion.defaultSpatial() })
-                    } else {
-                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                    }
-                },
+                transitionSpec = { PrismSpec.fadeContentTransform(motion) },
                 modifier = Modifier.fillMaxWidth(),
                 label = "electric-usage-state",
             ) { phaseState ->
@@ -1411,7 +1379,7 @@ fun UsageDetailScreen(
                 LifeContentPhase.Ready -> {
                     val u = usage ?: return@AnimatedContent
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
-                    val effectiveMetric = if (price == null) "use" else metric
+                    val effectiveMetric = effectiveElectricMetric(metric, price)
                     val stats = ElectricStats.summarize(u)
                     val validDays = stats.validRecords
                     val totalUse = stats.total
@@ -1488,24 +1456,13 @@ fun UsageDetailScreen(
                             )
                         }
                         Spacer(Modifier.height(8.dp))
-                        ElectricBarChart(
-                            bars = validDays.mapNotNull { day ->
-                                val use = day.value!!
-                                val value = if (effectiveMetric == "cost") ElectricStats.cost(use, price) ?: return@mapNotNull null else use
-                                ElectricBar(
-                                    label = monthDayLabel(day.date.toString()),
-                                    value = value,
-                                )
-                            },
-                            valueSuffix = if (effectiveMetric == "cost") "元" else "度",
-                            valueFormat = if (effectiveMetric == "cost") {
-                                { ElectricStats.formatMoney(it) }
-                            } else {
-                                { ElectricStats.formatKwh(it) }
-                            },
-                            barColor = if (effectiveMetric == "cost") MaterialTheme.colorScheme.tertiary
-                            else MaterialTheme.colorScheme.primary,
+                        ElectricMetricBarChart(
+                            items = validDays,
+                            effectiveMetric = effectiveMetric,
+                            price = price,
                             highlightIndex = validDays.lastIndex,
+                            label = { monthDayLabel(it.date.toString()) },
+                            value = { it.value!! },
                         )
                     }
 

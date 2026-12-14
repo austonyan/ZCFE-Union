@@ -1,15 +1,16 @@
 package com.union.campus.data.remote.xxt
 
 import com.union.campus.core.AppError
+import com.union.campus.core.AppJson
 import com.union.campus.core.crypto.XxtCrypto
 import com.union.campus.data.remote.HttpBase
+import com.union.campus.data.remote.executeText
 import com.union.campus.data.repo.XxtParse
 import com.union.campus.domain.XxtCourse
 import com.union.campus.domain.XxtNotice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -81,7 +82,7 @@ class XxtClient(
     private val endpoints: XxtEndpoints = XxtEndpoints(),
 ) {
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = AppJson.instance
 
     private var minGapMs = 600L
     private var lastRequestAt = 0L
@@ -102,13 +103,13 @@ class XxtClient(
      * cookieJar 必须显式传入：学习通会话只存在本实例的 [XxtCookieJar] 里，
      * 与教务的 UnionCookieJar 完全独立，共用连接池不会串 cookie。
      */
-    private val http = HttpBase.derivedBuilder()
-        .cookieJar(cookieJar)
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    private val http = HttpBase.derivedClient(
+        connectSec = 15,
+        readSec = 25,
+        writeSec = 15,
+        cookieJar = cookieJar,
+        followRedirects = true,
+    )
 
     companion object {
         private const val UA =
@@ -127,51 +128,56 @@ class XxtClient(
     }
 
     /**
-     * 网络请求与响应体读取都在 IO 上完成。
+     * 整段业务块切到 IO 上完成后才回调用方线程（拼装、解析等非网络段落）。
      *
      * 之前只有 execute() 在 IO 里，`ResponseBody.string()` 会回到调用方线程：
      * 从主线程（rememberCoroutineScope 启动的同步）读 body 时会抛
      * NetworkOnMainThreadException，整轮同步被误报成「同步失败」。
+     * 现在响应体的读取由 executeText 在 IO 内完成，这里保留是为了让块内其余
+     * 同步工作（解析、拼装）也留在 IO，而不是只护住请求执行这一段。
      */
     private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
 
-    private suspend fun get(url: String, referer: String = "https://i.chaoxing.com/"): Response =
-        withContext(Dispatchers.IO) {
-            throttle()
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", UA)
-                .header("Accept-Language", "zh-CN,zh;q=0.9")
-                .header("Referer", referer)
-                .get()
-                .build()
-            try {
-                http.newCall(request).execute()
-            } catch (e: IOException) {
-                throw AppError.Network(e.message ?: "学习通连接失败")
-            }
-        }
+    /** 学习通的网络失败口径：保留 IOException 的 message，缺失时给本站兜底文案。 */
+    private val xxtNetworkError: (IOException) -> Throwable =
+        { AppError.Network(it.message ?: "学习通连接失败") }
 
-    private suspend fun postForm(url: String, form: Map<String, String>, referer: String): Response =
-        withContext(Dispatchers.IO) {
-            throttle()
-            val body = FormBody.Builder().apply { form.forEach { (k, v) -> add(k, v) } }.build()
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", UA)
-                .header("Accept-Language", "zh-CN,zh;q=0.9")
-                .header("Referer", referer)
-                .post(body)
-                .build()
-            try {
-                http.newCall(request).execute()
-            } catch (e: IOException) {
-                throw AppError.Network(e.message ?: "学习通连接失败")
-            }
-        }
+    private suspend fun <T> get(
+        url: String,
+        referer: String = "https://i.chaoxing.com/",
+        block: (Response) -> T,
+    ): T {
+        throttle()
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", UA)
+            .header("Accept-Language", "zh-CN,zh;q=0.9")
+            .header("Referer", referer)
+            .get()
+            .build()
+        return http.executeText(request, networkError = xxtNetworkError, block)
+    }
+
+    private suspend fun <T> postForm(
+        url: String,
+        form: Map<String, String>,
+        referer: String,
+        block: (Response) -> T,
+    ): T {
+        throttle()
+        val body = FormBody.Builder().apply { form.forEach { (k, v) -> add(k, v) } }.build()
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", UA)
+            .header("Accept-Language", "zh-CN,zh;q=0.9")
+            .header("Referer", referer)
+            .post(body)
+            .build()
+        return http.executeText(request, networkError = xxtNetworkError, block)
+    }
 
     private suspend fun bodyText(url: String, referer: String = "https://i.chaoxing.com/"): String =
-        get(url, referer).use { resp ->
+        get(url, referer) { resp ->
             val body = resp.body.string().orEmpty()
             if (XxtParse.isAntispider(resp.request.url.toString(), body)) {
                 throw AppError.Upstream(userMessage = "学习通触发了验证码拦截，请稍后再同步")
@@ -204,7 +210,7 @@ class XxtClient(
                 "doubleFactorLogin" to "0",
                 "independentId" to "0",
             )
-            val text = postForm(endpoints.login, form, "https://passport2.chaoxing.com/login").use { resp ->
+            val text = postForm(endpoints.login, form, "https://passport2.chaoxing.com/login") { resp ->
                 resp.body.string().orEmpty()
             }
             val obj = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
@@ -221,7 +227,7 @@ class XxtClient(
             signatureCache.clear()
             if (cookieJar.isEmpty()) {
                 // 少数节点先返回 302 再种 cookie，这里补一次主页访问把会话落全
-                runCatching { get(endpoints.base).use { it.body.string() } }
+                runCatching { get(endpoints.base) { it.body.string() } }
             }
         }
     }
@@ -229,7 +235,7 @@ class XxtClient(
     /** 登录态是否仍有效（用 i.chaoxing.com/base 探测，未登录会被 302 到 passport2）。 */
     suspend fun checkLogin(): Boolean = io {
         if (cookieJar.isEmpty()) return@io false
-        get(endpoints.base).use { resp ->
+        get(endpoints.base) { resp ->
             val body = resp.body.string().orEmpty()
             resp.isSuccessful &&
                 !XxtParse.looksLikeLogin(resp.request.url.toString(), body) &&
@@ -341,7 +347,7 @@ class XxtClient(
             )
             val text = postForm(
                 endpoints.notices, form, endpoints.noticeReferer,
-            ).use { it.body.string().orEmpty() }
+            ) { it.body.string().orEmpty() }
             val payload = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
                 ?: throw AppError.Upstream("通知接口返回的不是 JSON")
             val status = (payload["status"] as? JsonPrimitive)?.booleanOrNull

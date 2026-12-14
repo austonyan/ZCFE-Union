@@ -2,15 +2,11 @@ package com.union.campus.ui.screens.study
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.HowToVote
@@ -36,6 +32,7 @@ import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.GoLoginButton
+import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
@@ -45,17 +42,14 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismButton
-import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSpace
-import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.footnoteStyle
-import com.union.campus.ui.prism.subheadlineStyle
 
 // ---------------- 选课 ----------------
 
@@ -160,13 +154,7 @@ fun CourseSelectScreen(
             onRefresh = { load(forceRefresh = true) },
             modifier = Modifier.padding(padding),
         ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
-        ) {
+        ScrollablePageColumn(padding = PaddingValues(0.dp)) {
             val unboundLoginAction: (@Composable () -> Unit)? =
                 if (bound) null else ({ GoLoginButton(onClick = onOpenCredentials) })
             val allCourses = state.dataOrNull().orEmpty()
@@ -288,28 +276,15 @@ fun ConfirmSelectionScreen(
         onBack = onBack,
         modifier = modifier,
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
-        ) {
-            PrismCard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                corner = PrismShapeRole.Hero,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(PrismSpace.CardHero),
-            ) {
-                Text(course.name, style = com.union.campus.ui.prism.pageTitleStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Spacer(Modifier.height(4.dp))
-                val details = listOfNotNull(
-                    course.credit.takeIf { it.isNotBlank() }?.let { "$it 学分" },
-                    course.teacher.takeIf { it.isNotBlank() },
-                ).joinToString(" · ")
-                Text(listOf(details, course.time.ifBlank { "时间待定" }).filter { it.isNotBlank() }.joinToString("\n"), style = subheadlineStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
+        ScrollablePageColumn(padding = padding) {
+            val details = listOfNotNull(
+                course.credit.takeIf { it.isNotBlank() }?.let { "$it 学分" },
+                course.teacher.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            DetailHeroCard(
+                title = course.name,
+                subtitle = listOf(details, course.time.ifBlank { "时间待定" }).filter { it.isNotBlank() }.joinToString("\n"),
+            )
             PrismTextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
                 Text("返回课程列表")
             }

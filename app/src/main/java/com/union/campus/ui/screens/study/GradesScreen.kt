@@ -10,12 +10,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Grade
@@ -59,8 +57,10 @@ import com.union.campus.domain.GpaSummary
 import com.union.campus.domain.GradesData
 import com.union.campus.domain.Semester
 import com.union.campus.domain.computeGpa
+import com.union.campus.domain.formatCredits
 import com.union.campus.domain.gradeBandOf
 import com.union.campus.ui.common.GoLoginButton
+import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiFailure
 import com.union.campus.ui.common.UiFailureBanner
@@ -83,9 +83,6 @@ import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismSegmented
 import com.union.campus.ui.prism.PrismShape
-import com.union.campus.ui.prism.PrismSnapSheet
-import com.union.campus.ui.prism.prismRecordGroup
-import com.union.campus.ui.prism.prismRecordItems
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SectionFooter
@@ -101,7 +98,6 @@ import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.withAlpha
 import kotlinx.coroutines.Job
-import java.util.Locale
 
 /** 一次成绩加载的数据来源；刷新提示要据此区分“真的取到”还是“读了缓存”。 */
 private enum class GradesLoadSource { Network, Cache, None }
@@ -337,13 +333,7 @@ fun GradesScreen(
             onRefresh = { refresh() },
             modifier = Modifier.padding(padding),
         ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
-        ) {
+        ScrollablePageColumn(padding = PaddingValues(0.dp)) {
             SemesterRow(
                 semesterName = semesterName,
                 effective = effective,
@@ -410,31 +400,24 @@ fun GradesScreen(
         }
     }
 
-    PrismSnapSheet(visible = sheetOpen, onDismiss = { sheetOpen = false }, paneTitle = "选择学期") {
-        LazyColumn(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = PrismSpace.Page, vertical = 8.dp)
-                .prismRecordGroup(count = semesters.size, selectable = true),
-        ) {
-            prismRecordItems(
-                items = semesters,
-                leading = Icons.Rounded.Grade,
-                title = { it.name },
-                detail = { sem -> "当前学期".takeIf { sem.isCurrent }.orEmpty() },
-                selected = { it.dm == semesterDm },
-                key = { it.dm },
-                onItemClick = { sem ->
-                    sheetOpen = false
-                    if (sem.dm != semesterDm) {
-                        userPicked = true
-                        // 同上：只改学期状态，由 LaunchedEffect(semesterDm, effective) 统一加载一次。
-                        semesterDm = sem.dm
-                    }
-                },
-            )
-        }
-    }
+    SemesterPickerSheet(
+        visible = sheetOpen,
+        onDismiss = { sheetOpen = false },
+        items = semesters,
+        leading = Icons.Rounded.Grade,
+        title = { it.name },
+        detail = { sem -> "当前学期".takeIf { sem.isCurrent }.orEmpty() },
+        selected = { it.dm == semesterDm },
+        key = { it.dm },
+        onItemClick = { sem ->
+            sheetOpen = false
+            if (sem.dm != semesterDm) {
+                userPicked = true
+                // 同上：只改学期状态，由 LaunchedEffect(semesterDm, effective) 统一加载一次。
+                semesterDm = sem.dm
+            }
+        },
+    )
 }
 
 /** 学期选择与成绩口径分开，始终展示两个互斥选项。 */
@@ -891,6 +874,3 @@ private fun gradeSubtitle(grade: Grade, band: GradeBand): String = buildList {
         add(band.label)
     }
 }.joinToString(" · ")
-
-private fun formatCredits(value: Double): String =
-    String.format(Locale.ROOT, "%.1f", value).removeSuffix(".0")

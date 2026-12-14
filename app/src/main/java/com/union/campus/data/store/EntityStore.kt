@@ -1,8 +1,8 @@
 package com.union.campus.data.store
 
 import android.content.Context
+import com.union.campus.core.AppJson
 import kotlinx.serialization.KSerializer
-import kotlinx.serialization.json.Json
 import java.io.File
 
 /**
@@ -21,7 +21,7 @@ class EntityStore(private val context: Context) : EntityCache {
     private val dir: File by lazy {
         File(context.filesDir, "cache_data").apply { mkdirs() }
     }
-    private val json = Json { ignoreUnknownKeys = true; prettyPrint = false }
+    private val json = AppJson.instance
 
     /** 缓存条目：payload + 更新时间。 */
     data class Entry<T>(val data: T, val updatedAt: Long)

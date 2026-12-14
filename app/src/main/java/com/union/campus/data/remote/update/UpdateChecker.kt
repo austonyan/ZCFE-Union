@@ -1,13 +1,13 @@
 package com.union.campus.data.remote.update
 
 import com.union.campus.data.remote.HttpBase
+import com.union.campus.data.remote.executeText
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.util.concurrent.TimeUnit
 
 /** GitHub Release 上的最新版本信息。 */
 data class AppRelease(
@@ -36,19 +36,16 @@ object UpdateChecker {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     /** 与其它客户端共用连接池 / 线程池，只保留本模块 8s 超时。 */
-    private val client: OkHttpClient = HttpBase.derivedBuilder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(8, TimeUnit.SECONDS)
-        .build()
+    private val client: OkHttpClient = HttpBase.derivedClient(connectSec = 8, readSec = 8)
 
-    /** 阻塞调用；请在 IO 线程执行。网络或解析失败直接抛异常，由调用方提示。 */
-    fun check(currentVersion: String): UpdateCheckResult {
+    /** 网络或解析失败直接抛异常，由调用方提示。 */
+    suspend fun check(currentVersion: String): UpdateCheckResult {
         val request = Request.Builder()
             .url(LatestReleaseApi)
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", "ZCFE-Union (Android)")
             .build()
-        client.newCall(request).execute().use { response ->
+        return client.executeText(request, networkError = { it }) { response ->
             if (!response.isSuccessful) error("HTTP ${response.code}")
             val body = response.body.string()
             val root = json.parseToJsonElement(body).jsonObject
@@ -77,7 +74,7 @@ object UpdateChecker {
                         },
             )
             val current = normalizeVersion(currentVersion)
-            return if (compareVersions(release.version, current) > 0) {
+            if (compareVersions(release.version, current) > 0) {
                 UpdateCheckResult.NewerAvailable(release)
             } else {
                 UpdateCheckResult.UpToDate(current)

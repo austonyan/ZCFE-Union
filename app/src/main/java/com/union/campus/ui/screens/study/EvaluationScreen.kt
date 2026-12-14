@@ -3,14 +3,10 @@ package com.union.campus.ui.screens.study
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -86,6 +82,7 @@ import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.prismEdge
 import com.union.campus.ui.prism.PrismSection
@@ -323,14 +320,7 @@ fun EvaluationScreen(
             AnimatedContent(
                     targetState = currentCourse,
                     contentKey = { it?.courseKey ?: "evaluation-list" },
-                    transitionSpec = {
-                        if (motion.enabled) {
-                            (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
-                                .using(SizeTransform { _, _ -> motion.defaultSpatial() })
-                        } else {
-                            (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                        }
-                    },
+                    transitionSpec = { PrismSpec.fadeContentTransform(motion) },
                     label = "evaluation-list-form",
                     modifier = Modifier.fillMaxWidth().weight(1f),
             ) { item ->
@@ -449,14 +439,7 @@ fun EvaluationScreen(
                             AnimatedContent(
                                 targetState = formState,
                                 contentKey = { it::class },
-                                transitionSpec = {
-                                    if (motion.enabled) {
-                                        (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
-                                            .using(SizeTransform { _, _ -> motion.defaultSpatial() })
-                                    } else {
-                                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                                    }
-                                },
+                                transitionSpec = { PrismSpec.fadeContentTransform(motion) },
                                 label = "evaluation-form-state",
                             ) { state ->
                                 when (state) {

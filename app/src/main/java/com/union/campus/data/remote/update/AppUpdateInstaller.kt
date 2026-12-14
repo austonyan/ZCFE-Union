@@ -12,7 +12,6 @@ import okhttp3.Request
 import java.io.File
 import java.io.IOException
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 /** 下载并交给系统 Package Installer 安装应用更新。 */
 object AppUpdateInstaller {
@@ -20,10 +19,7 @@ object AppUpdateInstaller {
     private const val ApkMimeType = "application/vnd.android.package-archive"
     private const val UpdatesDirectory = "updates"
 
-    private val client: OkHttpClient = HttpBase.derivedBuilder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .build()
+    private val client: OkHttpClient = HttpBase.derivedClient(connectSec = 8, readSec = 30)
 
     /** API 26 起需要用户允许当前应用安装未知来源应用。 */
     fun canInstallPackages(context: Context): Boolean =

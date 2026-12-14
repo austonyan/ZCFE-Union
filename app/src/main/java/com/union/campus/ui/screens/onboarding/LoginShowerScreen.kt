@@ -9,18 +9,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Schedule
@@ -50,11 +44,12 @@ import androidx.compose.ui.text.input.VisualTransformation
 import com.union.campus.core.AppError
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.UnionScreenScaffold
+import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.rememberDiscardInputGuard
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismButton
-import com.union.campus.ui.prism.PrismIconButton
+import com.union.campus.ui.prism.PasswordVisibilityTrailingIcon
 import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismSpace
@@ -199,14 +194,10 @@ fun LoginShowerScreen(
     UnionScreenScaffold(
         onBack = guardedBack,
     ) { padding ->
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(padding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
-            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
+        ScrollablePageColumn(
+            padding = padding,
+            modifier = modifier,
+            ime = true,
         ) {
             if (showProgress) {
                 PrismProgressRail(
@@ -272,11 +263,12 @@ fun LoginShowerScreen(
                         } else {
                             PasswordVisualTransformation()
                         },
+                        // 尾部显隐按钮统一走 PasswordVisibilityTrailingIcon；前导 Lock 图标（本屏 Rounded）
+                        // 与 visualTransformation 仍留调用点，只换尾部。
                         trailingIcon = {
-                            PrismIconButton(
-                                icon = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
-                                onClick = { passwordVisible = !passwordVisible },
+                            PasswordVisibilityTrailingIcon(
+                                visible = passwordVisible,
+                                onToggle = { passwordVisible = !passwordVisible },
                             )
                         },
                         keyboardOptions = KeyboardOptions(

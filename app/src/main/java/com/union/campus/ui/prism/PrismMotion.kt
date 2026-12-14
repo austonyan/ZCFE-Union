@@ -9,6 +9,7 @@ import android.provider.Settings
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -163,6 +164,27 @@ object PrismSpec {
     fun fadeThrough(motion: PrismMotionConfig): ContentTransform =
         if (motion.enabled) {
             motion.transitions.fadeThroughEnter togetherWith motion.transitions.fadeThroughExit
+        } else {
+            ContentTransform(
+                targetContentEnter = EnterTransition.None,
+                initialContentExit = ExitTransition.None,
+                sizeTransform = null,
+            )
+        }
+
+    /**
+     * 内容替换淡入淡出：进场走 defaultEffects、退场走 fastEffects，尺寸变化跟随 defaultSpatial；
+     * 动效关闭时连尺寸转场一起停掉（与 study/life 各页现行的手写块同规）。
+     * 这里在 AnimatedContent 的 transitionSpec 作用域之外，作用域限定的 `using` 不可用，
+     * 故直接以 ContentTransform 构造器落同等字段（等价于块内 `(enter togetherWith exit).using(sizeTransform)`）。
+     */
+    fun fadeContentTransform(motion: PrismMotionConfig): ContentTransform =
+        if (motion.enabled) {
+            ContentTransform(
+                targetContentEnter = fadeIn(motion.defaultEffects()),
+                initialContentExit = fadeOut(motion.fastEffects()),
+                sizeTransform = SizeTransform { _, _ -> motion.defaultSpatial() },
+            )
         } else {
             ContentTransform(
                 targetContentEnter = EnterTransition.None,

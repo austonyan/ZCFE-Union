@@ -1,5 +1,6 @@
 package com.union.campus.data.repo
 
+import com.union.campus.fixtureJson
 import com.union.campus.data.store.EntityCache
 import com.union.campus.data.store.EntityStore
 import com.union.campus.core.AppError
@@ -9,7 +10,6 @@ import com.union.campus.domain.Grade
 import com.union.campus.domain.GradesData
 import com.union.campus.domain.Semester
 import kotlinx.serialization.KSerializer
-import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -151,9 +151,7 @@ class AcademicProgressEarnedNamesTest {
 
     @Test
     fun fixturePlanCoursesTagOnlyPassedTheoryCoursesThroughTolerantChain() {
-        val element = Json.parseToJsonElement(
-            requireNotNull(javaClass.getResource("/academic_progress/pyfa_grouped_anonymous.json")).readText(),
-        )
+        val element = fixtureJson("/academic_progress/pyfa_grouped_anonymous.json")
         val courses = parseTrainingPlanCourses(element)
         assertEquals(4, courses.size)
         assertTrue(courses.take(3).none { it.isPractice })

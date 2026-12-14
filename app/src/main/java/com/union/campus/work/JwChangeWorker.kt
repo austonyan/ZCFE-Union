@@ -4,9 +4,6 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.union.campus.core.htmlToPlainText
 import com.union.campus.data.store.EntityCache
@@ -109,23 +106,18 @@ class JwChangeWorker(context: Context, params: WorkerParameters) :
          * 避免频繁打开应用就反复打教务。开关重新开启时由界面 [requestRun] 立即建基线。
          */
         fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<JwChangeWorker>(6, TimeUnit.HOURS)
-                .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            enqueuePeriodic<JwChangeWorker>(
+                context,
                 PERIODIC_NAME,
                 ExistingPeriodicWorkPolicy.UPDATE,
-                request,
+                6,
+                TimeUnit.HOURS,
             )
         }
 
         /** 开关重新开启后立即跑一轮：基线已在界面侧清掉，这一轮只建基线、不补发存量。 */
         fun requestRun(context: Context) {
-            val request = OneTimeWorkRequestBuilder<JwChangeWorker>().build()
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                ONE_SHOT_NAME,
-                ExistingWorkPolicy.REPLACE,
-                request,
-            )
+            enqueueOnce<JwChangeWorker>(context, ONE_SHOT_NAME, ExistingWorkPolicy.REPLACE)
         }
     }
 }
