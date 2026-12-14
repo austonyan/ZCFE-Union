@@ -10,6 +10,7 @@ import com.union.campus.domain.NowTomorrowResolver
 import com.union.campus.domain.ResolverSnapshot
 import com.union.campus.domain.TimetableData
 import com.union.campus.domain.TimetableScheduleConfig
+import com.union.campus.domain.TodoItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -500,5 +501,94 @@ class WidgetSnapshotBuilderTest {
             config = swapped,
         )
         assertEquals("10:20", snapshot.courses.items.single().startText)
+    }
+
+    // ---- 待办区块：纯缓存口径映射、高度截取与溢出计数 ----
+
+    private fun todo(
+        id: String,
+        title: String = "待办$id",
+        subtitle: String = "来源$id",
+        dueText: String = "2026-11-02",
+        deepLink: String = "homework",
+    ) = TodoItem(
+        id = id,
+        source = "xxt",
+        type = "homework",
+        title = title,
+        subtitle = subtitle,
+        dueText = dueText,
+        deepLink = deepLink,
+    )
+
+    @Test
+    fun todosAreCarriedInOrderWithFieldsAndDeepLinks() {
+        val now = at(9, 50)
+        val snapshot = WidgetSnapshotBuilder.build(
+            todayCells = emptyList(),
+            hasTimetableCache = false,
+            config = config,
+            now = now,
+            balance = null,
+            lowThreshold = 20,
+            weekText = "第 8 周",
+            day = 1,
+            todos = listOf(
+                todo("exam", title = "考试倒计时", subtitle = "高等数学 · 2026-11-05 09:00", dueText = "", deepLink = "exams"),
+                todo("hw", title = " 学习通作业：实验报告 ", subtitle = " 软件工程 ", dueText = "2026-11-02"),
+                // 深链为空时回落今天页，不落到未知路由；标题为空的行不展示。
+                todo("blanklink", deepLink = "  "),
+                todo("notitle", title = "   "),
+            ),
+        )
+        assertEquals(listOf("考试倒计时", "学习通作业：实验报告", "待办blanklink"), snapshot.todos.map { it.title })
+        assertEquals("exams", snapshot.todos[0].deepLink)
+        assertEquals("", snapshot.todos[0].dueText)
+        assertEquals("软件工程", snapshot.todos[1].subtitle)
+        assertEquals("2026-11-02", snapshot.todos[1].dueText)
+        assertEquals("homework", snapshot.todos[1].deepLink)
+        assertEquals("today", snapshot.todos[2].deepLink)
+    }
+
+    @Test
+    fun todoVisibilityTruncatesByRowsAndReportsOverflow() {
+        val now = at(9, 50)
+        val snapshot = WidgetSnapshotBuilder.build(
+            todayCells = emptyList(),
+            hasTimetableCache = false,
+            config = config,
+            now = now,
+            balance = null,
+            lowThreshold = 20,
+            weekText = "第 8 周",
+            day = 1,
+            todos = listOf(todo("a"), todo("b"), todo("c"), todo("d")),
+        )
+        assertEquals(listOf("待办a", "待办b", "待办c"), snapshot.visibleTodos(3).map { it.title })
+        assertEquals(1, snapshot.todoOverflow(3))
+        assertEquals(2, snapshot.visibleTodos(2).size)
+        assertEquals(2, snapshot.todoOverflow(2))
+        assertTrue(snapshot.visibleTodos(0).isEmpty())
+        assertEquals(4, snapshot.todoOverflow(0))
+        assertEquals(4, snapshot.visibleTodos(99).size)
+        assertEquals(0, snapshot.todoOverflow(99))
+    }
+
+    @Test
+    fun todosDefaultToEmptyWhenNotProvided() {
+        val now = at(9, 50)
+        val snapshot = WidgetSnapshotBuilder.build(
+            todayCells = emptyList(),
+            hasTimetableCache = false,
+            config = config,
+            now = now,
+            balance = null,
+            lowThreshold = 20,
+            weekText = "第 8 周",
+            day = 1,
+        )
+        assertTrue(snapshot.todos.isEmpty())
+        assertTrue(snapshot.visibleTodos(3).isEmpty())
+        assertEquals(0, snapshot.todoOverflow(3))
     }
 }

@@ -9,6 +9,7 @@ import com.union.campus.domain.ElectricStats
 import com.union.campus.domain.NowTomorrowResolution
 import com.union.campus.domain.NowTomorrowResolver
 import com.union.campus.domain.TimedCourse
+import com.union.campus.domain.TodoItem
 import com.union.campus.domain.TimetableScheduleConfig
 import com.union.campus.ui.screens.study.displayLocation
 import java.time.Instant
@@ -31,7 +32,15 @@ data class WidgetSnapshot(
     val electric: WidgetElectric?,
     /** 洗浴本地状态；null 表示当前既没有洗浴会话也没有预约（空闲态）。 */
     val shower: WidgetShower? = null,
-)
+    /** 待办区块：纯缓存口径（`TodoRepository.cachedTodos`），顺序即今天页待办顺序；空表示确实没有待办。 */
+    val todos: List<WidgetTodo> = emptyList(),
+) {
+    /** 按组件高度截取后实际展示的待办行；溢出的条数由页眉的总数文案提示，不静默丢弃。 */
+    fun visibleTodos(maxRows: Int): List<WidgetTodo> = todos.take(maxRows.coerceAtLeast(0))
+
+    /** 被高度截掉的待办条数（0 表示全部可见）。 */
+    fun todoOverflow(maxRows: Int): Int = (todos.size - visibleTodos(maxRows).size).coerceAtLeast(0)
+}
 
 /**
  * 课表区块：行序为「当前课 → 今天剩余 → 明天首课」，已结束的课不在其中，
@@ -98,6 +107,20 @@ data class WidgetShower(
     val remainingSec: Int = 0,
 )
 
+/**
+ * 一条待办的展示信息（来自 [TodoItem] 纯缓存口径）。
+ *
+ * 不带相对倒计时文案：组件 30 分钟才刷新，「还有 X 分钟」会过期；
+ * 截止日历日走 [dueText] 原文（仓库已格式化为 yyyy-MM-dd）。
+ */
+data class WidgetTodo(
+    val title: String,
+    val subtitle: String = "",
+    val dueText: String = "",
+    /** 点击落点（与今天页待办深链同表）；仓库未给时在构建期回落「today」。 */
+    val deepLink: String = "today",
+)
+
 /** 电费区块。 */
 data class WidgetElectric(
     val roomName: String,
@@ -137,6 +160,7 @@ object WidgetSnapshotBuilder {
         weekText: String,
         day: Int,
         shower: WidgetShower? = null,
+        todos: List<TodoItem> = emptyList(),
     ): WidgetSnapshot {
         // 星期短名就地映射（与 WidgetCommon.weekDayShort 同一张表）：不引用 WidgetCommon，
         // 避免纯逻辑构建器在单测里初始化其 Android 配色静态字段。
@@ -192,6 +216,7 @@ object WidgetSnapshotBuilder {
             ),
             electric = balance?.let { buildElectric(it, lowThreshold) },
             shower = shower,
+            todos = todos.mapNotNull(::widgetTodoOf),
         )
     }
 
@@ -209,6 +234,7 @@ object WidgetSnapshotBuilder {
         weekText: String,
         day: Int,
         shower: WidgetShower? = null,
+        todos: List<TodoItem> = emptyList(),
     ): WidgetSnapshot {
         val todayDate = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
         val (timedAll, _) = NowTomorrowResolver.partitionDay(todayCells, config, todayDate)
@@ -229,6 +255,22 @@ object WidgetSnapshotBuilder {
             ),
             electric = balance?.let { buildElectric(it, lowThreshold) },
             shower = shower,
+            todos = todos.mapNotNull(::widgetTodoOf),
+        )
+    }
+
+    /**
+     * [TodoItem] → 组件行：只留展示字段并去首尾空白；标题为空的行不展示（仓库不会产生，
+     * 纯防御），深链为空时回落今天页而非落到未知路由。
+     */
+    private fun widgetTodoOf(item: TodoItem): WidgetTodo? {
+        val title = item.title.trim()
+        if (title.isEmpty()) return null
+        return WidgetTodo(
+            title = title,
+            subtitle = item.subtitle.trim(),
+            dueText = item.dueText.trim(),
+            deepLink = item.deepLink.trim().ifBlank { DEEP_LINK_TODAY },
         )
     }
 

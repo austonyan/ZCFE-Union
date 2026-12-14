@@ -100,6 +100,11 @@ object WidgetDataLoader {
             }
         }.getOrNull()
 
+        // 待办：纯缓存口径（不联网），与今天页同源同开关；取数失败只影响待办区块，空列表如实展示。
+        val todos = runCatching {
+            ServiceLocator.todoRepository.cachedTodos(now).items
+        }.getOrDefault(emptyList())
+
         return WidgetSnapshotBuilder.build(
             resolution = resolution,
             now = now,
@@ -108,6 +113,7 @@ object WidgetDataLoader {
             weekText = "第 ${resolution.today.week} 周",
             day = resolution.today.day,
             shower = shower,
+            todos = todos,
         )
     }
 

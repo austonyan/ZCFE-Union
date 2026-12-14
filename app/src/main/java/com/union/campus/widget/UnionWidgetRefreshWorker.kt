@@ -12,8 +12,8 @@ import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 
 /**
- * 小组件刷新兜底：周期（默认 30 分钟）重跑一次 [TimetableWidget.provideGlance] 与
- * [LifeWidget.provideGlance]，从缓存重建两个组件。
+ * 小组件刷新兜底：周期（默认 30 分钟）重跑一次 [TimetableWidget.provideGlance]、
+ * [LifeWidget.provideGlance] 与 [TodoWidget.provideGlance]，从缓存重建三个组件。
  *
  * 小组件自身不联网，数据全靠 App 内同步写入缓存；这个 Worker 的价值是让「时间」保持新鲜——
  * 跨天、上下课时刻切换、系统清理后，桌面上的「下一节 / 还剩几节」不至于停留在旧状态。
@@ -25,9 +25,10 @@ class UnionWidgetRefreshWorker(context: Context, params: WorkerParameters) :
     CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        // 无已放置实例时 updateAll 是 no-op，不白跑组合；两个组件各自重建，互不影响。
+        // 无已放置实例时 updateAll 是 no-op，不白跑组合；三个组件各自重建，互不影响。
         TimetableWidget().updateAll(applicationContext)
         LifeWidget().updateAll(applicationContext)
+        TodoWidget().updateAll(applicationContext)
         return Result.success()
     }
 

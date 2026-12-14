@@ -51,7 +51,7 @@
         <!-- 桌面小组件（Glance）：exported=false 是官方推荐写法——APPWIDGET_UPDATE 是系统
              （AppWidgetManager/特权进程）定向发出的受保护广播，非导出 receiver 照常收到；
              挑选器展示走 provider 元数据读取，不依赖隐式广播。
-             两个独立组件：今天课表（4x2）与电费+洗浴（3x2），各自有 provider 元数据。 -->
+             三个独立组件：今天课表（4x2）、电费+洗浴（3x2）与今日待办（4x2），各自有 provider 元数据。 -->
         <receiver
             android:name=".widget.TimetableWidgetReceiver"
             android:exported="false"
@@ -74,6 +74,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/life_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TodoWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_todo_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/todo_widget_info" />
         </receiver>
     </application>
 
