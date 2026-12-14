@@ -102,6 +102,8 @@ internal fun notificationDeepLinkTarget(link: String): Screen? = when (link) {
     HomeworkTarget.Route -> Screen.Homework
     "timetable" -> Screen.Timetable
     "exams" -> Screen.Exams
+    "notices" -> Screen.Notices
+    "grades" -> Screen.Grades
     "evaluation" -> Screen.Evaluation
     "academic-progress" -> Screen.Progress
     // 生活小组件洗浴卡发的 today：之前没有映射，清空后静默忽略，应用停在原页。

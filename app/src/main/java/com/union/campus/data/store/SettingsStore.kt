@@ -68,6 +68,8 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
         val remindShowerQueue = booleanPreferencesKey("remind_shower_queue")
         val remindXxtHomework = booleanPreferencesKey("remind_xxt_homework")
         val remindXxtNotice = booleanPreferencesKey("remind_xxt_notice")
+        val remindJwNotice = booleanPreferencesKey("remind_jw_notice")
+        val remindGradeUpdate = booleanPreferencesKey("remind_grade_update")
         val biometricUnlock = booleanPreferencesKey("biometric_unlock")
         val autoLock = booleanPreferencesKey("auto_lock")
         val autoLockMinutes = intPreferencesKey("auto_lock_minutes")
@@ -123,6 +125,8 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
     val remindShowerQueue: Flow<Boolean> = context.dataStore.data.map { it[K.remindShowerQueue] ?: true }
     val remindXxtHomework: Flow<Boolean> = context.dataStore.data.map { it[K.remindXxtHomework] ?: true }
     val remindXxtNotice: Flow<Boolean> = context.dataStore.data.map { it[K.remindXxtNotice] ?: true }
+    val remindJwNotice: Flow<Boolean> = context.dataStore.data.map { it[K.remindJwNotice] ?: true }
+    val remindGradeUpdate: Flow<Boolean> = context.dataStore.data.map { it[K.remindGradeUpdate] ?: true }
     val biometricUnlock: Flow<Boolean> = context.dataStore.data.map { it[K.biometricUnlock] ?: false }
     val autoLock: Flow<Boolean> = context.dataStore.data.map { it[K.autoLock] ?: true }
     val autoLockMinutes: Flow<Int> = context.dataStore.data.map { it[K.autoLockMinutes] ?: 5 }
@@ -184,6 +188,8 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
     suspend fun setRemindShowerQueue(v: Boolean) = context.dataStore.edit { it[K.remindShowerQueue] = v }
     suspend fun setRemindXxtHomework(v: Boolean) = context.dataStore.edit { it[K.remindXxtHomework] = v }
     suspend fun setRemindXxtNotice(v: Boolean) = context.dataStore.edit { it[K.remindXxtNotice] = v }
+    suspend fun setRemindJwNotice(v: Boolean) = context.dataStore.edit { it[K.remindJwNotice] = v }
+    suspend fun setRemindGradeUpdate(v: Boolean) = context.dataStore.edit { it[K.remindGradeUpdate] = v }
 
     /** 恢复提醒默认值：一次性写入，成功后界面才提示，避免逐项异步写造成半恢复状态。 */
     suspend fun restoreReminderDefaults() = context.dataStore.edit {
@@ -199,6 +205,8 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
         it[K.remindEvaluation] = true
         it[K.remindXxtHomework] = true
         it[K.remindXxtNotice] = true
+        it[K.remindJwNotice] = true
+        it[K.remindGradeUpdate] = true
         it[K.remindShowerQueue] = true
     }
     suspend fun setBiometricUnlock(v: Boolean) = context.dataStore.edit { it[K.biometricUnlock] = v }

@@ -4,6 +4,7 @@ import android.app.Application
 import com.union.campus.di.ServiceLocator
 import com.union.campus.work.ClassReminderWorker
 import com.union.campus.work.ExamReminderWorker
+import com.union.campus.work.JwChangeWorker
 import com.union.campus.work.ReminderWorker
 import com.union.campus.work.UnionNotifications
 import com.union.campus.work.XxtHomeworkWorker
@@ -32,6 +33,7 @@ class UnionApplication : Application() {
             ClassReminderWorker.schedule(this@UnionApplication)
             ExamReminderWorker.schedule(this@UnionApplication)
             XxtHomeworkWorker.schedule(this@UnionApplication)
+            JwChangeWorker.schedule(this@UnionApplication)
             // 小组件兜底刷新：无已放置实例时是 no-op，白挂一个周期任务的成本可忽略
             UnionWidgetRefreshWorker.schedule(this@UnionApplication)
         }

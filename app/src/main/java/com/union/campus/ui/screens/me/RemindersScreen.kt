@@ -23,6 +23,8 @@ import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Shower
+import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Grade
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,7 +62,9 @@ import com.union.campus.ui.prism.PrismToggleRow
 import com.union.campus.ui.prism.PrismValueChip
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.rememberPrismMotion
+import com.union.campus.work.JwChangeWorker
 import com.union.campus.work.UnionNotifications
+import com.union.campus.work.clearJwChangeBaseline
 
 // ---------------- 提醒中心 ----------------
 
@@ -135,6 +139,8 @@ fun RemindersCenterScreen(
     val remindEvaluation: Boolean? by settings.remindEvaluation.collectAsState(initial = null)
     val remindXxt: Boolean? by settings.remindXxtHomework.collectAsState(initial = null)
     val remindXxtNotice: Boolean? by settings.remindXxtNotice.collectAsState(initial = null)
+    val remindJwNotice: Boolean? by settings.remindJwNotice.collectAsState(initial = null)
+    val remindGradeUpdate: Boolean? by settings.remindGradeUpdate.collectAsState(initial = null)
     val remindShowerQueue: Boolean? by settings.remindShowerQueue.collectAsState(initial = null)
     val classLead: Int? by settings.remindClassLead.collectAsState(initial = null)
     val lowElectric by settings.lowElectricSettings.collectAsState(initial = null)
@@ -158,8 +164,24 @@ fun RemindersCenterScreen(
     }
 
     // 先按旧开关重置暂停来源的基线，再开启，避免两次后台轮询间的关开漏记。
-    suspend fun changeReminder(on: Boolean, save: suspend () -> Unit) {
-        if (on) ServiceLocator.xxtRepository.resetDisabledReminderBaselines()
+    // jwNotices/jwGrades 为本次开启要清基线的教务来源（总开关与恢复默认值时按开启后的子开关状态传入）。
+    suspend fun changeReminder(
+        on: Boolean,
+        jwNotices: Boolean = false,
+        jwGrades: Boolean = false,
+        save: suspend () -> Unit,
+    ) {
+        if (on) {
+            ServiceLocator.xxtRepository.resetDisabledReminderBaselines()
+            if (jwNotices || jwGrades) {
+                clearJwChangeBaseline(
+                    ServiceLocator.entities,
+                    notices = jwNotices,
+                    grades = jwGrades,
+                )
+                JwChangeWorker.requestRun(context)
+            }
+        }
         save()
     }
 
@@ -244,7 +266,11 @@ fun RemindersCenterScreen(
                             // 先申请系统通知权限，再在持久化成功后给出提示。
                             if (on) requestNotifications()
                             launchUi {
-                                changeReminder(on) { settings.setRemindEnabled(on) }
+                                changeReminder(
+                                    on,
+                                    jwNotices = remindJwNotice ?: true,
+                                    jwGrades = remindGradeUpdate ?: true,
+                                ) { settings.setRemindEnabled(on) }
                                 if (on) {
                                     if (delivery == UnionNotifications.DeliveryStatus.Allowed) {
                                         messenger.success("提醒已开启")
@@ -257,7 +283,15 @@ fun RemindersCenterScreen(
                                         text = "已暂停全部提醒",
                                         tone = PrismMessageTone.Info,
                                         actionLabel = "撤销",
-                                        onAction = { set { changeReminder(true) { settings.setRemindEnabled(true) } } },
+                                        onAction = {
+                                            set {
+                                                changeReminder(
+                                                    true,
+                                                    jwNotices = remindJwNotice ?: true,
+                                                    jwGrades = remindGradeUpdate ?: true,
+                                                ) { settings.setRemindEnabled(true) }
+                                            }
+                                        },
                                     )
                                 }
                             }
@@ -318,13 +352,50 @@ fun RemindersCenterScreen(
                         enabled = remindEnabled == true,
                         onCheckedChange = { on -> set { settings.setRemindEvaluation(on) } },
                     )
+                    PrismToggleRow(
+                        title = "教务通知",
+                        subtitle = "系统通知 · 新公告与调课",
+                        leading = { IconBadge(Icons.Rounded.Campaign) },
+                        checked = remindJwNotice ?: true,
+                        enabled = remindEnabled == true,
+                        onCheckedChange = { on ->
+                            set {
+                                settings.setRemindJwNotice(on)
+                                if (on) {
+                                    // 先清基线再入队：这一轮只把当前通知记为基线，不补发存量。
+                                    clearJwChangeBaseline(
+                                        ServiceLocator.entities,
+                                        notices = true,
+                                        grades = false,
+                                    )
+                                    JwChangeWorker.requestRun(context)
+                                }
+                            }
+                            if (on) requestNotifications()
+                        },
+                    )
+                    PrismToggleRow(
+                        title = "成绩更新",
+                        subtitle = "系统通知 · 新增或分数变化",
+                        leading = { IconBadge(Icons.Rounded.Grade) },
+                        checked = remindGradeUpdate ?: true,
+                        enabled = remindEnabled == true,
+                        onCheckedChange = { on ->
+                            set {
+                                settings.setRemindGradeUpdate(on)
+                                if (on) {
+                                    clearJwChangeBaseline(
+                                        ServiceLocator.entities,
+                                        notices = false,
+                                        grades = true,
+                                    )
+                                    JwChangeWorker.requestRun(context)
+                                }
+                            }
+                            if (on) requestNotifications()
+                        },
+                    )
                 }
-                // 成绩没有系统通知通道：说明留在分组末尾，不再用禁用开关占位。
-                Text(
-                    "成绩更新暂不支持系统通知。",
-                    style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
 
             PrismSection("生活") {
@@ -404,7 +475,9 @@ fun RemindersCenterScreen(
                         restoring = true
                         launchUi {
                             try {
-                                changeReminder(true) { settings.restoreReminderDefaults() }
+                                changeReminder(true, jwNotices = true, jwGrades = true) {
+                                    settings.restoreReminderDefaults()
+                                }
                                 messenger.success("已恢复默认提醒设置")
                             } finally {
                                 restoring = false
