@@ -10,7 +10,7 @@ tags:
 
 - 日期：2026-12-05
 - 范围：新增一个 Glance 小组件（`androidx.glance:glance-appwidget` 1.2.0 stable），桌面展示「今天课表 / 电费余额 / 今天待办」三个可点击信息区块；不改业务数据流、不改签名与版本号。
-- 关联：[`docs/redesign-ui-ia-2026-11-28.md`](redesign-ui-ia-2026-11-28.md)（今天页信息架构）、[`docs/audit-md3-official-spec-2026-11-25.md`](audit-md3-official-spec-2026-11-25.md)（MD3 令牌与语义色约定）
+- 关联：[`docs/redesign/redesign-ui-ia-2026-11-28.md`](../redesign/redesign-ui-ia-2026-11-28.md)（今天页信息架构）、[`docs/audit/audit-md3-official-spec-2026-11-25.md`](../audit/audit-md3-official-spec-2026-11-25.md)（MD3 令牌与语义色约定）
 
 ## 1. 功能范围
 

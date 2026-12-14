@@ -29,7 +29,7 @@ graphicsShapes = "1.1.0"
 aboutLibraries = "14.2.1"
 # Baseline Profile 插件 + macrobenchmark 同一条 release train。1.5.0 是首个在 AGP 9 上开箱
 # 即用的 stable（1.5.0-alpha01 起「AGP 9.0 不再要求 newDsl=false」，b/443311090）；
-# 1.4.x 在 AGP 9 上需要 workaround，不选。见 docs/record-baseline-profile-2026-12-05.md
+# 1.4.x 在 AGP 9 上需要 workaround，不选。见 docs/record/record-baseline-profile-2026-12-05.md
 baselineprofile = "1.5.0"
 # profileinstaller：把编译进 APK 的 baseline.prof 安装到设备 ART 的运行时组件，最新 stable
 profileinstaller = "1.4.1"

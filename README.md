@@ -59,7 +59,7 @@
 - 统一 Prism 字阶与文字语义角色，图标补全 `contentDescription`
 - 动效跟随系统「减少动效」设置，列表增删用 `animateItem`
 
-设计逐条证据见 [`docs/design-flclash-spec.md`](docs/design-flclash-spec.md)。
+设计逐条证据见 [`docs/reference/design-flclash-spec.md`](docs/reference/design-flclash-spec.md)。
 
 ## 下载安装
 
@@ -165,12 +165,12 @@ macOS / Linux 把 `gradlew.bat` 换成 `./gradlew`。
 | --- | --- |
 | [`CHANGELOG.md`](CHANGELOG.md) | 每个版本的变更与校验记录 |
 | [`EVIDENCE.md`](EVIDENCE.md) | 学习通作业提醒的需求 → 代码 → 测试 → 发布证据 |
-| [`docs/record-baseline-profile-2026-12-05.md`](docs/record-baseline-profile-2026-12-05.md) | Baseline Profile 的接入与实测 |
-| [`docs/record-glance-widget-2026-12-05.md`](docs/record-glance-widget-2026-12-05.md) | Glance 桌面速览小组件设计 |
-| [`docs/record-lint-zero-2026-12-05.md`](docs/record-lint-zero-2026-12-05.md) | lint 告警清零与门槛收紧 |
-| [`docs/record-study-homework-v0.2.51-2026-11-27.md`](docs/record-study-homework-v0.2.51-2026-11-27.md) | 学习通协议、加密与提醒策略 |
-| [`docs/design-flclash-spec.md`](docs/design-flclash-spec.md) | prism 设计规范逐条证据 |
-| [`docs/audit-ux-heuristic-2026-11-28.md`](docs/audit-ux-heuristic-2026-11-28.md) | 可用性走查与改进项 |
+| [`docs/record/record-baseline-profile-2026-12-05.md`](docs/record/record-baseline-profile-2026-12-05.md) | Baseline Profile 的接入与实测 |
+| [`docs/record/record-glance-widget-2026-12-05.md`](docs/record/record-glance-widget-2026-12-05.md) | Glance 桌面速览小组件设计 |
+| [`docs/record/record-lint-zero-2026-12-05.md`](docs/record/record-lint-zero-2026-12-05.md) | lint 告警清零与门槛收紧 |
+| [`docs/record/record-study-homework-v0.2.51-2026-11-27.md`](docs/record/record-study-homework-v0.2.51-2026-11-27.md) | 学习通协议、加密与提醒策略 |
+| [`docs/reference/design-flclash-spec.md`](docs/reference/design-flclash-spec.md) | prism 设计规范逐条证据 |
+| [`docs/audit/audit-ux-heuristic-2026-11-28.md`](docs/audit/audit-ux-heuristic-2026-11-28.md) | 可用性走查与改进项 |
 
 ## 隐私与边界
 

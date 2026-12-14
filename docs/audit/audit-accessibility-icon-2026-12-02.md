@@ -20,7 +20,7 @@ tags:
 - 其中 79 处 `contentDescription = null`，全部是装饰性图标：
   - 主要文字就在旁边的图标：卡片标题、行尾箭头、指标卡、警示图标、学习通/洗浴入口等；
   - 选项卡中的图标：底部导航/侧边导航用 `Text(tab.title)` 承担名称，图标置 null，
-    由 `selectable(role = Role.Tab)` + `selectableGroup()` 合并朗读（见 [`docs/audit-m3-report-2026-11-19.md`](audit-m3-report-2026-11-19.md)）；
+    由 `selectable(role = Role.Tab)` + `selectableGroup()` 合并朗读（见 [`docs/audit/audit-m3-report-2026-11-19.md`](audit-m3-report-2026-11-19.md)）；
   - 开关滑块内的勾、下拉展开箭头、输入框前置图标等，语义由控件本身承担；
   - `PrismSwitch` 的 `interactive = false` 形态使用 `clearAndSetSemantics {}`，不会被重复朗读。
 - 7 处 `Icon(` 直接带标签（如 `返回`、`刷新`、`隐藏密码/显示密码`、`切换房间`）；
@@ -30,7 +30,7 @@ tags:
 
 本次在审计过程中核对了每个 `Icon(` 的上下文，没有发现「图标可点击但没有任何名称」的漏网项；
 真正需要修的是若干**名称与实际动作/目标不符**或**与可见文字重复**的标签，来自仓库已有的
-`docs/ui-copy-audit/*.json`。
+`docs/audit/ui-copy-audit/*.json`。
 
 ## 2. 本次修改
 
@@ -68,7 +68,7 @@ tags:
 走查路径与结果：
 
 1. **欢迎页**：焦点落在标题「郑财校园」；依次经过「开始绑定」「暂不绑定」；
-   激活「暂不绑定」进入「今天」。见 `img/accessibility-talkback/welcome-focus.png`。
+   激活「暂不绑定」进入「今天」。见 `../img/accessibility-talkback/welcome-focus.png`。
 2. **底部导航（手机宽度 1080×2340 @420，PrismDock）**：依次点按
    课表→教务→生活→我的→今天，页面均正确切换；焦点框落在选中 Tab 上，
    Tab 由图标 + 文字合并成一个焦点（图标本身 null，不重复朗读）。

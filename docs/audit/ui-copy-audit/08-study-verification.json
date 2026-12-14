@@ -4,8 +4,8 @@
     {
       "module": "study",
       "report": {
-        "md": "docs/ui-copy-audit/03-study.md",
-        "json": "docs/ui-copy-audit/03-study.json"
+        "md": "docs/audit/ui-copy-audit/03-study.md",
+        "json": "docs/audit/ui-copy-audit/03-study.json"
       },
       "files": [
         "app/src/main/java/com/union/campus/ui/screens/study/AcademicsScreen.kt",

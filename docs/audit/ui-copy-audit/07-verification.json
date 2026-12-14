@@ -3,7 +3,7 @@
   "verifiedModules": [
     {
       "module": "today-homework",
-      "report": "docs/ui-copy-audit/01-today-homework.md",
+      "report": "docs/audit/ui-copy-audit/01-today-homework.md",
       "files": [
         "app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt",
         "app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt",
@@ -61,7 +61,7 @@
     },
     {
       "module": "02-life",
-      "report": "docs/ui-copy-audit/02-life.md",
+      "report": "docs/audit/ui-copy-audit/02-life.md",
       "files": [
         "app/src/main/java/com/union/campus/ui/screens/life/ClassroomComponents.kt",
         "app/src/main/java/com/union/campus/ui/screens/life/ClassroomDetailScreen.kt",
@@ -100,7 +100,7 @@
     },
     {
       "module": "03-study",
-      "report": "docs/ui-copy-audit/03-study.md",
+      "report": "docs/audit/ui-copy-audit/03-study.md",
       "files": [
         "app/src/main/java/com/union/campus/ui/screens/study/AcademicsScreen.kt",
         "app/src/main/java/com/union/campus/ui/screens/study/TimetableScreen.kt",
@@ -136,7 +136,7 @@
     },
     {
       "module": "04-me-settings",
-      "report": "docs/ui-copy-audit/04-me-settings.md",
+      "report": "docs/audit/ui-copy-audit/04-me-settings.md",
       "files": [
         "app/src/main/java/com/union/campus/ui/screens/me/MeScreens.kt",
         "app/src/main/java/com/union/campus/ui/screens/me/AccountStatus.kt",
@@ -252,7 +252,7 @@
     },
     {
       "module": "05-onboarding",
-      "report": "docs/ui-copy-audit/05-onboarding.md",
+      "report": "docs/audit/ui-copy-audit/05-onboarding.md",
       "files": [
         "app/src/main/java/com/union/campus/ui/screens/onboarding/WelcomeScreen.kt",
         "app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt",
@@ -285,7 +285,7 @@
     },
     {
       "module": "06-shared-notifications",
-      "report": "docs/ui-copy-audit/06-shared-notifications.md",
+      "report": "docs/audit/ui-copy-audit/06-shared-notifications.md",
       "files": [
         "app/src/main/AndroidManifest.xml",
         "app/src/main/java/com/union/campus/MainActivity.kt",

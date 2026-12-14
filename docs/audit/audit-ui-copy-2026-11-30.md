@@ -306,7 +306,7 @@ tags:
   - `app/src/androidTest/.../EvaluationQuestionEditorTest.kt`：`请输入评价内容` → `评价内容`。
   - `app/src/androidTest/.../HomeworkContentTest.kt`：徽标 `5h` → `5小时`；未知截止 `待公布` → `截止未知`。
   - `app/src/test/.../HomeworkGroupingTest.kt`：新增 `badgeKeepsRealMinutesUnderOneHour`，断言 30 秒/30 分钟/59 分钟/2 小时/已截止/未知/已交 7 个边界。
-- **文档：`docs/ui-copy-audit/` 16 个文件**（01–08 的 `.md`/`.json`）在审查与验收阶段产生，其中 `04-me-settings.md` 的统计段落与 JSON 存在 8/6 → 13/11 的阶段差异（见 1.1 注）；本轮只新增总报告 `docs/audit-ui-copy-2026-11-30.md`，未改写这 16 个文件。
+- **文档：`docs/audit/ui-copy-audit/` 16 个文件**（01–08 的 `.md`/`.json`）在审查与验收阶段产生，其中 `04-me-settings.md` 的统计段落与 JSON 存在 8/6 → 13/11 的阶段差异（见 1.1 注）；本轮只新增总报告 `docs/audit/audit-ui-copy-2026-11-30.md`，未改写这 16 个文件。
 - **未改动**：`docs/前端文本审计.csv`；业务请求、数据规则、协议、路由、布局、版本号、版权/许可证文本。展示文案分支、读屏 `stateDescription`、重复说明文本的删除属于本轮改动范围。
 
 ### 8.2 未实施建议为何保留
@@ -340,7 +340,7 @@ $env:GRADLE_USER_HOME='D:\gradle-home'
 
 ```powershell
 git diff --check      # 退出码 0，无非文案空白/冲突标记问题
-git status --porcelain # 见 8.1；docs/ui-copy-audit/ 为未跟踪目录
+git status --porcelain # 见 8.1；docs/audit/ui-copy-audit/ 为未跟踪目录
 ```
 
 **验证日志（已批准临时目录）**：
