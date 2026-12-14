@@ -43,7 +43,7 @@ tags:
 - **`PrismMotion.kt`（350 行）是事实上的动效总线**：时长 token（`Instant=90` … `Slow=500`、`Shimmer=1500`、以及保留手感的 `TextSwap/RefreshRotation/ChartStagger` 等具名值，`PrismMotion.kt:44-65`）、三条手写 `CubicBezierEasing`（全仓 easing 定义**只此一处**，4 处命中全在该文件）、`springSmooth/springSnappy` 工厂（`:84-88`）、系统动画开关读取 `animationsEnabled()`（读 `ANIMATOR_DURATION_SCALE`+`TRANSITION_ANIMATION_SCALE`，任一为 0 即关，`:95-108`）。
 - **语义规格层 `PrismSpec`**（`:115-228`）：dialog/snackbar/tab/push/pop/fadeThrough/press/entrance 等。其中 dialog/snackbar/fadeThrough 是吃 `PrismMotionConfig` 的函数（reduced-motion 时可退化 `snap`），而 **`tabEnter/pushEnter/popEnter` 等是直接捕获 `PrismMotion.tween(...)` 的 `val`**，自身不感知开关，靠 `UnionApp.kt:785-808` 调用点 `if (animationsEnabled) … else EnterTransition.None` 兜底——两种风格并存，是 S2 要收口的地方。
 - **开关下发**：`PrismMotionProvider`（`:293-298`）在应用根观察一次系统设置，经 `LocalPrismMotionConfig` 下发；`rememberPrismMotion()` 组件内取配置（`:302-308`），根部没挂时回退自身观察（预览/测试兼容）。`PrismMotionConfig`（`:252-281`）关闭时把 tween/spring 一律退化为 `snap()`，无限动画另有契约：调用方须按 `enabled` 停建驱动，不能拿零时长 snap 无限重复。
-- **覆盖度**：`rememberPrismMotion(` 81 处 / 49 文件，`PrismMotion.` 211 处 / 45 文件——体系已铺满屏幕层（2026-12-02 的 [`docs/ui-motion-text-plan-2026-12-02.md`](ui-motion-text-plan-2026-12-02.md) 已执行过一轮全页铺设，27 文件）。
+- **覆盖度**：`rememberPrismMotion(` 81 处 / 49 文件，`PrismMotion.` 211 处 / 45 文件——体系已铺满屏幕层（2026-12-02 的 [`docs/redesign-ui-motion-text-plan-2026-12-02.md`](redesign-ui-motion-text-plan-2026-12-02.md) 已执行过一轮全页铺设，27 文件）。
 - **散落魔法数字现状：干净**。全仓直调核心 `tween(`/`spring(` 且带数字字面量、位于 `PrismMotion.kt` 之外的命中为 **0**（附录 A 第 4 条收紧口径复跑为 0；宽口径下仅剩的 2 行都是带前缀的合规调用——`PrismPress.kt:72` 的 `currentPrismMotion().tween(duration)` 与 `PrismSnapSheet.kt:142` 的 `PrismMotion.tween(...)`，非核心直调）；`import androidx.compose.animation.core.tween` 仅 3 处（`PrismMotion.kt:29`、`ShowerComponents.kt:7` 后者实际只用 `motion.tween`，属冗余 import，S3 顺带清）。直调核心 `spring(` 只在 `PrismMotion.kt` 内 6 处。所以“禁止魔法数字”在本项目主要是**守成门禁**（每步 grep 核对），不是大扫除。
 - **原生组件例外清单已有人写好**：`PrismMotion.kt:241-249` 明确列了尚未接入本配置的原生动效——`MotionScheme.expressive()` 本身、`PrismDock` 的 `NavigationRailItem` 指示器、原生 `Slider`、`PrismDropdownField` 菜单/尾部图标、`PrismRefreshContainer` 的默认下拉指示器，并标注“尚未验证”。§5 的 S6 就是逐项销这张表，执行时以这张表为准、不要另编清单。
 
@@ -178,7 +178,7 @@ lint 0 问题、assembleDebug 与 compileDebugAndroidTestKotlin 成功；日志�
 
 ### 2.7 已有动效文档的地位
 
-[`docs/ui-motion-text-plan-2026-12-02.md`](ui-motion-text-plan-2026-12-02.md)（铺设轮次，已执行）、[`docs/md3-expressive-audit-2026-11-20.md`](md3-expressive-audit-2026-11-20.md)（记录了“Motion 9/10：`MotionScheme.expressive()`、sheet/加载器/按压支持减少动效”）是历史证据，本文不与它们冲突：前者解决“有没有动画”，本文解决“动画规格从哪来、Expressive 组件用不用”。课表跟手拖动（`TimetableScreen` 的 Animatable 跟手+松手 settle）是既有标杆，本轮只许换规格来源、不许改跟手逻辑。
+[`docs/redesign-ui-motion-text-plan-2026-12-02.md`](redesign-ui-motion-text-plan-2026-12-02.md)（铺设轮次，已执行）、[`docs/audit-md3-expressive-2026-11-20.md`](audit-md3-expressive-2026-11-20.md)（记录了“Motion 9/10：`MotionScheme.expressive()`、sheet/加载器/按压支持减少动效”）是历史证据，本文不与它们冲突：前者解决“有没有动画”，本文解决“动画规格从哪来、Expressive 组件用不用”。课表跟手拖动（`TimetableScreen` 的 Animatable 跟手+松手 settle）是既有标杆，本轮只许换规格来源、不许改跟手逻辑。
 
 ---
 

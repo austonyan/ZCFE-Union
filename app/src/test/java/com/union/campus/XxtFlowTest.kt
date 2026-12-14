@@ -29,7 +29,7 @@ import kotlin.concurrent.thread
 /**
  * 端到端链路回归：本机起一个极简 HTTP 服务，按学习通真实响应形状回包，
  * 让真实 OkHttp 客户端走完「登录 → 会话 → 课程 → 作业列表 → 详情 → 通知」。
- * 不依赖账号，也不替代对真实服务器的登录验证（见 docs/verification-v0.2.52.md）。
+ * 不依赖账号，也不替代对真实服务器的登录验证（见 docs/record-verification-v0.2.52-2026-11-27.md）。
  */
 class XxtFlowTest {
 

@@ -27,7 +27,7 @@ tags:
 | 复用通知接口 | `XxtClient#fetchNotices`（`notice.chaoxing.com/pc/notice/getNoticeList`，游标 `lastGetId`/`lastPage`） |
 | 作业提醒功能 | `domain/XxtHomework.kt`（分组 / 24·6·1 分档 / 免打扰 / 新作业·新通知规则）、`work/XxtHomeworkWorker.kt`（2 小时同步）、`ui/screens/homework/*`（Prism 组件） |
 | 利用 skill + 设计系统 | `frontend-design` skill 参与设计取舍；界面只用 `ui/prism/*` 组件与 M3 expressive 令牌 |
-| 全面验收 | 本页第 3–6 节；[`docs/verification-v0.2.52.md`](docs/verification-v0.2.52.md)（命令 + 输出） |
+| 全面验收 | 本页第 3–6 节；[`docs/record-verification-v0.2.52-2026-11-27.md`](docs/record-verification-v0.2.52-2026-11-27.md)（命令 + 输出） |
 | 构建新版本 | `app/build.gradle.kts` versionCode 58 / 0.2.53；`郑财校园-release-v0.2.53.apk` |
 | 推送远端 | commit `12d0300`，GitHub master 与本地一致 |
 | 发布 Release | <https://github.com/austonyan/ZCFE-Union/releases/tag/v0.2.53>（v0.2.51 / v0.2.52 保留） |

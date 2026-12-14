@@ -11,7 +11,7 @@ tags:
 - 日期：2026-11-20
 - 目标：当前 `openchamber-develop` 工作区，基于 `8c17506`。
 - 技术栈：Jetpack Compose、Material3 `1.5.0-rc01`、Prism 设计层。
-- 本报告是 Material 3 优化轮次的历史验收快照；其选课外跳入口与评教契约已由 [`docs/evaluation-native-flow-2026-11-20.md`](evaluation-native-flow-2026-11-20.md) 取代，下列旧回归计数和截图不代表当前评教实现。
+- 本报告是 Material 3 优化轮次的历史验收快照；其选课外跳入口与评教契约已由 [`docs/record-evaluation-native-flow-2026-11-20.md`](record-evaluation-native-flow-2026-11-20.md) 取代，下列旧回归计数和截图不代表当前评教实现。
 
 ## 1. 范围与实施约束
 
@@ -71,7 +71,7 @@ tags:
 - Dock 使用 `surfaceContainer` 与 `secondaryContainer/onSecondaryContainer`；移除双层阴影及重复边框，采用 80dp 高度、M3 `labelMedium` 标签。洗浴进行中通过静态圆点和朗读状态表达，不依赖呼吸动画。
 - 今天课程卡直接进入对应课程详情，不再丢弃课程信息后跳到课表；区分“课表未同步”和“今日无课”，删除重复空态及“选择卡片查看详情”。
 - 选课仍为按课程 ID 保存的单选与只读课程信息预览；移除了误导性的教务外跳按钮，没有声称未实现的应用内写操作。
-- 2026-11-20 后续评教修正见 [`docs/evaluation-native-flow-2026-11-20.md`](evaluation-native-flow-2026-11-20.md)：按当前公开 H5 bundle 实现原生轮次/时间、课程、完整动态题型和官方提交载荷；确认后才调用一次写接口，不自动重试。
+- 2026-11-20 后续评教修正见 [`docs/record-evaluation-native-flow-2026-11-20.md`](record-evaluation-native-flow-2026-11-20.md)：按当前公开 H5 bundle 实现原生轮次/时间、课程、完整动态题型和官方提交载荷；确认后才调用一次写接口，不自动重试。
 - 对话框确认先执行 `onConfirm` 再执行清理，避免提前清空所选对象；教材确认固定目标快照、增加提交锁与失败解锁，删除没有实际批量请求的入口，不再无请求却显示“已提交”。
 - 从洗浴或凭证中心进入绑定，完成/取消后返回调用页，不再误入整套引导；调用来源从返回栈判断，支持 Activity 重建。
 - 生活页刷新改为直接图标操作，不再经“更多”菜单；通用设置仍从“我的”进入。精简缺失数据说明，不把没有数据宣称为未绑定。

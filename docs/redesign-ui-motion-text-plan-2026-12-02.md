@@ -67,7 +67,7 @@ Date: 2026-12-02
 
 ## 4. 文字改进计划
 
-> 文案总量已在 [`docs/ui-copy-audit-2026-11-30.md`](ui-copy-audit-2026-11-30.md) 全量审过；本轮只做**呈现层**收尾，**不碰** 73 条需产品确认的候选。
+> 文案总量已在 [`docs/audit-ui-copy-2026-11-30.md`](audit-ui-copy-2026-11-30.md) 全量审过；本轮只做**呈现层**收尾，**不碰** 73 条需产品确认的候选。
 
 - **T1 · 空态不再一律"暂无数据"**
   由调用方传具体标题（"本周还没有待办""该教学楼暂无教室数据""还没有同步到作业"），并有明确动作（登录/重试/去绑定）。配套 `StateContent(emptyTitle=…, emptyAction=…)`（本计划已把这两个参数加到 `StateContent`/`NullStatus`）。
@@ -102,7 +102,7 @@ Date: 2026-12-02
 1. `:app:compileDebugKotlin` + `:app:testDebugUnitTest`（现有 171 项）全绿，无新增失败。
 2. 每处新增动效都经 `rememberPrismMotion()`，系统"减少动效"下退化为 snap。
 3. 无新增 lint error；不给每秒刷新内容加动画；同屏循环动效 ≤1。
-4. `docs/ui-motion-text-plan-2026-12-02.md` 的分工文件清单与改动保持一致。
+4. `docs/redesign-ui-motion-text-plan-2026-12-02.md` 的分工文件清单与改动保持一致。
 
 ## 7. 克制清单（明确不做）
 

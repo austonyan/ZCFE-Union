@@ -1,4 +1,4 @@
-# 机读与工具文件：结构豁免见 docs/doc-format-spec.md 第 10 节
+# 机读与工具文件：结构豁免见 docs/spec-doc-format.md 第 10 节
 RELEASE_NOTES.md
 CHANGELOG.md
 .claude/skills/release/SKILL.md

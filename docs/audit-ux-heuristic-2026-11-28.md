@@ -198,4 +198,4 @@ tags:
 3. 表单返回直接丢弃已输入内容（只有评教页有 `BackHandler`：`ui/screens/study/EvaluationScreen.kt:222`），登录/绑定页可加"放弃填写？"
 4. 空闲教室、洗浴缺少手动刷新入口，依赖回到前台重载
 5. 高频操作快捷方式（如洗浴"再来一次上次设备"）仍缺，属灵活高效原则的下一层
-6. 设备走查只覆盖了 720×1600 一档：TalkBack、大字号、1200×2670 视觉复核仍未做（上一轮见 [`docs/layout-regression-1200x2670.md`](layout-regression-1200x2670.md)）
+6. 设备走查只覆盖了 720×1600 一档：TalkBack、大字号、1200×2670 视觉复核仍未做（上一轮见 [`docs/record-layout-regression-1200x2670-2026-11-19.md`](record-layout-regression-1200x2670-2026-11-19.md)）

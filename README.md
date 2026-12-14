@@ -1,11 +1,3 @@
----
-title: 郑财校园（Union）
-date: 2026-11-06
-status: 现行
-tags:
-  - 产品
----
-
 <div align="center">
   <img src="docs/img/readme/banner.svg" alt="郑财校园 Union" width="100%" />
 </div>
@@ -25,26 +17,24 @@ tags:
 
 </div>
 
-# 郑财校园（Union）
-
 ---
 
-## 1. 目录
+## 目录
 
-- [功能](#2-功能)
-- [界面与设计](#3-界面与设计)
-- [下载安装](#4-下载安装)
-- [架构](#5-架构)
-- [技术栈](#6-技术栈)
-- [本地构建](#7-本地构建)
-- [质量与工程化](#8-质量与工程化)
-- [文档地图](#9-文档地图)
-- [隐私与边界](#10-隐私与边界)
-- [参与贡献](#11-参与贡献)
-- [免责声明](#12-免责声明)
-- [致谢](#13-致谢)
+- [功能](#功能)
+- [界面与设计](#界面与设计)
+- [下载安装](#下载安装)
+- [架构](#架构)
+- [技术栈](#技术栈)
+- [本地构建](#本地构建)
+- [质量与工程化](#质量与工程化)
+- [文档地图](#文档地图)
+- [隐私与边界](#隐私与边界)
+- [参与贡献](#参与贡献)
+- [免责声明](#免责声明)
+- [致谢](#致谢)
 
-## 2. 功能
+## 功能
 
 | 模块 | 能做什么 |
 | --- | --- |
@@ -59,7 +49,7 @@ tags:
 
 五个 Tab：**今天 · 课表 · 教务 · 生活 · 我的**，共 42 个页面。
 
-## 3. 界面与设计
+## 界面与设计
 
 界面基于自研 **prism** 设计层（复刻 [FlClash](https://github.com/chen08209/FlClash) 的 `prism_ui`）并遵循 **Material 3 Expressive**：
 
@@ -69,9 +59,9 @@ tags:
 - 统一 Prism 字阶与文字语义角色，图标补全 `contentDescription`
 - 动效跟随系统「减少动效」设置，列表增删用 `animateItem`
 
-设计逐条证据见 [`docs/flclash-design-spec.md`](docs/flclash-design-spec.md)。
+设计逐条证据见 [`docs/design-flclash-spec.md`](docs/design-flclash-spec.md)。
 
-## 4. 下载安装
+## 下载安装
 
 1. 打开 [**Releases**](https://github.com/austonyan/ZCFE-Union/releases/latest) 下载最新 `ZCFE-Union-vX.Y.Z.apk`，或直接看 [v0.3.10](https://github.com/austonyan/ZCFE-Union/releases/tag/v0.3.10)
 2. 需要 **Android 8.0（API 26）及以上**，允许「安装未知应用」
@@ -79,7 +69,7 @@ tags:
 
 调试包包名为 `com.union.campus.debug`，可与正式版共存。构建产物与签名密钥不入库。
 
-## 5. 架构
+## 架构
 
 ```mermaid
 flowchart TB
@@ -124,7 +114,7 @@ app/src/main/java/com/union/campus/
 └── di/           ServiceLocator 轻量依赖注入
 ```
 
-## 6. 技术栈
+## 技术栈
 
 | 层 | 选型 |
 | --- | --- |
@@ -138,7 +128,7 @@ app/src/main/java/com/union/campus/
 | 性能 | Baseline Profile（`:baselineprofile` 宏基准模块 + profileinstaller 1.4.1） |
 | 工程 | GitHub Actions、lint `warningsAsErrors`、R8 代码裁剪与资源压缩 |
 
-## 7. 本地构建
+## 本地构建
 
 环境：**JDK 17**、Android SDK（`compileSdk 37`），并在 `local.properties` 里配置 `sdk.dir`。
 
@@ -159,7 +149,7 @@ macOS / Linux 把 `gradlew.bat` 换成 `./gradlew`。
 - **教务 H5 加密常量**：`local.properties` 的 `jw.h5EncryptKey`，或环境变量 `JW_H5_ENCRYPT_KEY`。缺失时课表 / 成绩 / 考试会显示「当前构建没有配置教务 H5 加密常量」，而不是空数据
 - **Release 签名**：`app/union-release.keystore`（仅本地保留）、`union.storePassword` / `union.keyPassword`，或环境变量 `UNION_STORE_PASSWORD` / `UNION_KEY_PASSWORD`；alias 为 `union`
 
-## 8. 质量与工程化
+## 质量与工程化
 
 - **196 项单元测试**，含加密算法基准对照、页面解析 fixture、完整学习通链路 mock（真实 OkHttp）
 - **28 个设备端测试文件**，覆盖布局验收、通知到达、可访问性语义
@@ -169,20 +159,20 @@ macOS / Linux 把 `gradlew.bat` 换成 `./gradlew`。
 
 最新一版 **v0.3.10** 带来桌面速览小组件、Baseline Profile、lint 告警清零与 CI 构建环境复用。完整历史见 [`CHANGELOG.md`](CHANGELOG.md)。
 
-## 9. 文档地图
+## 文档地图
 
 | 文档 | 内容 |
 | --- | --- |
 | [`CHANGELOG.md`](CHANGELOG.md) | 每个版本的变更与校验记录 |
 | [`EVIDENCE.md`](EVIDENCE.md) | 学习通作业提醒的需求 → 代码 → 测试 → 发布证据 |
-| [`docs/baseline-profile-2026-12-05.md`](docs/baseline-profile-2026-12-05.md) | Baseline Profile 的接入与实测 |
-| [`docs/glance-widget-2026-12-05.md`](docs/glance-widget-2026-12-05.md) | Glance 桌面速览小组件设计 |
-| [`docs/lint-zero-2026-12-05.md`](docs/lint-zero-2026-12-05.md) | lint 告警清零与门槛收紧 |
-| [`docs/study-homework-v0.2.51.md`](docs/study-homework-v0.2.51.md) | 学习通协议、加密与提醒策略 |
-| [`docs/flclash-design-spec.md`](docs/flclash-design-spec.md) | prism 设计规范逐条证据 |
-| [`docs/ux-heuristic-audit-2026-11-28.md`](docs/ux-heuristic-audit-2026-11-28.md) | 可用性走查与改进项 |
+| [`docs/record-baseline-profile-2026-12-05.md`](docs/record-baseline-profile-2026-12-05.md) | Baseline Profile 的接入与实测 |
+| [`docs/record-glance-widget-2026-12-05.md`](docs/record-glance-widget-2026-12-05.md) | Glance 桌面速览小组件设计 |
+| [`docs/record-lint-zero-2026-12-05.md`](docs/record-lint-zero-2026-12-05.md) | lint 告警清零与门槛收紧 |
+| [`docs/record-study-homework-v0.2.51-2026-11-27.md`](docs/record-study-homework-v0.2.51-2026-11-27.md) | 学习通协议、加密与提醒策略 |
+| [`docs/design-flclash-spec.md`](docs/design-flclash-spec.md) | prism 设计规范逐条证据 |
+| [`docs/audit-ux-heuristic-2026-11-28.md`](docs/audit-ux-heuristic-2026-11-28.md) | 可用性走查与改进项 |
 
-## 10. 隐私与边界
+## 隐私与边界
 
 - 四套账号**独立绑定、全部可跳过**；凭证经 AndroidKeyStore 加密，不离开设备
 - `allowBackup=false`，课表 / 成绩 / 学籍等明文缓存不进入系统或云端备份
@@ -192,7 +182,7 @@ macOS / Linux 把 `gradlew.bat` 换成 `./gradlew`。
 - 无假数据：上游不可达或未绑定时显示可解释的空态与引导
 - 支持自动锁定与生物识别解锁，冷启动保持锁定状态
 
-## 11. 参与贡献
+## 参与贡献
 
 欢迎提 Issue 或 PR。提交前请先跑：
 
@@ -204,11 +194,11 @@ macOS / Linux 把 `gradlew.bat` 换成 `./gradlew`。
 - UI 改动请说明是否符合 prism 设计约定；动效需兼容「减少动效」
 - 发版流程见 [`.claude/skills/release/SKILL.md`](.claude/skills/release/SKILL.md)，需同步更新 `CHANGELOG.md` 与 `RELEASE_NOTES.md`
 
-## 12. 免责声明
+## 免责声明
 
 本项目是**非官方**的校园生活客户端，与郑州财经学院及任何第三方平台无隶属关系。所有数据来自学校与平台公开接口，仅供个人学习与日常生活使用；请勿用于商业用途、大规模抓取或传播他人账号信息。上游接口可能随时变更，使用风险由使用者自行承担。
 
-## 13. 致谢
+## 致谢
 
 - [FlClash](https://github.com/chen08209/FlClash) 的 `prism_ui` 设计系统，是本项目视觉语言的参考
 - [xxt-assistant](https://github.com/led629263224-cmyk/xxt-assistant) 提供的学习通协议结论

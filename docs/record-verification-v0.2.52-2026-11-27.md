@@ -9,7 +9,7 @@ version: "0.2.52"
 
 # v0.2.52 验收证据
 
-本页只放可复现的命令与实测输出，供逐条核对。功能与协议说明见 [`docs/study-homework-v0.2.51.md`](study-homework-v0.2.51.md)。
+本页只放可复现的命令与实测输出，供逐条核对。功能与协议说明见 [`docs/record-study-homework-v0.2.51-2026-11-27.md`](record-study-homework-v0.2.51-2026-11-27.md)。
 
 环境：Windows 11 + Gradle 9.7.1（AGP 9.3.2 / Kotlin 2.3.0）+ MUMU 模拟器（Android 12，设备号 `127.0.0.1:16384`）。
 

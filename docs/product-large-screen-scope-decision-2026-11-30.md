@@ -10,7 +10,7 @@ tags:
 
 ## 1. 背景
 
-[`docs/ui-polish-direction.md`](ui-polish-direction.md)（2026-11-19）与 [`docs/layout-regression-1200x2670.md`](layout-regression-1200x2670.md) 都记录过同一个观察：
+[`docs/redesign-ui-polish-direction.md`](redesign-ui-polish-direction.md)（2026-11-19）与 [`docs/record-layout-regression-1200x2670-2026-11-19.md`](record-layout-regression-1200x2670-2026-11-19.md) 都记录过同一个观察：
 
 App 用 `android:screenOrientation="portrait"` 锁定竖屏，没有做 window size class 适配、没有 List-Detail 双栏、没有折叠屏/平板画布。两份文档都把它写成「留白」「未做」，没有写成「决定不做」——导致这一点在后续审查（包括 2026-11-30 的 MD3 合规审查）里被反复当作「未决缺口」提出，每次都要重新判断一遍。
 

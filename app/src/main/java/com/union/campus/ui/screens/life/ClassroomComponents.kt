@@ -118,7 +118,7 @@ private fun ClassroomCellState.label(): String = when (this) {
 }
 
 private fun sectionState(sections: List<Boolean?>, mySections: Set<Int>, section: Int): ClassroomCellState {
-    // 「我的冲突」只在“这间空着、但我这一节有课”时才算（见 classroom-redesign 4.6、图例 hasMine），
+    // 「我的冲突」只在“这间空着、但我这一节有课”时才算（见 redesign-classroom 4.7、图例 hasMine），
     // 占用节次仍按「有课」显示，否则整节的所有方块都会变成主色、空闲/占用信息被抹掉。
     val free = sections.getOrNull(section - 1) ?: return ClassroomCellState.Unknown
     return when {
