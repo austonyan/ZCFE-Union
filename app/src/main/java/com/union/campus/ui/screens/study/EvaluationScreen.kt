@@ -48,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -66,6 +67,8 @@ import com.union.campus.domain.EvaluationForm
 import com.union.campus.domain.EvaluationItem
 import com.union.campus.domain.EvaluationQuestion
 import com.union.campus.ui.common.GoLoginButton
+import com.union.campus.ui.common.UiFailure
+import com.union.campus.ui.common.UiFailureBanner
 import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
@@ -79,17 +82,17 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismLoadingBlock
-import com.union.campus.ui.prism.PrismNoticeBanner
-import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismRow
+import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.SectionHeader
+import com.union.campus.ui.prism.prismEdge
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.footnoteStyle
-import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.surfaceColorOf
@@ -126,6 +129,7 @@ fun EvaluationScreen(
     var formReloadNonce by remember { mutableIntStateOf(0) }
     var formLoading by remember { mutableStateOf(false) }
     var formError by remember { mutableStateOf<String?>(null) }
+    var formNeedsLogin by remember { mutableStateOf(false) }
     var answerDrafts by rememberSaveable { mutableStateOf<Map<String, String>>(emptyMap()) }
     var confirmSubmit by remember { mutableStateOf(false) }
     var submitting by remember { mutableStateOf(false) }
@@ -151,6 +155,9 @@ fun EvaluationScreen(
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: AppError.AuthExpired) {
+                listError = e.userMessage
+                listNeedsLogin = true
             } catch (e: AppError) {
                 listError = e.userMessage
             } catch (e: Exception) {
@@ -168,16 +175,21 @@ fun EvaluationScreen(
         val item = currentCourse ?: run {
             form = null
             formError = null
+            formNeedsLogin = false
             formLoading = false
             return@LaunchedEffect
         }
         form = null
         formError = null
+        formNeedsLogin = false
         formLoading = true
         try {
             form = loadForm(item)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: AppError.AuthExpired) {
+            formError = e.userMessage
+            formNeedsLogin = true
         } catch (e: AppError) {
             formError = e.userMessage
         } catch (e: Exception) {
@@ -328,9 +340,9 @@ fun EvaluationScreen(
                         Modifier
                             .fillMaxSize()
                             .verticalScroll(key(item?.courseKey) { rememberScrollState() })
-                            .padding(horizontal = 16.dp)
+                            .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom)
                             .then(if (item != null) Modifier.imePadding() else Modifier),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
                     ) {
                         if (item == null) {
                             StateContent(
@@ -350,15 +362,13 @@ fun EvaluationScreen(
                                 retryText = "重试",
                                 onRetry = ::refreshCourses,
                             ) { displayedCourses ->
-                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                                     // A23/C24：失败保留已有列表，仅无内容时才整页报错。
-                                    if (listError != null) {
-                                        PrismNoticeBanner(
-                                            title = "刷新失败，显示上次列表",
-                                            message = listError.orEmpty(),
-                                            tone = PrismNoticeTone.Warning,
-                                            actionLabel = "重试",
-                                            onAction = ::refreshCourses,
+                                    listError?.let { message ->
+                                        UiFailureBanner(
+                                            failure = UiFailure(message, isAuth = listNeedsLogin),
+                                            onRetry = ::refreshCourses,
+                                            onLogin = onOpenCredentials,
                                         )
                                     }
                                     Text(
@@ -392,7 +402,7 @@ fun EvaluationScreen(
                                                         title = course.courseName,
                                                         subtitle = subtitle,
                                                         leading = { IconBadge(Icons.Rounded.AssignmentTurnedIn) },
-                                                        trailing = { Text(status, color = MaterialTheme.colorScheme.primary) },
+                                                        trailing = { Text(status, style = subheadlineStyle(), color = MaterialTheme.colorScheme.primary) },
                                                         onClick = {
                                                             form = null
                                                             formError = null
@@ -450,12 +460,18 @@ fun EvaluationScreen(
                                 label = "evaluation-form-state",
                             ) { state ->
                                 when (state) {
+                                    // 表单内嵌加载块登记例外（S23）：问卷区为页内子区域，不走整页骨架。
                                     EvaluationFormScreenState.Loading ->
                                         PrismLoadingBlock(label = "教学评价问卷加载中")
                                     is EvaluationFormScreenState.Failed -> PrismErrorState(
                                         message = state.message,
                                         retryText = "重试",
                                         onRetry = { formReloadNonce++ },
+                                        action = if (formNeedsLogin) {
+                                            { GoLoginButton(onClick = onOpenCredentials) }
+                                        } else {
+                                            null
+                                        },
                                     )
                                     EvaluationFormScreenState.Empty ->
                                         NullStatus(
@@ -468,7 +484,7 @@ fun EvaluationScreen(
                                         val answers = draftAnswers
                                         val editable = draftEditable
                                         currentForm.formats.forEach { format ->
-                                            if (format.title.isNotBlank()) Text(format.title, style = headlineStyle())
+                                            if (format.title.isNotBlank()) SectionHeader(format.title)
                                             format.categories.forEach { category ->
                                                 EvaluationCategoryEditor(
                                                     category = category,
@@ -502,7 +518,6 @@ fun EvaluationScreen(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(12.dp))
                     }
                     }
                     if (item == null) {
@@ -547,15 +562,15 @@ private fun EvaluationSubmitBar(
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // 粘底提交条登记例外：无阴影，以发丝顶边与滚动内容分层。
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().prismEdge(RectangleShape),
         color = surfaceColorOf(SurfaceLevel.Page),
-        shadowElevation = 8.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = PrismSpace.Page, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
@@ -640,7 +655,7 @@ internal fun EvaluationQuestionEditor(
                         ) {
                             RadioButton(selected = answer == option.code, onClick = null, enabled = enabled)
                             Spacer(Modifier.width(8.dp))
-                            Text(option.label, color = MaterialTheme.colorScheme.onSurface)
+                            Text(option.label, style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
@@ -687,7 +702,7 @@ internal fun EvaluationQuestionEditor(
                         ) {
                             Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
                             Spacer(Modifier.width(8.dp))
-                            Text(option.label, color = MaterialTheme.colorScheme.onSurface)
+                            Text(option.label, style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
@@ -706,6 +721,7 @@ internal fun EvaluationQuestionEditor(
             }
             else -> Text(
                 EVALUATION_UNSUPPORTED_QUESTION_MESSAGE,
+                style = subheadlineStyle(),
                 color = MaterialTheme.colorScheme.error,
             )
         }

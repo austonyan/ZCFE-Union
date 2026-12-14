@@ -7,16 +7,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.HowToVote
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Search
@@ -34,9 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
@@ -53,13 +47,13 @@ import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismRow
+import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismTextButton
-import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.subheadlineStyle
 
@@ -170,8 +164,8 @@ fun CourseSelectScreen(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             val unboundLoginAction: (@Composable () -> Unit)? =
                 if (bound) null else ({ GoLoginButton(onClick = onOpenCredentials) })
@@ -179,9 +173,10 @@ fun CourseSelectScreen(
             val keyword = searchQuery.trim()
             // 有课程才给搜索入口，避免空态上方摆一个无用输入框。
             if (allCourses.isNotEmpty()) {
-                CourseSearchField(
+                StudySearchField(
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
+                    label = "搜索课程名、教师、代码或时间",
                 )
             }
             StateContent(
@@ -195,7 +190,7 @@ fun CourseSelectScreen(
                 // 选中项从完整列表里找：搜索把已选课程过滤掉时，仍然可以查看课程。
                 val selectedCourse = list.firstOrNull { it.id == selectedCourseId }
                 val visibleCourses = filterCourses(list, keyword)
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     if (keyword.isNotEmpty()) {
                         Text(
                             text = "匹配 ${visibleCourses.size} 门 · 共 ${list.size} 门",
@@ -257,44 +252,14 @@ fun CourseSelectScreen(
                         enabled = selectedCourse != null,
                     ) {
                         Icon(Icons.Rounded.Check, null)
-                        Spacer(Modifier.width(8.dp))
                         Text("查看课程")
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
         }
         }
     }
 }
-/** 搜索框：课程名 / 教师 / 课程代码 / 时间都参与匹配。 */
-@Composable
-private fun CourseSearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-) {
-    val focusManager = LocalFocusManager.current
-    PrismTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        label = "搜索课程名、教师、代码或时间",
-        leadingIcon = Icons.Rounded.Search,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-        trailingIcon = if (query.isEmpty()) {
-            null
-        } else {
-            {
-                PrismIconButton(
-                    icon = Icons.Rounded.Close,
-                    contentDescription = "清除搜索",
-                    onClick = { onQueryChange("") },
-                )
-            }
-        },
-    )
-}
-
 /** 课程名 / 教师 / 课程代码 / 时间做包含匹配（忽略大小写）。 */
 private fun filterCourses(
     courses: List<SelectableCourse>,
@@ -328,13 +293,14 @@ fun ConfirmSelectionScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             PrismCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
+                corner = PrismShapeRole.Hero,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(PrismSpace.CardHero),
             ) {
                 Text(course.name, style = com.union.campus.ui.prism.pageTitleStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Spacer(Modifier.height(4.dp))
@@ -347,7 +313,6 @@ fun ConfirmSelectionScreen(
             PrismTextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
                 Text("返回课程列表")
             }
-            Spacer(Modifier.height(12.dp))
         }
     }
 }

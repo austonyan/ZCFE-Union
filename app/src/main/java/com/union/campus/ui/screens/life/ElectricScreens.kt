@@ -23,7 +23,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -97,7 +98,6 @@ import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.openExternalLink
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.NullStatus
-import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismButton
@@ -138,6 +138,9 @@ import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.surfaceColorOf
+import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.PrismIconSize
+import com.union.campus.ui.prism.PrismMetricCard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -272,8 +275,8 @@ fun WalletScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             val phase: LifeContentPhase = when {
                 // 只有首屏（还没有钱包内容）才整页骨架；已有内容刷新只转顶栏按钮。
@@ -302,28 +305,21 @@ fun WalletScreen(
                     hint = if (walletAuth) "请登录大白U帮" else null,
                     onRetry = { launchUi { loadWallet() } },
                 )
-                else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     val w = wallet
-                    PrismCard(
+                    // R5：钱包余额改用 PrismMetricCard（非 compact = Hero 档），金额走 metric 字阶。
+                    PrismMetricCard(
+                        label = "余额",
+                        value = formatLifeMoney(w?.balance),
+                        subtitle = "可用 ${formatLifeMoney(w?.availableBalance)} · 押金 ${formatLifeMoney(w?.deposit)}" +
+                            (w?.giftBalance?.takeIf { it.isNotBlank() }?.let { " · 赠送 ${formatLifeMoney(it)}" } ?: ""),
                         modifier = Modifier.fillMaxWidth(),
-                        containerColor = surfaceColorOf(SurfaceLevel.Card),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
-                    ) {
-                        Text("余额 ${formatLifeMoney(w?.balance)}", style = pageTitleStyle(), color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "可用 ${formatLifeMoney(w?.availableBalance)} · 押金 ${formatLifeMoney(w?.deposit)}" +
-                                (w?.giftBalance?.takeIf { it.isNotBlank() }?.let { " · 赠送 ${formatLifeMoney(it)}" } ?: ""),
-                            style = subheadlineStyle(),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
+                    )
                     PrismButton(
                         onClick = { topUpVisible = true },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Icon(Icons.Rounded.Payment, null)
-                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Rounded.Payment, null, modifier = Modifier.size(PrismIconSize.Row))
                         Text("充值")
                     }
                     PrismSection(
@@ -347,7 +343,6 @@ fun WalletScreen(
                 }
             }
             }
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -367,7 +362,7 @@ private fun ShowerOrderRow(
     val haptics = rememberPrismHaptics()
     // 对齐规范行：内建单一 InteractionSource，按压/焦点/点击共享同一条交互流。
     val interaction = remember { MutableInteractionSource() }
-    // 行圆角与 PrismRecordRow 的连接式分组一致（首尾大外角、中间内角），裁剪不改变视觉。
+    // 登记例外：行圆角与 PrismRecordRow 的连接式分组一致（首尾大外角、中间内角），裁剪不改变视觉。
     val outer = PrismShapeRole.GroupOuter.dp
     val inner = PrismShapeRole.GroupInner.dp
     val first = index <= 0
@@ -521,7 +516,7 @@ private fun <T> ShowerRecordsScreen(
     UnionScreenScaffold(onBack = onBack, modifier = modifier) { padding ->
         StateContent(
             state = pager.state,
-            modifier = Modifier.padding(padding).padding(horizontal = 16.dp),
+            modifier = Modifier.padding(padding).padding(horizontal = PrismSpace.Page),
             emptyIcon = Icons.AutoMirrored.Rounded.ReceiptLong,
             emptyTitle = emptyTitle,
             onRetry = ::loadNext,
@@ -537,6 +532,7 @@ private fun <T> ShowerRecordsScreen(
             }
             LazyColumn(
                 state = listState,
+                contentPadding = PaddingValues(bottom = PrismSpace.Bottom),
                 modifier = Modifier.fillMaxSize().prismRecordGroup(records.size, selectable = false),
             ) {
                 item {
@@ -550,20 +546,21 @@ private fun <T> ShowerRecordsScreen(
                         countText,
                         style = footnoteStyle(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 12.dp),
+                        modifier = Modifier.padding(bottom = PrismSpace.Item),
                     )
                 }
                 rows(records)
                 item {
                     Column(
-                        Modifier.padding(vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        Modifier.padding(vertical = PrismSpace.Item),
+                        verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
                     ) {
                         if (pager.isLast) {
                             Text("已全部加载", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else {
                             pager.moreError?.let {
-                                Text(it, color = MaterialTheme.colorScheme.error, style = subheadlineStyle())
+                                // A3：分页失败走统一横幅（无动作版，下方按钮仍负责重试）。
+                                UiFailureBanner(failure = UiFailure(message = it), modifier = Modifier.fillMaxWidth())
                             }
                             PrismButton(
                                 onClick = ::loadNext,
@@ -778,8 +775,8 @@ fun ElectricScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = PrismSpace.Page, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             Text("切换房间", style = pageTitleStyle())
             Text(
@@ -847,6 +844,7 @@ fun ElectricScreen(
                 contentDescription = "更多",
                 onClick = { menuOpen = true },
             )
+            // 登记例外（R6）：顶栏小菜单保留原生 DropdownMenu，不改走 PrismDropdownField。
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(
                     text = { Text(BIND_ROOM_LABEL) },
@@ -870,8 +868,8 @@ fun ElectricScreen(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             PrismTextButton(
                 onClick = { roomMenu = true },
@@ -885,7 +883,7 @@ fun ElectricScreen(
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
                 if (rooms.size > 1) {
-                    Icon(Icons.Rounded.ArrowDropDown, contentDescription = "切换房间")
+                    Icon(Icons.Rounded.ArrowDropDown, contentDescription = "切换房间", modifier = Modifier.size(PrismIconSize.Row))
                 }
             }
 
@@ -919,7 +917,7 @@ fun ElectricScreen(
                     message = phaseState.message,
                     onRetry = { refresh() },
                 )
-                phaseState is LifeContentPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                phaseState is LifeContentPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     NullStatus(
                         Icons.Rounded.Bolt,
                         if (!bound) "电费未绑定" else if (session == SessionState.PENDING) "绑定待核实" else "暂无绑定房间",
@@ -927,12 +925,11 @@ fun ElectricScreen(
                             else if (session == SessionState.PENDING) "请核对" else ELECTRIC_UNBOUND_SUBTITLE,
                     )
                     PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Rounded.Link, null)
-                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Rounded.Link, null, modifier = Modifier.size(PrismIconSize.Row))
                         Text(if (session == SessionState.PENDING) "核对绑定" else BIND_ROOM_LABEL)
                     }
                 }
-                phaseState is LifeContentPhase.NoData -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                phaseState is LifeContentPhase.NoData -> Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     NullStatus(Icons.Rounded.Bolt, "暂无余额")
                     if (session == SessionState.PENDING) {
                         PrismButton(onClick = onOpenBind) { Text("核对绑定") }
@@ -943,7 +940,7 @@ fun ElectricScreen(
                     if (b != null) {
                     // AnimatedContent 的内容层是层叠容器，不继承外层 Column 的排版：
                     // ready 态的多张卡片必须自己用 Column 串起来，否则全部叠在同一位置。
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     if (session == SessionState.PENDING) {
                         PrismNoticeBanner(
                             title = "绑定待核实",
@@ -996,8 +993,7 @@ fun ElectricScreen(
 
                     PrismActionRow {
                         PrismButton(onClick = { topUpVisible = true }) {
-                            Icon(Icons.Rounded.Payment, null)
-                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Rounded.Payment, null, modifier = Modifier.size(PrismIconSize.Row))
                             Text("充值", maxLines = 1, softWrap = false)
                         }
                         PrismTextButton(onClick = onOpenUsage) {
@@ -1041,7 +1037,7 @@ fun ElectricScreen(
                     if (price != null) {
                         PrismCard(modifier = Modifier.fillMaxWidth()) {
                             CardHeader("费用估算", icon = Icons.Rounded.Payment)
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(8.dp))
                             Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1074,13 +1070,12 @@ fun ElectricScreen(
                                     options = listOf("用量", "费用"),
                                     selectedIndex = if (effectiveMetric == "cost") 1 else 0,
                                     onSelect = { index -> metric = if (index == 0) "use" else "cost" },
-                                    modifier = Modifier.width(168.dp),
                                     groupLabel = if (effectiveMetric == "cost") "本周费用" else "本周用量",
                                 )
                             }
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(8.dp))
                             if (weekDays.isEmpty()) {
-                                Text("暂无有效记录", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("暂无有效记录", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             } else {
                                 ElectricBarChart(
                                     bars = weekDays.mapNotNull { day ->
@@ -1105,7 +1100,7 @@ fun ElectricScreen(
                             Text(weekStats.compactCoverageText(), style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(TimeText.range(weekRange.start.toString(), weekRange.end.toString()), style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (weekTotal != null && weekCost != null) {
-                                Spacer(Modifier.height(6.dp))
+                                Spacer(Modifier.height(4.dp))
                                 Text(
                                     "有效合计 ${ElectricStats.formatKwh(weekTotal)} 度 · 估算 ¥${ElectricStats.formatMoney(weekCost)}",
                                     style = footnoteStyle(),
@@ -1157,7 +1152,7 @@ fun ElectricScreen(
                     if (b.lineStatus.isNotBlank()) {
                         PrismCard {
                             CardHeader("线路状态")
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(8.dp))
                             Text(b.lineStatus, style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -1166,7 +1161,6 @@ fun ElectricScreen(
                 }
             }
             }
-            Spacer(Modifier.height(12.dp))
         }
         }
     }
@@ -1180,18 +1174,13 @@ private fun CostCell(
     value: Double?,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier) {
-        Text(
-            label,
-            style = footnoteStyle(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(2.dp))
-        PrismAnimatedText(
-            text = if (value != null) "¥${ElectricStats.formatMoney(value)}" else "—",
-            style = headlineStyle(),
-        )
-    }
+    // R5：费用格改用 PrismMetricCard compact 档，金额数字收敛到 metric 字阶（不再用 headline 冒充数值）。
+    PrismMetricCard(
+        label = label,
+        value = if (value != null) "¥${ElectricStats.formatMoney(value)}" else "—",
+        modifier = modifier,
+        compact = true,
+    )
 }
 
 /** 用量明细：首尾包含的近 N 个自然日、有效明细合计与有效记录日均（非本月汇总）。 */
@@ -1334,8 +1323,8 @@ fun UsageDetailScreen(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             // L07：明确标出这份用量属于哪间房——与首页指标、明细导航是同一间。
             if (session == SessionState.PENDING && onOpenBind != null) {
@@ -1398,7 +1387,7 @@ fun UsageDetailScreen(
             ) { phaseState ->
             when (phaseState) {
                 // 未绑定 / 一间房都没有：给绑定入口，不发空标识的用量请求。
-                LifeContentPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LifeContentPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     NullStatus(
                         Icons.Rounded.Bolt,
                         if (!identityVerified) "电费未绑定" else if (session == SessionState.PENDING) "绑定待核实" else "暂无绑定房间",
@@ -1406,8 +1395,7 @@ fun UsageDetailScreen(
                     )
                     if (onOpenBind != null) {
                         PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Rounded.Link, null)
-                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Rounded.Link, null, modifier = Modifier.size(PrismIconSize.Row))
                             Text(if (session == SessionState.PENDING) "核对绑定" else BIND_ROOM_LABEL)
                         }
                     }
@@ -1422,7 +1410,7 @@ fun UsageDetailScreen(
                 LifeContentPhase.NoData -> NullStatus(Icons.Rounded.BarChart, "暂无用量数据")
                 LifeContentPhase.Ready -> {
                     val u = usage ?: return@AnimatedContent
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     val effectiveMetric = if (price == null) "use" else metric
                     val stats = ElectricStats.summarize(u)
                     val validDays = stats.validRecords
@@ -1447,32 +1435,29 @@ fun UsageDetailScreen(
                         )
                     }
 
-                    PrismCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = surfaceColorOf(SurfaceLevel.Card),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
-                    ) {
-                        PrismAnimatedText(
-                            text = totalUse?.let { "有效用电 ${ElectricStats.formatKwh(it)} 度" } ?: "用电未知",
-                            style = headlineStyle(),
-                            color = MaterialTheme.colorScheme.onSurface,
+                    // R5：用量汇总改用 PrismMetricCard compact；覆盖/估算与最高日、更新时间保留为卡外脚注行
+                    // （指标卡 subtitle 限两行，全量塞入会截断覆盖说明，故拆到卡外脚注）。
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        PrismMetricCard(
+                            label = "有效用电",
+                            value = totalUse?.let { "${ElectricStats.formatKwh(it)} 度" } ?: "用电未知",
+                            subtitle = avg?.let { "有效日均 ${ElectricStats.formatKwh(it)} 度" } ?: "日均未知",
+                            modifier = Modifier.fillMaxWidth(),
+                            compact = true,
                         )
-                        Spacer(Modifier.height(4.dp))
                         Text(
                             buildString {
-                                append(avg?.let { "有效日均 ${ElectricStats.formatKwh(it)} 度" } ?: "日均未知")
-                                append("\n${stats.compactCoverageText()}")
+                                append(stats.compactCoverageText())
                                 if (totalCost != null && avgCost != null) {
                                     append("\n估算 ¥${ElectricStats.formatMoney(totalCost)} · 日均 ¥${ElectricStats.formatMoney(avgCost)}")
                                 } else if (price == null) {
                                     append("\n$NO_ELECTRIC_PRICE")
                                 }
                             },
-                            style = subheadlineStyle(),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            style = footnoteStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (maxDay != null) {
-                            Spacer(Modifier.height(4.dp))
                             Text(
                                 "最高 ${monthDayLabel(maxDay.date.toString())} · ${ElectricStats.formatKwh(maxDay.value!!)} 度",
                                 style = footnoteStyle(),
@@ -1480,7 +1465,6 @@ fun UsageDetailScreen(
                             )
                         }
                         if (updatedAt > 0) {
-                            Spacer(Modifier.height(4.dp))
                             Text(
                                 formatUpdatedAt(updatedAt),
                                 style = footnoteStyle(),
@@ -1497,13 +1481,13 @@ fun UsageDetailScreen(
                             style = headlineStyle(),
                         )
                         if (price != null) {
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(8.dp))
                             ElectricUsageMetricSelector(
                                 selectedIndex = if (effectiveMetric == "cost") 1 else 0,
                                 onSelect = { index -> metric = if (index == 0) "use" else "cost" },
                             )
                         }
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
                         ElectricBarChart(
                             bars = validDays.mapNotNull { day ->
                                 val use = day.value!!
@@ -1566,7 +1550,6 @@ fun UsageDetailScreen(
                 }
             }
             }
-            Spacer(Modifier.height(12.dp))
         }
         }
     }

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -30,8 +29,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -60,10 +57,16 @@ import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismMessageTone
-import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.subheadlineStyle
+import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.PrismShapeRole
+import com.union.campus.ui.prism.PrismIconSize
+import com.union.campus.ui.prism.PrismSection
+import com.union.campus.ui.common.UiFailure
+import com.union.campus.ui.common.UiFailureBanner
+import androidx.compose.foundation.layout.size
 
 // ---------------- 设备详情 ----------------
 
@@ -342,17 +345,17 @@ fun DeviceDetailScreen(
                 .verticalScroll(rememberScrollState())
                 // 预约卡/提示条出现或消失时整页高度平滑让位，避免下方内容被硬顶一下。
                 .animateContentSize(motion.defaultSpatial())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             val (deviceContainer, deviceOnContainer, deviceIcon) = deviceStatusColors(deviceState.state, reservedHere)
             PrismCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = deviceContainer,
-                corner = 28f,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
+                corner = PrismShapeRole.Hero,
+                contentPadding = PaddingValues(PrismSpace.CardHero),
             ) {
-                Icon(deviceIcon, null, tint = deviceOnContainer)
+                Icon(deviceIcon, null, tint = deviceOnContainer, modifier = Modifier.size(PrismIconSize.Row))
                 Spacer(Modifier.height(12.dp))
                 Text(deviceState.name, style = pageTitleStyle(), color = deviceOnContainer)
                 Spacer(Modifier.height(4.dp))
@@ -385,12 +388,10 @@ fun DeviceDetailScreen(
             }
             // 最近一次成功刷新快照的时间；刷新失败时把原因留在页内，不整页替换。
             if (refreshError != null) {
-                Text(
-                    refreshError ?: "",
-                    style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.error,
-                    // 刷新失败提示异步出现，读屏礼貌打断播报，不必等用户主动聚焦。
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                // A3：刷新失败走持久横幅（liveRegion 播报由横幅组件承担），不整页替换快照。
+                UiFailureBanner(
+                    failure = UiFailure(message = refreshError ?: ""),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             } else if (refreshedAt > 0) {
                 Text(
@@ -399,7 +400,8 @@ fun DeviceDetailScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            SectionHeader("设备状态")
+            // S5：分组头走 PrismSection 单一实现（自带 T24/B8），不再手动叠 SectionHeader。
+            PrismSection(title = "设备状态") {
             // 剩余时间按状态使用正确标签；空闲且无数据时隐藏，避免把剩余时间当历史。
             val remainingLabel = when {
                 reservedHere || deviceState.state == 2 -> "预约剩余时间"
@@ -429,6 +431,7 @@ fun DeviceDetailScreen(
                 }
                 PrismRow(title = "故障信息", subtitle = if (deviceState.state !in 0..2) "设备异常，请更换设备或联系管理人员" else "暂无故障码", leading = { IconBadge(Icons.Rounded.Info) })
             }
+            }
             when {
                 deviceState.state == 0 -> PrismButton(
                     onClick = { if (!reserving) reserveConfirm = true },
@@ -436,8 +439,7 @@ fun DeviceDetailScreen(
                     loading = reserving,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(Icons.Rounded.Schedule, null)
-                    Spacer(Modifier.width(8.dp))
+                    Icon(Icons.Rounded.Schedule, null, modifier = Modifier.size(PrismIconSize.Row))
                     Text(
                         when {
                             activeSession != null -> "洗浴中"
@@ -478,7 +480,6 @@ fun DeviceDetailScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.height(12.dp))
         }
         }
     }

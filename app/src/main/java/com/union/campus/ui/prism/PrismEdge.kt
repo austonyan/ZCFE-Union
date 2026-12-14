@@ -34,12 +34,12 @@ fun Modifier.prismEdge(shape: Shape, dark: Boolean = LocalPrismDark.current): Mo
         val stroke = Stroke(width = Dp.Hairline.toPx())
         if (dark) {
             // 深色：整圈弱高光，再给上半圈提亮一档，形成"上面受光"的材质暗示。
-            drawOutlineStroke(outline, edge.copy(alpha = 0.10f), stroke)
+            drawOutlineStroke(outline, edge.withAlpha(PrismAlpha.DividerSoft), stroke)
             clipRect(0f, 0f, size.width, size.height / 2) {
-                drawOutlineStroke(outline, edge.copy(alpha = 0.14f), stroke)
+                drawOutlineStroke(outline, edge.withAlpha(PrismAlpha.Divider), stroke)
             }
         } else {
-            drawOutlineStroke(outline, edge.copy(alpha = 0.30f), stroke)
+            drawOutlineStroke(outline, edge.withAlpha(PrismAlpha.BorderStrong), stroke)
         }
     }
 }

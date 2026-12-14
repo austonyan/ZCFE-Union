@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -32,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -147,11 +145,10 @@ fun PrismSnackbarHost(
         messenger.dismiss(current.id)
     }
 
-    val density = LocalDensity.current
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = PrismSpace.Page, vertical = 10.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
         AnimatedContent(
@@ -182,14 +179,14 @@ fun PrismSnackbarHost(
                         .fillMaxWidth()
                         .widthIn(max = 560.dp)
                         .semantics { liveRegion = LiveRegionMode.Polite },
-                    shape = PrismShape(16f * density.density),
+                    shape = prismShape(PrismShapeRole.Field),
                     color = container,
                     contentColor = content,
                     tonalElevation = 0.dp,
                     shadowElevation = 6.dp,
                 ) {
                     Row(
-                        modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                        modifier = Modifier.padding(start = PrismSpace.Page, end = 8.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -205,7 +202,6 @@ fun PrismSnackbarHost(
                                     current.onAction?.invoke()
                                     messenger.dismiss(current.id)
                                 },
-                                modifier = Modifier.defaultMinSize(minHeight = 36.dp),
                             ) {
                                 Text(current.actionLabel, color = actionColor)
                             }

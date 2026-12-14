@@ -249,6 +249,7 @@ fun PrismSnapSheet(
         }
     }
 
+    // 仅顶角圆角（radius=0 为占位，实际由 corners 决定）。
     val topShape = remember(density.density) {
         PrismShape(
             0f,
@@ -259,7 +260,7 @@ fun PrismSnapSheet(
             ),
         )
     }
-    val handleShape = remember(density.density) { PrismShape(2f * density.density) }
+    val handleShape = prismShape(PrismHairlineRadius)
     val sheetSurface = surfaceColorOf(SurfaceLevel.Page)
 
     PrismSheetWindow(visible, onDismiss, modifier) {
@@ -371,7 +372,7 @@ fun PrismSnapSheet(
                             .align(Alignment.TopCenter)
                             .background(
                                 Brush.verticalGradient(
-                                    colors = listOf(sheetSurface, sheetSurface.copy(alpha = 0f)),
+                                    colors = listOf(sheetSurface, sheetSurface.withAlpha(0f)),
                                 ),
                             ),
                     )

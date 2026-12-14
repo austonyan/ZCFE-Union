@@ -13,6 +13,9 @@ import androidx.graphics.shapes.RoundedPolygon
 /**
  * 圆角 token（对齐 FlClash prism_ui AppCorner）：
  * sm 8 / md 16（默认卡）/ xl 24（分组首尾行）/ alert 34（对话框）/ sheet 38 / full 胶囊。
+ *
+ * 冻结登记：页面层以 [PrismShapeRole] 语义名为主要词汇，本组数值仅作地基内部兼容，
+ * 不再新增引用；同一数值只在一处定义，Role 与 Corner 同值时以 Role 为准。
  */
 object PrismCorner {
     const val None = 0f
@@ -37,6 +40,15 @@ object PrismShapeRole {
 
 /** 平滑度：iOS 视感 ≈ Figma 0.6；胶囊形用 0。 */
 const val PrismSmoothing = 0.6f
+
+/** 胶囊半径（内部）：任意不小于半高的大半径，[PrismShape] 内按 min(w,h)/2 钳制成真胶囊。 */
+internal const val PrismPillRadius = 64f
+
+/** 图标容器内角（内部）：40dp 容器配 12dp 内角（须小于外角，见指标卡注释）。 */
+internal const val PrismIconBadgeRadius = 12f
+
+/** 极细轨/把手圆角（内部）。 */
+internal const val PrismHairlineRadius = 2f
 
 /**
  * 连续圆角形状（RoundedSuperellipse 等价实现，基于 androidx.graphics-shapes，

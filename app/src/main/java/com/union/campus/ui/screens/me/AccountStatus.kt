@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AccountCheck
 import com.union.campus.core.AccountCheckState
@@ -27,7 +27,9 @@ import com.union.campus.ui.prism.PrismLoadingIndicator
 import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextRole
+import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.color
+import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.rememberPrismMotion
 import kotlinx.coroutines.CoroutineScope
@@ -259,7 +261,7 @@ internal fun AccountStatusPill(
     val contentColor by animateColorAsState(content, motion.defaultEffects(), label = "account-pill-content")
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(50),
+        shape = prismShape(Float.MAX_VALUE),
         color = containerColor,
         contentColor = contentColor,
     ) {
@@ -279,8 +281,9 @@ internal fun AccountStatusPill(
                 }
                 Text(
                     label,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = caption1Style(),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

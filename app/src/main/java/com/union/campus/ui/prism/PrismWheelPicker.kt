@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -180,7 +179,6 @@ fun PrismNumberWheelSheet(
                     wheel()
                     Spacer(Modifier.height(12.dp))
                     buttons()
-                    Spacer(Modifier.height(12.dp))
                 }
             } else {
                 Column(
@@ -208,7 +206,6 @@ fun PrismNumberWheelSheet(
                         wheel()
                     }
                     buttons()
-                    Spacer(Modifier.height(12.dp))
                 }
             }
         }
@@ -329,8 +326,8 @@ private fun NumberWheel(
                 .fillMaxWidth()
                 .height(itemHeight)
                 .background(
-                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                    RoundedCornerShape(14.dp),
+                    MaterialTheme.colorScheme.secondaryContainer.withAlpha(PrismAlpha.WheelSelectionBand),
+                    prismShape(PrismShapeRole.PressedControl),
                 ),
         )
         Column(
@@ -359,12 +356,11 @@ private fun NumberWheel(
                     Text(
                         text = "$value $unit",
                         style = if (centered) headlineStyle() else bodyStyle(),
-                        color = if (centered) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                alpha = (1f - abs(index - currentIndex) * 0.22f).coerceIn(0.35f, 1f),
-                            )
+                        // 离散档取代距离 alpha 公式：近行次级色、远行第三层色（文字不再叠第二层 alpha）。
+                        color = when {
+                            centered -> MaterialTheme.colorScheme.onSurface
+                            abs(index - currentIndex) == 1 -> prismTextMuted()
+                            else -> prismTextFaint()
                         },
                         maxLines = 1,
                     )

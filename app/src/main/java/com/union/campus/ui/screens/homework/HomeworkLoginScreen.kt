@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,7 +20,6 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,7 +37,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.logDebugDetail
 import com.union.campus.core.userFacingMessage
@@ -51,19 +47,18 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismButton
-import com.union.campus.ui.prism.PrismCard
-import com.union.campus.ui.prism.PrismCorner
+import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismProgressRail
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.PrismTextRole
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismToggleRow
 import com.union.campus.ui.prism.color
 import com.union.campus.ui.prism.footnoteStyle
-import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.prismTextMuted
-import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.withAlpha
 import com.union.campus.ui.screens.onboarding.OnboardingError
 import kotlinx.coroutines.CancellationException
@@ -166,8 +161,8 @@ fun HomeworkLoginScreen(
                 .padding(padding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             if (showProgress) {
                 PrismProgressRail(
@@ -176,29 +171,11 @@ fun HomeworkLoginScreen(
                     labels = listOf("欢迎", "教务", "学习通", "洗浴", "电费"),
                 )
             }
-            PrismCard(
-                modifier = Modifier.fillMaxWidth(),
-                corner = PrismCorner.Xxl,
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
+            HomeworkIntroCard(
+                title = "作业截止提醒",
+                body = "登录后按截止时间列出未交作业。",
+                footnote = HomeworkCopy.Reminder,
             ) {
-                Text(
-                    "作业截止提醒",
-                    style = headlineStyle(),
-                    color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "登录后按截止时间列出未交作业。",
-                    style = subheadlineStyle(),
-                    color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    HomeworkCopy.Reminder,
-                    style = footnoteStyle(),
-                    color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
-                )
-                Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconBadge(
                         Icons.Outlined.Lock,
@@ -206,7 +183,7 @@ fun HomeworkLoginScreen(
                             .withAlpha(PrismAlpha.ContainerTint),
                         tint = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
                     )
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(PrismSpace.Item))
                     Text(
                         HomeworkCopy.ReadOnly,
                         style = footnoteStyle(),
@@ -240,24 +217,24 @@ fun HomeworkLoginScreen(
                 visualTransformation = if (passwordVisible) VisualTransformation.None
                 else PasswordVisualTransformation(),
                 trailingIcon = {
-                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                        Icon(
-                            if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+                    PrismIconButton(
+                        icon = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
+                        onClick = { passwordVisible = !passwordVisible },
+                    )
                 },
                 enabled = !loading,
             )
 
-            PrismToggleRow(
-                title = "记住密码",
-                subtitle = if (rememberPassword) "登录已失效时尝试自动登录" else "不保存密码，失效后手动登录",
-                checked = rememberPassword,
-                enabled = !loading,
-                onCheckedChange = { rememberPassword = it },
-            )
+            PrismGroupedList {
+                PrismToggleRow(
+                    title = "记住密码",
+                    subtitle = if (rememberPassword) "登录已失效时尝试自动登录" else "不保存密码，失效后手动登录",
+                    checked = rememberPassword,
+                    enabled = !loading,
+                    onCheckedChange = { rememberPassword = it },
+                )
+            }
 
             // 服务端错误没有可归因的字段：用带入退场动画的错误条播报，不抢焦点。
             OnboardingError(formError)
@@ -269,14 +246,12 @@ fun HomeworkLoginScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.AutoMirrored.Rounded.Login, null)
-                Spacer(Modifier.width(8.dp))
                 Text("登录学习通")
             }
 
             onSkip?.let { skip ->
                 PrismTextButton(onClick = skip, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.Schedule, null)
-                    Spacer(Modifier.width(8.dp))
                     Text("稍后绑定", maxLines = 1)
                 }
             }
@@ -286,7 +261,6 @@ fun HomeworkLoginScreen(
                 style = footnoteStyle(),
                 color = PrismTextRole.Secondary.color(),
             )
-            Spacer(Modifier.height(20.dp))
         }
     }
 }

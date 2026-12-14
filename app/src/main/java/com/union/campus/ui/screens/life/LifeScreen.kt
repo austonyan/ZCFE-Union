@@ -9,10 +9,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -232,7 +230,8 @@ fun LifeScreen(
                 .pageWidth()
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, top = 4.dp),
+                // 登记例外：Tab 页顶 4.dp 与 Hero 首项贴顶保留；底部留白走根容器 PrismSpace.Bottom。
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, top = 4.dp, bottom = PrismSpace.Bottom),
             verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             PrismPageHeader(
@@ -261,8 +260,6 @@ fun LifeScreen(
                 onOpen = onOpenShower,
                 onRetry = { refresh() },
             )
-
-            Spacer(Modifier.height(PrismSpace.Bottom))
         }
     }
 }

@@ -65,6 +65,8 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismLoadingIndicator
 import com.union.campus.ui.prism.PrismSection
+import com.union.campus.ui.prism.PrismShapeRole
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.bodyStyle
@@ -221,8 +223,8 @@ fun CredentialsCenterScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             Text(
                 "四个平台分别登录，凭证仅在本机加密保存。",
@@ -288,11 +290,13 @@ fun CredentialsCenterScreen(
                         .fillMaxWidth()
                         .animateContentSize(motion.defaultSpatial()),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Column(Modifier.weight(1f)) {
                             Text("检查全部账号", style = headlineStyle())
                         }
-                        Spacer(Modifier.width(8.dp))
                         // 检查中 ↔ 可检查：按钮和转圈同一位置交叉淡入，避免行尾控件"闪一下"。
                         Crossfade(
                             targetState = health.checking,
@@ -309,7 +313,6 @@ fun CredentialsCenterScreen(
                                     }
                                 }, enabled = !health.checking) {
                                     Icon(Icons.Outlined.Sync, null)
-                                    Spacer(Modifier.width(6.dp))
                                     Text("检查", maxLines = 1)
                                 }
                             }
@@ -341,10 +344,8 @@ fun CredentialsCenterScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.AutoMirrored.Outlined.Logout, null)
-                Spacer(Modifier.width(8.dp))
                 Text("退出全部账号")
             }
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -373,12 +374,14 @@ private fun PlatformCard(
     PrismCard(
         // 绑定/解绑后账号行会增减，卡片高度变化由调用方统一走 animateContentSize，避免整卡跳一下。
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(20.dp),
-        corner = 24f,
+        contentPadding = PaddingValues(PrismSpace.Card),
+        corner = PrismShapeRole.Card,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item),
+        ) {
             IconBadge(icon)
-            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(platform.label, style = headlineStyle())
                 if (!accountLine.isNullOrBlank()) {
@@ -389,12 +392,11 @@ private fun PlatformCard(
                     )
                 }
             }
-            Spacer(Modifier.width(8.dp))
             AccountStatusPill(bound = bound, state = state)
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(PrismSpace.Item))
         Text(purpose, style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(PrismSpace.Item))
         PrismActionRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
@@ -451,7 +453,7 @@ private fun CheckResultRow(
         if (stacked) {
             Column(Modifier.semantics(mergeDescendants = true) {}) {
                 Text(platform.label, style = bodyStyle())
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 trailing()
             }
         } else {
@@ -516,7 +518,7 @@ private fun CheckResultIcon(
             icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(PrismIconSize.Chevron),
         )
         Spacer(Modifier.width(6.dp))
         Text(text, style = footnoteStyle(), color = tint)

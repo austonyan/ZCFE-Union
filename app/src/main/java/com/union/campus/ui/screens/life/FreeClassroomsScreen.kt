@@ -62,6 +62,8 @@ import com.union.campus.ui.prism.SnapSheetDefaults
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.caption2Style
+import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.headlineStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -311,14 +313,17 @@ fun FreeClassroomsScreen(
             onRefresh = refreshAll,
             modifier = Modifier.padding(padding),
         ) {
+        // P1：页面横边距只在根容器承担一次，各内容块不再重复补 16.dp。
         Column(
-            Modifier.fillMaxSize(),
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = PrismSpace.Page),
         ) {
             // 日期单独一行；节次与楼栋成组，给长名称和清除按钮留出空间。
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 DateFilterControl(
@@ -445,7 +450,7 @@ fun FreeClassroomsScreen(
                                 if (awaiting) QueryLoadingSuffix else "",
                             style = caption2Style(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(vertical = 2.dp),
                         )
                     }
                     // 失败数量与失败楼栋重试入口放在结果区公共位置：列表、筛选无结果、全部空闲卡片都能看到。
@@ -461,9 +466,9 @@ fun FreeClassroomsScreen(
                     if (matchingRooms.isNotEmpty()) {
                         PrismAnimatedText(
                             text = "${matchingRooms.size} 间教室 · ${matchingGroups.size} 栋" + if (awaiting) QueryLoadingSuffix else "",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = headlineStyle(),
                             color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(vertical = 8.dp),
                         )
                     }
                     if (sectionFilters.isEmpty() && matchingRooms.isNotEmpty()) {
@@ -585,9 +590,10 @@ fun FreeClassroomsScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = PrismSpace.Page, vertical = 8.dp),
         ) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                // 登记例外（Q5/R7）：M3 DatePicker 原生豁免，仅 containerColor 透明化与外层 Sheet 融合。
                 DatePicker(
                     state = pickerState,
                     showModeToggle = false,

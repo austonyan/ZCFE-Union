@@ -1,26 +1,17 @@
 package com.union.campus.ui.screens.study
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,13 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
@@ -54,7 +39,6 @@ import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.formatUpdatedAt
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
-import com.union.campus.ui.prism.PrismCorner
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
@@ -64,13 +48,8 @@ import com.union.campus.ui.prism.PrismScreenStateContent
 import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.SectionFooter
-import com.union.campus.ui.prism.bodyStyle
-import com.union.campus.ui.prism.prismFocusRing
-import com.union.campus.ui.prism.prismPressScale
 import com.union.campus.ui.prism.prismRecordGroup
 import com.union.campus.ui.prism.prismRecordItems
-import com.union.campus.ui.prism.prismShape
-import com.union.campus.ui.prism.rememberPrismMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -128,7 +107,7 @@ fun SchoolCalendarScreen(
                 bound = withContext(Dispatchers.IO) { jw.isBound() }
                 if (!bound) {
                     screen = screen.withPhase(UiState.Empty("我的 → 凭证中心"))
-                    if (forceRefresh) messenger.info("请登录教务")
+                    if (forceRefresh) messenger.info("登录教务后查看校历")
                     return@launch
                 }
                 // 无本学期内容时先吃落盘快照，再按仓库缓存优先语义取数。
@@ -229,7 +208,7 @@ fun SchoolCalendarScreen(
                 verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
             ) {
                 if (showSelector) {
-                    CalendarSemesterSelectorRow(
+                    SemesterSelectorRow(
                         termTitle = selectedName,
                         pickerOpen = sheetOpen,
                         onClick = { if (semesters.isNotEmpty()) sheetOpen = true },
@@ -238,7 +217,7 @@ fun SchoolCalendarScreen(
                 PrismScreenStateContent(
                     state = screen,
                     emptyIcon = Icons.Rounded.CalendarMonth,
-                    emptyTitle = "请登录教务",
+                    emptyTitle = "登录教务后查看校历",
                     emptyAction = { GoLoginButton(onClick = onOpenCredentials) },
                     authAction = { GoLoginButton(onClick = onOpenCredentials) },
                     onRetry = {
@@ -279,7 +258,7 @@ fun SchoolCalendarScreen(
             LazyColumn(
                 Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .padding(horizontal = PrismSpace.Page, vertical = 8.dp)
                     .prismRecordGroup(count = semesters.size, selectable = true),
             ) {
                 prismRecordItems(
@@ -299,53 +278,6 @@ fun SchoolCalendarScreen(
                 )
             }
         }
-    }
-}
-
-/** 学期入口：显示当前学年学期，点开共享抽屉单选学期（与培养方案学期行同形）。 */
-@Composable
-private fun CalendarSemesterSelectorRow(termTitle: String, pickerOpen: Boolean, onClick: () -> Unit) {
-    val motion = rememberPrismMotion()
-    val arrowAngle by animateFloatAsState(
-        targetValue = if (pickerOpen) 180f else 0f,
-        animationSpec = motion.defaultSpatial(),
-        label = "calendar-term-arrow",
-    )
-    val interaction = remember { MutableInteractionSource() }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) {
-                contentDescription = "选择学期，当前为 $termTitle"
-            }
-            .clip(prismShape(PrismCorner.Sm))
-            .prismPressScale(interaction)
-            .prismFocusRing(interaction, RoundedCornerShape(6.dp))
-            .clickable(
-                interactionSource = interaction,
-                indication = LocalIndication.current,
-                role = Role.Button,
-                onClickLabel = "选择学期",
-                onClick = onClick,
-            )
-            .defaultMinSize(minHeight = 48.dp)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = termTitle,
-            style = bodyStyle(),
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        Icon(
-            Icons.Rounded.ArrowDropDown,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp).rotate(arrowAngle),
-        )
     }
 }
 

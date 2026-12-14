@@ -49,7 +49,6 @@ import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,6 +67,7 @@ import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.withAlpha
+import com.union.campus.ui.prism.caption1Style
 import androidx.compose.ui.unit.Constraints
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -103,7 +103,7 @@ fun ElectricBarChart(
     // scaleMax 仅用于柱高归一化（全零时回退 1.0，避免除零，也不再让标题凭空显示「峰值 1」）。
     val (actualMax, scaleMax) = electricChartScale(bars)
     val gridColor = MaterialTheme.colorScheme.outlineVariant.withAlpha(PrismAlpha.Hint)
-    // 仅必要柱体局部提高 alpha；装饰网格仍用 Hint，不改全局 PrismAlpha.Hint。
+    // 登记例外（K4）：仅必要柱体局部提高 alpha；装饰网格仍用 Hint，不改全局 PrismAlpha.Hint。
     val inactiveBarAlpha = if (LocalPrismDark.current) PrismAlpha.Hint else 0.75f
     // 轴标签/数值标签是文字：不叠二次 alpha；网格线与柱体仍是上面的非文字 alpha。
     val labelColor = prismTextMuted()
@@ -113,6 +113,7 @@ fun ElectricBarChart(
     val density = LocalDensity.current
     // 图表是固定尺寸例外：180dp 绘图区与 20dp 轴带都是按 dp 算死的，
     // 标签字号按 dp 锁死（除以实际 fontScale），系统字号拉到 2.0 也不会把日期/数值撑出轴带。
+    // 登记例外（Q7）：有效字号可低于 Caption2 的 11sp 下限，为固定尺寸图表豁免。
     val chartFontScale = density.fontScale.coerceAtLeast(0.01f)
     val chartLabelStyle = caption2Style().copy(
         fontSize = (11f / chartFontScale).sp,
@@ -152,7 +153,7 @@ fun ElectricBarChart(
                 if (activeBar != null) {
                     PrismAnimatedText(
                         text = "${activeBar.label} · ${electricChartValue(activeBar.value, valueSuffix, valueFormat)}",
-                        style = footnoteStyle().copy(fontWeight = FontWeight(600)),
+                        style = caption1Style(),
                         color = barColor,
                     )
                 }
@@ -234,7 +235,7 @@ fun ElectricBarChart(
                                     .weight(1f)
                                     .fillMaxWidth()
                                     .background(
-                                        if (activeIndex == index) barColor.withAlpha(PrismAlpha.Border)
+                                        if (activeIndex == index) barColor.withAlpha(PrismAlpha.ContainerTint)
                                         else Color.Transparent,
                                     ),
                                 contentAlignment = Alignment.BottomCenter,
@@ -325,8 +326,7 @@ fun ElectricBarChart(
                         )
                         Text(
                             electricChartValue(bar.value, valueSuffix, valueFormat),
-                            style = footnoteStyle(),
-                            fontWeight = FontWeight(600),
+                            style = caption1Style(),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
@@ -441,7 +441,7 @@ private fun AxisLabelRow(
     BoxWithConstraints(modifier) {
         val widthPx = constraints.maxWidth
         val measurer = rememberTextMeasurer()
-        // 轴标签与柱状图同属固定尺寸例外：按 dp 锁死，2.0 倍系统字号也不会压字或溢出 20dp 轴带。
+        // 轴标签与柱状图同属固定尺寸例外：按 dp 锁死，2.0 倍系统字号也不会压字或溢出 20dp 轴带（Q7 豁免登记同上）。
         val axisFontScale = LocalDensity.current.fontScale.coerceAtLeast(0.01f)
         val style = caption2Style().copy(
             fontSize = (11f / axisFontScale).sp,

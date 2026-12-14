@@ -14,14 +14,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,19 +62,24 @@ import com.union.campus.ui.prism.PrismLoadingIndicator
 import com.union.campus.ui.prism.PrismPressScale
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSnapSheet
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismValueChip
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.SurfaceLevel
-import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.pageTitleStyle
+import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.prismFocusRing
 import com.union.campus.ui.prism.prismPressScale
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.surfaceColorOf
+import com.union.campus.ui.prism.MetaChip
+import com.union.campus.ui.prism.PrismIconSize
+import com.union.campus.ui.prism.PrismShapeRole
+import com.union.campus.ui.prism.prismShape
 import java.util.Locale
 
 internal const val SHOWER_STATUS_IDLE = "空闲"
@@ -185,8 +190,8 @@ internal fun ShowerLocationSheet(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = PrismSpace.Page, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             Text("洗浴位置", style = pageTitleStyle())
             if (hasSummary) {
@@ -336,7 +341,7 @@ private fun LocationOption(
         subtitle = subtitle,
         modifier = Modifier
             .prismPressScale(interaction, target = PrismPressScale.CardRow)
-            .prismFocusRing(interaction, RoundedCornerShape(6.dp))
+            .prismFocusRing(interaction, prismShape(PrismShapeRole.GroupInner))
             .selectable(
                 selected = selected,
                 interactionSource = interaction,
@@ -354,7 +359,7 @@ private fun LocationOption(
                     Icons.Rounded.ChevronRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(PrismIconSize.Chevron),
                 )
             }
         },
@@ -417,9 +422,10 @@ internal fun DeviceCard(
             onClick()
         },
         containerColor = surfaceColorOf(SurfaceLevel.Card),
-        corner = if (reservedByMe) 28f else 16f,
+        // Q3：同网格同排圆角统一 Card 档，状态差异只走底色（reservedByMe 底色逻辑不变）。
+        corner = PrismShapeRole.Card,
         modifier = modifier,
-        // 每行 4 张卡时列宽较窄，收紧内边距，图标/号码/状态统一水平居中。
+        // 登记例外：每行 4 张卡时列宽较窄，收紧内边距 8x12，图标/号码/状态统一水平居中。
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
     ) {
         Column(
@@ -433,20 +439,52 @@ internal fun DeviceCard(
                 style = headlineStyle(),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
+                // A2：四列窄卡内设备名允许两行，避免长名称被单行省略截断。
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Surface(color = bg, shape = RoundedCornerShape(percent = 50)) {
-                Text(
-                    statusText,
-                    style = caption2Style(),
-                    color = onBg,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                )
-            }
+            MetaChip(text = statusText, color = bg, contentColor = onBg)
+        }
+    }
+}
+
+/**
+ * 设备信息卡（R3 共用）：预约页与洗浴中页/待确认页的设备名+楼栋区域行只维护这一份。
+ * 卡内标题用 headline 档（Q2），扩展行（订单号、开始时间）按需传入。
+ */
+@Composable
+internal fun ShowerDeviceInfoCard(
+    deviceName: String,
+    buildingName: String,
+    areaName: String,
+    modifier: Modifier = Modifier,
+    orderSn: String? = null,
+    startedText: String? = null,
+) {
+    PrismCard(
+        modifier = modifier.fillMaxWidth(),
+        containerColor = surfaceColorOf(SurfaceLevel.Card),
+        corner = PrismShapeRole.Hero,
+        contentPadding = PaddingValues(PrismSpace.CardHero),
+    ) {
+        Text(deviceName, style = headlineStyle(), color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            listOf(buildingName, areaName)
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .joinToString(" · "),
+            style = subheadlineStyle(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (!orderSn.isNullOrBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text("订单号 $orderSn", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (!startedText.isNullOrBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(startedText, style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

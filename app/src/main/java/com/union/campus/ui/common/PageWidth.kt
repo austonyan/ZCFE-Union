@@ -8,7 +8,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** 页面正文的最大宽度；M3 建议大屏正文控制在 840dp 以内，避免超长行宽。 */
+/**
+ * 页面正文的最大宽度；M3 建议大屏正文控制在 840dp 以内，避免超长行宽。
+ *
+ * 限宽分工（各值定义在各自组件处，勿混用）：
+ * - 正文 840dp：本文件 [PageMaxWidth]，页面骨架居中收窄；
+ * - 底部弹层 640dp：`PrismSnapSheet` 在 ≥600dp 窗口限宽居中；
+ * - 全局提示 560dp：`PrismSnackbarHost`（PrismMessenger）；
+ * - 确认对话框 348dp：`PrismAlertDialog`（0.92f 与 348 取小）。
+ */
 val PageMaxWidth: Dp = 840.dp
 
 /**

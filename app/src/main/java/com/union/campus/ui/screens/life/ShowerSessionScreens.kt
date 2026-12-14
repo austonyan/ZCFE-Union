@@ -1,15 +1,10 @@
 package com.union.campus.ui.screens.life
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.StopCircle
@@ -26,10 +21,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
@@ -43,15 +36,17 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
-import com.union.campus.ui.prism.PrismSwitch
 import com.union.campus.ui.prism.SurfaceLevel
-import com.union.campus.ui.prism.bodyStyle
-import com.union.campus.ui.prism.pageTitleStyle
-import com.union.campus.ui.prism.prismFocusRing
-import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.footnoteStyle
+import com.union.campus.ui.prism.PrismShapeRole
+import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismIconSize
+import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.PrismToggleRow
+import com.union.campus.ui.prism.headlineStyle
+import androidx.compose.foundation.layout.PaddingValues
 import java.util.Locale
 import kotlinx.coroutines.delay
 
@@ -92,7 +87,6 @@ fun ShowerSessionScreen(
     val shower = ServiceLocator.showerRepository
     val settings = ServiceLocator.settings
     val messenger = LocalPrismMessenger.current
-    val haptics = rememberPrismHaptics()
     val keepScreenOn by settings.keepScreenOn.collectAsState(initial = true)
     val view = LocalView.current
     // 秒级计时器：Int 原生状态，避免每秒重组路径上的自动装箱。
@@ -259,46 +253,20 @@ fun ShowerSessionScreen(
                 )
             },
             details = {
+                ShowerDeviceInfoCard(
+                    deviceName = session.deviceName,
+                    buildingName = session.buildingName,
+                    areaName = session.areaName,
+                    orderSn = session.orderSn,
+                    startedText = "开始于 ${formatShowerEpoch(session.startedAt.toString())}",
+                )
                 PrismCard(
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = surfaceColorOf(SurfaceLevel.Card),
-                    corner = 28f,
+                    corner = PrismShapeRole.Hero,
+                    contentPadding = PaddingValues(PrismSpace.CardHero),
                 ) {
-                    Text(
-                        session.deviceName,
-                        style = pageTitleStyle(),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        listOf(session.buildingName, session.areaName)
-                            .map { it.trim() }
-                            .filter { it.isNotBlank() }
-                            .joinToString(" · "),
-                        style = subheadlineStyle(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (session.orderSn.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "订单号 ${session.orderSn}",
-                            style = footnoteStyle(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "开始于 ${formatShowerEpoch(session.startedAt.toString())}",
-                        style = footnoteStyle(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                PrismCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = surfaceColorOf(SurfaceLevel.Card),
-                    corner = 28f,
-                ) {
-                    Text("账单摘要", style = pageTitleStyle(), color = MaterialTheme.colorScheme.onSurface)
+                    Text("账单摘要", style = headlineStyle(), color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.height(4.dp))
                     val s = summary
                     when {
@@ -334,8 +302,7 @@ fun ShowerSessionScreen(
                     loading = verifying,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(Icons.Rounded.Schedule, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
+                    Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(PrismIconSize.Row))
                     Text("重新核对结束结果")
                 }
                 PrismButton(
@@ -376,64 +343,27 @@ fun ShowerSessionScreen(
             )
         },
         details = {
-            PrismCard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = surfaceColorOf(SurfaceLevel.Card),
-                corner = 28f,
-            ) {
-                Text(
-                    session.deviceName,
-                    style = pageTitleStyle(),
-                    color = MaterialTheme.colorScheme.onSurface,
+            ShowerDeviceInfoCard(
+                deviceName = session.deviceName,
+                buildingName = session.buildingName,
+                areaName = session.areaName,
+            )
+            PrismGroupedList {
+                PrismToggleRow(
+                    title = "屏幕常亮",
+                    checked = keepScreenOn,
+                    onCheckedChange = { on ->
+                        launchUi { settings.setKeepScreenOn(on) }
+                    },
+                    leading = {
+                        Icon(
+                            Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(PrismIconSize.Chevron),
+                        )
+                    },
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    listOf(session.buildingName, session.areaName)
-                        .map { it.trim() }
-                        .filter { it.isNotBlank() }
-                        .joinToString(" · "),
-                    style = subheadlineStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            PrismCard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = surfaceColorOf(SurfaceLevel.Card),
-                corner = 28f,
-            ) {
-                // 整行可点：和设置页的开关行同一套语义（role=Switch），开关本身只作指示。
-                val screenOnInteraction = remember { MutableInteractionSource() }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        // 与 PrismToggleRow 同款：焦点轮廓放在 toggleable 之前、6dp 圆角，
-                        // 复用同一 InteractionSource，不新增第二个焦点目标。
-                        .prismFocusRing(screenOnInteraction, RoundedCornerShape(6.dp))
-                        .toggleable(
-                            value = keepScreenOn,
-                            role = Role.Switch,
-                            interactionSource = screenOnInteraction,
-                            onValueChange = { on ->
-                                haptics.toggle()
-                                launchUi { settings.setKeepScreenOn(on) }
-                            },
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Rounded.Schedule,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("屏幕常亮", style = bodyStyle(), modifier = Modifier.weight(1f))
-                    PrismSwitch(
-                        checked = keepScreenOn,
-                        interactive = false,
-                        interactionSource = screenOnInteraction,
-                    )
-                }
             }
         },
         actions = {
@@ -443,8 +373,7 @@ fun ShowerSessionScreen(
                 loading = ending,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Rounded.StopCircle, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Rounded.StopCircle, contentDescription = null, modifier = Modifier.size(PrismIconSize.Row))
                 Text("结束洗浴")
             }
         },

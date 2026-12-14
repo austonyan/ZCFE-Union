@@ -52,6 +52,7 @@ private val Defaults = Typography()
  *
  * 尺寸全部只在 [PrismType] 定义一次；`PrismTokens` 里的 `pageTitleStyle` 等只是语义别名，
  * 页面层不再出现 `copy(fontSize = …)`，改字号只改这里。
+ * 页面层只许用 Prism 别名（PrismTokens 的语义函数）；M3 字阶 [UnionTypography] 仅供原生组件内部，页面不得直用。
  */
 object PrismType {
     /** 页面标题 28/34 w700 */
@@ -80,6 +81,18 @@ object PrismType {
 
     /** 最小注记 11/14 w500 */
     val Caption2 = Defaults.labelSmall.sized(11f, 14f, 500)
+
+    /** 底部导航标签 11/14 w600 */
+    val DockLabel = Defaults.labelSmall.sized(11f, 14f, 600)
+
+    /** 列表标题强调 17/22 w600（提示条标题、明细金额） */
+    val BodyEmphasized = Defaults.bodyLarge.sized(17f, 22f, 600)
+
+    /** 分段控件选中标签 12/16 w700：与未选档的字重差即状态语法 */
+    val SegmentLabelSelected = Defaults.labelMedium.sized(12f, 16f, 700)
+
+    /** 分段控件未选标签 12/16 w500 */
+    val SegmentLabelUnselected = Defaults.labelMedium.sized(12f, 16f, 500)
 
     /** 仪表盘大数字 40/44 w700（负字距，四位数不散） */
     val Display = Defaults.displayMedium.sized(40f, 44f, 700).copy(letterSpacing = (-0.5).sp)

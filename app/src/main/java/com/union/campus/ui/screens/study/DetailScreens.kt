@@ -3,7 +3,6 @@ package com.union.campus.ui.screens.study
 import android.content.Intent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,7 +25,6 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,7 +61,7 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
-import com.union.campus.ui.prism.PrismCorner
+import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
@@ -72,11 +69,12 @@ import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
+import com.union.campus.ui.prism.PrismShapeRole
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismCourseContainer
 import com.union.campus.ui.prism.prismCourseOnContainer
-import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.delay
@@ -104,18 +102,18 @@ fun CourseDetailScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .animateContentSize(motion.defaultSpatial())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             PrismCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = prismCourseContainer(cell.name),
-                corner = PrismCorner.Xxl,
-                contentPadding = PaddingValues(20.dp),
+                corner = PrismShapeRole.Hero,
+                contentPadding = PaddingValues(PrismSpace.CardHero),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item),
                 ) {
                     Text(
                         cell.name,
@@ -127,7 +125,7 @@ fun CourseDetailScreen(
                         Icons.AutoMirrored.Rounded.MenuBook,
                         contentDescription = null,
                         tint = prismCourseOnContainer(cell.name),
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(PrismIconSize.Dock),
                     )
                 }
                 Spacer(Modifier.height(20.dp))
@@ -139,7 +137,7 @@ fun CourseDetailScreen(
                         Icons.Rounded.CalendarMonth,
                         contentDescription = null,
                         tint = prismCourseOnContainer(cell.name),
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(PrismIconSize.Chevron),
                     )
                     Text(
                         cell.weeks.ifBlank { "—" },
@@ -184,7 +182,6 @@ fun CourseDetailScreen(
 
             PrismButton(onClick = onOpenTimetable, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.Group, null)
-                Spacer(Modifier.width(8.dp))
                 Text("查看课表")
             }
             PrismButton(
@@ -199,25 +196,19 @@ fun CourseDetailScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Rounded.CalendarMonth, null)
-                Spacer(Modifier.width(8.dp))
                 Text("在日历中创建")
             }
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
 
 @Composable
 private fun CourseDetailIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, courseName: String) {
-    Surface(
-        shape = prismShape(PrismCorner.Md),
-        color = prismCourseContainer(courseName),
-        contentColor = prismCourseOnContainer(courseName),
-    ) {
-        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-        }
-    }
+    IconBadge(
+        icon,
+        container = prismCourseContainer(courseName),
+        tint = prismCourseOnContainer(courseName),
+    )
 }
 
 /** 系统日历插入（无 WRITE_CALENDAR 权限时跳转日历应用）；返回是否成功拉起。 */
@@ -291,13 +282,14 @@ fun GradeDetailScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .animateContentSize(motion.defaultSpatial())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             PrismCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
+                corner = PrismShapeRole.Hero,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(PrismSpace.CardHero),
             ) {
                 Text(grade.courseName, style = pageTitleStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Spacer(Modifier.height(4.dp))
@@ -308,9 +300,11 @@ fun GradeDetailScreen(
                 )
             }
 
-            PrismGroupedList {
-                PrismRow(title = "课程性质", subtitle = grade.category.ifBlank { "—" })
-                PrismRow(title = "考核方式", subtitle = grade.assessmentText().ifBlank { "—" })
+            PrismSection(title = "成绩详情") {
+                PrismGroupedList {
+                    PrismRow(title = "课程性质", subtitle = grade.category.ifBlank { "—" })
+                    PrismRow(title = "考核方式", subtitle = grade.assessmentText().ifBlank { "—" })
+                }
             }
 
             if (gradeBandOf(grade.score, grade.gpa) == GradeBand.Fail) {
@@ -320,7 +314,6 @@ fun GradeDetailScreen(
                     tone = PrismNoticeTone.Error,
                 )
             }
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -364,8 +357,8 @@ fun ExamsScreen(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             val groups = rememberExamGroups(exams)
             val conflict = remember(exams) { findExamConflict(exams) }
@@ -411,7 +404,7 @@ fun ExamsScreen(
                 authAction = loginAction,
                 onRetry = onRetry,
             ) { currentExams ->
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     if (currentError != null) {
                         UiFailureBanner(
                             failure = UiFailure(message = currentError, isAuth = isAuth),
@@ -423,7 +416,8 @@ fun ExamsScreen(
                         PrismCard(
                             modifier = Modifier.fillMaxWidth(),
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentPadding = PaddingValues(20.dp),
+                            corner = PrismShapeRole.Hero,
+                            contentPadding = PaddingValues(PrismSpace.CardHero),
                         ) {
                             Text(first.courseName, style = pageTitleStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
                             Spacer(Modifier.height(4.dp))
@@ -441,7 +435,6 @@ fun ExamsScreen(
                     // A20：批量创建不再连续拉起日历编辑器；日程创建收敛到单场考试详情页。
                 }
             }
-            Spacer(Modifier.height(12.dp))
         }
         }
     }
@@ -517,13 +510,14 @@ fun ExamDetailScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             PrismCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
+                corner = PrismShapeRole.Hero,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(PrismSpace.CardHero),
             ) {
                 Text(exam.courseName, style = pageTitleStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Spacer(Modifier.height(4.dp))
@@ -557,10 +551,8 @@ fun ExamDetailScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Rounded.CalendarMonth, null)
-                Spacer(Modifier.width(8.dp))
                 Text("在日历中创建")
             }
-            Spacer(Modifier.height(12.dp))
         }
     }
 }

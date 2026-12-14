@@ -6,9 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -20,7 +18,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,9 +41,12 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismButton
+import com.union.campus.ui.prism.PrismIconButton
+import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.footnoteStyle
@@ -282,9 +282,10 @@ fun HelpScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
+            // 例外登记（P15/D10）：搜索框与计数行配对紧贴，保留 2dp。
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 PrismTextField(
                     value = query,
@@ -293,13 +294,11 @@ fun HelpScreen(
                     leadingIcon = Icons.Rounded.Search,
                     trailingIcon = if (query.isNotEmpty()) {
                         {
-                            IconButton(onClick = { query = "" }) {
-                                Icon(
-                                    Icons.Rounded.Close,
-                                    contentDescription = "清除搜索",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            PrismIconButton(
+                                icon = Icons.Rounded.Close,
+                                contentDescription = "清除搜索",
+                                onClick = { query = "" },
+                            )
                         }
                     } else {
                         null
@@ -392,8 +391,6 @@ fun HelpScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -421,7 +418,7 @@ private fun HelpQaRow(
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(PrismIconSize.Chevron)
                     .rotate(arrowAngle),
             )
         },
@@ -438,6 +435,10 @@ private fun HelpAnswer(answer: String) {
         answer,
         style = readingStyle(),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+        modifier = Modifier.padding(
+            start = PrismSpace.RowHorizontal,
+            end = PrismSpace.RowHorizontal,
+            bottom = PrismSpace.Item,
+        ),
     )
 }

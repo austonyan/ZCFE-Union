@@ -3,23 +3,20 @@ package com.union.campus.ui.screens.onboarding
 import com.union.campus.data.remote.electric.electricSetupDescription
 import com.union.campus.data.remote.electric.hasConfirmedElectricRoom
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Notifications
@@ -27,8 +24,8 @@ import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Shower
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,15 +48,23 @@ import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismToggleRow
-import com.union.campus.ui.prism.pageTitleStyle
+import com.union.campus.ui.prism.caption1Style
+import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.work.UnionNotifications
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+
+// 登记例外（lead 裁决 O-08）：引导流叶子形 motif，终屏对勾块目标半径与 OnboardingIntro 同源（24/8），
+// 入场动画的起始大半径（40）一并登记为命名常量。
+private val BindDoneCheckCorner = 24.dp
+private val BindDoneCheckCornerSmall = 8.dp
+private val BindDoneCheckCornerExpanded = 40.dp
 
 /** 绑定完成：四套账号就绪状态 + 开启提醒 + 进入应用。 */
 @Composable
@@ -90,7 +95,7 @@ fun BindDoneScreen(
         label = "bind-done-check",
     )
     val checkCorner by animateDpAsState(
-        targetValue = if (shown) 24.dp else 40.dp,
+        targetValue = if (shown) BindDoneCheckCorner else BindDoneCheckCornerExpanded,
         animationSpec = motion.defaultSpatial(),
         label = "bind-done-shape",
     )
@@ -171,11 +176,11 @@ fun BindDoneScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             Surface(
-                shape = RoundedCornerShape(checkCorner, checkCorner, 8.dp, checkCorner),
+                shape = RoundedCornerShape(checkCorner, checkCorner, BindDoneCheckCornerSmall, checkCorner),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier
@@ -184,9 +189,9 @@ fun BindDoneScreen(
                         scaleY = checkScale
                     },
             ) {
+                // 登记例外：对勾字形块 40dp 暂无对应 PrismIconSize 档位，保持现尺寸。
                 Icon(Icons.Rounded.CheckCircle, null, Modifier.padding(20.dp).size(40.dp))
             }
-            Text("账号设置", style = pageTitleStyle())
             if (credentialsLoaded) {
                 Text(
                     if (boundCount == 4) "四个平台账号已保存。" else "已保存 $boundCount 个平台账号，其余可在凭证中心补绑。",
@@ -197,7 +202,7 @@ fun BindDoneScreen(
 
             PrismSection(title = "账号状态") {
                 if (!credentialsLoaded) {
-                    Text("账号状态加载中…", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("账号状态加载中…", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     PrismGroupedList {
                         StatusRow(
@@ -227,7 +232,7 @@ fun BindDoneScreen(
             PrismSection(title = "提醒") {
                 val remindersEnabled = remindOn
                 if (remindersEnabled == null) {
-                    Text("提醒设置加载中…", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("提醒设置加载中…", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else PrismGroupedList {
                     PrismToggleRow(
                         title = "开启提醒",
@@ -243,7 +248,7 @@ fun BindDoneScreen(
                                 UnionNotifications.requestPostNotificationPermissionOnce(context)
                             }
                         },
-                        leading = { Icon(Icons.Rounded.Notifications, null) },
+                        leading = { IconBadge(Icons.Rounded.Notifications) },
                     )
                     PrismRow(
                         title = "系统通知",
@@ -257,7 +262,7 @@ fun BindDoneScreen(
                             } else {
                                 Text(
                                     "已允许",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = caption1Style(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                 )
@@ -279,11 +284,9 @@ fun BindDoneScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("进入应用")
-                Spacer(Modifier.width(8.dp))
                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, null)
             }
 
-            Spacer(Modifier.height(16.dp))
         }
     }
 }
@@ -300,7 +303,7 @@ private fun StatusRow(
         subtitle = subtitle,
         leading = { IconBadge(icon) },
         trailing = {
-            Text(if (ok) "已保存" else "未绑定", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(if (ok) "已保存" else "未绑定", style = caption1Style(), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         },
     )
 }

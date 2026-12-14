@@ -3,9 +3,7 @@ package com.union.campus.ui.screens.me
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -33,7 +31,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
@@ -42,9 +39,11 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismInlineActionReveal
 import com.union.campus.ui.prism.PrismNumberWheelSheet
 import com.union.campus.ui.prism.PrismRow
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismToggleRow
 import com.union.campus.ui.prism.PrismValueChip
@@ -147,9 +146,10 @@ fun PrivacyScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
+            // 例外登记（P13/D5）：双组保持无标题，不新增分区文案，组间以组末说明文案分隔。
             PrismGroupedList {
                 PrismToggleRow(
                     title = "生物识别解锁",
@@ -215,7 +215,7 @@ fun PrivacyScreen(
                             Icons.Outlined.CheckCircle,
                             contentDescription = null,
                             tint = PrismStatus.success(),
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(PrismIconSize.Card),
                         )
                     },
                 )
@@ -251,7 +251,7 @@ fun PrivacyScreen(
                                 Icons.Rounded.ChevronRight,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(PrismIconSize.Chevron),
                             )
                         }
                     },
@@ -263,8 +263,6 @@ fun PrivacyScreen(
                     onClick = { confirmWipe = true },
                 )
             }
-
-            Spacer(Modifier.height(12.dp))
         }
     }
 

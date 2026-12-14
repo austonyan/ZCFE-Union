@@ -64,7 +64,7 @@ fun PrismSwitch(
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val showPressed = pressed && enabled
-    val pill = prismShape(32f)
+    val pill = prismShape(PrismPillRadius)
     val colors = SwitchDefaults.colors()
 
     val targetTrack = when {

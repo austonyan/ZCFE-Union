@@ -7,7 +7,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,15 +19,12 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
-import androidx.compose.material3.FilledTonalToggleButton
-import androidx.compose.material3.FilledTonalToggleButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,7 +55,6 @@ import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismTextButton
-import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.caption2Style
@@ -71,6 +66,11 @@ import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.prismPressScale
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.withAlpha
+import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.PrismIconSize
+import com.union.campus.ui.prism.PrismSection
+import com.union.campus.ui.prism.PrismShapeRole
+import com.union.campus.ui.prism.prismShape
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -184,7 +184,7 @@ private fun DateArrow(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant.withAlpha(PrismAlpha.Disabled)
             },
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(PrismIconSize.Chevron),
         )
     }
 }
@@ -261,8 +261,8 @@ internal fun FilterPill(
                     )
                     .prismPressScale(pillInteraction)
                     .padding(
-                        start = 14.dp,
-                        end = if (onClear != null) 6.dp else 14.dp,
+                        start = PrismSpace.Item,
+                        end = if (onClear != null) 6.dp else PrismSpace.Item,
                         top = 8.dp,
                         bottom = 8.dp,
                     ),
@@ -288,7 +288,7 @@ internal fun FilterPill(
                         Icons.Rounded.Close,
                         contentDescription = "清除$label",
                         tint = content,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(PrismIconSize.Chevron),
                     )
                 }
             }
@@ -314,8 +314,8 @@ internal fun SectionFilterSheet(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .animateContentSize(motion.defaultSpatial())
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = PrismSpace.Page, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             Text(SectionFilterTitle, style = pageTitleStyle())
             Text(
@@ -368,27 +368,17 @@ internal fun SectionPresetFilters(
     onDraftChange: (Set<Int>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = rememberPrismHaptics()
+    // Q5：预设行并入自研 FilterPill（toggleable），与下方数字节次胶囊同一口径，不再用原生 Tonal 按钮。
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionPresets.forEach { (label, sections) ->
-            FilledTonalToggleButton(
-                checked = draft == sections,
-                onCheckedChange = { checked ->
-                    haptics.select()
-                    onDraftChange(if (checked) sections else emptySet())
-                },
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                // Keep the existing pill palette/padding; shapes intentionally remain native defaults.
-                colors = FilledTonalToggleButtonDefaults.colors(
-                    containerColor = surfaceColorOf(SurfaceLevel.Inset),
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-            ) {
-                Text(label, style = caption1Style(), textAlign = TextAlign.Center, maxLines = 2)
-            }
+            FilterPill(
+                label = label,
+                selected = draft == sections,
+                onClick = { onDraftChange(if (draft == sections) emptySet() else sections) },
+                modifier = Modifier.weight(1f),
+                fillWidth = true,
+                toggleable = true,
+            )
         }
     }
 }
@@ -411,8 +401,8 @@ internal fun BuildingFilterSheet(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .animateContentSize(motion.defaultSpatial())
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = PrismSpace.Page, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             Text(BuildingFilterTitle, style = pageTitleStyle())
             PrismGroupedList(Modifier.selectableGroup()) {
@@ -439,17 +429,19 @@ internal fun BuildingFilterSheet(
                 }
             }
             rest.groupBy { it.campus.ifBlank { "其他校区" } }.forEach { (campus, list) ->
-                SectionHeader(campus)
-                PrismGroupedList(Modifier.selectableGroup()) {
-                    list.forEach { building ->
-                        BuildingSelectRow(
-                            title = building.name,
-                            selected = false,
-                            onClick = {
-                                onSelect(building.dm)
-                                onDismiss()
-                            },
-                        )
+                // S5：校区分组走 PrismSection 单一实现（自带 T24/B8），不再手动叠 SectionHeader。
+                PrismSection(title = campus) {
+                    PrismGroupedList(Modifier.selectableGroup()) {
+                        list.forEach { building ->
+                            BuildingSelectRow(
+                                title = building.name,
+                                selected = false,
+                                onClick = {
+                                    onSelect(building.dm)
+                                    onDismiss()
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -476,7 +468,7 @@ private fun BuildingSelectRow(
         subtitle = subtitle,
         modifier = Modifier
             .prismPressScale(interaction, target = PrismPressScale.CardRow)
-            .prismFocusRing(interaction, RoundedCornerShape(6.dp))
+            .prismFocusRing(interaction, prismShape(PrismShapeRole.GroupInner))
             .selectable(
                 selected = selected,
                 interactionSource = interaction,
@@ -496,7 +488,7 @@ private fun BuildingSelectRow(
                     Icons.Rounded.ChevronRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(PrismIconSize.Chevron),
                 )
             }
         },

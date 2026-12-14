@@ -30,14 +30,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -80,7 +77,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -114,6 +110,8 @@ import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismCard
+import com.union.campus.ui.prism.PrismCorner
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismChip
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismIconButton
@@ -130,14 +128,12 @@ import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismSkeleton
 import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismTextButton
-import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.buttonLabelStyle
 import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.followDragFloat
 import com.union.campus.ui.prism.footnoteStyle
-import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismCoursePalette
 import com.union.campus.ui.prism.prismAnimateItem
 import com.union.campus.ui.prism.prismRecordGroup
@@ -160,6 +156,12 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import kotlin.math.abs
 
+/*
+ * 课表网格密度例外登记（D2/S37）：本文件网格几何与字号锁定维持现状、不套普通间距阶梯——
+ * 行高 42-56dp×gridScale、时间栏 33/38dp、保底宽 340dp、格内距 0.5-3dp、字号 9-13.5sp 按 dp 锁死
+ * （见 fixedSp 与 PrismFontScale.Grid）、课程块圆角 8/10 与「现在」标签 4、单节块触摸面积可小于 48dp。
+ * 普通页面间距在网格外仍走 PrismSpace 令牌。
+ */
 /** 我的/班级课表共用切周条、网格与课程详情；学期一律跟随课表设置。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -743,7 +745,8 @@ fun TimetableScreen(
             Modifier
                 .pageWidth()
                 .fillMaxSize()
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+                // Tab 页顶 top4、底 8 为登记例外：安全区与 Dock 由外层脚手架处理。
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, top = 4.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             PrismPageHeader(
@@ -1264,7 +1267,7 @@ private fun ClassTimetablePickerSheet(
         LazyColumn(
             Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = PrismSpace.Page, vertical = 8.dp)
                 .prismRecordGroup(
                     count = if (courseScope) {
                         coursePage.entries.size + expandedCourseRow?.let { expansions[it]?.classes }.orEmpty().size
@@ -1273,9 +1276,12 @@ private fun ClassTimetablePickerSheet(
                 ),
         ) {
             item(key = "picker-controls") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("选择班级", style = pageTitleStyle(), modifier = Modifier.weight(1f))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End,
+                    ) {
                         PrismRefreshButton(
                             refreshing = if (courseScope) coursePage.loadingPage != null else loading,
                             enabled = if (courseScope) semesterDm.isNotBlank() && needle.isNotEmpty() else gradeYear.isNotBlank(),
@@ -1314,25 +1320,12 @@ private fun ClassTimetablePickerSheet(
                             }
                         }
                     }
-                    PrismTextField(
-                        value = query,
-                        onValueChange = ::changeSearchQuery,
+                    StudySearchField(
+                        query = query,
+                        onQueryChange = ::changeSearchQuery,
                         label = if (courseScope) "搜索课程名或教师名" else "搜索班级或代码",
-                        leadingIcon = Icons.Rounded.Search,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = {
-                            focusManager.clearFocus()
-                            if (courseScope) requestCoursePage(1)
-                        }),
-                        trailingIcon = if (query.isEmpty()) null else {
-                            {
-                                PrismIconButton(
-                                    icon = Icons.Rounded.Close,
-                                    contentDescription = if (courseScope) "清除课程搜索" else "清除班级搜索",
-                                    onClick = { changeSearchQuery("") },
-                                )
-                            }
-                        },
+                        clearContentDescription = if (courseScope) "清除课程搜索" else "清除班级搜索",
+                        onSearch = { if (courseScope) requestCoursePage(1) },
                     )
                 }
             }
@@ -1537,7 +1530,7 @@ private fun LazyListScope.courseTimetableSearchItems(
                     val expansionFailure = expansion?.failure
                     item(key = "course.$revision.$expanded.expansion") {
                         Column(
-                            Modifier.fillMaxWidth().padding(start = 16.dp, top = 4.dp, bottom = 4.dp)
+                            Modifier.fillMaxWidth().padding(start = PrismSpace.Page, top = 4.dp, bottom = 4.dp)
                                 .semantics { stateDescription = "教学班已展开" },
                         ) {
                             when {
@@ -1759,6 +1752,7 @@ private fun TimetablePagePlaceholder(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(8.dp),
     ) {
+        // 骨架小圆角登记例外：4f 无对应 Role 保留，8f 用 PrismCorner.Sm。
         Column(
             Modifier
                 .fillMaxSize()
@@ -1795,7 +1789,7 @@ private fun TimetablePagePlaceholder(modifier: Modifier = Modifier) {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         repeat(3) {
-                            PrismSkeleton(Modifier.weight(1f).fillMaxWidth(), corner = 8f)
+                            PrismSkeleton(Modifier.weight(1f).fillMaxWidth(), corner = PrismCorner.Sm)
                         }
                     }
                 }
@@ -1844,7 +1838,7 @@ internal fun WeekSwitcher(
                 ) {
                     Text(
                         text = weekLabel(week),
-                        style = MaterialTheme.typography.titleSmall,
+                        style = buttonLabelStyle(),
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
@@ -1869,7 +1863,7 @@ internal fun WeekSwitcher(
             if (week == currentWeek) {
                 Text(
                     "本周",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = buttonLabelStyle(),
                     color = MaterialTheme.colorScheme.primary,
                 )
             } else {
@@ -1905,6 +1899,7 @@ private fun TimetableGrid(
     val gridScale = density.fontScale.coerceIn(PrismFontScale.Min, PrismFontScale.Grid)
     // 6/7 列时每列只剩约 44dp，字号和留白都要跟着收，否则课名只能看到两三个字。
     val isCompact = dayCount > 5
+    // 网格小圆角登记例外（S8）：10/4 无对应 Role 值、8f 为格内专用，集中在常量处登记，不散写。
     val dayShape = remember(density.density) { PrismShape(8f * density.density) }
     val blockShape = remember(density.density) { PrismShape(10f * density.density) }
     val tagShape = remember(density.density) { PrismShape(4f * density.density) }
@@ -2069,7 +2064,7 @@ private fun TimetableGrid(
                         Text(
                             dayName(day),
                             style = headerStyle,
-                            fontWeight = if (isToday) FontWeight(700) else FontWeight(500),
+                            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
                             color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -2107,7 +2102,7 @@ private fun TimetableGrid(
                                 Text(
                                     "$section",
                                     style = sectionStyle,
-                                    fontWeight = FontWeight(700),
+                                    fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                 )
@@ -2319,7 +2314,7 @@ private fun TimetableGrid(
                         Text(
                             "现在",
                             style = caption2Style().copy(fontSize = fixedSp(10f)),
-                            fontWeight = FontWeight(700),
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimary,
                             maxLines = 1,
                         )

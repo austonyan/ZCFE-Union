@@ -60,7 +60,10 @@ import com.union.campus.ui.prism.PrismLoadingIndicator
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
+import com.union.campus.ui.prism.PrismShapeRole
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.footnoteStyle
+import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.Dispatchers
@@ -140,8 +143,14 @@ fun ProfileScreen(
             .pageWidth()
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            // 例外登记（P03）：Tab 页顶 4dp 为全应用 Tab 页统一节奏，保留。
+            .padding(
+                start = PrismSpace.Page,
+                end = PrismSpace.Page,
+                top = 4.dp,
+                bottom = PrismSpace.Bottom,
+            ),
+        verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
     ) {
         PrismPageHeader(
             // 与今天、生活同一套页头结构：大标题 + 一行稳定说明 + 右侧动作。
@@ -156,10 +165,11 @@ fun ProfileScreen(
         )
         PrismCard(
             modifier = Modifier.fillMaxWidth(),
-            corner = 28f,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
+            corner = PrismShapeRole.Hero,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(PrismSpace.CardHero),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // 品牌例外登记（P18/D6）：叶子形头像保留 RoundedCornerShape(24,24,8,24)，不走 prismShape。
                 Surface(
                     shape = RoundedCornerShape(24.dp, 24.dp, 8.dp, 24.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
@@ -169,7 +179,7 @@ fun ProfileScreen(
                 }
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("我的账号", style = MaterialTheme.typography.headlineSmall)
+                    Text("我的账号", style = pageTitleStyle())
                     Text(
                         listOfNotNull(
                             "郑州财经学院",
@@ -288,6 +298,5 @@ fun ProfileScreen(
                 )
             }
         }
-        Spacer(Modifier.height(24.dp))
     }
 }

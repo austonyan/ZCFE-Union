@@ -44,6 +44,7 @@ private sealed interface LicensesLoadState {
  * 以便把「读取失败」和「库列表为空」显式落到错误态 / 空态，正常有库时仍交给
  * [LibrariesContainer] 渲染，行为不变。
  */
+// 例外登记（P12/D8）：第三方 LibrariesContainer 内部边距待真机核对，本页外层不加横向边距。
 @Composable
 fun LicensesScreen(
     onBack: () -> Unit,

@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Assignment
@@ -67,7 +66,6 @@ import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -82,11 +80,11 @@ import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.BuildingGroup
 import com.union.campus.domain.CourseCell
 import com.union.campus.domain.CourseScheduleInfo
+import com.union.campus.domain.DayDataStatus
 import com.union.campus.domain.ElectricBalance
 import com.union.campus.domain.ElectricLowState
 import com.union.campus.domain.ElectricNumbers
 import com.union.campus.domain.ElectricStats
-import com.union.campus.domain.DayDataStatus
 import com.union.campus.domain.MorningSlot
 import com.union.campus.domain.NowTomorrowResolver
 import com.union.campus.domain.ResolverSnapshot
@@ -105,26 +103,33 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismCard
-import com.union.campus.ui.prism.PrismCorner
+import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismLoadingBlock
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
+import com.union.campus.ui.prism.PrismRow
+import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SurfaceLevel
-import com.union.campus.ui.prism.bodyStyle
+import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.footnoteStyle
+import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.metricSmallStyle
+import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismCourseContainer
 import com.union.campus.ui.prism.prismCourseOnContainer
+import com.union.campus.ui.prism.prismEdge
+import com.union.campus.ui.prism.prismFocusRing
 import com.union.campus.ui.prism.prismPressScale
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.prismTextMuted
+import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
@@ -133,6 +138,7 @@ import com.union.campus.ui.screens.study.displayLocation
 import com.union.campus.widget.UnionWidgetRefreshWorker
 import com.union.campus.widget.formatWidgetRemainingMinutes
 import com.union.campus.widget.formatWidgetTodayUse
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -142,7 +148,6 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
 
 /**
  * 今天页：今日课程概览、按上下午/晚上分组的课程、紧急待办摘要 + 学习通入口、生活速览。
@@ -679,6 +684,7 @@ fun TodayScreen(
             modifier = Modifier
                 .pageWidth()
                 .fillMaxSize(),
+            // 例外登记：Tab 页顶距 4dp 首项贴顶（全应用裁决 (2)），非页面边距令牌。
             contentPadding = PaddingValues(
                 start = PrismSpace.Page,
                 end = PrismSpace.Page,
@@ -831,7 +837,7 @@ fun TodayScreen(
                             placementSpec = motion.defaultSpatial(),
                             fadeOutSpec = motion.fastEffects(),
                         ),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
                 ) {
                     courseGroups.forEach { (label, cells) ->
                         TodayCourseGroup(
@@ -1001,7 +1007,7 @@ private fun NextClassHero(
         onClick
     }
     val containerColor = if (current != null) prismCourseContainer(current.name) else surfaceColorOf(SurfaceLevel.Card)
-    val railShape = prismShape(PrismCorner.Sm)
+    val railShape = prismShape(PrismShapeRole.GroupInner)
     val stacked = LocalDensity.current.fontScale >= HERO_STACK_FONT_SCALE
     // 进度不补间；减少动效时显式按分钟取整，也不再由上层秒级时钟驱动。
     val progressNow = if (motion.enabled) now else now - now % 60_000L
@@ -1010,8 +1016,8 @@ private fun NextClassHero(
         modifier = modifier.fillMaxWidth(),
         onClick = cardOnClick,
         containerColor = containerColor,
-        corner = PrismCorner.Xxl,
-        contentPadding = PaddingValues(20.dp),
+        corner = PrismShapeRole.Hero,
+        contentPadding = PaddingValues(PrismSpace.CardHero),
     ) {
         AnimatedContent(
             targetState = content,
@@ -1065,11 +1071,10 @@ private fun NextClassHero(
                             stacked = stacked,
                             color = onContainer,
                         )
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(8.dp))
                         Text(
                             text = course.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
+                            style = pageTitleStyle(),
                             color = onContainer,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -1103,14 +1108,13 @@ private fun NextClassHero(
                     ) {
                         Text(
                             text = hero.idleTitle,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
+                            style = pageTitleStyle(),
                             color = onContainer,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         hero.idleSubtitle?.let { subtitle ->
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(4.dp))
                             Text(
                                 text = subtitle,
                                 style = subheadlineStyle(),
@@ -1159,8 +1163,7 @@ private fun HeroHeadline(
         Column(Modifier.fillMaxWidth()) {
             Text(
                 text = status,
-                style = footnoteStyle(),
-                fontWeight = FontWeight.Bold,
+                style = caption1Style(),
                 color = color,
                 maxLines = 1,
             )
@@ -1170,8 +1173,7 @@ private fun HeroHeadline(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = status,
-                style = footnoteStyle(),
-                fontWeight = FontWeight.Bold,
+                style = caption1Style(),
                 color = color,
                 maxLines = 1,
             )
@@ -1220,7 +1222,7 @@ private fun TodayCourseGroup(
     Column(Modifier.fillMaxWidth()) {
         // 左对齐小胶囊做组标题，只占左侧、不拉满（与生活/待办共用同一组件）。
         TodaySectionLabel(label)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(PrismSpace.SectionHeaderBottom))
         PrismCard(
             // 分组本身是集合节点：读屏进入时先报「共 N 门课」，每行再报行位置。
             modifier = Modifier
@@ -1283,19 +1285,22 @@ private fun TodayCourseRow(
     ).joinToString(" · ")
     val timeText = info?.let { "${it.start}–${it.end}" }.orEmpty()
     val interaction = remember { MutableInteractionSource() }
+    val haptics = rememberPrismHaptics()
     val fontScale = LocalDensity.current.fontScale
 
     Column(
         modifier
             .fillMaxWidth()
             .prismPressScale(interaction)
+            .prismFocusRing(interaction, prismShape(PrismShapeRole.GroupInner))
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
                 role = Role.Button,
-                onClick = onClick,
+                onClick = { haptics.tap(); onClick() },
             )
-            .padding(horizontal = PrismSpace.RowHorizontal, vertical = 12.dp),
+            .defaultMinSize(minHeight = 56.dp)
+            .padding(horizontal = PrismSpace.RowHorizontal, vertical = 10.dp),
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val compact = maxWidth >= COMPACT_ROW_WIDTH && fontScale < COMPACT_ROW_FONT_SCALE
@@ -1305,8 +1310,7 @@ private fun TodayCourseRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = cell.name,
-                        style = bodyStyle(),
-                        fontWeight = FontWeight(600),
+                        style = headlineStyle(),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1324,7 +1328,10 @@ private fun TodayCourseRow(
                 }
                 if (detail.isNotEmpty() || statusText.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Text(
                             text = detail,
                             style = footnoteStyle(),
@@ -1334,11 +1341,9 @@ private fun TodayCourseRow(
                             modifier = Modifier.weight(1f),
                         )
                         if (statusText.isNotEmpty()) {
-                            Spacer(Modifier.width(8.dp))
                             Text(
                                 text = statusText,
-                                style = footnoteStyle(),
-                                fontWeight = FontWeight(600),
+                                style = caption1Style(),
                                 color = statusColor,
                                 maxLines = 1,
                             )
@@ -1349,15 +1354,17 @@ private fun TodayCourseRow(
                 // 课程名独立一行，最多两行；时间与状态下一行；地点/教师至少两行可用。
                 Text(
                     text = cell.name,
-                    style = bodyStyle(),
-                    fontWeight = FontWeight(600),
+                    style = headlineStyle(),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (timeText.isNotEmpty() || statusText.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         if (timeText.isNotEmpty()) {
                             Text(
                                 text = timeText,
@@ -1370,11 +1377,9 @@ private fun TodayCourseRow(
                             Spacer(Modifier.weight(1f))
                         }
                         if (statusText.isNotEmpty()) {
-                            Spacer(Modifier.width(8.dp))
                             Text(
                                 text = statusText,
-                                style = footnoteStyle(),
-                                fontWeight = FontWeight(600),
+                                style = caption1Style(),
                                 color = statusColor,
                                 maxLines = 1,
                             )
@@ -1382,7 +1387,7 @@ private fun TodayCourseRow(
                     }
                 }
                 if (detail.isNotEmpty()) {
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = detail,
                         style = footnoteStyle(),
@@ -1405,17 +1410,19 @@ private fun TodayCourseRow(
  */
 @Composable
 private fun TodaySectionLabel(text: String, modifier: Modifier = Modifier) {
+    // 登记例外：Today 仪表盘胶囊分区标题（lead 裁决 T-07），与全 App 的 SectionHeader 并存，
+    // 仅今天页内三处（课程分组/生活速览/今日待办）共用本实现；描边走 prismEdge 发丝线同卡体系。
+    val pill = prismShape(Float.MAX_VALUE)
     Box(
         modifier
-            .clip(CircleShape)
+            .clip(pill)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+            .prismEdge(pill)
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
         Text(
             text = text,
-            style = footnoteStyle(),
-            fontWeight = FontWeight(600),
+            style = caption1Style(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             // 小胶囊标题就是这一段的标题：读屏按标题跳「上午课程 / 生活速览 / 今日待办」。
             modifier = Modifier.semantics { heading() },
@@ -1430,7 +1437,7 @@ private fun RowDivider(horizontal: Dp = 0.dp) {
             .fillMaxWidth()
             .padding(horizontal = horizontal)
             .height(1.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+            .background(MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.DividerSoft)),
     )
 }
 
@@ -1457,7 +1464,7 @@ private fun TodayLifeSection(
     val showerLoading = showerArea.status == TodaySourceStatus.Loading && showerArea.data == null
     val electricNote = electricBalance.problemNote(unboundText = "未绑定房间", failedObject = "电费")
     val showerNote = showerArea.problemNote(unboundText = "未连接账号或未选区域", failedObject = "洗浴")
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PrismSpace.SectionHeaderBottom)) {
         TodaySectionLabel("生活速览")
         PrismCard(
             // 一格两列的固定集合：读屏知道这是「1 行 2 列」的第几个格子。
@@ -1496,7 +1503,7 @@ private fun TodayLifeSection(
                     Modifier
                         .width(1.dp)
                         .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        .background(MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.DividerSoft)),
                 )
                 TodayLifeCell(
                     modifier = Modifier
@@ -1549,15 +1556,17 @@ private fun TodayLifeCell(
     valueColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val haptics = rememberPrismHaptics()
     // 加载中禁点：没有点击目标时不挂按压与点击。
     val pressModifier = if (onClick != null) {
         Modifier
             .prismPressScale(interaction)
+            .prismFocusRing(interaction, prismShape(PrismShapeRole.GroupInner))
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
                 role = Role.Button,
-                onClick = onClick,
+                onClick = { haptics.tap(); onClick() },
             )
     } else {
         Modifier
@@ -1565,16 +1574,19 @@ private fun TodayLifeCell(
     Column(
         modifier
             .then(pressModifier)
-            .padding(horizontal = PrismSpace.RowHorizontal, vertical = 14.dp),
+            .defaultMinSize(minHeight = 56.dp)
+            .padding(horizontal = PrismSpace.RowHorizontal, vertical = 10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(PrismIconSize.Card),
             )
-            Spacer(Modifier.width(6.dp))
             Text(
                 text = label,
                 style = footnoteStyle(),
@@ -1587,12 +1599,11 @@ private fun TodayLifeCell(
         Text(
             text = value,
             style = metricSmallStyle(),
-            fontWeight = FontWeight.Bold,
             color = valueColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             text = subtitle,
             style = footnoteStyle(),
@@ -1643,7 +1654,7 @@ private fun TodayTodoSection(
         ).joinToString(" · ")
     }
 
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PrismSpace.SectionHeaderBottom)) {
         TodaySectionLabel("今日待办")
         PrismCard(
             // 空态不是集合：只有真有待办时才报「共 N 条」和行位置。
@@ -1707,7 +1718,7 @@ when {
                         Text(
                             text = todoFailureText,
                             style = footnoteStyle(),
-                            color = prismTextMuted(),
+                            color = PrismStatus.warning(),
                             modifier = Modifier.weight(1f),
                         )
                         PrismTextButton(onClick = onRetry) { Text("重试") }
@@ -1720,7 +1731,7 @@ when {
                     if (visibleTodos.isEmpty()) {
                         Text(
                             text = "暂无待办",
-                            style = footnoteStyle(),
+                            style = subheadlineStyle(),
                             color = prismTextMuted(),
                             modifier = Modifier.padding(PrismSpace.Card),
                         )
@@ -1774,61 +1785,24 @@ private fun TodayStudyTongRow(
             if (xxt.updatedAt > 0) append(" · ${formatUpdatedAt(xxt.updatedAt)}")
         }
     }
-    val interaction = remember { MutableInteractionSource() }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .prismPressScale(interaction)
-            .clickable(
-                interactionSource = interaction,
-                indication = LocalIndication.current,
-                role = Role.Button,
-                onClick = onClick,
+    PrismRow(
+        title = homeworkTodo?.title ?: "学习通",
+        subtitle = homeworkTodo?.let { "$subtitle · ${todoSubtitle(it, now)}" } ?: subtitle,
+        leading = { IconBadge(Icons.AutoMirrored.Rounded.Assignment) },
+        trailing = {
+            Icon(
+                Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = null,
+                tint = prismTextMuted(),
+                modifier = Modifier.size(PrismIconSize.Chevron),
             )
-            .padding(horizontal = PrismSpace.RowHorizontal, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconBadge(Icons.AutoMirrored.Rounded.Assignment)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = homeworkTodo?.title ?: "学习通",
-                style = bodyStyle(),
-                fontWeight = FontWeight(600),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = footnoteStyle(),
-                color = prismTextMuted(),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            homeworkTodo?.let { todo ->
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = todoSubtitle(todo, now),
-                    style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        Icon(
-            Icons.AutoMirrored.Rounded.ArrowForward,
-            contentDescription = null,
-            tint = prismTextMuted(),
-            modifier = Modifier.size(18.dp),
-        )
-    }
+        },
+        onClick = onClick,
+    )
 }
 
-/** 待办单行：图标徽章 + 标题/副标题 + 尾部箭头；没有可跳转目标时不可点、不显示箭头。 */
+/** 待办单行：图标徽章 + 标题/副标题 + 尾部箭头；没有可跳转目标时不可点、不显示箭头。
+ *  行节奏与组件统一走 [PrismRow]（含焦点环、触觉与最小行高）。 */
 @Composable
 private fun TodayTodoRow(
     todo: TodoItem,
@@ -1844,59 +1818,25 @@ private fun TodayTodoRow(
         "homework" -> Icons.AutoMirrored.Rounded.Assignment
         else -> Icons.Rounded.Event
     }
-    val interaction = remember { MutableInteractionSource() }
-    val pressModifier = if (onClick != null) {
-        Modifier
-            .prismPressScale(interaction)
-            .clickable(
-                interactionSource = interaction,
-                indication = LocalIndication.current,
-                role = Role.Button,
-                onClick = onClick,
-            )
-    } else {
-        Modifier
-    }
-    Row(
-        modifier
-            .fillMaxWidth()
-            .then(pressModifier)
-            .padding(horizontal = PrismSpace.RowHorizontal, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconBadge(icon)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = todo.title,
-                style = bodyStyle(),
-                fontWeight = FontWeight(600),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val subtitle = todoSubtitle(todo, now)
-            if (subtitle.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = footnoteStyle(),
-                    color = prismTextMuted(),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+    PrismRow(
+        title = todo.title,
+        subtitle = todoSubtitle(todo, now).takeIf { it.isNotBlank() },
+        leading = { IconBadge(icon) },
+        trailing = if (onClick != null) {
+            {
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = null,
+                    tint = prismTextMuted(),
+                    modifier = Modifier.size(PrismIconSize.Chevron),
                 )
             }
-        }
-        if (onClick != null) {
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                Icons.AutoMirrored.Rounded.ArrowForward,
-                contentDescription = null,
-                tint = prismTextMuted(),
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
+        } else {
+            null
+        },
+        modifier = modifier,
+        onClick = onClick,
+    )
 }
 
 /**

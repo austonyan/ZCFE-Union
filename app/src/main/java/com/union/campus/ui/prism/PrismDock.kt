@@ -73,7 +73,7 @@ fun PrismDock(
     if (tabs.isEmpty()) return
     val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
-    val pill = prismShape(64f)
+    val pill = prismShape(PrismPillRadius)
     val selectedIndex = tabs.indexOf(current).coerceAtLeast(0)
 
     Surface(
@@ -224,7 +224,7 @@ fun PrismNavigationScaffold(
                             lifeActive = lifeActive,
                             modifier = Modifier
                                 .testTag("compact-navigation")
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                .padding(horizontal = PrismSpace.Page, vertical = 8.dp),
                         )
                     }
                 },

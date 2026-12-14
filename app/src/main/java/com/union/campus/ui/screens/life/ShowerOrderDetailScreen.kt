@@ -15,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ShowerOrderDetail
 import com.union.campus.ui.common.StateContent
@@ -24,6 +23,7 @@ import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.runListUi
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRow
+import com.union.campus.ui.prism.PrismSpace
 
 /** 先判断字段是否存在，再走钱包金额格式化，避免缺失值被格式化为占位符。 */
 internal fun ShowerOrderDetail.displayRows(): List<Pair<String, String>> = buildList {
@@ -65,12 +65,12 @@ fun ShowerOrderDetailScreen(
     UnionScreenScaffold(onBack = onBack, modifier = modifier) { padding ->
         StateContent(
             state = state,
-            modifier = Modifier.padding(padding).padding(horizontal = 16.dp),
+            modifier = Modifier.padding(padding).padding(horizontal = PrismSpace.Page),
             emptyIcon = Icons.AutoMirrored.Rounded.ReceiptLong,
             emptyTitle = "暂无订单详情",
             onRetry = { retry++ },
         ) { rows ->
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = PrismSpace.Bottom)) {
                 PrismGroupedList {
                     rows.forEach { (label, value) ->
                         PrismRow(title = label, subtitle = value, subtitleMaxLines = Int.MAX_VALUE)

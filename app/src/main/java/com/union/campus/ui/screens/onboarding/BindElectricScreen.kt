@@ -1,6 +1,5 @@
 package com.union.campus.ui.screens.onboarding
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -67,21 +66,22 @@ import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
+import com.union.campus.ui.prism.PrismIconSize
+import com.union.campus.ui.prism.PrismLoadingBlock
 import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSnapSheet
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
-import com.union.campus.ui.prism.pageTitleStyle
-import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.prismRecordGroup
 import com.union.campus.ui.prism.prismRecordItems
-import com.union.campus.ui.prism.rememberPrismMotion
+import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -140,7 +140,6 @@ fun BindElectricScreen(
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val messenger = LocalPrismMessenger.current
-    val motion = rememberPrismMotion()
     val accountFocus = remember { FocusRequester() }
     var account by rememberSaveable { mutableStateOf("") }
     var prefilledAccount by rememberSaveable { mutableStateOf("") }
@@ -592,16 +591,16 @@ fun BindElectricScreen(
             Column(
                 Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = PrismSpace.Page, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
             ) {
-                Text(title, style = pageTitleStyle())
+                Text(title, style = headlineStyle())
                 Box(
                     Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
                     when (state) {
-                        BindLevelState.Loading -> BindSheetHint("${title.removePrefix("选择")}加载中…")
+                        BindLevelState.Loading -> PrismLoadingBlock(label = "${title.removePrefix("选择")}加载中…")
                         BindLevelState.Empty -> BindSheetHint("暂无可选${title.removePrefix("选择")}")
                         BindLevelState.Idle -> BindSheetHint("请先选择上一级")
                         BindLevelState.Failed -> BindSheetFailure("加载失败", onRetry)
@@ -648,8 +647,8 @@ fun BindElectricScreen(
                 .padding(padding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             if (showProgress) {
                 PrismProgressRail(
@@ -662,92 +661,89 @@ fun BindElectricScreen(
                 title = "绑定电费",
                 description = "",
                 icon = Icons.Rounded.MeetingRoom,
+                showTitle = !showProgress,
             )
 
-            PrismSection(
-                title = "学号",
-                modifier = Modifier.animateContentSize(motion.defaultSpatial()),
-            ) {
-                PrismTextField(
-                    value = account,
-                    onValueChange = {
-                        account = it
-                        boundRooms = emptyList()
-                        boundLoading = it.isNotBlank()
-                        accountError = null
-                        zoneError = null
-                        buildError = null
-                        floorError = null
-                        roomError = null
-                        requestError = null
-                    },
-                    label = "学号",
-                    modifier = Modifier.focusRequester(accountFocus),
-                    enabled = !loading && pending == null && confirmBind == null,
-                    isError = accountError != null,
-                    errorText = accountError,
-                    leadingIcon = Icons.Rounded.Person,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            PrismTextField(
+                value = account,
+                onValueChange = {
+                    account = it
+                    boundRooms = emptyList()
+                    boundLoading = it.isNotBlank()
+                    accountError = null
+                    zoneError = null
+                    buildError = null
+                    floorError = null
+                    roomError = null
+                    requestError = null
+                },
+                label = "学号",
+                modifier = Modifier.focusRequester(accountFocus),
+                enabled = !loading && pending == null && confirmBind == null,
+                isError = accountError != null,
+                errorText = accountError,
+                leadingIcon = Icons.Rounded.Person,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            )
+            pending?.let { unresolved ->
+                Text("待核实 · ${unresolved.snapshot.description}", style = subheadlineStyle())
+                PrismButton(onClick = ::recoverBinding, loading = loading, modifier = Modifier.fillMaxWidth()) {
+                    Text("核对绑定")
+                }
+            }
+            if (boundLoading) {
+                Text(
+                    "查询中…",
+                    style = footnoteStyle(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                pending?.let { unresolved ->
-                    Text("待核实 · ${unresolved.snapshot.description}", style = subheadlineStyle())
-                    PrismButton(onClick = ::recoverBinding, loading = loading, modifier = Modifier.fillMaxWidth()) {
-                        Text("核对绑定")
+            } else if (boundFailed != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    PrismTextButton(onClick = { boundRequest++ }, enabled = !loading) {
+                        Text("重试查询", maxLines = 1)
                     }
                 }
-                if (boundLoading) {
-                    Text(
-                        "查询中…",
-                        style = footnoteStyle(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            } else if (boundRooms.isNotEmpty()) {
+                PrismCard(
+                    containerColor = surfaceColorOf(SurfaceLevel.Card),
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(PrismSpace.Card),
+                ) {
+                    // 已绑定房间数随账号变化：等宽数字 + 上滑淡入，避免宽度跳一下。
+                    PrismAnimatedText(
+                        text = "已绑定 ${boundRooms.size} 间",
+                        style = headlineStyle(),
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
-                } else if (boundFailed != null) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        PrismTextButton(onClick = { boundRequest++ }, enabled = !loading) {
-                            Text("重试查询", maxLines = 1)
-                        }
-                    }
-                } else if (boundRooms.isNotEmpty()) {
-                    PrismCard(
-                        containerColor = surfaceColorOf(SurfaceLevel.Card),
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(20.dp),
-                    ) {
-                        // 已绑定房间数随账号变化：等宽数字 + 上滑淡入，避免宽度跳一下。
-                        PrismAnimatedText(
-                            text = "已绑定 ${boundRooms.size} 间",
-                            style = headlineStyle(),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        boundRooms.forEach { bound ->
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
+                    boundRooms.forEachIndexed { index, bound ->
+                        if (index > 0) Spacer(Modifier.height(8.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    bound.fullName,
+                                    style = subheadlineStyle(),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    bound.roomVerify,
+                                    style = footnoteStyle(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            PrismTextButton(
+                                onClick = { chooseBoundRoom(bound) },
+                                enabled = canEdit,
                             ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        bound.fullName,
-                                        style = subheadlineStyle(),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        bound.roomVerify,
-                                        style = footnoteStyle(),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                PrismTextButton(
-                                    onClick = { chooseBoundRoom(bound) },
-                                    enabled = canEdit,
-                                ) {
-                                    Text("使用", color = MaterialTheme.colorScheme.primary, maxLines = 1)
-                                }
+                                Text("使用", maxLines = 1)
                             }
                         }
                     }
                 }
-                OnboardingError(boundFailed)
             }
+            OnboardingError(boundFailed)
             PrismSection(title = "选择房间") {
                 PrismGroupedList {
                     BindLevelRow(
@@ -818,17 +814,14 @@ fun BindElectricScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Rounded.Link, null)
-                    Spacer(Modifier.width(8.dp))
                     Text("绑定房间", maxLines = 1)
                 }
             }
             PrismTextButton(onClick = onNext, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.Schedule, null)
-                Spacer(Modifier.width(8.dp))
                 Text(skipLabel, maxLines = 1)
             }
 
-            Spacer(Modifier.height(16.dp))
         }
     }
 }
@@ -853,7 +846,7 @@ private fun BindSheetFailure(message: String, onRetry: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .padding(vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
     ) {
         OnboardingError(message)
         PrismButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
@@ -901,6 +894,7 @@ private fun BindLevelRow(
                 Icons.Rounded.Refresh,
                 contentDescription = "重试$label",
                 tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(PrismIconSize.Row),
             )
         }
     } else {
@@ -909,7 +903,7 @@ private fun BindLevelRow(
     Column(Modifier.fillMaxWidth()) {
         PrismRow(
             title = label,
-            subtitle = subtitle.takeUnless { errorText != null },
+            subtitle = subtitle,
             leading = { IconBadge(icon) },
             onClick = when {
                 enabled && retryable -> onRetry
@@ -921,7 +915,7 @@ private fun BindLevelRow(
         errorText?.let {
             Text(
                 it,
-                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                Modifier.padding(start = PrismSpace.RowHorizontal, end = PrismSpace.RowHorizontal, top = 4.dp, bottom = 8.dp),
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.error,
             )

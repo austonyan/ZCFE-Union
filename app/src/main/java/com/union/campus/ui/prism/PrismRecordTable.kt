@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.Role
@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /** 明细表的一行：左列时间/日期，中间细节，右列金额（没有就留空）。 */
@@ -46,6 +45,7 @@ data class PrismRecordEntry(
  * 这里仍是「一次组合完」的整表实现，只适合行数固定的短列表（每日明细、房间选项）。
  * 会不断追加的长列表（分页消费记录、大量绑定选项）请用 [prismRecordItems]，
  * 把行交给调用方的 LazyColumn 逐项组合。
+ * 已知截断登记：行标题/明细沿用 PrismRow 至多 2 行省略，2.0 倍字号下长文案会截断（本轮不改行为）。
  */
 @Composable
 fun PrismRecordTable(
@@ -91,13 +91,18 @@ fun PrismRecordRow(
 ) {
     val first = index <= 0
     val last = index >= count - 1
-    val outer = PrismShapeRole.GroupOuter.dp
-    val inner = PrismShapeRole.GroupInner.dp
-    val shape = RoundedCornerShape(
-        topStart = if (first) outer else inner,
-        topEnd = if (first) outer else inner,
-        bottomStart = if (last) outer else inner,
-        bottomEnd = if (last) outer else inner,
+    val density = LocalDensity.current
+    val outer = PrismShapeRole.GroupOuter * density.density
+    val inner = PrismShapeRole.GroupInner * density.density
+    // 连接角走连续圆角（与整表 PrismGroupedList 同源）；radius=0 为占位，实际由 corners 决定。
+    val shape = PrismShape(
+        0f,
+        corners = floatArrayOf(
+            if (first) outer else inner,
+            if (first) outer else inner,
+            if (last) outer else inner,
+            if (last) outer else inner,
+        ),
     )
     PrismRecordRowContent(
         entry = entry,
@@ -108,7 +113,7 @@ fun PrismRecordRow(
         titleMaxLines = titleMaxLines,
         modifier = modifier
             .fillMaxWidth()
-            // 行间 2dp 连接间隙：首行不留上缝、末行不留底缝，等价于整表的行间距。
+            // 行间 2dp 连接间隙：首行不留上缝、末行不留底缝，等价于整表间距（整表实现见 PrismGroupedList 的 gap，同一 2dp 两种实现，勿写第三种）。
             .padding(top = if (first) 0.dp else 1.dp, bottom = if (last) 0.dp else 1.dp)
             .clip(shape)
             .background(surfaceColorOf(SurfaceLevel.Card)),
@@ -220,7 +225,7 @@ private fun PrismRecordRowContent(
             if (click != null) {
                 Modifier
                     .prismPressScale(interaction, target = PrismPressScale.CardRow)
-                    .prismFocusRing(interaction, RoundedCornerShape(6.dp))
+                    .prismFocusRing(interaction, prismShape(PrismShapeRole.GroupInner))
                     .selectable(
                         selected = entry.selected,
                         interactionSource = interaction,
@@ -241,8 +246,7 @@ private fun PrismRecordRowContent(
             {
                 Text(
                     amount,
-                    style = bodyStyle(),
-                    fontWeight = FontWeight(600),
+                    style = bodyEmphasizedStyle(),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }

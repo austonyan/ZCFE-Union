@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,11 +28,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.union.campus.ui.theme.PrismType
 
 /**
  * Connected single-select controls: 24dp outside / 6dp inside, with a 2dp seam.
@@ -55,7 +54,7 @@ fun PrismSegmented(
     val index = selectedIndex.coerceIn(0, options.lastIndex)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val labelStyle = caption1Style().copy(fontWeight = FontWeight.Bold)
+    val labelStyle = PrismType.SegmentLabelSelected // 量宽恒用最宽档（选中态 w700）
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
@@ -119,11 +118,16 @@ private fun PrismSegment(
         animationSpec = motion.fastSpatial(),
         label = "segment-outer",
     )
-    val shape = RoundedCornerShape(
-        topStart = (if (first) outer else corner).dp,
-        bottomStart = (if (if (vertical) last else first) outer else corner).dp,
-        topEnd = (if (if (vertical) first else last) outer else corner).dp,
-        bottomEnd = (if (last) outer else corner).dp,
+    val density = LocalDensity.current
+    // 连接角走连续圆角；radius=0 为占位，实际由 corners（tl,tr,br,bl）决定。
+    val shape = PrismShape(
+        0f,
+        corners = floatArrayOf(
+            (if (first) outer else corner) * density.density,
+            (if (if (vertical) first else last) outer else corner) * density.density,
+            (if (last) outer else corner) * density.density,
+            (if (if (vertical) last else first) outer else corner) * density.density,
+        ),
     )
     val container by animateColorAsState(
         targetValue = when {
@@ -169,8 +173,7 @@ private fun PrismSegment(
     ) {
         Text(
             text = label,
-            style = caption1Style(),
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            style = if (selected) PrismType.SegmentLabelSelected else PrismType.SegmentLabelUnselected,
             textAlign = TextAlign.Center,
             color = foreground,
             maxLines = 1,

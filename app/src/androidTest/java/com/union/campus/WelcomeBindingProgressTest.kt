@@ -22,7 +22,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.union.campus.ui.prism.LocalPrismMotionConfig
 import com.union.campus.ui.prism.PrismMotionConfig
-import com.union.campus.ui.screens.onboarding.WelcomeBindingProgress
+import com.union.campus.ui.prism.PrismProgressRail
+import com.union.campus.ui.screens.onboarding.OnboardingCopy
 import com.union.campus.ui.theme.UnionTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -42,7 +43,12 @@ class WelcomeBindingProgressTest(private val windowDp: Int, private val fontScal
                 UnionTheme(dynamicColor = false) {
                     CompositionLocalProvider(LocalPrismMotionConfig provides PrismMotionConfig(enabled = false)) {
                         Box(Modifier.width((windowDp - 32).dp)) {
-                            WelcomeBindingProgress(Modifier.testTag("welcome-progress"))
+                            PrismProgressRail(
+                                step = 1,
+                                total = 5,
+                                labels = OnboardingCopy.StepLabels,
+                                modifier = Modifier.testTag("welcome-progress"),
+                            )
                         }
                     }
                 }

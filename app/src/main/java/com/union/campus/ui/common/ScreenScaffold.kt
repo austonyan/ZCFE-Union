@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,7 +48,10 @@ import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.rememberPrismMotion
 
-/** 统一页面框架：透明顶栏 + Page 底色；tab 页自带页头，不使用这里的顶栏。 */
+/**
+ * 必须运行于 `PrismNavigationScaffold` 内：系统栏安全区由外层统一消费，本骨架两处 `WindowInsets(0)` 不再叠加。
+ * 统一页面框架：透明顶栏 + Page 底色；tab 页自带页头，不使用这里的顶栏。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UnionScreenScaffold(
@@ -177,11 +182,18 @@ fun UiFailureBanner(
             else -> retryText
         },
         onAction = onAction,
-        modifier = modifier,
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
 }
 
-/** 列表页通用状态渲染：Loading / Failed / Empty / 内容，切换时淡入淡出。 */
+private val StateContentSkeletonTop = 8.dp
+
+private const val StateContentSkeletonRows = 4
+
+/**
+ * 列表页通用状态渲染：Loading / Failed / Empty / 内容，切换时淡入淡出。
+ * 骨架横距由调用方经页面边距补齐（PrismSkeletonList 不自带横距，见其注释）。
+ */
 @Composable
 fun <T> StateContent(
     state: UiState<T>,
@@ -215,8 +227,8 @@ fun <T> StateContent(
         ) { current ->
             when (current) {
                 is UiState.Loading -> PrismSkeletonList(
-                    modifier = Modifier.fillMaxSize().padding(top = 8.dp),
-                    rows = 4,
+                    modifier = Modifier.fillMaxSize().padding(top = StateContentSkeletonTop),
+                    rows = StateContentSkeletonRows,
                 )
                 is UiState.Failed -> Box(
                     Modifier.fillMaxSize(),

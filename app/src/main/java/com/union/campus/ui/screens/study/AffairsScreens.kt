@@ -11,12 +11,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,7 +24,6 @@ import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MeetingRoom
@@ -48,8 +44,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
@@ -61,6 +55,8 @@ import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.JwNotice
 import com.union.campus.domain.StudentRecord
 import com.union.campus.ui.common.GoLoginButton
+import com.union.campus.ui.common.UiFailure
+import com.union.campus.ui.common.UiFailureBanner
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.formatUpdatedAt
@@ -72,13 +68,12 @@ import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismChip
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismRow
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismScreenState
 import com.union.campus.ui.prism.PrismScreenStateContent
-import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
@@ -111,8 +106,8 @@ private fun AffairRefreshColumn(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
             content = content,
         )
     }
@@ -146,8 +141,8 @@ fun AcademicAffairsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             PrismGroupedList {
                 entries.forEachIndexed { i, (title, pair) ->
@@ -159,7 +154,6 @@ fun AcademicAffairsScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -196,14 +190,18 @@ fun StudentRecordScreen(
 
     // 失败时：已有内容就保留内容只提示；否则退到上次落盘的学籍（可能已过期），比空白页有用。
     suspend fun reportFailure(message: String, isAuth: Boolean = false) {
-        if (screen.data != null) {
-            messenger.error(message)
+        val snapshot = screen.data
+        if (snapshot != null) {
+            screen = screen.withPhase(
+                UiState.Ready(snapshot, screen.updatedAt, failedMessage = message, failedAuth = isAuth),
+            )
             return
         }
         val cached = readCacheOffMain()
         if (cached != null) {
-            screen = screen.withPhase(UiState.Ready(cached.data, cached.updatedAt))
-            messenger.warning("$message · 已显示上次的学籍档案")
+            screen = screen.withPhase(
+                UiState.Ready(cached.data, cached.updatedAt, failedMessage = message, failedAuth = isAuth),
+            )
         } else {
             screen = screen.withPhase(UiState.Failed(message, isAuth = isAuth))
         }
@@ -283,7 +281,15 @@ fun StudentRecordScreen(
                 authAction = { GoLoginButton(onClick = onOpenCredentials) },
                 onRetry = { load() },
             ) { r ->
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
+                    val ready = screen.phase as? UiState.Ready
+                    ready?.failedMessage?.let { message ->
+                        UiFailureBanner(
+                            failure = UiFailure(message, isAuth = ready.failedAuth),
+                            onRetry = { load(forceRefresh = true) },
+                            onLogin = onOpenCredentials,
+                        )
+                    }
                     PrismCard {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(r.name.ifBlank { "—" }, style = pageTitleStyle())
@@ -307,7 +313,6 @@ fun StudentRecordScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -349,8 +354,11 @@ fun NoticesScreen(
 
     // 已有内容时刷新失败只提示；否则给出带重试的错误态。
     fun reportFailure(message: String, isAuth: Boolean = false) {
-        if (screen.data != null) {
-            messenger.error(message)
+        val snapshot = screen.data
+        if (snapshot != null) {
+            screen = screen.withPhase(
+                UiState.Ready(snapshot, screen.updatedAt, failedMessage = message, failedAuth = isAuth),
+            )
         } else {
             screen = screen.withPhase(UiState.Failed(message, isAuth = isAuth))
         }
@@ -387,15 +395,25 @@ fun NoticesScreen(
                         previous != null -> {
                             // 已显示内容原样保留，只给一条提示：用户主动刷新就如实报失败，
                             // 后台刷新落空且内容本来自缓存才用轻一点的口吻，避免看着像刷新成功。
-                            if (forceRefresh) {
-                                messenger.error("没取到新通知，已显示上次的内容")
-                            } else if (servedFromCache) {
-                                messenger.warning("暂时没取到新通知，已显示上次的内容")
+                            if (forceRefresh || servedFromCache) {
+                                screen = screen.withPhase(
+                                    UiState.Ready(
+                                        previous,
+                                        screen.updatedAt,
+                                        failedMessage = "暂时没取到新通知，已显示上次的内容",
+                                        failedAuth = false,
+                                    ),
+                                )
                             }
                         }
                         cached != null && cached.data.isNotEmpty() -> {
-                            screen = screen.withPhase(UiState.Ready(cached.data, cached.updatedAt))
-                            messenger.warning("暂时没取到新通知，已显示上次的内容")
+                            screen = screen.withPhase(
+                                UiState.Ready(
+                                    cached.data,
+                                    cached.updatedAt,
+                                    failedMessage = "暂时没取到新通知，已显示上次的内容",
+                                ),
+                            )
                         }
                         else -> {
                             screen = screen.withPhase(UiState.Empty())
@@ -481,7 +499,15 @@ fun NoticesScreen(
                 authAction = { GoLoginButton(onClick = onOpenCredentials) },
                 onRetry = { load() },
             ) { notices ->
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
+                    val ready = screen.phase as? UiState.Ready
+                    ready?.failedMessage?.let { message ->
+                        UiFailureBanner(
+                            failure = UiFailure(message, isAuth = ready.failedAuth),
+                            onRetry = { load(forceRefresh = true) },
+                            onLogin = onOpenCredentials,
+                        )
+                    }
                     // 过滤基于本次拿到的 notices；筛选组合无命中时给明确的空态，
                     // 不再复用“暂无教务通知”（那是确实没通知时的文案）。
                     if (visibleNotices.isEmpty()) {
@@ -499,6 +525,13 @@ fun NoticesScreen(
                             },
                         )
                     } else {
+                        if (filtering) {
+                            Text(
+                                text = "匹配 ${visibleNotices.size} 条 · 共 ${notices.size} 条",
+                                style = footnoteStyle(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         PrismGroupedList {
                             visibleNotices.forEach { n ->
                                 PrismRow(
@@ -520,17 +553,9 @@ fun NoticesScreen(
                                 )
                             }
                         }
-                        if (filtering) {
-                            Text(
-                                text = "匹配 ${visibleNotices.size} 条 · 共 ${notices.size} 条",
-                                style = footnoteStyle(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -545,25 +570,10 @@ private fun NoticesFilterBar(
     onKindChange: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val focusManager = LocalFocusManager.current
-        PrismTextField(
-            value = query,
-            onValueChange = onQueryChange,
+        StudySearchField(
+            query = query,
+            onQueryChange = onQueryChange,
             label = "搜索通知",
-            leadingIcon = Icons.Rounded.Search,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-            trailingIcon = if (query.isEmpty()) {
-                null
-            } else {
-                {
-                    PrismIconButton(
-                        icon = Icons.Rounded.Close,
-                        contentDescription = "清除搜索",
-                        onClick = { onQueryChange("") },
-                    )
-                }
-            },
         )
         Row(
             Modifier
@@ -651,8 +661,8 @@ fun NoticeDetailScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, style = pageTitleStyle())
@@ -668,28 +678,13 @@ fun NoticeDetailScreen(
             }
             PrismCard(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(20.dp),
+                contentPadding = PaddingValues(PrismSpace.CardHero),
             ) {
                 if (blocks.isEmpty()) {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            Icons.Rounded.Campaign,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(28.dp),
-                        )
-                        Text(
-                            "暂未获取到通知正文",
-                            style = subheadlineStyle(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    NullStatus(
+                        icon = Icons.Rounded.Campaign,
+                        title = "暂未获取到通知正文",
+                    )
                 } else {
                     SelectionContainer { NoticeBody(blocks) }
                 }
@@ -697,11 +692,9 @@ fun NoticeDetailScreen(
             if (title.contains("考试")) {
                 PrismButton(onClick = onOpenExams, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.Event, null)
-                    Spacer(Modifier.width(8.dp))
                     Text("查看考试安排")
                 }
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }

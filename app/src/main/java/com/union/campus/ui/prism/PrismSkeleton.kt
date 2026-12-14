@@ -166,7 +166,7 @@ fun PrismSkeletonList(
                 .semantics(mergeDescendants = true) {
                     progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
                 },
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             if (showHero) {
                 PrismSkeleton(
@@ -175,7 +175,7 @@ fun PrismSkeletonList(
                 )
             }
             if (showMetricRow) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     PrismSkeleton(
                         modifier = Modifier.weight(1f).heightIn(min = (96f * fontScale).dp),
                         corner = PrismShapeRole.Card,

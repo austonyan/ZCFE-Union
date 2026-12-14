@@ -1,28 +1,30 @@
 package com.union.campus.ui.screens.onboarding
 
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sms
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,7 +47,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.UnionScreenScaffold
@@ -56,9 +57,11 @@ import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismProgressRail
-import com.union.campus.ui.prism.PrismTextField
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.footnoteStyle
+import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.rememberPrismMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -202,8 +205,8 @@ fun LoginShowerScreen(
                 .padding(padding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             if (showProgress) {
                 PrismProgressRail(
@@ -216,17 +219,18 @@ fun LoginShowerScreen(
                 title = "登录洗浴",
                 description = "登录后可查看空闲设备、排队与账单。",
                 icon = Icons.Rounded.Phone,
+                showTitle = !showProgress,
             )
             Column(
                 Modifier
                     .fillMaxWidth()
                     .animateContentSize(motion.defaultSpatial()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
             ) {
                 // 密码登录 ↔ 验证码登录：小标题随模式上滑淡入，和下面换掉输入框的是同一次变化。
                 PrismAnimatedText(
                     text = if (useSms) "短信验证码登录" else "密码登录",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = headlineStyle(),
                 )
                 PrismTextField(
                     value = mobile,
@@ -323,7 +327,6 @@ fun LoginShowerScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.Login, null)
-                    Spacer(Modifier.width(8.dp))
                     Text("登录", maxLines = 1)
                 }
             }
@@ -345,22 +348,27 @@ fun LoginShowerScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Rounded.Sms, null)
-                Spacer(Modifier.width(8.dp))
                 Text(if (useSms) "密码登录" else "短信登录")
             }
 
             if (useSms) {
                 val coolingDown = smsSentToCurrent && resendSeconds > 0
-                if (sendingSms) {
+                AnimatedVisibility(
+                    visible = sendingSms,
+                    enter = expandVertically(motion.defaultSpatial()) + fadeIn(motion.defaultEffects()),
+                    exit = shrinkVertically(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
+                ) {
                     Text(
                         "验证码发送中…",
                         style = footnoteStyle(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                PrismTextButton(
+                PrismButton(
                     onClick = { sendSms() },
-                    enabled = !busy && !coolingDown,
+                    filled = false,
+                    loading = sendingSms,
+                    enabled = !loading && !coolingDown,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(if (coolingDown) "${resendSeconds} 秒后可发送验证码" else "发送验证码")
@@ -373,7 +381,6 @@ fun LoginShowerScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Rounded.Schedule, null)
-                Spacer(Modifier.width(8.dp))
                 Text(skipLabel, maxLines = 1)
             }
 
@@ -382,7 +389,6 @@ fun LoginShowerScreen(
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(16.dp))
         }
     }
 }

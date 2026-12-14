@@ -33,9 +33,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.NoticeBlock
 import com.union.campus.core.NoticeSpan
-import com.union.campus.ui.prism.bodyStyle
+import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.readingStyle
+import com.union.campus.ui.prism.withAlpha
 
 /**
  * 通知正文：把 [NoticeBlock] 排成可读的版式。
@@ -48,16 +49,16 @@ fun NoticeBody(
     blocks: List<NoticeBlock>,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         blocks.forEach { block ->
             when (block) {
                 is NoticeBlock.Heading -> Text(
                     text = block.spans.toNoticeAnnotatedString(),
-                    style = if (block.level <= 2) headlineStyle() else bodyStyle().copy(fontWeight = FontWeight.SemiBold),
+                    style = headlineStyle(),
                     color = MaterialTheme.colorScheme.onSurface,
 // 正文标题标 heading：长通知里读屏能按小标题逐段跳转。
                     modifier = Modifier
-                        .padding(top = 6.dp)
+                        .padding(top = 8.dp)
                         .semantics { heading() },
                 )
                 is NoticeBlock.Paragraph -> Text(
@@ -69,7 +70,7 @@ fun NoticeBody(
                 is NoticeBlock.Quote -> NoticeQuoteLine(block)
                 NoticeBlock.Divider -> HorizontalDivider(
                     modifier = Modifier.padding(vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant,
+                    color = MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.DividerSoft),
                 )
             }
         }

@@ -2,7 +2,6 @@ package com.union.campus.ui.common
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.HistoryToggleOff
 import androidx.compose.material3.Text
@@ -28,11 +27,9 @@ fun ExpiredDetailScreen(
         title = title,
         onBack = onBack,
         modifier = modifier,
-    ) { padding ->
+    ) { _ ->
         Box(
-            Modifier
-                .fillMaxSize()
-                .padding(padding),
+            Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
             NullStatus(

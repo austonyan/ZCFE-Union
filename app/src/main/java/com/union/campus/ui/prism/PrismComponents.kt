@@ -11,7 +11,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -102,7 +101,7 @@ fun PrismCard(
     onClick: (() -> Unit)? = null,
     containerColor: Color = surfaceColorOf(LocalSurfaceLevel.current.next()),
     corner: Float = PrismShapeRole.Card,
-    contentPadding: PaddingValues = PaddingValues(16.dp),
+    contentPadding: PaddingValues = PaddingValues(PrismSpace.Card),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val haptics = rememberPrismHaptics()
@@ -159,7 +158,7 @@ fun CardHeader(title: String, modifier: Modifier = Modifier, icon: ImageVector? 
             androidx.compose.material3.Icon(
                 icon, contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(PrismIconSize.Chevron),
             )
         }
         Text(
@@ -178,6 +177,7 @@ fun CardHeader(title: String, modifier: Modifier = Modifier, icon: ImageVector? 
  * 连接式分组：外角 24、内角 6、行间 2dp；中性容器，不给整组染色。
  * 由实际测量的子项决定首尾，条件增删行不会破坏形状。
  * dividerStart 为旧调用保留；连接间隙已替代分隔线。
+ * 懒行版见 PrismRecordRow（1+1 上下 padding 实现同一 2dp 间隙，见 PrismRecordTable），勿再写第三种分隔。
  *
  * 放在已带页面左右边距的 Column 里；行内容应是 PrismRow 这类整行组件。
  */
@@ -209,14 +209,15 @@ fun PrismGroupedList(
             }
         }
     }
-    val connectedShapes = remember {
+    // 连接角走连续圆角（与外框 PrismShape 同源）；radius=0 仅为占位，实际由 corners 决定四角。
+    val connectedShapes = remember(density.density) {
+        val outerPx = outer
+        val innerPx = inner
         listOf(
-            RoundedCornerShape(PrismShapeRole.GroupInner.dp),
-            RoundedCornerShape(topStart = PrismShapeRole.GroupOuter.dp, topEnd = PrismShapeRole.GroupOuter.dp,
-                bottomStart = PrismShapeRole.GroupInner.dp, bottomEnd = PrismShapeRole.GroupInner.dp),
-            RoundedCornerShape(topStart = PrismShapeRole.GroupInner.dp, topEnd = PrismShapeRole.GroupInner.dp,
-                bottomStart = PrismShapeRole.GroupOuter.dp, bottomEnd = PrismShapeRole.GroupOuter.dp),
-            RoundedCornerShape(PrismShapeRole.GroupOuter.dp),
+            PrismShape(innerPx),
+            PrismShape(0f, corners = floatArrayOf(outerPx, outerPx, innerPx, innerPx)),
+            PrismShape(0f, corners = floatArrayOf(innerPx, innerPx, outerPx, outerPx)),
+            PrismShape(outerPx),
         )
     }
     Layout(
@@ -289,7 +290,10 @@ internal class PrismGroupPathCache<T>(private val create: (Float, Int, Float, Fl
     }
 }
 
-/** 分组行：高 ≥56、水平 16、标题 17/副标题 15、ink 按压。 */
+/**
+ * 分组行：高 ≥56、水平 16、标题 17/副标题 15、ink 按压。
+ * 已知截断登记：标题/副标题各至多 2 行省略号，2.0 倍字号下长文案会截断（本轮不改行为）。
+ */
 @Composable
 fun PrismRow(
     title: String,
@@ -316,7 +320,7 @@ fun PrismRow(
                     if (click != null) {
                         Modifier
                             .prismPressScale(interaction, target = PrismPressScale.CardRow)
-                            .prismFocusRing(interaction, RoundedCornerShape(6.dp))
+                            .prismFocusRing(interaction, prismShape(PrismShapeRole.GroupInner))
                             .clickable(
                                 interactionSource = interaction,
                                 indication = LocalIndication.current,
@@ -362,7 +366,7 @@ fun PrismRow(
                     contentDescription = null,
                     // 导航性图标需 ≥3:1：用完整 onSurfaceVariant，仅禁用态才压暗。
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(PrismIconSize.Chevron),
                 )
             }
         }
@@ -404,7 +408,7 @@ fun SectionHeader(
     ) {
         Text(
             title,
-            style = headlineStyle().copy(fontWeight = androidx.compose.ui.text.font.FontWeight(500)),
+            style = headlineStyle(),
             color = MaterialTheme.colorScheme.onSurface,
             // 只有标题本身是 heading 节点；右侧动作保持独立节点，
             // 读屏按标题跳分区时不会把「查看全部」一起读进标题里。
@@ -450,15 +454,18 @@ fun PrismMetricCard(
         onClick = onClick,
         containerColor = containerColor,
         corner = if (compact) PrismShapeRole.Card else PrismShapeRole.Hero,
-        contentPadding = PaddingValues(if (compact) 14.dp else 20.dp),
+        contentPadding = PaddingValues(if (compact) PrismSpace.CardCompact else PrismSpace.CardHero),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
+        ) {
             if (icon != null) {
                 Box(
                     Modifier
                         .size(if (compact) 28.dp else 40.dp)
                         // 内圆角必须小于外圆角（卡 16 / padding 20），否则视觉上"嵌死"。
-                        .clip(prismShape(if (compact) PrismCorner.Sm else 12f))
+                        .clip(prismShape(if (compact) PrismCorner.Sm else PrismIconBadgeRadius))
                         .background(accent.withAlpha(PrismAlpha.ContainerTint)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -469,7 +476,6 @@ fun PrismMetricCard(
                         modifier = Modifier.size(if (compact) 17.dp else PrismIconSize.Badge),
                     )
                 }
-                Spacer(Modifier.width(if (compact) 8.dp else 12.dp))
             }
             Text(
                 label,
@@ -528,18 +534,19 @@ fun PrismNoticeBanner(
         modifier = modifier,
         onClick = onClick,
         containerColor = container,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = PrismSpace.CardCompact, vertical = 12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             if (icon != null) {
                 IconBadge(icon, container = content.withAlpha(PrismAlpha.ContainerTint), tint = content)
-                Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
                 Text(
                     title,
-                    style = bodyStyle(),
-                    fontWeight = androidx.compose.ui.text.font.FontWeight(600),
+                    style = bodyEmphasizedStyle(),
                     color = content,
                 )
                 if (!message.isNullOrBlank()) {
@@ -553,7 +560,6 @@ fun PrismNoticeBanner(
                 }
             }
             if (actionLabel != null && onAction != null) {
-                Spacer(Modifier.width(8.dp))
                 PrismTextButton(onClick = onAction) {
                     Text(actionLabel, color = content)
                 }
@@ -638,7 +644,7 @@ fun PrismToggleRow(
         },
         modifier = modifier
             .fillMaxWidth()
-            .prismFocusRing(interaction, RoundedCornerShape(6.dp), enabled = enabled)
+            .prismFocusRing(interaction, prismShape(PrismShapeRole.GroupInner), enabled = enabled)
             .toggleable(
                 value = checked,
                 enabled = enabled,
@@ -805,7 +811,7 @@ fun IconBadge(
     Box(
         modifier = Modifier
             .size(40.dp)
-            .clip(prismShape(12f))
+            .clip(prismShape(PrismIconBadgeRadius))
             .background(container),
         contentAlignment = Alignment.Center,
     ) {
@@ -835,7 +841,7 @@ fun NullStatus(
             .fillMaxWidth()
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         StaggerItem(shown, 0) {
             // 空态与加载态共用调和容器，图标使用完整的 onContainer 配对。
@@ -884,8 +890,7 @@ fun MetaChip(
     color: Color = Color.Unspecified,
     contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
-    val density = LocalDensity.current
-    val shape = remember { PrismShape(PrismCorner.Sm * density.density, 0.4f) }
+    val shape = prismShape(PrismCorner.Sm)
     Surface(
         modifier = modifier,
         color = color.takeIf { it != Color.Unspecified }
@@ -924,7 +929,7 @@ fun PrismButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val radius by animateFloatAsState(
-        targetValue = if (pressed && enabled && !loading) PrismShapeRole.SelectedControl else 28f,
+        targetValue = if (pressed && enabled && !loading) PrismShapeRole.SelectedControl else PrismShapeRole.Hero,
         animationSpec = motion.fastSpatial(),
         label = "button-shape",
     )

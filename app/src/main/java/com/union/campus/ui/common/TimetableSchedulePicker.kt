@@ -15,11 +15,11 @@ import com.union.campus.domain.BuildingGroup
 import com.union.campus.domain.MorningSlot
 import com.union.campus.domain.TimetableSchedule
 import com.union.campus.domain.TimetableScheduleConfig
+import com.union.campus.ui.prism.CardHeader
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismSegmented
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.footnoteStyle
-import com.union.campus.ui.prism.headlineStyle
-import com.union.campus.ui.prism.subheadlineStyle
 
 /**
  * 教学楼作息选择：
@@ -51,7 +51,7 @@ fun TimetableSchedulePicker(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
     ) {
         ScheduleRow(
             title = "J1–J6",
@@ -66,12 +66,11 @@ fun TimetableSchedulePicker(
             onSelect = { slot -> onJLateChange(slot == MorningSlot.Early) },
         )
 
-        Spacer(Modifier.height(2.dp))
         PrismCard(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(PrismSpace.Card),
         ) {
-            Text("课程地点未识别出教学楼时", style = subheadlineStyle())
+            CardHeader("课程地点未识别出教学楼时")
             Spacer(Modifier.height(6.dp))
             PrismSegmented(
                 options = listOf("按 J1–J6", "按 S1–S6、J7"),
@@ -98,9 +97,9 @@ private fun ScheduleRow(
     val fourth = times.firstOrNull { it.section == 4 }
     PrismCard(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(PrismSpace.Card),
     ) {
-        Text(title, style = headlineStyle())
+        CardHeader(title)
         Spacer(Modifier.height(8.dp))
         PrismSegmented(
             options = listOf("10:20", "10:40"),

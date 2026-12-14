@@ -57,7 +57,10 @@ import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismCard
-import com.union.campus.ui.prism.PrismCorner
+import com.union.campus.ui.prism.PrismIconSize
+import com.union.campus.ui.prism.PrismShapeRole
+import com.union.campus.ui.prism.PrismSkeletonList
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismGroupedList
@@ -67,6 +70,7 @@ import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
+import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
@@ -176,8 +180,9 @@ fun AcademicsScreen(
                 .pageWidth()
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                // Tab 页顶 top4 为登记例外（与课表页同处注释一致）。
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, top = 4.dp, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             PrismPageHeader(
                 subtitle = listOfNotNull(
@@ -194,30 +199,34 @@ fun AcademicsScreen(
                 },
             )
 
+        if (!loaded) {
+            PrismSkeletonList()
+        } else {
         PrismCard(
             modifier = Modifier.fillMaxWidth(),
             onClick = { onOpen("timetable") },
             containerColor = MaterialTheme.colorScheme.primaryContainer,
-            corner = PrismCorner.Xxl,
-            contentPadding = PaddingValues(20.dp),
+            corner = PrismShapeRole.Hero,
+            contentPadding = PaddingValues(PrismSpace.CardHero),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item),
             ) {
                 Text(
-                    semesterLabel.ifBlank { if (loaded) "当前学期" else "" },
-                    style = MaterialTheme.typography.titleLarge,
+                    semesterLabel.ifBlank { "当前学期" },
+                    style = pageTitleStyle(),
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.weight(1f),
                 )
+                // 48dp Hero 图标盒为登记例外（尺寸大于标准 IconBadge 40dp），图标补 24dp。
                 Surface(
-                    shape = prismShape(PrismCorner.Md),
+                    shape = prismShape(PrismShapeRole.Field),
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 ) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.School, contentDescription = null)
+                        Icon(Icons.Rounded.School, contentDescription = null, modifier = Modifier.size(PrismIconSize.Badge))
                     }
                 }
             }
@@ -233,7 +242,7 @@ fun AcademicsScreen(
                     Icons.AutoMirrored.Rounded.ArrowForward,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(PrismIconSize.Chevron),
                 )
             }
         }
@@ -350,8 +359,7 @@ fun AcademicsScreen(
                 }
             }
         }
-
-        Spacer(Modifier.height(24.dp))
+        }
         }
     }
 }
@@ -394,22 +402,17 @@ private fun AcademicAction(
     PrismCard(
         modifier = modifier.fillMaxWidth(),
         onClick = onClick,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        corner = PrismCorner.Xl,
-        contentPadding = PaddingValues(16.dp),
+        corner = PrismShapeRole.GroupOuter,
+        contentPadding = PaddingValues(PrismSpace.Card),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Surface(
-                shape = prismShape(PrismCorner.Md),
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            ) {
-                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
-                }
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconBadge(
+                icon,
+                container = MaterialTheme.colorScheme.secondaryContainer,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = headlineStyle(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, style = headlineStyle(), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

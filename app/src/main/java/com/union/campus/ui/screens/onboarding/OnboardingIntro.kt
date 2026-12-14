@@ -26,26 +26,59 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.union.campus.ui.prism.PrismIconSize
+import com.union.campus.ui.prism.PrismShapeRole
+import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.dialogBodyStyle
+import com.union.campus.ui.prism.dialogHeadlineStyle
+import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.rememberPrismMotion
 
-/** 局部 Expressive 形状只用于引导焦点，输入与操作仍保持原生顺序。 */
+// 登记例外（lead 裁决 O-08）：引导流叶子形图标块是品牌 motif，故意用非对称半径（24/24/8/24），
+// 与 PrismShapeRole 的统一半径有意不同；半径提为命名常量，与终屏对勾块共用同一组数值。
+private val OnboardingLeafCorner = 24.dp
+private val OnboardingLeafCornerSmall = 8.dp
+
+/** 局部 Expressive 形状只用于引导焦点，输入与操作仍保持原生顺序。
+ *  [showTitle] 为 false 时只留说明文字：详情页脚手架顶栏已有逐字相同的页面标题
+ *  （lead 裁决 O-01），页内不再重复大标题；无顶栏的欢迎页保持默认 true。 */
 @Composable
-internal fun OnboardingIntro(title: String, description: String, icon: ImageVector) {
+internal fun OnboardingIntro(
+    title: String,
+    description: String,
+    icon: ImageVector,
+    showTitle: Boolean = true,
+) {
+    // 无标题且无说明（如绑定电费引导模式）时不占位，避免只剩一个图标块悬浮。
+    if (!showTitle && description.isBlank()) return
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxWidth().padding(vertical = PrismSpace.Item),
+        horizontalArrangement = Arrangement.spacedBy(PrismSpace.Page),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp, 24.dp, 8.dp, 24.dp),
+            shape = RoundedCornerShape(
+                OnboardingLeafCorner,
+                OnboardingLeafCorner,
+                OnboardingLeafCornerSmall,
+                OnboardingLeafCorner,
+            ),
             color = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         ) {
-            Icon(icon, null, Modifier.padding(16.dp).size(28.dp))
+            Icon(icon, null, Modifier.padding(PrismSpace.Card).size(PrismIconSize.Dock))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.headlineSmall)
-            Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (showTitle) {
+                Text(title, style = dialogHeadlineStyle())
+            }
+            if (description.isNotBlank()) {
+                Text(
+                    description,
+                    style = dialogBodyStyle(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -55,6 +88,7 @@ internal fun OnboardingIntro(title: String, description: String, icon: ImageVect
  *
  * 调用方始终保留这个零尺寸锚点，由 AnimatedVisibility 负责入场、退场和高度收缩，
  * 避免错误消失时整块瞬间移除、把后续按钮向上顶跳。
+ * 与错误条的间距归调用方列的 spacedBy(Item) 唯一负责，组件内不再自带底边距（lead 裁决 O-10）。
  */
 @Composable
 internal fun OnboardingError(message: String?) {
@@ -79,13 +113,12 @@ internal fun OnboardingError(message: String?) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 12.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
-            shape = MaterialTheme.shapes.medium,
+            shape = prismShape(PrismShapeRole.Field),
             color = MaterialTheme.colorScheme.errorContainer,
             contentColor = MaterialTheme.colorScheme.onErrorContainer,
         ) {
-            Text(visibleMessage, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+            Text(visibleMessage, Modifier.padding(PrismSpace.Card), style = dialogBodyStyle())
         }
     }
 }

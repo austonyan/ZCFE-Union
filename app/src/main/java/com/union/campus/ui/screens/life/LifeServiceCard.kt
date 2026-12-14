@@ -50,6 +50,12 @@ import com.union.campus.ui.prism.metricStyle
 import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
+import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.PrismAlpha
+import com.union.campus.ui.prism.PrismIconSize
+import com.union.campus.ui.prism.SurfaceLevel
+import com.union.campus.ui.prism.surfaceColorOf
+import com.union.campus.ui.prism.withAlpha
 
 /**
  * 生活入口：位置、实时读数和下一步分层，不把长名称挤进指标行。
@@ -70,7 +76,7 @@ internal fun LifeServiceCard(
     icon: ImageVector,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    container: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    container: Color = surfaceColorOf(SurfaceLevel.Card),
     onContainer: Color = MaterialTheme.colorScheme.onSurface,
     status: String? = null,
     statusIcon: ImageVector = icon,
@@ -111,15 +117,16 @@ internal fun LifeServiceCard(
         onClick = onClick,
         containerColor = container,
         corner = PrismShapeRole.Hero,
-        contentPadding = PaddingValues(20.dp),
+        contentPadding = PaddingValues(PrismSpace.CardHero),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(icon, null, tint = animatedOnContainer, modifier = Modifier.size(24.dp))
+        // 登记例外（A7）：Hero 大卡行首裸图标保留，不套 IconBadge 容器。
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
+            Icon(icon, null, tint = animatedOnContainer, modifier = Modifier.size(PrismIconSize.Row))
             Column(Modifier.weight(1f)) {
                 Text(title, style = headlineStyle(), color = animatedOnContainer)
                 Text(location, style = subheadlineStyle(), color = prismTextMuted(animatedOnContainer))
             }
-            if (onClick != null) Icon(Icons.Rounded.ChevronRight, null, tint = animatedOnContainer)
+            if (onClick != null) Icon(Icons.Rounded.ChevronRight, null, tint = animatedOnContainer, modifier = Modifier.size(PrismIconSize.Chevron))
         }
         if (loading) {
             // 等待占位：形状贴近读数区，加载完成时卡片高度不跳。
@@ -135,7 +142,7 @@ internal fun LifeServiceCard(
                 Spacer(Modifier.height(16.dp))
                 PrismSkeleton(Modifier.width(140.dp).height(36.dp))
                 Spacer(Modifier.height(10.dp))
-                PrismSkeleton(Modifier.fillMaxWidth(0.6f).height(14.dp))
+                PrismSkeleton(Modifier.fillMaxWidth(0.6f).height(12.dp))
             }
         } else if (value != "—") {
             Spacer(Modifier.height(16.dp))
@@ -155,10 +162,10 @@ internal fun LifeServiceCard(
         }
         status?.let {
             Spacer(Modifier.height(16.dp))
-            HorizontalDivider(color = animatedOnContainer.copy(alpha = 0.18f))
+            HorizontalDivider(color = animatedOnContainer.withAlpha(PrismAlpha.DividerSoft))
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(statusIcon, null, tint = animatedOnContainer, modifier = Modifier.size(20.dp))
+                Icon(statusIcon, null, tint = animatedOnContainer, modifier = Modifier.size(PrismIconSize.Card))
                 Text(
                     text = it,
                     style = footnoteStyle(),

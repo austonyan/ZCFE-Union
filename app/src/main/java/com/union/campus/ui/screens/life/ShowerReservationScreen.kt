@@ -1,10 +1,8 @@
 package com.union.campus.ui.screens.life
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
@@ -19,16 +17,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.union.campus.domain.ShowerReservation
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismButton
-import com.union.campus.ui.prism.PrismCard
+import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismStatus
-import com.union.campus.ui.prism.SurfaceLevel
-import com.union.campus.ui.prism.pageTitleStyle
-import com.union.campus.ui.prism.subheadlineStyle
-import com.union.campus.ui.prism.surfaceColorOf
 import java.util.Locale
 
 /**
@@ -96,23 +89,11 @@ fun ShowerReservationScreen(
             )
         },
         details = {
-            PrismCard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = surfaceColorOf(SurfaceLevel.Card),
-                corner = 28f,
-            ) {
-                Text(
-                    reservation.deviceName,
-                    style = pageTitleStyle(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    if (buildingText.isBlank()) areaText else "$buildingText · $areaText",
-                    style = subheadlineStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            ShowerDeviceInfoCard(
+                deviceName = reservation.deviceName,
+                buildingName = buildingText,
+                areaName = areaText,
+            )
         },
         actions = {
             PrismButton(
@@ -121,8 +102,7 @@ fun ShowerReservationScreen(
                 loading = busy,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(PrismIconSize.Row))
                 Text("启动设备")
             }
             PrismButton(
@@ -131,8 +111,7 @@ fun ShowerReservationScreen(
                 filled = false,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Rounded.WaterDrop, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Rounded.WaterDrop, contentDescription = null, modifier = Modifier.size(PrismIconSize.Row))
                 Text("取消预约")
             }
         },

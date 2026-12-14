@@ -51,7 +51,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -71,9 +70,15 @@ import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.caption2Style
+import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.withAlpha
+import com.union.campus.ui.prism.PrismSectionHeaderPadding
+import com.union.campus.ui.prism.PrismShapeRole
+import com.union.campus.ui.prism.SurfaceLevel
+import com.union.campus.ui.prism.surfaceColorOf
+import com.union.campus.ui.prism.PrismIconSize
 
 // ---------------- 列表与状态 ----------------
 
@@ -89,6 +94,7 @@ internal fun allClassroomSectionsFree(sections: List<Boolean?>): Boolean =
 /**
  * 节次方块配色与尺寸集中在这里：
  * 空闲 = 白底 + 描边、有课 = onSurface 28% 灰、我的冲突 = 主色、未知 = 描边空心。
+ * 登记例外：2dp 微方块圆角属数据图元，不走卡片圆角档。
  */
 private object ClassroomCellStyle {
     val Size: Dp = 10.dp
@@ -96,7 +102,7 @@ private object ClassroomCellStyle {
     val Corner: Dp = 2.dp
     val BorderWidth: Dp = 1.dp
 
-    /** 占用/未知的对比描边：10dp 方块本身太小，靠描边补到 3:1。 */
+    /** 占用/未知的对比描边：10dp 方块本身太小，靠描边补到 3:1。occupiedAlpha 为数据格专用例外（K4）。 */
     val ContrastBorderWidth: Dp = 1.5.dp
     const val OccupiedAlpha = 0.28f
 }
@@ -148,8 +154,8 @@ internal fun ClassroomLegend(
     FlowRow(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (showFree) LegendItem(ClassroomCellState.Free, "空闲")
@@ -163,7 +169,7 @@ internal fun ClassroomLegend(
 private fun LegendItem(state: ClassroomCellState, label: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         ClassroomCell(state)
         Text(label, style = caption2Style(), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -174,6 +180,7 @@ private fun LegendItem(state: ClassroomCellState, label: String) {
 @Composable
 internal fun SectionNumbersHeader(modifier: Modifier = Modifier) {
     // 节次数字是固定方块上的文字：按 dp 锁死（除以实际 fontScale），不随系统字号撑出方块。
+    // 登记例外（Q7）：有效 8sp 低于最小注记 11sp，为固定方块对齐豁免；横距 = 页面边距 + 本内边距，方块右缘与行内方块对齐。
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(0.01f)
     val numberStyle = caption2Style().copy(
         fontSize = (8f / fontScale).sp,
@@ -183,7 +190,7 @@ internal fun SectionNumbersHeader(modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .clearAndSetSemantics {}
-            .padding(horizontal = 32.dp, vertical = 4.dp),
+            .padding(horizontal = PrismSpace.Card, vertical = 4.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
         Spacer(Modifier.weight(1f))
@@ -217,6 +224,8 @@ internal fun ClassroomList(
     onCellClick: (FreeClassroom, Int) -> Unit,
 ) {
     val motion = rememberPrismMotion()
+    // 登记例外（Q6/C3）：LazyColumn 无法套用非懒 PrismGroupedList 的整组测量，
+    // 故保留首尾 20dp 圆角 + 发丝分隔的逐项形状；节奏与底色已对齐统一口径。
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = PrismSpace.Bottom),
@@ -227,7 +236,6 @@ internal fun ClassroomList(
                     SectionHeader(
                         building.name,
                         Modifier
-                            .padding(horizontal = 16.dp)
                             .animateItem(
                                 fadeInSpec = motion.defaultEffects(),
                                 placementSpec = motion.defaultSpatial(),
@@ -244,7 +252,7 @@ internal fun ClassroomList(
                         fadeOutSpec = motion.fastEffects(),
                     )
                     if (singleBuilding) {
-                        SectionHeader(type, modifier.padding(horizontal = 16.dp))
+                        SectionHeader(type, modifier)
                     } else {
                         TypeHeader(type, modifier)
                     }
@@ -252,8 +260,8 @@ internal fun ClassroomList(
                 val sorted = list.sortedBy { it.name }
                 itemsIndexed(sorted, key = { index, room -> "${building.dm}-$type-$index-${room.name}" }) { index, room ->
                     // item 里只能有一个根节点，行和分隔线要包在 Column 里。
-                    val topCorner = if (index == 0) 20.dp else 0.dp
-                    val bottomCorner = if (index == sorted.lastIndex) 20.dp else 0.dp
+                    val topCorner = if (index == 0) PrismShapeRole.Card.dp else 0.dp
+                    val bottomCorner = if (index == sorted.lastIndex) PrismShapeRole.Card.dp else 0.dp
                     Column(
                         Modifier
                             .animateItem(
@@ -262,9 +270,8 @@ internal fun ClassroomList(
                                 fadeOutSpec = motion.fastEffects(),
                             )
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
                             .clip(RoundedCornerShape(topStart = topCorner, topEnd = topCorner, bottomStart = bottomCorner, bottomEnd = bottomCorner))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                            .background(surfaceColorOf(SurfaceLevel.Card)),
                     ) {
                         ClassroomRow(
                             room = room,
@@ -297,11 +304,12 @@ private fun RoomDivider() {
 private fun TypeHeader(title: String, modifier: Modifier = Modifier) {
     Text(
         title,
-        style = subheadlineStyle().copy(fontWeight = FontWeight.SemiBold),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        // Q6：与单楼栋 SectionHeader 同字体/同节奏（headline + T24/B8），两形态一致。
+        style = headlineStyle(),
+        color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+            .padding(PrismSectionHeaderPadding),
     )
 }
 
@@ -318,10 +326,10 @@ private fun ClassroomRow(
             Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 64.dp)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = PrismSpace.Card, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Rounded.MeetingRoom, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
+            Icon(Icons.Rounded.MeetingRoom, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(PrismIconSize.Row))
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -348,7 +356,7 @@ private fun ClassroomRow(
             Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 56.dp)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = PrismSpace.Card, vertical = 8.dp),
         ) {
             if (maxWidth >= 300.dp) {
                 Row(
@@ -484,6 +492,7 @@ private fun ClassroomCell(state: ClassroomCellState, modifier: Modifier = Modifi
         ClassroomCellState.Free -> Box(
             base
                 .clip(shape)
+                // 登记（Q9）：空闲方块保留 surfaceContainerLowest，本轮不改色，待真机深色验明暗方向。
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                 .border(
                     ClassroomCellStyle.BorderWidth,
@@ -536,7 +545,7 @@ internal fun FailureRow(
     Row(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -600,13 +609,11 @@ internal fun AllFreeCard(
     onShowDetails: () -> Unit,
 ) {
     PrismCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(20.dp),
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(PrismSpace.Card),
     ) {
         CardHeader("全天空闲")
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             "$dateText · ${if (allBuildings) "已查询" else "本楼"} $roomCount 间教室",
             style = subheadlineStyle(),
@@ -628,11 +635,12 @@ internal fun ClassroomSkeleton() {
             },
     ) {
         SectionNumbersHeader()
+        // 登记例外：骨架条 4f 微圆角与节次方块 2dp 同步，属数据格镜像尺寸，不走卡片圆角档。
         repeat(3) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = PrismSpace.Card, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
@@ -642,13 +650,13 @@ internal fun ClassroomSkeleton() {
                     PrismSkeleton(
                         Modifier
                             .fillMaxWidth(0.62f)
-                            .height(14.dp),
-                        corner = 6f,
+                            .height(12.dp),
+                        corner = PrismShapeRole.GroupInner,
                     )
                     PrismSkeleton(
                         Modifier
                             .fillMaxWidth(0.28f)
-                            .height(11.dp),
+                            .height(12.dp),
                         corner = 4f,
                     )
                 }

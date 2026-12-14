@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
  * 筛选芯片：中性未选中、secondaryContainer/onSecondaryContainer 配对选中；
  * 禁用态统一用 onSurface 12% 底色与 38% 内容色，不再叠加第二层选中透明度。
  * 预留勾选位置，切换不会改变宽度；按压沿用统一的 motion / haptics。
+ * 已知截断登记：标签恒 1 行省略号，2.0 倍字号窄屏下长标签会截断（本轮不改行为）。
  */
 @Composable
 fun PrismChip(
@@ -80,7 +81,7 @@ fun PrismChip(
         targetValue = when {
             pressed && enabled -> PrismShapeRole.PressedControl
             selected -> PrismShapeRole.SelectedControl
-            else -> 24f
+            else -> PrismPillRadius
         },
         animationSpec = motion.fastSpatial(),
         label = "chip-shape",
@@ -184,6 +185,7 @@ fun PrismChip(
  *   无法判断改的是哪一项，因此调用方应声明用途：contentDescription 说明「改的
  *   是哪一项」，stateDescription 承载当前值，onClickLabel 说明「点了会修改什么」，
  *   例如「修改课前提醒时间」。
+ * 已知截断登记：数值恒 1 行省略号，2.0 倍字号下长数值会截断（本轮不改行为）。
  */
 @Composable
 fun PrismValueChip(
@@ -222,7 +224,7 @@ fun PrismValueChip(
         modifier = modifier
             .prismPressScale(interactionSource, target = PrismPressScale.Chip, enabled = enabled)
             .minimumInteractiveComponentSize()
-            .clip(prismShape(24f))
+            .clip(prismShape(PrismPillRadius))
             .clickable(
                 interactionSource = interactionSource,
                 enabled = enabled,
@@ -244,10 +246,10 @@ fun PrismValueChip(
         Surface(
             modifier = Modifier.prismFocusRing(
                 interactionSource,
-                prismShape(24f),
+                prismShape(PrismPillRadius),
                 enabled = enabled,
             ),
-            shape = prismShape(24f),
+            shape = prismShape(PrismPillRadius),
             color = container,
         ) {
             // 可见文字已经由 contentDescription/stateDescription 表达，避免重复朗读。
@@ -284,7 +286,7 @@ fun PrismLoadingBlock(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(32.dp),
+            .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -338,7 +340,7 @@ fun PrismErrorState(
         }
         Text(
             text = message,
-            style = subheadlineStyle(),
+            style = headlineStyle(),
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
         )

@@ -11,6 +11,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -58,7 +61,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,8 +87,8 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismChip
-import com.union.campus.ui.prism.PrismCorner
 import com.union.campus.ui.prism.PrismErrorState
+import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
@@ -103,11 +105,11 @@ import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismTextRole
 import com.union.campus.ui.prism.SurfaceLevel
-import com.union.campus.ui.prism.caption2Style
+import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.color
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
-import com.union.campus.ui.prism.prismEdge
+import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.rememberPrismMotion
@@ -275,7 +277,7 @@ fun HomeworkScreen(
                         if (screen.refreshing && progress.isNotBlank()) {
                             HomeworkSyncProgress(
                                 progress = progress,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = PrismSpace.Page, vertical = 8.dp),
                             )
                         }
                         // 骨架不再自带横向边距：这里补上与就绪态列表一致的页边距
@@ -296,16 +298,19 @@ fun HomeworkScreen(
                         if (screen.refreshing && progress.isNotBlank()) {
                             HomeworkSyncProgress(
                                 progress = progress,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = PrismSpace.Page, vertical = 8.dp),
                             )
                         }
+                        // 鉴权失效只留登录出口（与 StateContent authOnly 同规则），普通失败保留重试。
                         PrismErrorState(
                             message = s.message,
-                            onRetry = { load(refresh = true) },
+                            onRetry = if (s.isAuth) null else ({ load(refresh = true) }),
+                            action = if (s.isAuth) {
+                                { GoLoginButton(onClick = onLogin, text = "登录学习通") }
+                            } else {
+                                null
+                            },
                         )
-                        if (s.isAuth) {
-                            GoLoginButton(onClick = onLogin, text = "登录学习通")
-                        }
                     }
                 }
                 s is UiState.Ready -> PrismRefreshContainer(
@@ -360,34 +365,20 @@ private fun BindHomeworkCard(onLogin: () -> Unit, modifier: Modifier = Modifier)
         modifier
             .fillMaxSize()
             .pageWidth()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+        verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
     ) {
-        PrismCard(
-            modifier = Modifier.fillMaxWidth(),
-            corner = PrismCorner.Xxl,
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentPadding = PaddingValues(20.dp),
+        HomeworkIntroCard(
+            title = "绑定后查看未交作业",
+            body = "按截止时间列出未交作业，截止前提醒；${HomeworkCopy.ReadOnly}${HomeworkCopy.Reminder}",
         ) {
-            Text(
-                "绑定后查看未交作业",
-                style = MaterialTheme.typography.titleLarge,
-                color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "按截止时间列出未交作业，截止前提醒；${HomeworkCopy.ReadOnly}${HomeworkCopy.Reminder}",
-                style = subheadlineStyle(),
-                color = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
-            )
-            Spacer(Modifier.height(16.dp))
             GoLoginButton(
                 onClick = onLogin,
                 text = "登录学习通",
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -409,10 +400,10 @@ private fun HomeworkHero(
     )
     PrismCard(
         modifier = modifier.fillMaxWidth(),
-        corner = PrismCorner.Xxl,
+        corner = PrismShapeRole.Hero,
         containerColor = if (urgent) MaterialTheme.colorScheme.errorContainer
         else MaterialTheme.colorScheme.primaryContainer,
-        contentPadding = PaddingValues(20.dp),
+        contentPadding = PaddingValues(PrismSpace.CardHero),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -422,7 +413,7 @@ private fun HomeworkHero(
                         pending.isEmpty() -> "暂无未交作业"
                         else -> "未交 ${pending.size} 项"
                     },
-                    style = MaterialTheme.typography.titleLarge,
+                    style = pageTitleStyle(),
                     color = content,
                 )
                 if (nearest != null) {
@@ -448,7 +439,7 @@ private fun HomeworkHero(
                 }
             }
             if (nearest != null) {
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(PrismSpace.Item))
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         XxtHomeworkRules.countdownText(nearest.deadlineAt),
@@ -464,7 +455,7 @@ private fun HomeworkHero(
             }
         }
         if (syncing && progress.isNotBlank()) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(PrismSpace.Item))
             HomeworkSyncProgress(progress = progress, color = content)
         }
     }
@@ -567,6 +558,7 @@ private fun HomeworkRow(item: XxtHomework, expanded: Boolean, onToggle: () -> Un
                         else if ((remain ?: 999.0) <= 6) PrismTextRole.Danger.color()
                         else PrismTextRole.Accent.color(),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.width(4.dp))
                 }
@@ -575,7 +567,7 @@ private fun HomeworkRow(item: XxtHomework, expanded: Boolean, onToggle: () -> Un
                     contentDescription = null,
                     tint = PrismTextRole.Secondary.color(),
                     modifier = Modifier
-                        .size(16.dp)
+                        .size(PrismIconSize.Chevron)
                         .rotate(arrowAngle),
                 )
             }
@@ -600,19 +592,7 @@ private fun HomeworkExpandedDetail(item: XxtHomework) {
         if (item.startRaw.isNotBlank()) add("开始时间：${formatHomeworkStart(item.startRaw)}")
     }
     if (lines.isEmpty() && item.url.isBlank()) return
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        lines.forEach { line ->
-            Text(
-                text = line,
-                style = footnoteStyle(),
-                color = PrismTextRole.Secondary.color(),
-            )
-        }
+    HomeworkDetailBody(lines) {
         if (item.url.isNotBlank()) {
             PrismTextButton(
                 onClick = {
@@ -622,6 +602,36 @@ private fun HomeworkExpandedDetail(item: XxtHomework) {
                 Text("在浏览器打开作业")
             }
         }
+    }
+}
+
+/**
+ * 分组内展开详情共用容器（作业/通知一致，P16）：行内边距对齐行内容，
+ * 底部 [PrismSpace.Item]；条目间距 4dp（标题到副文同档）。
+ */
+@Composable
+private fun HomeworkDetailBody(
+    lines: List<String>,
+    extra: @Composable () -> Unit = {},
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = PrismSpace.RowHorizontal,
+                end = PrismSpace.RowHorizontal,
+                bottom = PrismSpace.Item,
+            ),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        lines.forEach { line ->
+            Text(
+                text = line,
+                style = footnoteStyle(),
+                color = PrismTextRole.Secondary.color(),
+            )
+        }
+        extra()
     }
 }
 
@@ -653,7 +663,7 @@ internal fun deadlineBadgeSpoken(deadlineAt: Long, remainHours: Double?, done: B
     }
 }
 
-/** 倒计时徽标：宽 44dp、高至少 44dp，完整单位折行显示，颜色沿用倒计时语义。 */
+/** 倒计时徽标：最小宽 44dp（随文增宽、高至少 44dp），完整单位折行显示，颜色沿用倒计时语义。 */
 @Composable
 private fun DeadlineBadge(item: XxtHomework) {
     val remain = XxtHomeworkRules.remainHours(item.deadlineAt)
@@ -672,19 +682,23 @@ private fun DeadlineBadge(item: XxtHomework) {
         else -> prismTextMuted(MaterialTheme.colorScheme.onSecondaryContainer)
     }
     val label = deadlineBadgeLabel(item.deadlineAt, remain, item.done)
+    // 徽标形态登记（P22/D7）：倒计时方角徽标用 PressedControl 半径，与账号胶囊、MetaChip 并存三档。
     Surface(
-        shape = prismShape(12f),
+        shape = prismShape(PrismShapeRole.PressedControl),
         color = container,
         contentColor = content,
         modifier = Modifier
-            .width(44.dp)
+            .widthIn(min = 44.dp)
             .heightIn(min = 44.dp)
             .semantics { stateDescription = deadlineBadgeSpoken(item.deadlineAt, remain, item.done) },
     ) {
-        Box(modifier = Modifier.padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             Text(
                 label,
-                style = caption2Style().copy(fontWeight = FontWeight.Bold),
+                style = caption1Style(),
                 textAlign = TextAlign.Center,
             )
         }
@@ -842,8 +856,12 @@ internal fun HomeworkReadyContent(
     LazyColumn(
         state = contentState.listState,
         modifier = modifier.fillMaxSize().pageWidth().then(anchor?.listModifier ?: Modifier),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(
+            start = PrismSpace.Page,
+            end = PrismSpace.Page,
+            bottom = PrismSpace.Bottom,
+        ),
+        verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
     ) {
         item(key = "hero") {
             HomeworkHero(
@@ -915,9 +933,7 @@ internal fun HomeworkReadyContent(
                         modifier = if (anchor == null) homeworkAnimateItem(Modifier, motion) else Modifier,
                     ) {
                         PrismGroupedList(
-                            modifier = Modifier
-                                .prismEdge(prismShape(PrismShapeRole.GroupOuter))
-                                .then(resize),
+                            modifier = Modifier.then(resize),
                         ) {
                             group.items.forEach { item ->
                                 val expanded = expandedKey == item.key
@@ -963,13 +979,11 @@ internal fun HomeworkReadyContent(
                             if (snapshot.noticesSyncedAt == 0L) "通知尚未同步" else "暂无未读通知",
                             style = subheadlineStyle(),
                             color = PrismTextRole.Secondary.color(),
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = PrismSpace.RowHorizontal, vertical = 4.dp),
                         )
                     } else {
                         PrismGroupedList(
-                            modifier = Modifier
-                                .prismEdge(prismShape(PrismShapeRole.GroupOuter))
-                                .then(resize),
+                            modifier = Modifier.then(resize),
                         ) {
                             renderedNotices.forEach { notice ->
                                 val noticeKey = "notice:${notice.noticeId}"
@@ -1072,7 +1086,7 @@ private fun NoticeRow(notice: XxtNotice, expanded: Boolean, onToggle: () -> Unit
                     contentDescription = null,
                     tint = PrismTextRole.Secondary.color(),
                     modifier = Modifier
-                        .size(16.dp)
+                        .size(PrismIconSize.Chevron)
                         .rotate(arrowAngle),
                 )
             }
@@ -1091,19 +1105,7 @@ private fun NoticeExpandedDetail(notice: XxtNotice) {
         if (notice.read) add("状态：已读")
     }
     if (lines.isEmpty() && notice.content.isBlank()) return
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        lines.forEach { line ->
-            Text(
-                text = line,
-                style = footnoteStyle(),
-                color = PrismTextRole.Secondary.color(),
-            )
-        }
+    HomeworkDetailBody(lines) {
         if (notice.content.isNotBlank()) {
             Text(
                 notice.content,

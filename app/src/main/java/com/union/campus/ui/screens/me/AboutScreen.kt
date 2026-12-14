@@ -67,11 +67,14 @@ import com.union.campus.ui.prism.CardHeader
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismButton
+import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSnapSheet
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.SnapSheetDefaults
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismStatus
@@ -82,6 +85,7 @@ import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.prismTextMuted
+import com.union.campus.ui.prism.withAlpha
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.CancellationException
@@ -343,11 +347,12 @@ fun AboutScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             // 外圈 2.5dp 扫光描边：整块铺满旋转 sweep 渐变（四角也覆盖），
             // 再由内层纯色卡盖住中心，只露出这一圈。
+            // 品牌例外登记（P04/P18/D6）：外框 Card、内卡 Card-2.5f、56dp 图标盒与 prismShape(18f) 保留原数值。
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -363,7 +368,7 @@ fun AboutScreen(
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     corner = PrismShapeRole.Card - 2.5f,
-                    contentPadding = PaddingValues(20.dp),
+                    contentPadding = PaddingValues(PrismSpace.CardHero),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -372,7 +377,7 @@ fun AboutScreen(
                                 .clip(prismShape(18f))
                                 .background(
                                     MaterialTheme.colorScheme.onPrimaryContainer
-                                        .copy(alpha = 0.10f),
+                                        .withAlpha(PrismAlpha.ContainerTint),
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -383,7 +388,7 @@ fun AboutScreen(
                                 modifier = Modifier.size(30.dp),
                             )
                         }
-                        Spacer(Modifier.width(14.dp))
+                        Spacer(Modifier.width(PrismSpace.Item))
                         Column(Modifier.weight(1f)) {
                             Text(
                                 "郑财校园",
@@ -408,7 +413,7 @@ fun AboutScreen(
                         Icon(
                             Icons.Outlined.SystemUpdate,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(PrismIconSize.Card),
                         )
                         Text("检查更新")
                     }
@@ -484,7 +489,6 @@ fun AboutScreen(
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -580,7 +584,7 @@ private fun UpdateReleaseSheet(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
     ) {
         // 面板自己的标题：页面内所有 SnapSheet 都在内容顶部放 pageTitle，
         // paneTitle 只服务读屏；此前只剩「更新说明」一行，打开面板不知道是哪个版本。
@@ -662,7 +666,7 @@ private fun UpdateReleaseSheet(
             loading = downloading,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Icon(Icons.Outlined.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(Icons.Outlined.SystemUpdate, contentDescription = null, modifier = Modifier.size(PrismIconSize.Card))
             Text(buttonText)
         }
         // 下载中必须留一个取消出口：否则面板被下载状态锁住，用户只能杀进程。
@@ -692,7 +696,7 @@ private fun AboutDownloadProgress(
     )
     val displayedProgress = if (motion.enabled) animatedProgress else progress
     val indicator = MaterialTheme.colorScheme.primary
-    val track = indicator.copy(alpha = 0.24f)
+    val track = indicator.withAlpha(PrismAlpha.PressTint)
     Canvas(
         modifier = modifier
             .height(4.dp)
@@ -733,8 +737,9 @@ private fun ReleaseNoteBullet(text: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp),
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // 用字形圆点而不是固定 4dp 方块：随系统字号一起放大，始终对齐第一行文字。
         Text(
@@ -743,7 +748,6 @@ private fun ReleaseNoteBullet(text: String) {
             color = MaterialTheme.colorScheme.primary,
             maxLines = 1,
         )
-        Spacer(Modifier.width(8.dp))
         Text(
             text,
             style = subheadlineStyle(),

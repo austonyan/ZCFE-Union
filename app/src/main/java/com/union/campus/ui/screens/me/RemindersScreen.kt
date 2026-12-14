@@ -9,12 +9,9 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -49,10 +46,11 @@ import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
-import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismInlineActionReveal
 import com.union.campus.ui.prism.PrismMessageTone
+import com.union.campus.ui.prism.PrismNoticeBanner
+import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismNumberWheelSheet
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSegmented
@@ -61,7 +59,6 @@ import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismToggleRow
 import com.union.campus.ui.prism.PrismValueChip
 import com.union.campus.ui.prism.footnoteStyle
-import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.work.UnionNotifications
 
@@ -210,8 +207,8 @@ fun RemindersCenterScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             AnimatedVisibility(
                 visible = blockedContent != null,
@@ -223,26 +220,16 @@ fun RemindersCenterScreen(
                 val content = blockedContent ?: lastBlockedContent
                 if (content != null) {
                     val (title, body, action) = content
-                    PrismCard(
+                    PrismNoticeBanner(
+                        title = title,
+                        message = body,
+                        tone = PrismNoticeTone.Warning,
+                        actionLabel = action,
+                        onAction = { requestNotifications() },
                         modifier = Modifier
                             .fillMaxWidth()
                             .animateContentSize(motion.defaultSpatial()),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(title, style = headlineStyle())
-                                Text(
-                                    body,
-                                    style = footnoteStyle(),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            PrismTextButton(onClick = { requestNotifications() }) {
-                                Text(action, maxLines = 1)
-                            }
-                        }
-                    }
+                    )
                 }
             }
             PrismSection("提醒") {
@@ -353,7 +340,7 @@ fun RemindersCenterScreen(
                         )
                         if (remindLowElectric == true && lowThreshold != null) {
                             Row(
-                                Modifier.fillMaxWidth().padding(horizontal = PrismSpace.RowHorizontal).padding(bottom = 12.dp),
+                                Modifier.fillMaxWidth().padding(horizontal = PrismSpace.RowHorizontal).padding(bottom = PrismSpace.Item),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -436,7 +423,6 @@ fun RemindersCenterScreen(
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(12.dp))
         }
     }
 

@@ -8,7 +8,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -21,13 +23,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Grade
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,11 +45,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,20 +74,21 @@ import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismChip
-import com.union.campus.ui.prism.PrismCorner
+import com.union.campus.ui.prism.MetaChip
 import com.union.campus.ui.prism.PrismGpaRuler
+import com.union.campus.ui.prism.PrismIconSize
+import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismIconButton
-import com.union.campus.ui.prism.PrismRecordEntry
-import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismSegmented
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismSnapSheet
+import com.union.campus.ui.prism.prismRecordGroup
+import com.union.campus.ui.prism.prismRecordItems
 import com.union.campus.ui.prism.PrismSpace
-import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.SectionFooter
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.caption2Style
@@ -344,7 +341,7 @@ fun GradesScreen(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = PrismSpace.Bottom),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
             verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             SemesterRow(
@@ -369,13 +366,6 @@ fun GradesScreen(
 
             StateContent(
                 state = state,
-                // 骨架本身不带横向边距；本页内容各段自带 16dp 页边距，
-                // 只有加载态需要在这里补对称页边距，其余状态保持各自布局。
-                modifier = if (state is UiState.Loading) {
-                    Modifier.padding(horizontal = PrismSpace.Page)
-                } else {
-                    Modifier
-                },
                 emptyIcon = Icons.Rounded.Grade,
                 emptyTitle = "登录教务后查看成绩",
                 // 此页的 Empty 只会在“未绑定且无缓存”时出现，直接引导去登录。
@@ -393,14 +383,12 @@ fun GradesScreen(
                             failure = UiFailure(message = drift, isAuth = driftAuth),
                             onRetry = { refresh() },
                             onLogin = { onOpenCredentials() },
-                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
                     if (current.grades.isEmpty()) {
                         NullStatus(
                             icon = Icons.Rounded.Grade,
                             title = "暂无成绩",
-                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     } else {
                         GradesContent(
@@ -423,32 +411,25 @@ fun GradesScreen(
     }
 
     PrismSnapSheet(visible = sheetOpen, onDismiss = { sheetOpen = false }, paneTitle = "选择学期") {
-        Column(
+        LazyColumn(
             Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = PrismSpace.Page, vertical = 8.dp)
+                .prismRecordGroup(count = semesters.size, selectable = true),
         ) {
-            PrismRecordTable(
-                entries = semesters.map { sem ->
-                    PrismRecordEntry(
-                        title = sem.name,
-                        detail = "当前学期".takeIf { sem.isCurrent }.orEmpty(),
-                        selected = sem.dm == semesterDm,
-                        key = sem.dm,
-                    )
-                },
+            prismRecordItems(
+                items = semesters,
                 leading = Icons.Rounded.Grade,
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-                onEntryClick = { entry ->
-                    val dm = entry.key.orEmpty()
+                title = { it.name },
+                detail = { sem -> "当前学期".takeIf { sem.isCurrent }.orEmpty() },
+                selected = { it.dm == semesterDm },
+                key = { it.dm },
+                onItemClick = { sem ->
                     sheetOpen = false
-                    if (dm != semesterDm) {
+                    if (sem.dm != semesterDm) {
                         userPicked = true
                         // 同上：只改学期状态，由 LaunchedEffect(semesterDm, effective) 统一加载一次。
-                        semesterDm = dm
+                        semesterDm = sem.dm
                     }
                 },
             )
@@ -465,51 +446,15 @@ private fun SemesterRow(
     onPickSemester: () -> Unit,
     onToggleMode: () -> Unit,
 ) {
-    val motion = rememberPrismMotion()
-    val arrowAngle by animateFloatAsState(
-        targetValue = if (pickerOpen) 180f else 0f,
-        animationSpec = motion.defaultSpatial(),
-        label = "grades-semester-arrow",
-    )
     Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val interaction = remember { MutableInteractionSource() }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(prismShape(PrismCorner.Sm))
-                .prismPressScale(interaction)
-                .prismFocusRing(interaction, RoundedCornerShape(6.dp))
-                .clickable(
-                    interactionSource = interaction,
-                    indication = LocalIndication.current,
-                    role = Role.Button,
-                    onClickLabel = "选择学期",
-                    onClick = onPickSemester,
-                )
-                .defaultMinSize(minHeight = 48.dp)
-                .padding(vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = semesterName,
-                style = bodyStyle(),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Icon(
-                Icons.Rounded.ArrowDropDown,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp).rotate(arrowAngle),
-            )
-        }
+        SemesterSelectorRow(
+            termTitle = semesterName,
+            pickerOpen = pickerOpen,
+            onClick = onPickSemester,
+        )
         PrismSegmented(
             options = listOf("有效成绩", "原始成绩"),
             selectedIndex = if (effective) 0 else 1,
@@ -530,34 +475,18 @@ private fun GradesFilterBar(
     onScoreFilterChange: (GradeScoreFilter) -> Unit,
 ) {
     Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val focusManager = LocalFocusManager.current
-        PrismTextField(
-            value = query,
-            onValueChange = onQueryChange,
+        StudySearchField(
+            query = query,
+            onQueryChange = onQueryChange,
             label = "搜索课程、代码或教师",
-            leadingIcon = Icons.Rounded.Search,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-            trailingIcon = if (query.isEmpty()) {
-                null
-            } else {
-                {
-                    PrismIconButton(
-                        icon = Icons.Rounded.Close,
-                        contentDescription = "清除搜索",
-                        onClick = { onQueryChange("") },
-                    )
-                }
-            },
         )
         Row(
             Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -585,7 +514,6 @@ private fun GradesContent(
     PrismGpaRuler(
         gpa = summary.gpa.toDoubleOrNull(),
         weightedAverage = summary.weightedAverage,
-        modifier = Modifier.padding(horizontal = 16.dp),
     )
     LedgerRow(summary)
     if (filtering) {
@@ -593,7 +521,6 @@ private fun GradesContent(
             text = "匹配 ${visibleGrades.size} 门 · 共 ${data.grades.size} 门",
             style = footnoteStyle(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp),
         )
     }
     val motion = rememberPrismMotion()
@@ -604,7 +531,7 @@ private fun GradesContent(
         NullStatus(
             icon = Icons.Rounded.Search,
             title = "没有匹配的课程",
-            modifier = Modifier.padding(horizontal = 16.dp),
+            subtitle = "换个关键词",
             action = {
                 PrismTextButton(onClick = onClearFilters) { Text("清除筛选") }
             },
@@ -622,8 +549,7 @@ private fun GradesContent(
         Column(
             Modifier
                 .fillMaxWidth()
-                .animateContentSize(motion.defaultSpatial())
-                .padding(horizontal = 16.dp),
+                .animateContentSize(motion.defaultSpatial()),
         ) {
             SectionHeader(
                 title,
@@ -642,14 +568,14 @@ private fun GradesContent(
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
-                                .size(18.dp)
+                                .size(PrismIconSize.Chevron)
                                 .rotate(arrowAngle),
                         )
                     }
                 },
                 modifier = Modifier
                     .prismPressScale(interaction)
-                    .prismFocusRing(interaction, RoundedCornerShape(6.dp))
+                    .prismFocusRing(interaction, prismShape(PrismShapeRole.GroupInner))
                     .clickable(
                         interactionSource = interaction,
                         indication = LocalIndication.current,
@@ -675,16 +601,13 @@ private fun GradesContent(
         }
     }
     GradeDistribution(data.grades)
-    Text(
-        text = buildString {
+    SectionFooter(
+        buildString {
             append("汇总统计仅供参考，以教务为准")
             if (summary.excludedCount > 0) {
                 append("\n${summary.excludedCount} 门成绩无法折算，未计入汇总绩点")
             }
         },
-        style = footnoteStyle(),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp),
     )
 }
 
@@ -692,10 +615,8 @@ private fun GradesContent(
 @Composable
 private fun LedgerRow(summary: GpaSummary) {
     Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item),
     ) {
         LedgerCell(formatCredits(summary.credits), "学分", Modifier.weight(1f))
         LedgerCell(summary.courseCount.toString(), "课程（门）", Modifier.weight(1f))
@@ -734,7 +655,7 @@ private fun GradeRow(grade: Grade, makeup: Boolean, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .prismPressScale(interaction)
-            .prismFocusRing(interaction, RoundedCornerShape(6.dp))
+            .prismFocusRing(interaction, prismShape(PrismShapeRole.GroupInner))
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
@@ -790,26 +711,16 @@ private fun GradeRow(grade: Grade, makeup: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** 补考通过小标签：11dp 主色文字、主色 12% 底、4dp 圆角、左右 5dp 内边距。 */
+/** 补考通过小标签：caption2 主色文字、主色 Track 档底。 */
 @Composable
 private fun MakeupBadge() {
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(MaterialTheme.colorScheme.primary.withAlpha(MakeupBadgeAlpha))
-            .clearAndSetSemantics { contentDescription = "补考" }
-            .padding(horizontal = 5.dp, vertical = 1.dp),
-    ) {
-        Text(
-            "补考",
-            style = caption2Style(),
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-        )
-    }
+    MetaChip(
+        text = "补考",
+        color = MaterialTheme.colorScheme.primary.withAlpha(PrismAlpha.Track),
+        contentColor = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.clearAndSetSemantics { contentDescription = "补考" },
+    )
 }
-
-private const val MakeupBadgeAlpha = 0.12f
 
 /** 成绩分布：按学分加权的堆叠条 + 图例。 */
 @Composable
@@ -823,11 +734,7 @@ private fun GradeDistribution(grades: List<Grade>) {
         .filter { it.second > 0.0 }
     if (entries.isEmpty()) return
 
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-    ) {
+    Column(Modifier.fillMaxWidth()) {
         SectionHeader("成绩分布")
         Row(
             Modifier
@@ -862,7 +769,7 @@ private fun bandColor(band: GradeBand): Color = when (band) {
     GradeBand.Excellent -> MaterialTheme.colorScheme.primary
     GradeBand.Good -> MaterialTheme.colorScheme.tertiary
     GradeBand.Medium -> MaterialTheme.colorScheme.onSurfaceVariant
-    GradeBand.Pass -> MaterialTheme.colorScheme.onSurfaceVariant.withAlpha(PrismAlpha.Secondary)
+    GradeBand.Pass -> MaterialTheme.colorScheme.outline
     GradeBand.Fail -> MaterialTheme.colorScheme.error
     GradeBand.Unknown -> MaterialTheme.colorScheme.outline
 }

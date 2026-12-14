@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,11 +45,13 @@ import com.union.campus.ui.prism.displayStyle
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
+import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.PrismShapeRole
 
 /**
  * 全屏锁定页共享骨架。
  *
- * 预约等待页和洗浴中页共用同一套视觉节奏：Page 背景、20/16 外边距、16dp 分段间距、
+ * 预约等待页和洗浴中页共用同一套视觉节奏：Page 背景、PrismSpace.Page 外边距、PrismSpace.Item 分段间距、
  * 锁定头部（IconBadge + headline + footnote）、28 圆角主指标卡、details 卡片、
  * 主按钮在上/次按钮在下的按钮区，以及底部 footnote 说明。
  */
@@ -77,15 +80,16 @@ internal fun ShowerLockedScaffold(
                 .pageWidth()
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                // Q1：不再保留仪式感边距，横边距与分段间距对齐全应用令牌；纵向 16 保留（页面内边距）。
+                .padding(horizontal = PrismSpace.Page, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             // 统一头部：图标、标题与可选说明。
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item),
             ) {
                 IconBadge(
                     icon,
@@ -110,7 +114,7 @@ internal fun ShowerLockedScaffold(
             // 按钮区：主操作在上、次操作在下的统一顺序，间距固定 12dp。
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
             ) {
                 actions()
             }
@@ -172,7 +176,8 @@ internal fun LockedMetricCard(
     PrismCard(
         modifier = modifier.fillMaxWidth(),
         containerColor = surfaceColorOf(SurfaceLevel.Card),
-        corner = 28f,
+        corner = PrismShapeRole.Hero,
+        contentPadding = PaddingValues(PrismSpace.CardHero),
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val boxWidth = maxWidth
@@ -221,7 +226,7 @@ internal fun LockedMetricCard(
             }
         }
         if (!supporting.isNullOrBlank()) {
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
             Text(
                 supporting,
                 style = footnoteStyle(),
@@ -246,7 +251,7 @@ private fun MetricRing(
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val stroke = 9.dp.toPx()
+            val stroke = 8.dp.toPx()
             val inset = stroke / 2f
             val arcSize = Size(this.size.width - stroke, this.size.height - stroke)
             drawArc(

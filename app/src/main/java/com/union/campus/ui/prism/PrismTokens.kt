@@ -13,12 +13,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 import com.union.campus.ui.theme.PrismType
-import androidx.compose.ui.unit.sp
 
 /**
  * Prism 设计令牌：页面层不再自造字号、透明度与间距。
  *
  * 节奏：页面 16 / 区间 28 / 区内 12；分组头 T24 B8。
+ * 间距阶梯：所有直写 dp 只能落在 2/4/6/8/10/12/16/20/24 阶梯内（标题到副文统一 4dp）；
+ * 页面级 ≥12dp 的间距强制走令牌（[PrismSpace] 各档），小间距直写须在阶梯内。
+ * 图标-文字横距三档语义：徽标/行内动作 4-6、标准图文 8、标题引用 12。
  * 透明度只用于非文字元素（分隔线 / 描边 / 容器底 / 骨架 / 图表网格与柱体）。
  * 文字不再叠第二层 alpha：次要文字走 [prismTextMuted]（onSurfaceVariant 1.0），
  * 第三层注记走 [prismTextFaint]（只压一档 0.85，仍 ≥4.5:1）。
@@ -31,8 +33,14 @@ object PrismSpace {
     /** 区间内部（分组头之后、卡片之间）的间距。 */
     val Item = 12.dp
 
-    /** 卡片内边距。 */
+    /** 标准卡内边距。 */
     val Card = 16.dp
+
+    /** Hero 卡（大容器/主卡）内边距。仅 Hero 大卡使用，标准卡走 [Card]。 */
+    val CardHero = 20.dp
+
+    /** 紧凑卡内边距。仅地基内指标紧凑卡与提示条横边距使用，页面不得使用。 */
+    val CardCompact = 14.dp
 
     /** 分组头：上 24 / 下 8。 */
     val SectionHeaderTop = 24.dp
@@ -75,6 +83,17 @@ object PrismAlpha {
 
     /** 描边、极弱分隔。 */
     const val Border = 0.08f
+
+    /** 卡片边缘描边（亮色压边专用，见 PrismEdge）。 */
+    const val BorderStrong = 0.30f
+
+    /** GPA 尺三段色带（非文字图表，由浅到深）。 */
+    const val ChartBandLow = 0.06f
+    const val ChartBandMid = 0.09f
+    const val ChartBandHigh = 0.12f
+
+    /** 滚轮中央选中带底色（非文字）。 */
+    const val WheelSelectionBand = 0.5f
 
     /** 开关/滑杆未选中轨道。 */
     const val Track = 0.12f
@@ -130,6 +149,10 @@ fun dialogBodyStyle(): TextStyle = PrismType.DialogBody
 @Composable
 fun bodyStyle(): TextStyle = PrismType.ListTitle
 
+/** 列表标题强调档（17/22 w600）：提示条标题、明细金额等需与行标题区分处。 */
+@Composable
+fun bodyEmphasizedStyle(): TextStyle = PrismType.BodyEmphasized
+
 /** 列表副标题/正文（15/20）。 */
 @Composable
 fun subheadlineStyle(): TextStyle = PrismType.Subhead
@@ -152,7 +175,7 @@ fun buttonLabelStyle(): TextStyle = PrismType.ButtonLabel
 
 /** 底部导航栏标签（11/14 w600）：Caption2 规格，比 caption1 再小一档，5 个 tab 才能并排放下。 */
 @Composable
-fun dockLabelStyle(): TextStyle = PrismType.Caption.copy(fontSize = 11.sp, lineHeight = 14.sp)
+fun dockLabelStyle(): TextStyle = PrismType.DockLabel
 
 /** 最小注记（11/14 w500），不再出现 8/9sp。 */
 @Composable

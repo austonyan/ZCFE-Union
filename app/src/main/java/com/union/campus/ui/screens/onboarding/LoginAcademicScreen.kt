@@ -7,13 +7,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -21,13 +19,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -59,15 +57,16 @@ import com.union.campus.ui.common.ExternalLinks
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.openExternalLink
 import com.union.campus.ui.common.rememberDiscardInputGuard
+import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismButton
-import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismProgressRail
-import com.union.campus.ui.prism.PrismTextField
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.rememberPrismMotion
 import kotlinx.coroutines.CancellationException
@@ -231,8 +230,8 @@ fun LoginAcademicScreen(
                 .padding(padding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             if (showProgress) {
                 PrismProgressRail(
@@ -246,6 +245,7 @@ fun LoginAcademicScreen(
                 title = "登录教务",
                 description = "登录后可查看课表、成绩和考试。",
                 icon = Icons.Rounded.Person,
+                showTitle = !showProgress,
             )
             PrismTextField(
                 value = studentNo,
@@ -273,7 +273,7 @@ fun LoginAcademicScreen(
                 Modifier
                     .fillMaxWidth()
                     .animateContentSize(motion.defaultSpatial()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
             ) {
                 PrismTextField(
                     value = password,
@@ -365,7 +365,7 @@ fun LoginAcademicScreen(
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item),
                             ) {
                                 captchaImage(Modifier.weight(1f).widthIn(max = 120.dp))
                                 refreshButton(Modifier)
@@ -406,7 +406,6 @@ fun LoginAcademicScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.Login, null)
-                    Spacer(Modifier.width(8.dp))
                     Text("登录", maxLines = 1)
                 }
             }
@@ -414,7 +413,6 @@ fun LoginAcademicScreen(
             Column(Modifier.fillMaxWidth()) {
                 PrismTextButton(onClick = onSkip ?: onNext, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.Schedule, null)
-                    Spacer(Modifier.width(8.dp))
                     Text(skipLabel, maxLines = 1)
                 }
                 PrismTextButton(
@@ -434,7 +432,6 @@ fun LoginAcademicScreen(
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(16.dp))
         }
     }
 }

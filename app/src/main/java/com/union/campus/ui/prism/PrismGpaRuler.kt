@@ -102,7 +102,7 @@ fun PrismGpaRuler(
         modifier = modifier
             .fillMaxWidth()
             .clearAndSetSemantics { contentDescription = description },
-        contentPadding = PaddingValues(20.dp),
+        contentPadding = PaddingValues(PrismSpace.CardHero),
     ) {
         Row(Modifier.fillMaxWidth()) {
             Text(
@@ -150,18 +150,18 @@ private fun RulerTrack(gpa: Double?, pointer: Float) {
         ) {
             val surface = MaterialTheme.colorScheme.onSurface
             // 段宽按阈值比例：0–2.0 占一半，2.0–3.0 与 3.0–4.0 各占四分之一。
-            Box(Modifier.weight(GpaRulerBands.Medium).fillMaxHeight().background(surface.withAlpha(0.06f)))
+            Box(Modifier.weight(GpaRulerBands.Medium).fillMaxHeight().background(surface.withAlpha(PrismAlpha.ChartBandLow)))
             Box(
                 Modifier
                     .weight(GpaRulerBands.Excellent - GpaRulerBands.Medium)
                     .fillMaxHeight()
-                    .background(surface.withAlpha(0.09f)),
+                    .background(surface.withAlpha(PrismAlpha.ChartBandMid)),
             )
             Box(
                 Modifier
                     .weight(GpaRulerBands.Max - GpaRulerBands.Excellent)
                     .fillMaxHeight()
-                    .background(surface.withAlpha(0.12f)),
+                    .background(surface.withAlpha(PrismAlpha.ChartBandHigh)),
             )
         }
         if (gpa != null) {

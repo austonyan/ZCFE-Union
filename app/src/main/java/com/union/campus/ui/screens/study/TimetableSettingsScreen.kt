@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,17 +52,24 @@ import com.union.campus.domain.Semester
 import com.union.campus.domain.TimetableSchedule
 import com.union.campus.domain.TimetableScheduleConfig
 import com.union.campus.ui.common.GoLoginButton
+import com.union.campus.ui.common.UiFailure
+import com.union.campus.ui.common.UiFailureBanner
 import com.union.campus.ui.common.TimetableSchedulePicker
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.PrismCard
-import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismRecordEntry
-import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSnapSheet
+import com.union.campus.ui.prism.prismRecordGroup
+import com.union.campus.ui.prism.prismRecordItems
 import com.union.campus.ui.prism.PrismSkeleton
-import com.union.campus.ui.prism.SectionHeader
+import com.union.campus.ui.prism.PrismSection
+import com.union.campus.ui.prism.PrismShapeRole
+import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.PrismAlpha
+import com.union.campus.ui.prism.withAlpha
+import com.union.campus.ui.theme.PrismFontScale
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.IconBadge
@@ -80,7 +88,7 @@ fun TimetableSettingsScreen(
     val jw = ServiceLocator.jwRepository
     val motion = rememberPrismMotion()
     // 节次圆徽标按固定网格惯例锁定字号：除以实际 fontScale，24dp 圆域与布局不变。
-    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(0.01f)
+    val fontScale = LocalDensity.current.fontScale.coerceIn(PrismFontScale.Min, PrismFontScale.Grid)
     val savedSemesterDm by settings.timetableSemesterDm.collectAsState(initial = "")
     // 学期列表单独维护加载状态：加载异常不再被转成空列表，失败保留旧列表并可重试。
     var semesterListState by remember { mutableStateOf<SemesterListState>(SemesterListState.Loading) }
@@ -175,10 +183,10 @@ fun TimetableSettingsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
-            SectionHeader("学期")
+            PrismSection(title = "学期") {
             AnimatedContent(
                 targetState = semesterCardContent,
                 contentKey = { it::class },
@@ -195,8 +203,9 @@ fun TimetableSettingsScreen(
                 when (content) {
                     SemesterCardContent.Loading -> PrismCard(
                         modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        contentPadding = PaddingValues(horizontal = PrismSpace.Card, vertical = PrismSpace.Item),
                     ) {
+                        // 两行文本骨架为登记例外（S23）：4f 小圆角无对应 Role 保留，6f 用 GroupInner。
                         Column(
                             Modifier.semantics(mergeDescendants = true) {
                                 contentDescription = "正在加载学期列表"
@@ -204,13 +213,13 @@ fun TimetableSettingsScreen(
                             },
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            PrismSkeleton(Modifier.fillMaxWidth(0.62f).height(16.dp), corner = 6f)
+                            PrismSkeleton(Modifier.fillMaxWidth(0.62f).height(16.dp), corner = PrismShapeRole.GroupInner)
                             PrismSkeleton(Modifier.fillMaxWidth(0.38f).height(12.dp), corner = 4f)
                         }
                     }
                     is SemesterCardContent.Empty -> PrismCard(
                         modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        contentPadding = PaddingValues(horizontal = PrismSpace.Card, vertical = PrismSpace.Item),
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
@@ -237,27 +246,16 @@ fun TimetableSettingsScreen(
                     }
                 }
             }
-            // 失败可重试：保留已显示的学期列表，只在下方给一行明确的失败与重试。
+            // 失败可重试：保留已显示的学期列表，失败走统一持久横幅。
             semesterListFailure?.let { failure ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = failure.message,
-                        style = footnoteStyle(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    PrismButton(
-                        filled = false,
-                        enabled = !semesterListRefreshing,
-                        loading = semesterListRefreshing,
-                        onClick = { launchUi { loadSemesters(forceRefresh = true) } },
-                    ) {
-                        Text("重试")
-                    }
-                }
+                UiFailureBanner(
+                    failure = UiFailure(failure.message),
+                    onRetry = { launchUi { loadSemesters(forceRefresh = true) } },
+                )
             }
+        }
 
-            SectionHeader("教学楼作息")
+            PrismSection(title = "教学楼作息") {
             TimetableSchedulePicker(
                 jLate = jLate,
                 onJLateChange = { late -> launchUi { settings.setTimetableJLate(late) } },
@@ -270,12 +268,11 @@ fun TimetableSettingsScreen(
                     }
                 },
             )
-
-            Spacer(Modifier.height(4.dp))
-            SectionHeader("其余节次")
+            }
+            PrismSection(title = "其余节次") {
             PrismCard(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(horizontal = PrismSpace.Card, vertical = PrismSpace.Item),
             ) {
                 commonTimes.forEach { time ->
                     if (time.section == TimetableSchedule.LUNCH_AFTER_SECTION + 1) {
@@ -284,7 +281,7 @@ fun TimetableSettingsScreen(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 5.dp),
+                            .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -295,7 +292,7 @@ fun TimetableSettingsScreen(
                         ) {
                             Text(
                                 "${time.section}",
-                                style = caption1Style().copy(fontSize = (12f / fontScale).sp),
+                                style = caption1Style().copy(fontSize = (12f / fontScale).sp, lineHeight = (16f / fontScale).sp),
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 maxLines = 1,
                             )
@@ -314,8 +311,7 @@ fun TimetableSettingsScreen(
                     }
                 }
             }
-
-            Spacer(Modifier.height(12.dp))
+            }
         }
     }
 
@@ -350,25 +346,28 @@ fun TimetableSettingsScreen(
             onDismiss = { semesterSheetOpen = false },
             paneTitle = "选择学期",
         ) {
-            Column(
+            LazyColumn(
                 Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = PrismSpace.Page, vertical = 8.dp)
+                    .prismRecordGroup(count = semesterEntries.size, selectable = true),
             ) {
-                Text(
-                    text = currentSemesterLabel,
-                    style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                PrismRecordTable(
-                    entries = semesterEntries,
+                item(key = "current-semester-label") {
+                    Text(
+                        text = currentSemesterLabel,
+                        style = footnoteStyle(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                prismRecordItems(
+                    items = semesterEntries,
                     leading = Icons.Rounded.Event,
-                    modifier = Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState()),
+                    title = { it.title },
+                    detail = { it.detail },
+                    selected = { it.selected },
+                    key = { it.key.orEmpty() },
                     // 学期单选即时生效：写入后关闭面板，不再提供确认钮。
-                    onEntryClick = { entry ->
+                    onItemClick = { entry ->
                         val target = entry.key.orEmpty()
                         if (savedSemesterDm != target) {
                             launchUi { settings.setTimetableSemesterDm(target) }
@@ -393,7 +392,7 @@ private fun BreakLine(text: String) {
             Modifier
                 .height(1.dp)
                 .weight(1f)
-                .background(MaterialTheme.colorScheme.outlineVariant),
+                .background(MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.DividerSoft)),
         )
         Spacer(Modifier.width(8.dp))
         Text(
@@ -406,7 +405,7 @@ private fun BreakLine(text: String) {
             Modifier
                 .height(1.dp)
                 .weight(1f)
-                .background(MaterialTheme.colorScheme.outlineVariant),
+                .background(MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.DividerSoft)),
         )
     }
 }

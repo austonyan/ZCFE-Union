@@ -15,11 +15,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -35,8 +33,7 @@ fun PrismProgressRail(
     modifier: Modifier = Modifier,
     labels: List<String> = emptyList(),
 ) {
-    val density = LocalDensity.current
-    val shape = remember(density.density) { PrismShape(2f * density.density) }
+    val shape = prismShape(PrismHairlineRadius)
 val steps = total.coerceAtLeast(1)
     val current = step.coerceIn(1, steps)
     val currentLabel = labels.getOrNull(current - 1)

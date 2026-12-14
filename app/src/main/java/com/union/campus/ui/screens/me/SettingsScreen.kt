@@ -10,11 +10,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -58,7 +58,10 @@ import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSegmented
+import com.union.campus.ui.prism.PrismShapeRole
+import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.caption1Style
+import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.prismFocusRing
 import com.union.campus.ui.prism.prismPressScale
@@ -105,15 +108,12 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             PrismSection("外观") {
-                PrismCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(0.dp),
-                ) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
+                PrismCard(modifier = Modifier.fillMaxWidth()) {
+                    Column {
                         Text(
                             "主题模式",
                             style = subheadlineStyle(),
@@ -138,7 +138,7 @@ fun SettingsScreen(
                             enabled = themeReady,
                             groupLabel = "主题模式",
                         )
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(PrismSpace.Item))
                         Text(
                             "色彩来源",
                             style = subheadlineStyle(),
@@ -161,7 +161,7 @@ fun SettingsScreen(
                                 style = subheadlineStyle(),
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
-                            Spacer(Modifier.height(2.dp))
+                            Spacer(Modifier.height(4.dp))
                             Text(
                                 "当前系统不支持壁纸配色（需 Android 12 及以上）。",
                                 style = footnoteStyle(),
@@ -262,8 +262,6 @@ fun SettingsScreen(
                     )
                 }
             }
-
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -318,7 +316,7 @@ private fun ThemePresetTile(
     val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
     val scheme = ThemePresets.scheme(option.id, dark)
-    val shape = RoundedCornerShape(16.dp)
+    val shape = prismShape(PrismShapeRole.Field)
     val borderColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
         animationSpec = motion.fastEffects(),
@@ -334,6 +332,7 @@ private fun ThemePresetTile(
             .prismPressScale(interaction, target = 0.98f)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
+            // 选中态 2dp 边框为刻意强提示（与 prismEdge 发丝描边不同档），Transparent 占位防抖动。
             .border(2.dp, borderColor, shape)
             .prismFocusRing(interaction, shape)
             .selectable(
@@ -348,6 +347,7 @@ private fun ThemePresetTile(
                     }
                 },
             )
+            .defaultMinSize(minHeight = 48.dp)
             .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -389,7 +389,10 @@ private fun ThemePresetTile(
     }
 }
 
-/** 用候选/实际 scheme 的真实 Page、Card 与角色关系画统一迷你界面，不把种子色当最终效果。 */
+/**
+ * 用候选/实际 scheme 的真实 Page、Card 与角色关系画统一迷你界面，不把种子色当最终效果。
+ * 例外登记（P20）：内部 2/4/8dp 圆角是等比缩小的界面示意，非页面真圆角，保留 RoundedCornerShape。
+ */
 @Composable
 private fun MiniThemePreview(
     scheme: ColorScheme,

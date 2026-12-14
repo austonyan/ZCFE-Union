@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -78,12 +79,16 @@ import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismTextButton
-import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
+import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.PrismShapeRole
+import com.union.campus.ui.prism.PrismIconSize
+import com.union.campus.ui.prism.PrismSection
+import com.union.campus.ui.prism.metricCompactStyle
 import com.union.campus.work.ShowerQueueWatch
 import com.union.campus.work.ShowerQueueWorker
 import kotlinx.coroutines.flow.first
@@ -898,15 +903,15 @@ fun ShowerScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .animateContentSize(motion.defaultSpatial())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             if (hasActiveSession) {
                 PrismCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = surfaceColorOf(SurfaceLevel.Card),
                 onClick = onOpenSession,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                contentPadding = PaddingValues(PrismSpace.Card),
             ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconBadge(
@@ -929,7 +934,8 @@ fun ShowerScreen(
                 PrismCard(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = { locationSheet = true },
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    // 登记例外（S4）：位置卡窄长内边距 16x8 保留，压缩为约 1.5 行高。
+                    contentPadding = PaddingValues(horizontal = PrismSpace.Card, vertical = 8.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp),
@@ -941,7 +947,7 @@ fun ShowerScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                         )
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             selectedArea?.let { areaLabel(it) }
                                 ?: selectedOrgArea?.name
@@ -957,7 +963,7 @@ fun ShowerScreen(
                                 "空闲 ${selectedArea.idleNum}/${selectedArea.totalNum}",
                                 style = footnoteStyle(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
+                                // A2：位置行空闲数允许换行，不再单行截断。
                             )
                         }
                     }
@@ -1010,19 +1016,20 @@ fun ShowerScreen(
                 val queueBadgeTint = if (queueTurn) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onTertiaryContainer
                 PrismCard(
                     containerColor = surfaceColorOf(SurfaceLevel.Card),
-                    corner = 28f,
+                    corner = PrismShapeRole.Hero,
+                    contentPadding = PaddingValues(PrismSpace.CardHero),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         IconBadge(Icons.Rounded.Schedule, container = queueBadgeContainer, tint = queueBadgeTint)
                         Text("排队", style = headlineStyle(), color = MaterialTheme.colorScheme.onSurface)
                     }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(8.dp))
                     if (myQueueAtArea != null) {
                         val pos = myQueueAtArea.position
                         Text(
                             if (queueTurn) "已到号" else if (pos > 0) "排队中 · 第 $pos 位" else "排队中",
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = metricCompactStyle(),
                             color = if (queueTurn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         )
                         val wait = myQueueAtArea.waitMinutes.takeIf { it > 0 }
@@ -1103,8 +1110,7 @@ fun ShowerScreen(
                     action = if (dp.message == SHOWER_NO_ORG_MESSAGE) {
                         {
                             PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
-                                Icon(Icons.Rounded.Shower, null)
-                                Spacer(Modifier.width(8.dp))
+                                Icon(Icons.Rounded.Shower, null, modifier = Modifier.size(PrismIconSize.Row))
                                 Text("登录大白U帮")
                             }
                         }
@@ -1112,11 +1118,10 @@ fun ShowerScreen(
                         null
                     },
                 )
-                dp is ShowerDevicesPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                dp is ShowerDevicesPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     NullStatus(Icons.Rounded.Shower, "洗浴未绑定", subtitle = "登录大白U帮后查看空闲设备与排队状态")
                     PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Rounded.Shower, null)
-                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Rounded.Shower, null, modifier = Modifier.size(PrismIconSize.Row))
                         Text("登录大白U帮")
                     }
                 }
@@ -1128,8 +1133,8 @@ fun ShowerScreen(
                 else -> {
                     // AnimatedContent 的内容层是层叠容器，不继承外层 Column 的排版：
                     // 提示行 / 设备标题 / 设备网格必须自己用 Column 串起来。
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SectionHeader("设备")
+                    // S5：设备区走 PrismSection 单一实现（自带分组头节奏），不再手叠 SectionHeader。
+                    PrismSection(title = "设备") {
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -1183,7 +1188,6 @@ fun ShowerScreen(
                 }
             }
             }
-            Spacer(Modifier.height(12.dp))
         }
         }
     }
