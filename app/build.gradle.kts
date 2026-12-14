@@ -97,6 +97,14 @@ android {
         localeFilters += listOf("zh", "en")
     }
 
+    packaging {
+        resources {
+            // 库附带的 META-INF LICENSE.txt 共 11 份且多为同一份 Apache 全文重复（包内约 33.5KB）；
+            // 运行期不读这些文件，许可页走 aboutlibraries.json（R.raw.aboutlibraries），排除不改变功能与外观。
+            excludes += setOf("META-INF/**/LICENSE.txt")
+        }
+    }
+
     lint {
         // 0 告警门槛：warning 一律当 error（hint 同理），配合默认开启的 abortOnError，
         // 任何新告警都会让 lintDebug 直接失败——CI 的 lint job 拦的就是它。
