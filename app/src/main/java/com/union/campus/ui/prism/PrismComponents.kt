@@ -81,7 +81,6 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.constrainHeight
 import kotlinx.coroutines.flow.first
@@ -176,16 +175,13 @@ fun CardHeader(title: String, modifier: Modifier = Modifier, icon: ImageVector? 
 /**
  * 连接式分组：外角 24、内角 6、行间 2dp；中性容器，不给整组染色。
  * 由实际测量的子项决定首尾，条件增删行不会破坏形状。
- * dividerStart 为旧调用保留；连接间隙已替代分隔线。
  * 懒行版见 PrismRecordRow（1+1 上下 padding 实现同一 2dp 间隙，见 PrismRecordTable），勿再写第三种分隔。
  *
  * 放在已带页面左右边距的 Column 里；行内容应是 PrismRow 这类整行组件。
  */
 @Composable
-@Suppress("UNUSED_PARAMETER")
 fun PrismGroupedList(
     modifier: Modifier = Modifier,
-    dividerStart: Dp = PrismSpace.RowHorizontal,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current

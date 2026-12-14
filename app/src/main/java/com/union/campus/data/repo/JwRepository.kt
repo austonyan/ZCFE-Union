@@ -3,7 +3,6 @@ package com.union.campus.data.repo
 import com.union.campus.core.AccountCheck
 import com.union.campus.core.AccountCheckState
 import com.union.campus.core.AppError
-import com.union.campus.core.maskAccount
 import com.union.campus.core.toAccountCheck
 import com.union.campus.data.remote.jw.JwClient
 import com.union.campus.data.store.CacheTtl
@@ -34,7 +33,6 @@ import com.union.campus.domain.Semester
 import com.union.campus.domain.SemesterCalc
 import com.union.campus.domain.StudentRecord
 import com.union.campus.domain.TeachingBuilding
-import com.union.campus.domain.TextbookItem
 import com.union.campus.domain.TimetableData
 import com.union.campus.domain.TrainingCourse
 import com.union.campus.domain.gradeBandOf
@@ -113,14 +111,6 @@ class JwRepository constructor(
         if (!connected) restoreSession()
         return connected
     }
-
-    fun maskedStudentNo(): String {
-        val no = credentials.load().jwStudentNo
-        return maskAccount(no).ifBlank { "未绑定" }
-    }
-
-    /** 教务登录标识；电费绑定只将它作为可编辑的预填值。 */
-    fun studentNo(): String = credentials.load().jwStudentNo
 
     fun restoreSession() {
         val cred = credentials.load()
@@ -584,30 +574,6 @@ class JwRepository constructor(
         }
     }
 
-    // ---------------- 教材 ----------------
-
-    suspend fun textbooks(): List<TextbookItem> {
-        val element = client.h5Call("getQrxyjc")
-        val arr = parse.array(element)
-        return parse.objects(arr).mapIndexed { i, t ->
-            val confirmed = parse.str(t, "qrzt", "status", "zt").let {
-                it.contains("已") || it == "1" || it == "2"
-            }
-            TextbookItem(
-                id = parse.str(t, "id", "jcid").ifBlank { "tb_$i" },
-                courseName = parse.str(t, "kcmc", "course").ifBlank { "课程 $i" },
-                bookName = parse.str(t, "jcmc", "jcsm", "book").ifBlank { "教材 $i" },
-                count = parse.str(t, "sl", "count", "num").ifBlank { "1" },
-                price = parse.str(t, "je", "price", "dj"),
-                confirmed = confirmed,
-            )
-        }
-    }
-
-    suspend fun confirmTextbook(xnxq: String, jcId: String) {
-        client.h5Call("doQrxyjc", mapOf("xnxq" to xnxq, "jc" to jcId))
-    }
-
     // ---------------- 学籍 ----------------
 
     suspend fun studentRecord(forceRefresh: Boolean = false): StudentRecord {
@@ -713,8 +679,6 @@ class JwRepository constructor(
     suspend fun clearModuleCache() {
         store.removeByPrefix("jw.")
     }
-
-    private fun String.maskId(): String = if (length >= 10) take(4) + "**********" + takeLast(2) else "已脱敏"
 
     private fun fresh(updatedAt: Long, ttl: Long) = System.currentTimeMillis() - updatedAt < ttl
 

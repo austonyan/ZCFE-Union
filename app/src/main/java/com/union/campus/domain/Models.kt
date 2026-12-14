@@ -201,16 +201,6 @@ data class EvaluationQuestion(
 data class EvaluationOption(val code: String, val label: String)
 
 @Serializable
-data class TextbookItem(
-    val id: String,
-    val courseName: String,
-    val bookName: String,
-    val count: String,
-    val price: String, // 空串=待结算
-    val confirmed: Boolean,
-)
-
-@Serializable
 data class StudentRecord(
     val name: String,
     val studentNo: String,

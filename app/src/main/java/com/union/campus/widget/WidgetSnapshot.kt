@@ -55,8 +55,6 @@ data class WidgetCourses(
     val tomorrowStatus: DayDataStatus? = null,
     /** 明天已加载无课 / 未同步时的占位行文案；明天有首课（已进 [items]）时为 null。不写相对倒计时。 */
     val tomorrowMessage: String? = null,
-    /** 明天行前缀，如「明天 · 周二」；非明天行为空串。 */
-    val tomorrowLabel: String = "",
 ) {
     /** 今天的行没占满高度、且明天没有首课行时，末行留给 [tomorrowMessage]。 */
     fun reservesTomorrowRow(maxRows: Int): Boolean =
@@ -82,8 +80,6 @@ data class WidgetCourse(
     val isCurrent: Boolean = false,
     /** 当前课剩余分钟；非当前课为 0。 */
     val remainingMinutes: Int = 0,
-    /** 结束时刻文案（HH:mm）；未知作息为空串。 */
-    val endText: String = "",
     /** 是否是明天的课（行序末尾的明天首课）；今天的课为 false。 */
     val isTomorrow: Boolean = false,
     /** 明天行前缀，如「明天 · 周二」；今天行空串。与今天页 Hero 标签同口径。 */
@@ -133,8 +129,6 @@ data class WidgetElectric(
     val isLow: Boolean,
     /** 今日用量（原文，可能为空串）。 */
     val todayUse: String,
-    /** 这条缓存落盘的时间。 */
-    val fetchedAt: Long,
     val state: ElectricLowState.State = if (kwhValue == null) ElectricLowState.State.UNKNOWN else if (isLow) ElectricLowState.State.LOW else ElectricLowState.State.NORMAL,
 ) {
 }
@@ -191,7 +185,6 @@ object WidgetSnapshotBuilder {
                     startText = "",
                     periodText = periodTextOf(cell),
                     teacher = cell.teacher,
-                    endText = "",
                     isTomorrow = true,
                     dayLabel = tomorrowLabel,
                 )
@@ -212,7 +205,6 @@ object WidgetSnapshotBuilder {
                 items = items,
                 tomorrowStatus = resolution.tomorrow.status,
                 tomorrowMessage = tomorrowMessage,
-                tomorrowLabel = tomorrowLabel,
             ),
             electric = balance?.let { buildElectric(it, lowThreshold) },
             shower = shower,
@@ -295,7 +287,6 @@ object WidgetSnapshotBuilder {
             } else {
                 0
             },
-            endText = timed.info.end,
             isTomorrow = isTomorrow,
             dayLabel = dayLabel,
         )
@@ -318,7 +309,6 @@ object WidgetSnapshotBuilder {
             threshold = ElectricLowState.threshold(lowThreshold),
             isLow = ElectricLowState.isLow(balance, lowThreshold),
             todayUse = ElectricNumbers.value(balance.todayUse)?.let(ElectricStats::formatKwh).orEmpty(),
-            fetchedAt = balance.fetchedAt,
         )
     }
 }

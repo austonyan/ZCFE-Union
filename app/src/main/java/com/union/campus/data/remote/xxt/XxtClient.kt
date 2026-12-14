@@ -93,7 +93,6 @@ class XxtClient(
         val enc: String,
         val openc: String,
         val workEnc: String,
-        val examEnc: String,
     )
 
     private data class CachedSignatures(val at: Long, val value: Signatures)
@@ -294,7 +293,6 @@ class XxtClient(
             enc = XxtParse.hiddenValue(body, "enc"),
             openc = XxtParse.hiddenValue(body, "openc"),
             workEnc = XxtParse.hiddenValue(body, "workEnc"),
-            examEnc = XxtParse.hiddenValue(body, "examEnc"),
         )
         signatureCache[cacheKey] = CachedSignatures(System.currentTimeMillis(), value)
         return value

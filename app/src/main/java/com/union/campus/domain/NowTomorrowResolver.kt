@@ -43,9 +43,7 @@ data class TimedCourse(
     val info: CourseScheduleInfo,
     val startAt: Long,
     val endAt: Long,
-) {
-    fun isCurrentAt(now: Long): Boolean = startAt <= now && now < endAt
-}
+)
 
 /** 某一天的定位结果：学期/周次/日期与当日的课（定时与未知作息分开）。 */
 data class DayResolution(

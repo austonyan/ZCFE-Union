@@ -12,17 +12,13 @@ import androidx.graphics.shapes.RoundedPolygon
 
 /**
  * 圆角 token（对齐 FlClash prism_ui AppCorner）：
- * sm 8 / md 16（默认卡）/ xl 24（分组首尾行）/ alert 34（对话框）/ sheet 38 / full 胶囊。
+ * sm 8 / alert 34（对话框）/ sheet 38 / full 胶囊。
  *
  * 冻结登记：页面层以 [PrismShapeRole] 语义名为主要词汇，本组数值仅作地基内部兼容，
  * 不再新增引用；同一数值只在一处定义，Role 与 Corner 同值时以 Role 为准。
  */
 object PrismCorner {
-    const val None = 0f
     const val Sm = 8f
-    const val Md = 16f
-    const val Xl = 24f
-    const val Xxl = 28f
     const val Alert = 34f
     const val Sheet = 38f
 }

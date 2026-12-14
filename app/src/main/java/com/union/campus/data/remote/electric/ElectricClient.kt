@@ -1,7 +1,6 @@
 package com.union.campus.data.remote.electric
 
 import com.union.campus.core.AppError
-import com.union.campus.core.crypto.ElectricCrypto
 import com.union.campus.data.remote.HttpBase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -137,31 +136,6 @@ class ElectricClient : ElectricGateway {
             return JsonObject(body + ("existflag" to JsonPrimitive("0")))
         }
         return requireOk(body, cmd)
-    }
-
-    /** loginCheck：params 换登录态（AES-128-ECB 解密）。 */
-    suspend fun loginCheck(params: String): JsonObject = withContext(Dispatchers.IO) {
-        val form = FormBody.Builder().add("data", params).build()
-        val req = Request.Builder()
-            .url("$apiBase/loginCheck")
-            .apply { HEADERS.forEach { (k, v) -> header(k, v) } }
-            .header("User-Agent", UA)
-            .post(form)
-            .build()
-        try {
-            client.newCall(req).execute().use { resp ->
-                val body = resp.body.string()
-                val outer = json.parseToJsonElement(body).jsonObject
-                val resultData = (outer["resultdata"] as? JsonPrimitive)?.content
-                    ?: throw AppError.Upstream("loginCheck 无 resultdata")
-                val plain = ElectricCrypto.decryptLoginCheck(resultData)
-                json.parseToJsonElement(plain).jsonObject
-            }
-        } catch (e: AppError) {
-            throw e
-        } catch (e: Exception) {
-            throw AppError.Upstream("loginCheck 解密失败：${e.message}")
-        }
     }
 
 }

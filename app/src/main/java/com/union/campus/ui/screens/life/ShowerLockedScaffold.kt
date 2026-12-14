@@ -53,7 +53,7 @@ import com.union.campus.ui.prism.PrismShapeRole
  *
  * 预约等待页和洗浴中页共用同一套视觉节奏：Page 背景、PrismSpace.Page 外边距、PrismSpace.Item 分段间距、
  * 锁定头部（IconBadge + headline + footnote）、28 圆角主指标卡、details 卡片、
- * 主按钮在上/次按钮在下的按钮区，以及底部 footnote 说明。
+ * 主按钮在上/次按钮在下的按钮区。
  */
 @Composable
 internal fun ShowerLockedScaffold(
@@ -65,7 +65,6 @@ internal fun ShowerLockedScaffold(
     title: String = LocalScreenTitle.current,
     subtitle: String? = null,
     details: @Composable ColumnScope.() -> Unit = {},
-    footer: String? = null,
 ) {
     Box(
         modifier = modifier
@@ -117,14 +116,6 @@ internal fun ShowerLockedScaffold(
                 verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
             ) {
                 actions()
-            }
-
-            if (!footer.isNullOrBlank()) {
-                Text(
-                    footer,
-                    style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }

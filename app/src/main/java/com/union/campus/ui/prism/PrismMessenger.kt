@@ -93,10 +93,6 @@ class PrismMessenger {
     fun dismiss(id: Long) {
         if (current?.id == id) current = null
     }
-
-    fun dismiss() {
-        current = null
-    }
 }
 
 val LocalPrismMessenger = staticCompositionLocalOf { PrismMessenger() }

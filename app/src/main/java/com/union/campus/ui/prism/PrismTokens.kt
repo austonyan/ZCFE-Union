@@ -54,12 +54,6 @@ object PrismSpace {
 }
 
 object PrismAlpha {
-    /** 主文。 */
-    const val Primary = 1f
-
-    /** 旧次要文字档位：文字层请改用 [prismTextMuted]；这里只保留给尚未迁移的非文字调用点。 */
-    const val Secondary = 0.72f
-
     /** 旧提示档位：文字层请改用 [prismTextFaint]；这里保留给图表网格/柱体等非文字用途。 */
     const val Hint = 0.55f
 
@@ -126,7 +120,6 @@ object PrismIconSize {
     val Dock: Dp = 28.dp
     val Badge: Dp = 24.dp
     val Chevron: Dp = 18.dp
-    val Empty: Dp = 44.dp
 }
 
 /** 页面标题（28/34 w700）。尺寸定义在 [PrismType.PageTitle]，此处仅作语义别名。 */

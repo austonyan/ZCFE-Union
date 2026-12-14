@@ -9,7 +9,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.dataOrNull
-import com.union.campus.ui.common.formatUpdatedAt
 
 /**
  * 屏幕级统一状态：把 UiState 的四个阶段（Loading / Ready / Empty / Failed）与
@@ -24,13 +23,8 @@ data class PrismScreenState<T>(
 ) {
     val data: T? get() = phase.dataOrNull()
 
-    /** 首次加载（没有内容、也没在下拉刷新）才铺骨架屏。 */
-    val initialLoading: Boolean get() = phase is UiState.Loading && !refreshing
-
     /** 缓存/拉取时间：来自 Ready；其它阶段为 0（页头据此决定是否显示「xx 更新」）。 */
     val updatedAt: Long get() = (phase as? UiState.Ready<T>)?.updatedAt ?: 0L
-
-    val updatedLabel: String get() = formatUpdatedAt(updatedAt)
 
     /** 换一个阶段（刷新标记原样保留）。 */
     fun withPhase(next: UiState<T>): PrismScreenState<T> = copy(phase = next)

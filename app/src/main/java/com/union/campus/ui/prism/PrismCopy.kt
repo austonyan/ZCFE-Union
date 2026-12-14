@@ -5,6 +5,5 @@ object PrismCopy {
     const val Retry = "重试"
     const val EmptyDefault = "暂无数据"
     const val Cancel = "取消"
-    const val Close = "关闭"
     const val Save = "保存"
 }

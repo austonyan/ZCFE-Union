@@ -12,7 +12,6 @@ import java.util.concurrent.TimeUnit
 /** GitHub Release 上的最新版本信息。 */
 data class AppRelease(
     val version: String,
-    val pageUrl: String,
     val notes: String,
     val publishedAt: String,
     val apkUrl: String? = null,
@@ -57,8 +56,6 @@ object UpdateChecker {
                 ?: error("missing tag_name")
             val release = AppRelease(
                 version = normalizeVersion(tag),
-                pageUrl = root["html_url"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-                    ?: ReleasesPage,
                 notes = stripHtmlComments(root["body"]?.jsonPrimitive?.content.orEmpty()),
                 publishedAt = root["published_at"]?.jsonPrimitive?.content.orEmpty(),
                 apkUrl = root["assets"]?.jsonArray

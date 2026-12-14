@@ -282,11 +282,6 @@ class ShowerClient {
         data = buildJsonObjectCompat { put("deviceAreaId", deviceAreaId); put("deviceTypeKey", deviceTypeKey) },
     ) as? JsonObject
 
-    suspend fun getUserBaseInfo(mobile: String): JsonObject? = call(
-        "MemberApi/getUserBaseInfo",
-        data = buildJsonObjectCompat { put("mobile", mobile) },
-    ) as? JsonObject
-
     /** 写一个小助手避免每处 import buildJsonObject。 */
     private inline fun buildJsonObjectCompat(block: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit): JsonObject =
         kotlinx.serialization.json.buildJsonObject(block)

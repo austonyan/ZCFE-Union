@@ -56,8 +56,7 @@ internal fun formatSeconds(seconds: Int): String {
 /**
  * 课程色条：按课名 hash 稳定取冷色（teal / cyan / blue / indigo / violet / slate 循环），
  * 顺序对齐 App 内 PrismCourseColors 的六色冷色段（只读参照，不改该文件）。
- * teal 槽沿用既有绿色条、violet 槽沿用既有紫色条（均属冷色段，避免再增重复文件）；
- * 暖橙条本轮保留但不再引用，待后续死代码阶段裁定。
+ * teal 槽沿用既有绿色条、violet 槽沿用既有紫色条（均属冷色段，避免再增重复文件）。
  * 用固定 drawable 而非运行期 tint，保证 Android 12 以下也有圆角且不依赖壁纸取色。
  */
 internal fun accentBarOf(name: String): Int = when (abs(name.hashCode()) % 6) {

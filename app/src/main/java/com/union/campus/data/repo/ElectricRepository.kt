@@ -88,10 +88,6 @@ class ElectricRepository constructor(
         restore()
     }
 
-    suspend fun unbindAccount() {
-        clearLocalAccount()
-    }
-
     /** 纯本机退出/清除数据，不是上游解绑；即使教务已退出也不能阻塞其余模块退出。 */
     suspend fun clearLocalAccount() {
         credentials.update { it.copy(electricAccount = "", electricSelectedRoom = "",

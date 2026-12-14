@@ -5,7 +5,6 @@ import com.union.campus.core.AccountCheckState
 import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
 import com.union.campus.core.combineAccountChecks
-import com.union.campus.core.maskAccount
 import com.union.campus.core.toAccountCheck
 import com.union.campus.data.remote.shower.ShowerClient
 import com.union.campus.data.remote.shower.formatShowerCountdown
@@ -103,11 +102,6 @@ class ShowerRepository constructor(
         }
         _sessionState.value = SessionState.VALID
         return true
-    }
-
-    fun maskedMobile(): String {
-        val m = credentials.load().showerMobile
-        return if (m.length == 11) maskAccount(m) else "未绑定"
     }
 
     suspend fun login(mobile: String, password: String) {
@@ -220,20 +214,6 @@ class ShowerRepository constructor(
             val name = parse.str(it, "org_area_name", "orgAreaName", "name").ifBlank { "校区" }
             if (id.isBlank()) null else ShowerOrg(id, name)
         }.distinctBy { it.id }
-    }
-
-    /**
-     * 洗浴首页需要的 orgAreaId。优先用登录响应保存的默认值；
-     * 旧版本登录没保存时，自动取第一个校区/区域并落盘。
-     */
-    suspend fun ensureDefaultOrgArea(): String {
-        settings.lastShowerOrgArea.first()
-            .takeIf { it.isNotBlank() && it != "0" && !it.equals("null", true) }
-            ?.let { return it }
-        val org = orgs().firstOrNull() ?: return ""
-        val area = orgAreas(org.id).firstOrNull() ?: return ""
-        if (area.id.isNotBlank() && area.id != "0") settings.setLastShower("", "", area.id)
-        return area.id
     }
 
     suspend fun buildings(orgAreaId: String): List<ShowerBuilding> {
@@ -471,14 +451,6 @@ class ShowerRepository constructor(
         null
     } catch (_: Exception) {
         null
-    }
-
-    /** 会话恢复：查未完成订单。 */
-    suspend fun hasOutstandingOrder(): Boolean = try {
-        val data = client.outstandingOrder()
-        data?.toString()?.lowercase()?.contains("true") == true
-    } catch (_: AppError) {
-        false
     }
 
     suspend fun wallet(): ShowerWallet? {

@@ -4,7 +4,6 @@ import android.util.Log
 import com.union.campus.core.AccountCheck
 import com.union.campus.core.AccountCheckState
 import com.union.campus.core.AppError
-import com.union.campus.core.maskAccount
 import com.union.campus.core.toAccountCheck
 import com.union.campus.data.remote.xxt.XxtClient
 import com.union.campus.data.store.CacheTtl
@@ -86,11 +85,6 @@ class XxtRepository internal constructor(
         } catch (e: Exception) {
             e.toAccountCheck()
         }
-    }
-
-    fun maskedAccount(): String {
-        val account = credentials.load().xxtAccount
-        return if (account.isBlank()) "未绑定" else maskAccount(account)
     }
 
     /** 冷启动恢复 cookie；cookie 失效时不主动登录，等用户操作或后台同步再处理。 */
@@ -431,14 +425,4 @@ class XxtRepository internal constructor(
         store.write(KEY_JOURNAL, jsonMap, journal)
     }
 
-    /** 待办聚合用的最小信息：未完成数量 + 最近一条截止。 */
-    fun pendingHomework(): List<XxtHomework> = cached()?.pending.orEmpty()
-
-    /** 未来 48 小时内要交的数量（今天页用）。 */
-    fun dueSoonCount(now: Long = System.currentTimeMillis()): Int {
-        val limit = now + TimeUnit.HOURS.toMillis(48)
-        return pendingHomework().count {
-            it.deadlineAt in 1..limit
-        }
-    }
 }

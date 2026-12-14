@@ -162,10 +162,6 @@ internal class AccountHealthController {
     var details by mutableStateOf<Map<AccountPlatform, String?>>(emptyMap())
         private set
 
-    /** 是否至少完成过一次体检；用于区分「未检查」与「检查后结果为空」。 */
-    var checked by mutableStateOf(false)
-        private set
-
     /**
      * 凭证修订号：登录 / 退出 / 补绑导致凭证变化时 +1。
      * 每次体检捕获起步修订号，写完结论前核对，凭证变过就丢弃这次旧结论，
@@ -195,7 +191,6 @@ internal class AccountHealthController {
                 if (startRevision != revision) return@launch
                 states = results.associate { (platform, check) -> platform to check.toUiState() }
                 details = results.associate { (platform, check) -> platform to check.detail }
-                checked = true
                 onResult(results)
             } finally {
                 // 凭证已变更时由 onCredentialsChanged 负责收尾，这里不覆盖它。
@@ -210,7 +205,6 @@ internal class AccountHealthController {
         job?.cancel()
         job = null
         checking = false
-        checked = false
         states = emptyMap()
         details = emptyMap()
     }

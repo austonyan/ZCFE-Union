@@ -217,9 +217,6 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
     suspend fun setCurrentSemesterDm(v: String) = context.dataStore.edit { it[K.currentSemesterDm] = v }
     suspend fun setTimetableJLate(v: Boolean) = context.dataStore.edit { it[K.timetableJLate] = v }
     suspend fun setTimetableFallbackGroup(v: Int) = context.dataStore.edit { it[K.timetableFallbackGroup] = v }
-    suspend fun setLastShower(area: String, building: String, orgArea: String) = context.dataStore.edit {
-        it[K.lastShowerArea] = area; it[K.lastShowerBuilding] = building; it[K.lastShowerOrgArea] = orgArea
-    }
 
     /** 保存完整的洗浴选择：学校 / 校区 / 楼栋 / 区域。 */
     suspend fun setShowerSelection(

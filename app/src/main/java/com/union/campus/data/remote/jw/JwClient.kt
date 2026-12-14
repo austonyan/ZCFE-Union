@@ -487,9 +487,6 @@ class UnionCookieJar : CookieJar {
     }
 }
 
-/** 便捷扩展：JsonObject 取字符串。 */
-fun JsonObject.str(key: String): String = this[key]?.toString()?.removeSurrounding("\"") ?: ""
-
 /**
  * CAS 的 errormessages 是不是在说「图形验证码」。
  *
