@@ -1,3 +1,11 @@
+---
+title: 可访问性 contentDescription 补全 + TalkBack 走查（2026-12-02）
+date: 2026-12-02
+status: 已完成
+tags:
+  - 审计
+---
+
 # 可访问性 contentDescription 补全 + TalkBack 走查（2026-12-02）
 
 卡片：0.3 版本工作 / 补全可访问性 contentDescription + TalkBack 走查
@@ -12,7 +20,7 @@
 - 其中 79 处 `contentDescription = null`，全部是装饰性图标：
   - 主要文字就在旁边的图标：卡片标题、行尾箭头、指标卡、警示图标、学习通/洗浴入口等；
   - 选项卡中的图标：底部导航/侧边导航用 `Text(tab.title)` 承担名称，图标置 null，
-    由 `selectable(role = Role.Tab)` + `selectableGroup()` 合并朗读（见 `docs/m3-audit-report.md`）；
+    由 `selectable(role = Role.Tab)` + `selectableGroup()` 合并朗读（见 [`docs/m3-audit-report.md`](m3-audit-report.md)）；
   - 开关滑块内的勾、下拉展开箭头、输入框前置图标等，语义由控件本身承担；
   - `PrismSwitch` 的 `interactive = false` 形态使用 `clearAndSetSemantics {}`，不会被重复朗读。
 - 7 处 `Icon(` 直接带标签（如 `返回`、`刷新`、`隐藏密码/显示密码`、`切换房间`）；

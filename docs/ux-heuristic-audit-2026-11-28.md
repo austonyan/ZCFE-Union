@@ -1,3 +1,11 @@
+---
+title: 界面 UX 审查与提升（尼尔森十大原则）
+date: 2026-11-28
+status: 已完成
+tags:
+  - 审计
+---
+
 # 界面 UX 审查与提升（尼尔森十大原则）
 
 - 日期：2026-11-28
@@ -5,10 +13,10 @@
 - 方法：按原则逐条走查代码与状态机，每条给出 `文件:行` 证据；未连接设备，未做真机视觉/TalkBack 复核（见「未覆盖」）
 - 约束：本轮只改界面与提示文案，不动协议、仓库层数据流与发布版本号
 
-## 结论摘要
+## 1. 结论摘要
 
 | # | 原则 | 现状 | 本次 |
-|---|------|------|------|
+| --- | --- | --- | --- |
 | 1 | 系统状态可见性 | 骨架屏 / 下拉刷新 / 同步进度 / 上次同步时间已有；**成绩、考试没有主动刷新与时间信息** | 已补顶栏刷新（就地转圈）+ 成绩缓存时间 |
 | 2 | 环境贴切 | 达成：深色/跟随系统、动态取色、9 套预设、夜间启动主题 | 无改动 |
 | 3 | 用户可控 | 破坏性操作均有二次确认与 destructive 样式；**缺"撤销"与失败后的恢复路径** | 已补提醒暂停「撤销」、解绑「重新绑定」 |
@@ -20,9 +28,9 @@
 | 9 | 容错 | **原始异常文案会直接上屏**（`java.net.*`、HTTP 片段） | 已修：统一 `userFacingMessage()`，37 处 |
 | 10 | 人性化帮助 | 有局部帮助（登录页弹窗、空态下一步）；**没有集中帮助入口** | 新增「帮助与常见问题」页 + 两个入口 |
 
-## 逐条证据与处理
+## 2. 逐条证据与处理
 
-### 1. 系统状态可见性
+### 2.1 系统状态可见性
 
 已达成：
 
@@ -37,13 +45,13 @@
   → `GradesScreen.kt:194` 新增 `refresh()`（保留列表、只在顶栏转圈，完成给成功/失败提示），`:249` 起顶栏加刷新；`:248` 用 `formatUpdatedAt` 展示缓存时间（只有可信时间戳时才写）。
   → `ExamsScreen`（`ui/screens/study/DetailScreens.kt:305` 起）顶栏加刷新；`RouteWrappers.kt:42` 起区分"首次加载"与"刷新"，刷新时不清空列表。
 
-### 2. 环境贴切
+### 2.2 环境贴切
 
 - 外观三档 + 动态取色 + 9 套预设：`ui/screens/me/SettingsScreen.kt`「外观」分区
 - 深色启动主题：`app/src/main/res/values-night/themes.xml`
 - 洗浴/电费使用各自业务语义（空闲数、余额、预计可用天数），不是通用占位文案
 
-### 3. 用户可控
+### 2.3 用户可控
 
 已达成：
 
@@ -55,18 +63,18 @@
 - 提醒总开关一关就静默生效，误触只能再点一次 → `ui/screens/me/RemindersScreen.kt:183` 的提示条加「撤销」，点击恢复（提示带动作时停留 5s，见 `ui/prism/PrismMessenger.kt:109`）
 - 电费解绑后 `rooms` / `currentRoom` 停在旧值，切换菜单可能残留已解绑房间，且没有回到刚解绑状态的路径 → `ui/screens/life/ElectricScreens.kt:352` 起：解绑后按服务端重建房间列表、自动落到下一间，提示条给「重新绑定」
 
-### 4. 一致性
+### 2.4 一致性
 
 - 组件单点：卡片/对话框/开关/分段控件都在 `ui/prism`，页面不各自造样式（如 `PrismAlertDialog`：`ui/prism/PrismComponents.kt:941`）
 - 页面框架统一顶栏与返回语义：`ui/common/ScreenScaffold.kt:88` 起
 - 新的帮助页只组合 `PrismSection` / `PrismCard` / `PrismRow` / `GroupDivider`，与设置、关于页同一节奏
 
-#### 组件级：开关对齐 material3 `Switch`
+#### 2.4.1 组件级：开关对齐 material3 `Switch`
 
 参考官方 [`Switch` 文档](https://developer.android.com/develop/ui/compose/components/switch) 的三块实现（带图标、自定义颜色、整行可点），把 `ui/prism/PrismSwitch.kt` 重做了一遍，全项目 18 处开关统一走它：
 
 | 项 | 实现 |
-|----|------|
+| --- | --- |
 | 尺寸 | 轨道 52×32、滑块 24、四周 4dp；按下滑块长到 28（M3 pressed handle）；触控区 52×48 |
 | 位置 | 关闭贴左 4dp，开启贴右并保留 4dp；按下放大时同一条位移规则，始终留 4dp |
 | 选中 | 轨道 `primary`、滑块 `onPrimary`、图标 `onPrimaryContainer`（`SwitchDefaults.colors()`） |
@@ -81,30 +89,30 @@
 
 替换点：`ui/prism/PrismComponents.kt` 的 `PrismToggleRow`（17 处在用）与 `ui/screens/life/ShowerSessionScreens.kt` 的「屏幕常亮」（原来只有开关本身可点，现在整行可点）。
 
-### 5. 防错
+### 2.5 防错
 
 - 登录表单逐字段定位焦点，而不是一句"输入有误"：`ui/screens/onboarding/LoginAcademicScreen.kt:119`
 - 验证码按需出现、刷新有独立加载态：同文件 `:265` 一带
 - 洗浴短信 60s 冷却、验证码登录与密码登录互斥校验：`ui/screens/onboarding/LoginShowerScreen.kt:101`
 - 电费只允许本人学号：`ui/screens/onboarding/BindElectricScreen.kt`
 
-### 6. 易取（识别而非回忆）
+### 2.6 易取（识别而非回忆）
 
 - 学期与"全部/必修"口径、周次、订单分页、作业筛选都做了保存：`ui/screens/study/GradesScreen.kt:105`、`ui/screens/study/TimetableScreen.kt:118`、`ui/screens/life/ElectricScreens.kt:209`、`ui/screens/homework/HomeworkScreen.kt:99`
 - 帮助页正文也按此原则写：给"去哪儿点"，而不是让人记概念
 
-### 7. 灵活高效
+### 2.7 灵活高效
 
 - 课表翻周后可一键「返回本周」：`ui/screens/study/TimetableScreen.kt:400`
 - 作业按截止压力分组、可在"未交/全部"间切换
 - 本次把刷新入口补齐到成绩与考试，减少"退出重进"这种低效操作
 
-### 8. 优美简约
+### 2.8 优美简约
 
 - 分区标题、间距、卡片层级只有一套：`PrismSection` / `SectionHeader` / `PrismSpace`
 - 大屏限宽：`ui/common/PageWidth.kt`，正文不出现超长行宽
 
-### 9. 容错（本次重点）
+### 2.9 容错（本次重点）
 
 问题：14 个文件的 `catch (e: Exception)` 直接把 `e.message` 拼进提示，网络层会把 `java.net.UnknownHostException`、`HTTP 500`、解析片段原样带到界面上；`toAppError()` 也把原始 message 当 `userMessage` 用。
 
@@ -116,7 +124,7 @@
 - 考试刷新失败不再把整页换成错误态：保留上次列表，用 warning 横幅说明"显示的是上次结果"并给「重试」（`DetailScreens.kt:352`）
 - 已有良好实践保留：认证失效会指路「我的 → 凭证中心」（`ScreenScaffold.kt:141`）、洗浴业务限制有专门文案（`ShowerErrorTest`）
 
-### 10. 人性化帮助
+### 2.10 人性化帮助
 
 已达成（局部）：登录页「帮助」弹窗、初始化 5 步进度、空态文案给下一步、错误态说明原因。
 
@@ -127,10 +135,10 @@
 - 入口两处：「我的」列表（`ui/screens/me/MeScreens.kt:231`）、「设置 → 支持」（`ui/screens/me/SettingsScreen.kt:176`）
 - 内容只写已验证行为（如"只在只读同步，不代提交""首次同步不补发历史提醒""免打扰时段可设"），不承诺未实现的能力
 
-## 本次改动清单
+## 3. 本次改动清单
 
 | 文件 | 改动 | 原则 |
-|------|------|------|
+| --- | --- | --- |
 | `core/AppError.kt` | `toAppError()` 分级 + 新增 `userFacingMessage()` | 9 |
 | 14 个屏幕文件 | 37 处原始异常文案 → 用户可读文案 | 9 |
 | `ui/screens/study/GradesScreen.kt` | 顶栏刷新（就地转圈）、缓存时间副标题、刷新结果提示 | 1 / 7 |
@@ -150,7 +158,7 @@
 | `app/src/test/.../PrismSwitchMetricsTest.kt` | 新增 2 项：关闭贴左、开启贴右，按下放大仍保留 4dp | 4 |
 | `ui/screens/me/RemindersScreen.kt`、`onboarding/BindDoneScreen.kt` | 通知权限改用上面的固定码入口（设备实测崩溃修复） | 5 / 9 |
 
-## 验证
+## 4. 验证
 
 构建与单测（本机 Android SDK 已迁至 `D:\Android\Sdk`，JDK 25 + Gradle 9.7.1）：
 
@@ -183,11 +191,11 @@
 - 考试刷新不再清空列表：首次进入仍是骨架屏，行为不变
 - 帮助页是纯静态内容 + 一个外链，无网络与状态依赖
 
-## 未覆盖（建议下一轮）
+## 5. 未做项（建议下一轮）
 
 1. 冷启动 `Box(Modifier.fillMaxSize())`（`app/UnionApp.kt:119`）与系统启动画面之间仍有一帧空白（设备实测复现），可合并为品牌启动页
 2. 欢迎页「暂不绑定」不写 `boundDone`，所以没绑账号的用户每次冷启动都会再看一次欢迎页；是否改成「跳过即视为完成后不再拦」需要产品确认
 3. 表单返回直接丢弃已输入内容（只有评教页有 `BackHandler`：`ui/screens/study/EvaluationScreen.kt:222`），登录/绑定页可加"放弃填写？"
 4. 空闲教室、洗浴缺少手动刷新入口，依赖回到前台重载
 5. 高频操作快捷方式（如洗浴"再来一次上次设备"）仍缺，属灵活高效原则的下一层
-6. 设备走查只覆盖了 720×1600 一档：TalkBack、大字号、1200×2670 视觉复核仍未做（上一轮见 `docs/layout-regression-1200x2670.md`）
+6. 设备走查只覆盖了 720×1600 一档：TalkBack、大字号、1200×2670 视觉复核仍未做（上一轮见 [`docs/layout-regression-1200x2670.md`](layout-regression-1200x2670.md)）

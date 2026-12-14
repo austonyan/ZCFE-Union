@@ -1,3 +1,11 @@
+---
+title: 共享层、系统通知及兜底文案审查
+date: 2026-12-01
+status: 已完成
+tags:
+  - 审计
+---
+
 # 共享层、系统通知及兜底文案审查
 
 基准 HEAD：`ec7e5524f37417b45252ae4677941680d7f2a89f`。本轮只产出改写稿，不修改应用源码、布局、协议、业务或资源，不运行构建与测试。
@@ -8,12 +16,12 @@
 
 改稿依据源码和实际调用链，参考 `C:/Users/austo/.agents/skills/impeccable/reference/clarify.md` 的“结果、下一步、必要条件”原则。现有 CSV 不覆盖、不作为源码事实。下列层级是放置建议；“需工程”表示必须调整展示映射或拼接，并不声称当前已有新控件。
 
-## 已核对改稿：共享组件与通知
+## 1. 已核对改稿：共享组件与通知
 
 相同原文合并成一条并列全本模块来源；插值保留源码形式。清楚且事实准确的文案不为缩短而改。
 
 | ID | 源码位置 | 原文 | 改写 | 理由/层级 | 需产品确认 |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | S01 | `app/src/main/java/com/union/campus/MainActivity.kt:123` | 使用指纹或面容验证身份 | 使用生物识别或设备锁屏方式验证身份 | 系统允许设备凭据，说明应覆盖密码/PIN/图案等系统方式；系统对话框辅助说明 | 否 |
 | S02 | `app/src/main/java/com/union/campus/core/AppError.kt:17` | 数据源异常，请稍后重试 | 服务响应异常，稍后重试 | 说明响应异常，与网络/鉴权/配置/未知错误分开；共享错误主文案 | 否 |
 | S03 | `app/src/main/java/com/union/campus/ui/common/ScreenScaffold.kt:141` | 请在「我的 → 凭证中心」重新登录 | 登录入口：「我的 → 凭证中心」 | 主错误已有重新登录指令，辅文只补路径；共享错误辅助说明 | 否 |
@@ -31,7 +39,7 @@
 | S17 | `app/src/main/java/com/union/campus/data/repo/TodoRepository.kt:42` | `待评 $pendingCount 门` | `$pendingCount 门课程待评` | 补课程对象；待办标题 | 否 |
 | S18 | `app/src/main/java/com/union/campus/data/repo/TodoRepository.kt:43` | 截止以教务为准 · 请逐门确认提交 | 逐门确认并提交，截止时间以教务为准 | 保留逐门确认及截止依据；待办辅助说明 | 否 |
 
-## 保留的关键事实
+## 2. 保留的关键事实
 
 - 五个 Tab 是今天、课表、教务、生活、我的；“凭证中心”保持。原生评教不能用外跳替代。
 - 网络、会话、配置、未知失败、响应异常分别处理；不把所有错误都写成网络问题，不承诺重新登录必能恢复。
@@ -42,7 +50,7 @@
 - 费用为电量乘接口单价，30 天费用是推算，单价未知不能当零元，也不能改成实际扣费。
 - 读屏的返回、已选择、洗浴进行中、加载进度、标题、字段错误是必要信息；不能因视觉上重复而一律删除。
 
-## 普遍问题与用词规则
+## 3. 普遍问题与用词规则
 
 1. 数据缺失被写成业务事实：未安排、尚未公布、在读等兜底词应与确定状态分开。
 2. 技术诊断与用户错误混用：详细原因可能只在 `debugDetail`，最终却显示为密码错误；需要展示映射而非改协议字面量。
@@ -54,12 +62,12 @@
 - 禁用未经状态证实的“尚未公布、未安排、在读、重新登录后即可恢复”。
 - 慎用“电费低于 N 度、已过期…截止、每天 20:00 提醒”等单位混淆、碎片拼句和准点承诺；保留时间、阈值、地点和限制条件。
 
-## 数据层改稿与错误展示映射
+## 4. 数据层改稿与错误展示映射
 
 这里区分三种情况：`Validation` / `ConfigMissing` 的正文直接上屏；固定错误模型由 `userMessage` 生成主提示；个别页面还直接显示 `debugDetail`。涉及错误分类的条目原样摘录构造表达式，并注明实际提示来源，**不是把所有诊断参数都当成已展示原文**。需工程的条目不能仅替换字符串：应保留原始诊断与协议字段，在展示层或独立友好错误类型中映射。
 
 | ID | 源码位置 | 原文/构造表达式 | 改写 | 理由/层级 | 需产品确认 |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | S19 | `app/src/main/java/com/union/campus/data/remote/jw/JwClient.kt:231` | 当前构建没有配置教务 H5 加密常量（local.properties 的 jw.h5EncryptKey），课表与成绩无法加载 | 应用缺少教务配置，课表与成绩无法加载。请向应用维护者反馈 | 用户不能修改构建配置；保留原因、功能影响和反馈动作，技术键名保留诊断；需工程·配置错误 | 否 |
 | S20 | `app/src/main/java/com/union/campus/data/remote/electric/ElectricClient.kt:117` | 缺少必要参数 | 电费请求信息不完整，请向应用维护者反馈 | `result=-62001`，不要求用户猜内部字段；错误正文 | 否 |
 | S21 | `app/src/main/java/com/union/campus/data/remote/shower/ShowerClient.kt:278` | 非洗浴服务时间，请按开放时间使用 | 洗浴服务暂不可用，请查看浴室服务安排 | 匹配条件还含暂停/停止服务，不能全归因于时段；需工程·业务限制映射 | 否 |
@@ -99,21 +107,21 @@
 | S57 | `app/src/main/java/com/union/campus/data/remote/xxt/XxtClient.kt:177` | `AppError.Network("学习通返回 HTTP ${resp.code}")` | 学习通服务响应异常，请稍后重试 | 这是非成功HTTP响应，不一律归因于本地网络；需工程·分类映射，状态码仍留诊断 | 否 |
 | S58 | `app/src/main/java/com/union/campus/data/remote/jw/JwClient.kt:126`；同类 `:127` 无响应体 | `AppError.Network("验证码获取失败 HTTP ${resp.code}")`；`AppError.Network("验证码获取失败")` | 验证码服务响应异常，请稍后重试 | 当前固定Network主提示会上屏；区分响应异常和真实连接失败，HTTP诊断不误算直接展示；需工程·分类映射 | 否 |
 
-## 未接入组件的储备稿
+## 5. 未接入组件的储备稿
 
 仅此两项属于用户指定要覆盖的占位组件，**不声称当前用户会看到**。组件在生产代码中只有声明，无 `ScreenPlaceholder` 调用；保留或删除组件本身不是本轮实施范围。
 
 | ID | 源码位置 | 原文 | 改写 | 理由/层级 | 需产品确认 |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | S55 | `app/src/main/java/com/union/campus/ui/screens/placeholder/ScreenPlaceholder.kt:51` | `text = screen.route` | 删除路由键展示 | 英文路由是内部导航标识；保留功能标题；占位组件储备稿 | 是，Q10 |
 | S56 | `app/src/main/java/com/union/campus/ui/screens/placeholder/ScreenPlaceholder.kt:57` | 功能开发中。 | 此功能暂不可用 | 说用户当前结果，不承诺开发进度或上线日期；占位组件储备稿 | 否 |
 
-## 完整实际审查清单及逐文件结论
+## 6. 完整实际审查清单及逐文件结论
 
 以下目录均为真实相对目录；同一行明确列出的每个文件都已检查，共88个。按相同理由分组仅为压缩清单；JSON `files` 对每个文件单独记录完整路径和结论。
 
 | 真实相对目录 | 实际文件 | 改稿/保留/非UI判断 |
-|---|---|---|
+| --- | --- | --- |
 | `app/src/main/` | `AndroidManifest.xml` | 系统label引用app_name；品牌名保留。权限/组件名/注释不改。 |
 | `app/src/main/java/com/union/campus/` | `MainActivity.kt` | 系统认证标题保留；认证方式说明见S01。 |
 | 同上 | `UnionApplication.kt`、`UnionApplicationHolder.kt` | 前者初始化、恢复会话和调度；后者持有上下文；均无自有展示文案。 |
@@ -168,7 +176,7 @@
 | `app/src/main/res/xml/` | `network_security_config.xml` | 域名/证书/网络配置，注释不算UI。 |
 | `app/src/main/res/font/` | `roboto_flex.ttf` | 非kt/XML实际文件；字体二进制不是应用文案源，不修改字体元信息。 |
 
-## 只读调用方证据与模块边界
+## 7. 只读调用方证据与模块边界
 
 - `app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt:142`、`:143`：附加最多140字的debugDetail，因此教务登录诊断有实际展示路径；`:112`的验证码加载则使用userFacingMessage。
 - `app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt:106`、`:107`：附加debugDetail；学习通登录响应与无原因兜底不能作为纯日志排除。
@@ -182,7 +190,7 @@
 - `app/src/main/java/com/union/campus/ui/screens/me/AccountHealth.kt:43`至`:46`把四类账号状态及可读detail展示出来。UNAVAILABLE不能误说为确定失效，UNBOUND不能与EXPIRED混同；界面自有说法由me模块审查。
 - `app/src/main/java/com/union/campus/ui/screens/me/AboutScreen.kt:99`、`:100`替换UpdateChecker异常，原始HTTP/missing tag_name不直接显示。解析失败也会进该通用catch；其页面提示是否错误归因于网络交由me模块处理，本稿不重复出条。
 
-## 非kt/XML兜底及明确排除
+## 8. 非kt/XML兜底及明确排除
 
 - `app/src/main`在本次HEAD仅发现上述Kotlin、XML和字体；没有自有assets、HTML、JS、JSON或其他实际文案文件漏出本轮范围。资源XML已逐个核对结构，只有strings.xml含1个string，无string-array/plurals或其他带文字的资源项。
 - 补充只读核对 `app/build.gradle.kts:56` 的`resValue`：调试包名称为“郑财校园 Dev”，用于与正式包并存区分，清楚保留。它位于独占目录以外，不计入88个文件，也不是遗漏的生产主文案。
@@ -192,10 +200,10 @@
 - `build/**`、`app/build/**`、`.gradle/**`、`.kotlin/**`和其他缓存/快照/IDE目录、编译生成R/BuildConfig/AboutLibraries数据，以及`app/src/test/**`、`app/src/androidTest/**`等测试/fixture明确排除，未运行构建或测试。六类screens的生产文案由其他模块负责，未转入本模块计数。
 - 服务端返回的课程/教师/地点/考试/教材/教务通知/学习通通知、评教题干/选项、业务拒绝原文、Release说明不可当本地文案直接重写。需要可读映射时只改展示层并保留原文和协议判断；当前报告不修改任何上述内容。
 
-## 需产品确认的问题
+## 9. 需产品确认的问题
 
 | 问题 | 对应建议 | 待确认事实或方向 |
-|---|---|---|
+| --- | --- | --- |
 | Q01 | S31 | 验证码拦截有没有经验证有效的处理入口和会话恢复方式？未验证前只说明限制，不承诺重登录或外部验证必能恢复。 |
 | Q02 | S40 | 原生评教缺少题干但选项/编号仍可用时，是否停止提交并要求重开问卷？本轮不改变提交条件。 |
 | Q03 | S41 | 缺学期名的显示格式及未知代码如何区分；年份/季节必须按现有规则映射，不猜学期。 |
@@ -207,7 +215,7 @@
 | Q09 | S50 | 课程详情对象缺失时显示错误态/返回入口，还是直接回课表；不展示假课次。 |
 | Q10 | S55 | 未接入生产导航的占位组件是否仍计划复用；如复用，先移除路由键并明确未开放说明。 |
 
-## 校验与实际限制
+## 10. 校验与实际限制
 
 最终校验针对JSON语法、88个实际文件集合、改稿主引用的行号与原文、重复来源及MD/JSON建议ID一致性；不运行应用构建、测试或外部写入。具体校验结果在收尾写入，不能把静态源码审查说成所有动态值和系统通知已在设备上验证。
 

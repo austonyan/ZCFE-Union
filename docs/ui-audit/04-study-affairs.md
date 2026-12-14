@@ -1,3 +1,11 @@
+---
+title: 04 学习事务模块 UI 文案与动效统一性审计
+date: 2026-12-10
+status: 已完成
+tags:
+  - 审计
+---
+
 # 04 学习事务模块 UI 文案与动效统一性审计
 
 ## 1. 审计范围
@@ -5,7 +13,7 @@
 只审计以下四个文件（清单外文件仅作全仓对照搜索，不计入本模块问题数）：
 
 | 文件 | 行数 |
-| --- | ---: |
+| --- | --- |
 | `app/src/main/java/com/union/campus/ui/screens/study/AffairsScreens.kt` | 707 |
 | `app/src/main/java/com/union/campus/ui/screens/study/EvaluationScreen.kt` | 611 |
 | `app/src/main/java/com/union/campus/ui/screens/study/CourseSelectScreen.kt` | 340 |

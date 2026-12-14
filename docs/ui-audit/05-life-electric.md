@@ -1,3 +1,11 @@
+---
+title: 05 生活与电费 — UI 文案与动效统一性审计
+date: 2026-12-10
+status: 已完成
+tags:
+  - 审计
+---
+
 # 05 生活与电费 — UI 文案与动效统一性审计
 
 ## 1. 审计范围与方法
@@ -5,7 +13,7 @@
 只审计以下 4 个文件（路径相对 `app/src/main/java/com/union/campus/`，下文缩写即指全路径）：
 
 | 缩写 | 文件 | 行数（wc -l） |
-|---|---|---:|
+| --- | --- | --- |
 | LS | `ui/screens/life/LifeScreen.kt` | 420 |
 | LSC | `ui/screens/life/LifeServiceCard.kt` | 139 |
 | ES | `ui/screens/life/ElectricScreens.kt` | 1228 |
@@ -20,7 +28,7 @@
 ## 2. 文案问题表
 
 | 编号 | 问题类型 | 证据（文件:行号 + 原文） | 对照依据 | 严重度 | 建议统一写法 |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | C01 | 数字与单位格式：`¥` 后空格有无、金额小数位分裂 | 洗浴钱包侧带空格且用服务端原始字符串：ES:185 `余额 ¥ ${w?.balance}`、ES:188 `可用 ¥ … · 押金 ¥ …`、ES:189 `赠送 ¥ $it`、ES:218 `¥ ${o.amount}`、ES:328 `¥ ${it.amount}`（共 6 个 `¥`）。电费侧不带空格且统一 `%.2f`：LS:303 `约 ¥${ElectricStats.formatMoney(todayCost)}`、ES:715 `单价 ¥${…}/度 · 剩余估值 ¥${…}`、ES:792/840/915/1127（×2）/1216（共 9 个 `¥`） | 同文件内两侧即不一致；格式化入口唯一：`domain/ElectricStats.kt:43` `String.format(Locale.CHINA, "%.2f", value)`。全仓 `¥` 仅出现在本模块文件（另见 `PrismRecordTable.kt:41` 注释示例 `¥ 0.5` 带空格），无外部主流可依，须模块内自统一 | 中 | 全模块统一为 `¥` 后不空格、金额走 `formatMoney` 两位小数；钱包原始金额若无法解析为数值则保留原样但去掉空格（小数位见 §5 存疑 1） |
 | C02 | 同一概念（单价）三种写法 | LS:304 `单价 ${b.price} 元/度`（原始字符串、无 `¥`、`元/度`）；ES:715 `单价 ¥${ElectricStats.formatMoney(price)}/度`；ES:792 `按 ¥${ElectricStats.formatMoney(price)}/度估算` | 同一 `balance.price` 经 `ElectricStats.unitPrice`（`ElectricStats.kt:12`）解析后在 ES 侧统一为 `¥x.xx/度`，LS 侧绕过解析直拼原文 | 中 | 只保留 ES 写法 `单价 ¥{formatMoney(price)}/度`，LS 改走同一助手函数 |
 | C03 | 度数：原始字符串与 `%.1f` 混用、小数位跳变 | 原始直拼：LS:299 `${b.kwh} 度`、LS:302 `${b.todayUse…} 度`、ES:711 `${b.kwh} 度`、ES:713 `今日 ${b.todayUse…} 度`、ES:1213 `${d.use} 度`、ES:1214 `剩余电量 ${d.balance} 度`。格式化：ES:840 `formatKwh(weekTotal)`、ES:1118/1125/1138 `formatKwh(…)`、EBC:75 默认 `ElectricStats.formatKwh` | `ElectricStats.kt:45` 定义 `formatKwh = "%.1f"`；同一电费页内卡片原始值（ES:711）与下方合计格式化值（ES:840）并存，用户会看到 `12.345 度` 与 `12.3 度` 两种精度 | 中 | 可解析的度数统一走 `formatKwh`（1 位小数）；解析失败回退 `—`；原始字符串仅作模型层存疑对照（`domain/Models.kt:345-347`） |
@@ -44,7 +52,7 @@
 ## 3. 动效问题表
 
 | 编号 | 问题类型 | 证据（文件:行号 + 原文） | 对照依据 | 严重度 | 建议统一写法 |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | A01 | 点击后即时反馈：结果触觉双响（违反唯一播放点） | LS:183 `haptics.success()` + LS:184 `messenger.success("已刷新")`；LS:187 `haptics.warning()` + LS:188 `messenger.warning("部分数据未更新")`；LS:191 `haptics.error()` + LS:192 `messenger.error("刷新失败：…")`，三分支全双响 | 基线明文禁止：`PrismMessenger.kt:62-67`「页面不要再自己调 `haptics.success()/warning()/error()`，否则同一次结果会响两遍」，`:120-126` 宿主为唯一播放点；同型刷新代码今天页照办并注释：`TodayScreen.kt:400-405`「触觉统一交给 PrismSnackbarHost：这里只发消息，不自己再响一次」 | 高 | 删 LS:183/187/191 三行，只发 messenger（宿主按 tone 播放一次）；`info` 分支 LS:181 本就不响触觉，保持 |
 | A02 | 加载/刷新反馈通道四页四样 | 生活页：下拉刷新 LS:201 + 顶栏按钮 LS:219 + 闪信结论 LS:181-193，内容保留无页内标注；电费页：仅顶栏按钮 ES:609（无下拉）、失败时闪信 ES:415 `messenger.error(message)` + 页内小字 ES:741-758 双通道；用量明细：页内横幅 ES:1100-1110 单通道且无任何手动刷新入口（脚手架 ES:1026 无 actions、仅区间芯片/错误重试可触发）；钱包 ES:162、消费记录 ES:279 同样无刷新入口（靠错误态重试 ES:176/304 与「加载更多」ES:338-344） | 基线契约：`PrismScreenState.kt:76-89 PrismRefreshContainer`「顶栏刷新与下拉刷新共用同一个 refreshing，只产生一种进度反馈」，课表/学籍/通知页在用（`TimetableScreen.kt:562`、`AcademicsScreen.kt:152`、`AffairsScreens.kt:106`）；刷新失败保留契约见 `ScreenScaffold.kt:131` 附近注释 | 中 | 以 `PrismRefreshContainer` 收口：电费/用量两页补下拉或顶栏刷新统一入口；保留旧内容时的失败只走一种通道（建议页内横幅带时间戳，与 C07 定稿一致），去掉电费页闪信+小字双通道 |
 | A03 | 页面/列表转场：仅电费首页有阶段淡入淡出，其余状态页硬切 | ES:665-671 `AnimatedContent` + `fadeIn(motion.tween(PrismMotion.Quick)) togetherWith fadeOut(motion.tween(PrismMotion.Fast))` 只包电费首页四态；同文件其余屏硬切：钱包 ES:171 `when { loading -> … error -> … }`、消费记录 ES:296-313、用量明细 ES:1060-1089；生活页卡片 LSC:73-79 `if (loading) skeleton else if…` 就地替换 | 基线同款规格即 `ui/common/ScreenScaffold.kt:188-194 StateContent`（Quick 淡入 + Fast 淡出，注释「切换时淡入淡出」），ES:665-670 与之逐字相同——说明项目既有规范是状态切换淡入淡出，模块内只有一页遵守 | 中 | 钱包/消费记录/用量明细的状态 `when` 与生活卡四态统一包同规格 `AnimatedContent`（Quick/Fast 经 `rememberPrismMotion`），或抽用 `StateContent`/`PrismScreenStateContent` |

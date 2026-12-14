@@ -1,3 +1,11 @@
+---
+title: 08 我的与设置 — UI 文案与动效统一性审计
+date: 2026-12-10
+status: 已完成
+tags:
+  - 审计
+---
+
 # 08 我的与设置 — UI 文案与动效统一性审计
 
 ## 1. 标题与审计范围
@@ -12,7 +20,7 @@
 ## 2. 文案问题表
 
 | 编号 | 位置（主 + 同类全部位置） | 原文 | 类型 | 对照依据（全仓主流） | 严重度 | 建议统一写法 |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | C01 | CredentialScreens.kt:117、121；CredentialScreens.kt:145、147；PrivacyScreen.kt:100、103；PrivacyScreen.kt:119、122 | 标题「退出全部账号？」确认钮「退出」；标题「退出${target.label}账号？」确认钮「退出」；标题「清除缓存」确认钮「清除缓存」；标题「清除全部数据」确认钮「清除全部」 | 破坏性确认：标题问号有无与确认钮全称不一致（4 个同模块对话框两两不同式） | 同仓破坏性/确认对话框主流是确认钮复述动作对象：ElectricScreens.kt:499-501「解绑房间」/「解绑」、ShowerScreens.kt:725「启动设备」/「启动设备」、:766「加入排队」/「加入排队」、EvaluationScreen.kt:164-166「提交前确认」/「确认提交」；带问号标题也有先例 BindElectricScreen.kt:447「绑定本人房间？」/ :449「确认绑定」、DiscardInputGuard.kt:26「放弃填写？」/ :28「放弃填写」 | 高 | 定一套：标题一律「动作+对象」式（是否带「？」全仓定一个），确认钮一律写全动作对象——「退出全部账号」「退出${label}账号」「清除缓存」「清除全部数据」；尤其单退与全退不能都只剩一个「退出」 |
 | C02 | CredentialScreens.kt:267（钮「重新绑定」/「绑定」对照 :228、241、254「重新登录」/「登录」）；CredentialScreens.kt:145 标题「退出电费账号？」、:142 体「保留完美校园的房间绑定」、:147 确认钮「退出」、:161「已退出${target.label}账号」、:163「退出${target.label}失败：…」 | 电费入口词是「绑定/重新绑定」，退出侧却走「退出电费账号」全套，动词配对错位（其余三平台是「登录/重新登录 ↔ 退出」自洽配对） | 术语/动词配对 | 实现 `unbindAccount()`（ElectricRepository.kt:67-74，清账号并置 NOT_BOUND）；电费域内另有 ElectricScreens.kt:499「解绑房间」/ :501「解绑」/ :512「解绑失败：…」/ :525「已解绑房间」——电费的「解除」动作全仓叫「解绑」，唯独凭证中心单平台退出叫「退出账号」 | 高 | 电费单平台退出改「解绑电费账号？」/「解绑」/「已解绑电费账号」/「解绑电费失败：…」，与「绑定/重新绑定」成对；对话框正文 :142 后半句「保留完美校园的房间绑定」保留以区分房间级解绑（ElectricScreens:499） |
 | C03 | AccountStatus.kt:70-79（徽标短文）、AccountHealth.kt:41-46（toast/摘要全文）、CredentialScreens.kt:447-469（结论行全文） | 同一状态三套字面量：Expired 徽标「登录已失效」（AccountStatus.kt:76）vs 全文「登录已失效，重新登录」（AccountHealth.kt:45、CredentialScreens.kt:461）；Unavailable 徽标「暂不可用」（AccountStatus.kt:77）vs 全文「网络或服务暂不可用，稍后重试」（AccountHealth.kt:46 兜底、CredentialScreens.kt:467）；Idle 徽标「已保存」（AccountStatus.kt:72、78）vs 结论行「未检查」（CredentialScreens.kt:455）；且 Unavailable 全文在 AccountHealth.kt:46 会透传非空 `detail`，CredentialScreens.kt:467 写死兜底句、丢 `detail` | 同一概念多处定义、长短不一、细节丢失 | 本文件自己的规范：AccountStatus.kt:38-41「标签是唯一主键…避免一处叫『教务』一处叫『教务系统』」、:94-100 体检提示由共享函数统一；平台标签确实全仓走 `AccountPlatform.label` 枚举（AccountStatus.kt:42-47），唯独状态文案在三处各写一份，已漂移 | 高 | 收口为一份状态映射函数（如 `accountStatusText(state, detail, style=Short\|Full)`）：徽标用短档、结论行/toast 用全档，结论行改调该函数（并透传 `detail`），删除 CredentialScreens.kt:455-467 的重复字面量 |
@@ -36,7 +44,7 @@
 ## 3. 动效问题表
 
 | 编号 | 位置 | 参数/原文 | 类型 | 对照依据（项目规范/主流） | 严重度 | 建议统一写法 |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | M01 | AboutScreen.kt:3-7 导入裸 `tween/LinearEasing/infiniteRepeatable`；:162-171 `tween(durationMillis = 3_200, easing = LinearEasing)` | 品牌边框扫光 3200ms 线性无限旋转自定参数，是模块内唯一的裸 `tween(durationMillis = …)` | 硬编码时长/未走令牌 | 模块内其余 22 行动画参数均走 `motion.tween(PrismMotion.*)`/`motion.spec(PrismMotion.springSmooth())`（RemindersScreen.kt:251-254、301-306，CredentialScreens.kt:231-422，AccountStatus.kt:224-235 等）；令牌表 PrismMotion.kt:40-46 最大档 Slow=500、Shimmer=1500，无 3200 档；宽限：:162 以 `motion.enabled` 守卫、减少动效时停转；`PrismMotion.tween(duration, easing)` 重载在 PrismMotion.kt:59-63 已备 | 中 | 在 PrismMotion 新增语义令牌（如 `BrandScan = 3_200`）并改走 `motion.tween(PrismMotion.BrandScan, LinearEasing)`，保留线性旋转手感 |
 | M02 | MeScreens.kt:249 标题直换「正在检查四个平台」+ :251 检查中点击置 null（行内无转圈，仅靠 AccountStatus.kt:243 徽标内 12dp 转圈）；CredentialScreens.kt:285-304 Crossfade 按钮↔20dp `PrismLoadingIndicator`；CredentialScreens.kt:456 结论行纯文本「检查中」 | 同一「检查全部账号」动作三处反馈形态不同：我的页文字直换、凭证中心按钮交叉淡入转圈、结论行纯文字 | 加载反馈不统一 | 同文件内的现成样板 CredentialScreens.kt:284 注释「按钮和转圈同一位置交叉淡入，避免…『闪一下』」；徽标侧 AccountStatus.kt:232-236 Crossfade+转圈已是该状态在模块内的正式形态 | 中 | 我的页检查行与凭证中心一致：行尾 Crossfade 到 `PrismLoadingIndicator`（或至少标题文字走 Crossfade 而非直换）；CredentialScreens.kt:456 结论行「检查中」加小转圈与徽标 :243 对齐 |
 | M03 | RemindersScreen.kt:191-208 `if (blockedTitle != null && blockedAction != null)` 直插 `PrismCard` | 通知阻断卡（无权限/渠道关闭时）出现与消失无动画、直插入列表首位推开下文 | 状态卡硬插入/硬消失 | 同文件数值胶囊 :249-263、:301-315 均用 `AnimatedVisibility`（fade Fast + expand springSmooth）；CredentialScreens.kt:306-322 结果区注释明示「四条结论不再突然插进卡片底部」而用 `AnimatedVisibility` | 中 | 阻断卡外包 `AnimatedVisibility`（fadeIn/fadeOut 用 `motion.tween(PrismMotion.Fast)` + expandVertically/shrinkVertically 用 `motion.spec(PrismMotion.springSmooth())`），与胶囊同一套参数 |

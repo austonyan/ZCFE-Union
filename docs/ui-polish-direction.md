@@ -1,3 +1,11 @@
+---
+title: UI 质感与动效改进方向（Union / 郑财校园）
+date: 2026-11-19
+status: 现行
+tags:
+  - 改版方案
+---
+
 # UI 质感与动效改进方向（Union / 郑财校园）
 
 Date: 2026-11-19
@@ -6,10 +14,10 @@ Date: 2026-11-19
 
 ---
 
-## 实施进度（2026-11-19）
+## 1. 实施进度（2026-11-19）
 
 | 批次 | 内容 | 状态 |
-|---|---|---|
+| --- | --- | --- |
 | P0-1 表面与文字 | Surface 层级重排（Card→`surfaceContainerLowest`、Page→`surfaceContainer`/`surfaceDim`）、`PrismEdge` 1px 描边接入卡片与分组列表、CardHeader/SectionHeader 取消双重 alpha、分隔线 0.14→0.10、chevron 18→16、IconBadge 圆角 16→12、空态图标 44→56、数字负字距 | 已完成 |
 | P0-2 动效编排 | `PrismSpec`（tab fade-through / 24dp push-pop / sheet 弹簧 / 按压两段）、5 个 tab 独立转场、`prismPressScale` 接入卡片与按钮、Sheet 入场弹簧 + 把手 32×4、数字位移 1/2→1/3、shimmer 1500ms | 已完成 |
 | P1 组件层 | Dock 实心药丸→`primary` 12%/18% tonal、选中图标 1.12 + 按压 0.94、暗色阴影 24→16、分段控件同步 tonal、生活页与今天页改中性卡面 + 强调色 | 已完成 |
@@ -23,7 +31,7 @@ Date: 2026-11-19
 - **大屏 ListDetail**：App 仍锁定竖屏（`screenOrientation="portrait"`），在放开旋转前做双栏没有意义。
 - **PullToRefresh**：默认指示器已经是 `colorScheme.primary` 的品牌色，没有额外换皮。
 
-### 已知问题（需要产品决策，未擅自改）
+### 1.1 已知问题（需要产品决策，未擅自改）
 
 浅色预设的 `primary = #007AFF` 对白底只有 **4.0:1**，作为 15sp 按钮文字不满足 AA（4.5:1），作为图标/填充则没问题。
 要修只有两条路：把浅色 primary 压到 tone 40 附近（约 `#0061A4`，会明显偏离 iOS 蓝），或规定 `primary` 只用于图标/填充、文字一律走 `onSurface`。
@@ -37,7 +45,7 @@ Date: 2026-11-19
 
 ---
 
-## 0. 一句话说清问题
+## 2. 一句话说清问题
 
 现在的界面**结构是对的，材质是平的**：
 
@@ -47,14 +55,14 @@ Date: 2026-11-19
 
 ---
 
-# 一、质感：6 个失效点
+## 3. 质感：6 个失效点
 
-## 1.1 表面层级（P0，收益最大）
+### 3.1 表面层级（P0，收益最大）
 
 **现状**（`ui/prism/PrismSurface.kt:18-23`）：
 
 | Level | 浅色 | 深色 |
-|---|---|---|
+| --- | --- | --- |
 | Page | `surfaceContainer` #EFEDF0 | `surface` |
 | Card | `surfaceBright` #FCF8F9 | `surfaceContainer` |
 | Block | `surfaceContainer` #EFEDF0 | `surfaceContainerHigh` |
@@ -99,7 +107,7 @@ fun Modifier.prismEdge(shape: Shape, dark: Boolean) = drawWithContent {
 
 > 阴影预算：**全 App 只允许 3 处**有阴影 —— 底部 Dock、SnapSheet、Today 的 Hero 卡。其余一律 tonal + hairline。现在只有 Dock 有（双层 24dp/3dp），方向是对的，别扩散。
 
-## 1.2 文字层级：先取消双重衰减（P0）
+### 3.2 文字层级：先取消双重衰减（P0）
 
 **现状**：
 - `PrismComponents.kt:121` 卡片头：`onSurfaceVariant.withAlpha(0.72)`
@@ -132,7 +140,7 @@ fun PrismTextRole.color(): Color = when (this) {
 映射规则（照做即可）：
 
 | 位置 | 现在 | 改成 |
-|---|---|---|
+| --- | --- | --- |
 | 卡片头 17sp w600 | variant@0.72（4.2:1） | **onSurface**（17:1） |
 | 分组头 17sp w600 | variant@0.72 | **onSurface**，字重降 500 |
 | 列表副标题 15sp | variant | variant（保持） |
@@ -141,7 +149,7 @@ fun PrismTextRole.color(): Color = when (this) {
 
 一句话原则：**颜色 role 和 alpha 只能用一层。**
 
-## 1.3 色彩：饱和容器当整卡背景（P0）
+### 3.3 色彩：饱和容器当整卡背景（P0）
 
 **现状**：
 - `Theme.kt:39` `dynamicColor = true` 默认开启 → Android 12+ 上 `PresetPalettes` 全是死代码，换台设备就是另一套配色，品牌为零；壁纸太花时 surface 会发灰发绿。
@@ -167,7 +175,7 @@ PrismMetricCard(
 4. `PrismStatus`（`PrismStatus.kt:11-33`）改成 HCT 派生（tone 40 / 90 / 10），不要手写 6 组 hex：现在 `SuccessLight #2E7D4F` 与 `primary` 毫无色相关系，叠在一起显脏。
 5. 课程 12 色（`PrismCourseColors.kt`）限色相到 teal→blue→violet，明度固定 tone 90/30 —— 现在的"彩虹课表"是质感最大杀手之一。
 
-## 1.4 形状：圆角只有一档"大"（P1）
+### 3.4 形状：圆角只有一档"大"（P1）
 
 现状：卡 16 / 组 24 / 按钮胶囊 / Sheet 38 / Dialog 34（连续圆角做得好），但：
 - `PrismMetricCard` 的图标底 40dp 用 `PrismCorner.Md`（16）→ **内圆角 = 外圆角**，违反同心圆角规则（inner = outer − padding，或至少小 4dp），视觉上"卡住"。
@@ -176,7 +184,7 @@ PrismMetricCard(
 **改法**：固定四档嵌套律 —— `24 (组) > 16 (卡) > 12 (内块) > 8 (图标底/chip) > pill`。
 卡内 padding 16 时内块 ≤ 8；padding 20 时内块 ≤ 12。现在 icon badge 40dp 改 `PrismCorner.Sm`(8) 或 10。
 
-## 1.5 字体：CJK 与 Roboto Flex 打架（P1）
+### 3.5 字体：CJK 与 Roboto Flex 打架（P1）
 
 `theme/Type.kt` 的 `FlexFamily` 只装了 `roboto_flex`。**Roboto Flex 没有中文字形**，中文全部落到 OEM 系统字体（MIUI 是 MiSans，ColorOS 是 OPlusSans，模拟器是 Noto Sans CJK）。
 
@@ -191,10 +199,10 @@ PrismMetricCard(
 
 另外：`Display` / `Metric` 补 `letterSpacing = (-0.5).sp / (-0.3).sp`，大数字立刻"紧"起来。
 
-## 1.6 细节质感清单（P1，逐条都是 1 行改动）
+### 3.6 细节质感清单（P1，逐条都是 1 行改动）
 
 | # | 位置 | 现在 | 改成 | 为什么 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | 1 | `PrismComponents.kt` 卡片头图标 | `primary` 20dp | `onSurfaceVariant` 20dp | 满屏蓝图标在抢注意力 |
 | 2 | `PrismRow` chevron | variant@0.55，18dp | variant@0.38，16dp | 箭头太显眼 |
 | 3 | `GroupDivider` | onSurface@0.14 | onSurface@0.10 | 深色下 14% 发白 |
@@ -210,12 +218,12 @@ PrismMetricCard(
 
 ---
 
-# 二、动效：从"有 token"到"有编排"
+## 4. 动效：从"有 token"到"有编排"
 
-## 2.1 现状盘点
+### 4.1 现状盘点
 
 | 能力 | 现状 |
-|---|---|
+| --- | --- |
 | Motion token | 有 `PrismMotion.kt:17-23`（90/140/180/220/300/500/1200 + 3 条 easing + 2 条弹簧） |
 | 按压缩放 | 没有，只有 ink/tint 变色，无形变 |
 | Tab 转场 | 走全局 `NavHost` 横向 push（`UnionApp.kt:137-140`），切 tab 也横滑 |
@@ -231,7 +239,7 @@ PrismMetricCard(
 
 **最刺眼的一条**：底部 tab 切换走的是全局 push 转场。从"生活"切回"今天"，页面还是从左往右滑入 —— 方向语义是反的，用户会觉得"卡了一下又弹回来"。这是现在"动效廉价"最直接的来源。
 
-## 2.2 建一层编排（P0）
+### 4.2 建一层编排（P0）
 
 不要在每个页面写 `tween(220)`，收成 4 组语义：
 
@@ -257,7 +265,7 @@ object PrismSpec {
 }
 ```
 
-## 2.3 九条具体动作（按性价比排序）
+### 4.3 九条具体动作（按性价比排序）
 
 **① Tab 切换改成 fade-through（P0，1 小时）**
 给 `Screen.Tabs` 的 `composable()` 单独传转场，别用全局横向：
@@ -269,6 +277,7 @@ composable(
     exitTransition = { PrismSpec.tabExit },
 ) { ... }
 ```
+
 效果：切 tab 是"内容淡入 + 98%→100% 的轻微推进"，页面不横移，dock 胶囊照旧弹性滑动。这一条改完，整个 App 立刻"安静"下来。
 
 **② 按压缩放（P0，半天）**
@@ -279,6 +288,7 @@ composable(
 fun Modifier.prismPressScale(interactionSource: InteractionSource, target: Float = 0.985f) =
     composed { /* graphicsLayer { scaleX = s; scaleY = s }，读 PressInteraction */ }
 ```
+
 - 卡片 0.985、按钮 0.96、dock tab 0.94
 - 按下 90ms（stiffness 900），抬起 220ms（stiffness 500）—— **抬起比按下慢**，这是"有重量"的关键
 - 和现有 ink/tint 叠加，不替换
@@ -306,9 +316,10 @@ fun Modifier.prismPressScale(interactionSource: InteractionSource, target: Float
 ```kotlin
 val LocalPrismMotionEnabled = staticCompositionLocalOf { true }
 ```
+
 在 `UnionTheme` 里读一次 `Settings.Global` 并 `remember`，全树共享。解决两件事：Dock 里 5 次重复读系统设置；页面里散落的 `prismAnimationsEnabled()` 调用。
 
-## 2.4 动效预算（写进代码规范）
+### 4.4 动效预算（写进代码规范）
 
 - 常用转场 **≤300ms**；超过 300ms 只在"页面级共享元素"用。
 - 单次位移 **≤24dp**（方向性 push 除外）。
@@ -319,9 +330,10 @@ val LocalPrismMotionEnabled = staticCompositionLocalOf { true }
 
 ---
 
-# 三、组件级 checklist
+## 5. 组件级 checklist
 
-## Dock（`PrismDock.kt`）
+### 5.1 Dock（`PrismDock.kt`）
+
 - [ ] 选中指示器从**整格实心 `primary` 药丸**改成**图标底 tonal 药丸**（56×32，`primaryContainer`），或"图标染 primary + 标签 w600"。
       理由：一屏 5 个 tab，实心 primary 占 20% 宽度、每屏可见，是最"廉价"的一块颜色；tonal 更贵。
 - [ ] 指示器位移保留 `springSnappy(560)`（这条做得好），可加 0.98→1 宽度呼吸。
@@ -329,35 +341,39 @@ val LocalPrismMotionEnabled = staticCompositionLocalOf { true }
 - [ ] 未选中 outlined / 选中 filled —— 现在已是，保持。
 - [ ] 顶部柔光阴影保留，**dark 下 24dp → 16dp**（深色阴影看不见，只会糊边）。
 
-## 卡片 / 指标卡
+### 5.2 卡片 / 指标卡
+
 - [ ] 加 `prismEdge()`。
 - [ ] 图标底 40dp → 圆角 8/10（现在 16，与外框同半径）。
 - [ ] 数值 34 → 36，`letterSpacing -0.5.sp`；单位 15sp w500。
 - [ ] `compact` 双列卡 padding 14 → 16，保证两卡等高（`IntrinsicSize.Min`）。
 - [ ] 整卡上色只留给告警态。
 
-## 空态 / 错误 / 加载
+### 5.3 空态 / 错误 / 加载
+
 - [ ] 空态：64dp 图形 + 主文案 17/600 + 副文案 15/variant + 一个 `PrismButton`。
 - [ ] 错误：区分"网络 / 未绑定 / 服务时间外"，每种给一个**下一步动作**（现在统一"重试"）。
 - [ ] 骨架按页面形状排（Hero + 双列 + 行），不要统一 4 行。
 
-## Sheet
+### 5.4 Sheet
+
 - [ ] 入场弹簧（见 2.3④）。
 - [ ] 把手 28×4 → 32×4，`Grip` 0.6 → 0.45（现在偏重）。
 - [ ] 遮罩 0.20/0.48 → 0.24/0.52，可选配 2% 页面 `scale` 下沉。
 - [ ] 内容区顶部加 8dp 渐隐（避免内容直接贴把手）。
 
-## 按钮
+### 5.5 按钮
+
 - [ ] 主按钮加 1px 顶部高光（dark）或 8% 底部阴影（light），提升"可按"感。
 - [ ] 按压 0.96 + 90/220ms。
 - [ ] 加载态：文字 → 环，**宽度保持**（不要跳）。
 
 ---
 
-# 四、落地顺序
+## 6. 落地顺序
 
 | 阶段 | 内容 | 工作量 | 观感提升 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | **P0-1 表面与文字** | `PrismSurface` 重排 + `prismEdge()` + 三档文字角色 + 关掉默认动态取色 | 1–1.5 天 | 立刻"干净、有边界" |
 | **P0-2 动效编排** | `PrismSpec` + tab fade-through + 按压缩放 + `animateItem` + 减弱动效下沉 | 1.5–2 天 | 立刻"安静、跟手" |
 | **P1 组件层** | Dock tonal 药丸、指标卡数字、空态、骨架、Sheet 弹簧 | 2 天 | 明显更"贵" |
@@ -370,7 +386,7 @@ val LocalPrismMotionEnabled = staticCompositionLocalOf { true }
 
 ---
 
-# 五、克制清单（明确"不做"）
+## 7. 克制清单（明确"不做"）
 
 - ❌ 不要给每张卡加阴影 —— 只会脏，不会贵。
 - ❌ 不要上全局 blur / 毛玻璃 —— 中端机掉帧，且和 prism 的"连续圆角 + tonal"语言不搭。
@@ -381,7 +397,7 @@ val LocalPrismMotionEnabled = staticCompositionLocalOf { true }
 
 ---
 
-## 附：如果只能改三处
+### 7.1 附：如果只能改三处
 
 1. **`PrismSurface` 换成 `surfaceContainerLowest` 白卡 + 1px edge** —— 质感的一半。
 2. **文字去掉双重 alpha（卡片头/分组头回到 `onSurface`）** —— 另一半。

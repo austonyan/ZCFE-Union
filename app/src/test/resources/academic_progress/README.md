@@ -1,3 +1,11 @@
+---
+title: 学业进展 fixture 来源
+date: 2026-12-12
+status: 现行
+tags:
+  - 测试
+---
+
 # 学业进展 fixture 来源
 
 - `xqjs_documented_anonymous.json`：只摘录接口文档 `apidetail.md` 中完整的必修行，专业替换为示例值，不补造文档省略号行。

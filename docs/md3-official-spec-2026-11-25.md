@@ -1,15 +1,23 @@
+---
+title: Material 3 官方规范复核与修复（2026-11-25）
+date: 2026-11-25
+status: 已完成
+tags:
+  - 审计
+---
+
 # Material 3 官方规范复核与修复（2026-11-25）
 
 - 目标：沿用 `material-3` skill 的官方规范文档，对整应用做一次独立复核，修复与官方 M3 冲突的真实偏差。
 - 范围决定（用户确认）：**保留 Prism 品牌**（复刻 FlClash 的设计层），只改与官方规范冲突的令牌角色、语义与无障碍问题；不做全量替换，不改业务逻辑、签名与版本号。
 - 官方依据：`material-3` skill 的 `color-system`、`typography-and-shape`、`component-catalog`、`navigation-patterns`、`layout-and-responsive`、`theming-and-dynamic-color` 六份 reference。
 
-## 审计结论
+## 1. 审计结论
 
 三路只读审计（主题令牌 / 组件无障碍 / 布局导航动效）均未发现 P0。发现并本轮修复的偏差如下。
 
 | 类别 | 文件:位置 | 偏差 | 修复 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 形状 | `ui/prism/PrismTokens.kt` `PrismMaterialShapes` | `extraSmall=8 / small=20 / medium=16 / large=24 / extraLarge=28` 非单调，Chip 比 Card 更圆 | 原生 M3 组件改为官方单调映射 `4 / 8 / 12 / 16 / 28`；Prism 自绘品牌圆角不变 |
 | 字体 | `ui/prism/PrismComponents.kt` `PrismAlertDialog` | 标题 17/22、正文 15/20；官方对话框为 Headline Small 24/32 + Body Medium 14/20 | 新增 `dialogHeadlineStyle()` / `dialogBodyStyle()`，仅对话框使用 |
 | 语义 | `ui/prism/PrismComponents.kt` `PrismAlertDialog` | 原生 `Dialog` 未暴露 `dialog()` / `paneTitle` / `dismiss`，TalkBack 不播报对话框上下文 | 在 Surface 上补三件套语义 |
@@ -28,14 +36,14 @@
 | 语义 | `ui/prism/PrismPageHeader.kt` | 页标题无 heading 语义 | 标题加 `semantics { heading() }` |
 | Insets | `ui/prism/PrismDock.kt` | 底栏 Scaffold 默认已加导航栏内边距，又显式 `navigationBarsPadding()` | 移除重复修饰符 |
 
-## 有意保留（Prism 品牌 / 产品决定）
+## 2. 有意保留（Prism 品牌 / 产品决定）
 
 - Prism 品牌圆角（卡 20 / 主卡 28 / 对话框 34 / sheet 38）与连续圆角平滑度。
 - 五个固定 Tab；Tab 页 `PrismPageHeader`，不引入折叠顶栏；详情页透明小顶栏。
 - 竖屏锁定、`fontScale` 0.8–1.4 钳制、teal 预设默认与动态取色设置项。
 - 对话框确认按钮的品牌强调级别；危险动作 `errorContainer/onErrorContainer`。
 
-## 本轮未做（需专门验收或属产品决策）
+## 3. 未做项（需专门验收或属产品决策）
 
 1. Expanded ≥840dp 侧边 sheet（当前竖屏锁定，触达设备有限）。
 2. medium+ 列表详情双栏 / supporting pane（涉及约 40 个详情页与导航状态交接）。
@@ -46,7 +54,7 @@
 7. 页面/卡片/内嵌三档表面色的单调重排（品牌灰页白卡是有意设计）。
 8. 国际化、真实 TalkBack 人工全路径验收、设备端截图回归。
 
-## 验证
+## 4. 验证
 
 - `:app:compileDebugKotlin` 通过（仅既有弃用警告）。
 - `:app:testDebugUnitTest` **104 项通过，0 失败、0 错误、0 跳过**。

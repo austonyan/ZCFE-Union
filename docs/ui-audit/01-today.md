@@ -1,3 +1,11 @@
+---
+title: UI 审计 01 · 今日页 — 文案与动效统一性
+date: 2026-12-10
+status: 已完成
+tags:
+  - 审计
+---
+
 # UI 审计 01 · 今日页 — 文案与动效统一性
 
 ## 1. 审计范围
@@ -18,7 +26,7 @@
 ## 2. 文案问题表
 
 | 编号 | 位置（文件:行号） | 原文 | 类型 | 对照依据（全仓主流写法） | 严重度 | 建议统一写法 |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | T01 | TodayScreen.kt:405；610–611；741；1488；1514；1546 | `刷新失败：…` / `课表更新失败`+`请检查网络后重试` / `更新失败` / `待办未加载：…` / `部分来源未更新：…` / `通知读取失败` | 同一「更新失败」事件同页 6 套表述与 3 种拼接（全角冒号 / 横幅标题+正文 / `·` 拼接） | Snackbar 三件套本身与 `ui/screens/life/LifeScreen.kt:184,188,192` 逐字一致（`已刷新`/`部分数据未更新`/`刷新失败：请稍后重试`）属基线；页面内主流横幅为 `ui/common/ScreenScaffold.kt:122`「刷新失败，显示上次内容」、`ui/screens/life/ElectricScreens.kt:753`「本次刷新失败，仍显示 … 的数据」 | 高 | 页内统一模板：`&lt;对象&gt;更新失败 · &lt;原因&gt; · &lt;HH:mm 更新&gt;`（对象：课表 / 电费 / 洗浴 / 待办 / 学习通通知）；Snackbar 保留现有三件套，勿再混入「未加载 / 读取失败」近义词 |
 | T02 | TodayScreen.kt:742；1548；1554 | `最近成功 ${TimeText.time(updatedAt)}` / `显示上次同步 …` / `同步于 …` | 同一「上次成功时间」三种说法，且绕过统一助手 | `ui/common/UiState.kt:80` `formatUpdatedAt` = `${TimeText.time(ms)} 更新`；`PrismScreenState.kt:33` `updatedLabel` 即用此式；`ui/screens/homework/HomeworkScreen.kt` 页尾亦为「HH:mm 更新」式 | 中 | 三处全改走 `formatUpdatedAt(...)`：失败脚注 `更新失败 · 14:30 更新`、学习通失败 `通知读取失败 · 14:30 更新`、成功副标题以 `14:30 更新` 开头或用 `·` 衔接 |
 | T03 | TodayScreen.kt:600–603；739；1316–1317；1543（触发条件 263–265） | `未绑定教务` / `绑定后显示…` / `去绑定`；`电费未绑定`；`洗浴未绑定`；`未绑定 · 点此绑定并查看通知` | 未绑定对象称谓（教务/账号/房间）与动词（绑定/登录）混用；洗浴在「未选区域」时被断言为「未绑定」 | 登录动词主流为「去登录」：`ui/common/GoLoginButton.kt:18` 默认文案 `去登录`，`ui/screens/study/AffairsScreens.kt:279,444` 同；未绑定说明式主流 `ui/screens/study/TimetableScreen.kt:723`「登录教务后查看课表」；生活页区分对象：`LifeScreen.kt:267–269`「未绑定房间 / 绑定本人宿舍后查看余额与用量」、`:339–341`「未连接账号或未选区域 / 登录洗浴账号并选择区域后…」。本页洗浴 `Unbound` 实际由 `orgArea.isBlank()`（263–265 行）触发，并不能证明账号未绑定 | 高 | 教务横幅改 `未绑定教务` 可保留对象，但正文与按钮对齐主流：`登录教务后查看今日课程…` + `去登录`；电费脚注改 `未绑定房间`；洗浴脚注改 `未选区域`（账号状态未知时写「未连接账号或未选区域」，与 LifeScreen:339 对齐）；学习通入口 `未绑定 · 点此绑定并查看通知` 改 `未绑定学习通 · 登录后查看通知` |
@@ -39,7 +47,7 @@
 ## 3. 动效问题表
 
 | 编号 | 位置（文件:行号） | 原文（动画参数原文） | 类型 | 对照依据（全仓基线） | 严重度 | 建议统一写法 |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | M01 | TodayScreen.kt:597–617；618–622；643–652（缺失）对照 569–573、586–590、635–639、659–663、687–691、707–711 | 已有 6 项均为 `fadeInSpec = motion.tween(PrismMotion.Quick), placementSpec = motion.springSmooth(), fadeOutSpec = motion.tween(PrismMotion.Fast)`；未绑定横幅（599–605）、失败横幅（609–615）、骨架（621）、过期周横幅（645–651）四项无任何 `animateItem` | 列表项出现动画覆盖不全：同层级横幅/骨架啪地插入与消失，邻居却淡入淡出 | `HomeworkScreen.kt:669,704,719,732,744,790,852` 逐项 `animateItem`；令牌出处 `PrismMotion.kt:41–42,65–66`、`PrismMotionConfig:161–171`（Quick=180ms、Fast=140ms、关闭动效 snap） | 中 | 抽页面级 `val lazyItemModifier = Modifier.animateItem(fadeInSpec=motion.tween(PrismMotion.Quick), placementSpec=motion.springSmooth(), fadeOutSpec=motion.tween(PrismMotion.Fast))`，全部 Lazy item（含横幅、骨架）统一挂载 |
 | M02 | TodayScreen.kt:1412；1440–1453；1465–1466 | `var expanded by remember` 切换后行列直接增减；全文 `AnimatedVisibility`/`animateContentSize` 搜索 0 处 | 待办「查看全部 / 收起」展开无高度动画，卡片瞬间跳高 | `HomeworkScreen.kt:753,758,807,813` 展开详情用 `.animateContentSize(motion.tween(PrismMotion.Quick))`；`GradesScreen.kt:592` 同类分段收放走 `animateContentSize` | 中 | 待办卡内容容器加 `.animateContentSize(motion.tween(PrismMotion.Quick))`（经 `rememberPrismMotion()` 取令牌，关闭动效自动 snap），或新增行用 `AnimatedVisibility(fadeIn+expandVertically(Quick))` 配合 M01 的 `animateItem` |
 | M03 | TodayScreen.kt:828；866；906；950–965（进度轨），489–496 秒级时钟 | 三态分支 `if (current)…else if (next)…else…` 直接替换；`HeroProgress` 以 `fillMaxWidth(progress)` 每秒直写宽度（`delay(1_000L)`，494 行），无动画规格、无 `motion.enabled` 判断 | Hero 状态切换（分钟级事件）无过渡；秒级进度在减少动效模式下仍每秒跳变 | 状态切换基线：`ScreenScaffold.kt:188–197`、`HomeworkScreen.kt:211–219` 用 `AnimatedContent + fadeIn(Quick) togetherWith fadeOut(Fast)`；减少动效基线：`PrismSkeleton.kt:76,86–87` 关闭时静态、`PrismPress.kt:156` 关闭时不缩放。注意：每秒倒计时数字不加动画、只保 `tnum` 为既定克制线（本页 988、1005 行已做），不建议给秒级数字加补间 | 低 | 仅状态分支与倒计时文案（分钟粒度变化时）走 `AnimatedContent`（Quick/Fast，经 `rememberPrismMotion()`）；秒级进度轨保持不动画但在 `!motion.enabled` 时按分钟取整或冻结，避免减动效下每秒跳宽 |

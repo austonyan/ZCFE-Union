@@ -1,3 +1,11 @@
+---
+title: 09 引导登录与锁屏 — UI 文案与动效统一性审计
+date: 2026-12-10
+status: 已完成
+tags:
+  - 审计
+---
+
 # 09 引导登录与锁屏 — UI 文案与动效统一性审计
 
 ## 1. 标题与审计范围
@@ -5,7 +13,7 @@
 审计对象（仅以下 7 个文件计入本模块问题数，共 2484 行）：
 
 | 文件 | 行数 |
-|---|---|
+| --- | --- |
 | `app/src/main/java/com/union/campus/ui/screens/onboarding/WelcomeScreen.kt` | 165 |
 | `app/src/main/java/com/union/campus/ui/screens/onboarding/OnboardingIntro.kt` | 79 |
 | `app/src/main/java/com/union/campus/ui/screens/onboarding/LoginAcademicScreen.kt` | 433 |
@@ -21,7 +29,7 @@
 ## 2. 文案问题表
 
 | 编号 | 位置（文件:行号） | 原文 | 类型 | 对照依据 | 严重度 | 建议统一写法 |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | W1 | `LoginAcademicScreen.kt:171,181,193` 裸文案 vs `:196` 前缀；`LoginShowerScreen.kt:139,176` vs `:141,179`；`BindElectricScreen.kt:367` vs `:369`（另前缀共 8 处：Academic:134、Shower:141,179、Bind:327,369,586,786） | 裸：`e.userMessage`；前缀：`"登录失败：${e.userFacingMessage()}"`、`"绑定失败：…"`、`"验证码发送失败：…"`、`"图形验证码加载失败：…"`、`"选择房间失败：…"`、`"已绑定房间查询失败：$boundFailed"`、`"加载失败：${state.message}"` | 错误提示双格式：同一函数内 AppError 分支裸句、通用异常分支加「动作失败：」前缀；且通用后缀恒为 `网络连接失败，请检查网络并重试` 或 `操作失败，请稍后重试`（`core/AppError.kt:6,37,55-58`），会拼出「登录失败：操作失败，请稍后重试」的失败叠词 | 同函数两分支对照（上行）；全仓前缀写法如 `study/AcademicsScreen.kt:140`「刷新失败：…」存在，但模块内同函数两分支不一致是模块内问题 | 中 | 二选一并全模块统一：AppError 保持裸句、通用异常改为动作句整句（如「登录失败，请稍后重试」），不再拼接 `userFacingMessage()` 的成句 |
 | W2 | `BindElectricScreen.kt:559-572`（学号字段无 `isError/errorText`）对比 `LoginAcademicScreen.kt:264-265`、`LoginShowerScreen.kt:228-229` 字段级错误；`BindElectricScreen.kt:336-340` 选择类校验进顶部错误条；`:586` 已绑定查询失败走 footnoteStyle 行 + `:592`「重试」；`:786` 级别失败走行副标题「加载失败：…」 | `"请输入学号"`（:315,:340）、`"请选择园区/楼栋/楼层/房间"`（:336-339）均只写入 `error` 错误条（:692）；查询失败为 `"已绑定房间查询失败：$boundFailed"`（:586） | 错误通道四分：字段级缺失、错误条、脚注行、行副标题四种载体并存于一页 | `PrismTextField.kt:32-33` 本就支持 `errorText/isError`，另两登录页已用（Academic:264-265、Shower:228-229） | 中 | 学号与四级选择校验挂字段/行级错误（复用字段 `errorText`）；请求级失败统一走 `OnboardingError` 错误条，footnote 行不再承载错误 |
 | W3 | `LoginAcademicScreen.kt:134` 与 `:333` | `:134` `error = "图形验证码加载失败：${e.userFacingMessage()}"`（进错误条）；`:333` `"图形验证码加载失败，可刷新"`（验证码占位区同屏可见） | 同一失败双通道重复播报：刷新验证码失败时错误条与占位文字同文案出现两次 | 本文件内两处同屏（:134、:333）；占位区已承担说明（:332-336），错误条再报一次属重复 | 中 | 只保留占位区「图形验证码加载失败，可刷新」+刷新按钮，或只保留错误条，二者择一 |
@@ -43,7 +51,7 @@
 ## 3. 动效问题表
 
 | 编号 | 位置（文件:行号） | 原文（参数/实现） | 类型 | 对照依据 | 严重度 | 建议统一写法 |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | M1 | `BindElectricScreen.kt:514-517` vs `:423-425`、`:488-491` | 选中项点击：`selectNode(level, node.id); pickLevel = null`；关闭路径本为 `closePicker() { pickerVisible = false }`，退场结束由 `onHidden = { pickLevel = null }` 清理 | 选择器选中后直接把 `pickLevel` 置空，`pickLevel?.let` 整块（含 PrismSnapSheet）离开组合、跳过退场下滑动画，与本文件注释宣称的「关掉只是走共享退场动画，退场播完才清 pickLevel」(:162-163) 自相矛盾；`pickerVisible` 亦残留 true | `PrismSnapSheet.kt:129-152` 仅当 `visible` 转 false 且仍 mounted 时播放退场并回调 `onHidden` | 高 | 选中后走同一关闭路径：`pickerVisible = false`，由 `onHidden` 清 `pickLevel = null` |
 | M2 | `BindElectricScreen.kt:493-520`（面板内容）、`:481-486`（`val onRetry`）、`:728-755`（`BindSheetHint`/`BindSheetFailure` 定义） | 面板内只有标题 + `LazyColumn` 选项列表；Grep 确认 `BindSheetHint`、`BindSheetFailure` 仅有定义、无调用；`onRetry` 计算后未使用 | 抽屉内无加载/空/失败分支：当前靠行级状态前置拦截（仅 Ready 可开面板，:804-808），抽屉里「加载中/真空/失败」三态占位与整宽重试按钮从未接入，其中途状态变化时面板只剩空白列表 | `BindSheetHint` 注释 :728「抽屉里的状态说明」与 `BindSheetFailure` 注释 :741「并给一个完整宽度的重试动作」均指向未接线的设计；行级重试对照 `PrismScreenState.kt:54` `retryText = "重试"` | 中 | 面板按 `state` 分支渲染：Loading→`BindSheetHint`、Empty→提示、Failed→`BindSheetFailure(retry)`，删除未用代码或正式接入 |
 | M3 | `LoginShowerScreen.kt:236-300`；`LoginAcademicScreen.kt:310-390`；`BindElectricScreen.kt:573-633` | 密码↔短信字段 `if (!useSms) {...} else {...}` 硬替换；验证码整块 `if (needCaptcha)` 硬出现；已绑定区 loading/失败/卡片三态 `if/else if/else` 硬替换 | 状态区高度突变无动效：模式切换时标题有 `PrismAnimatedText` 上滑淡入（Shower:212，注释 :211 称与输入框「同一次变化」）但输入框本体瞬换、布局跳高；验证码出现把登录按钮瞬间下推；已绑定卡出现/失败行切换同理 | 全仓同类高度变化走 `animateContentSize(motion.tween(PrismMotion.Quick))`（`me/CredentialScreens.kt:231,244,257,270`）与 `AnimatedVisibility`（:307-311）；模块内 Grep `AnimatedVisibility/animateContentSize` 应用为 0 处（仅注释 `OnboardingIntro.kt:55`） | 中 | 给三处状态区加 `animateContentSize` 或 `AnimatedVisibility`（走 `rememberPrismMotion().tween(PrismMotion.Quick)`），与凭证中心卡片同规格 |

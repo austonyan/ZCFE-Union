@@ -1,3 +1,11 @@
+---
+title: Union UI 文案审查与改写总报告（2026-11-30 起）
+date: 2026-11-30
+status: 已完成
+tags:
+  - 审计
+---
+
 # Union UI 文案审查与改写总报告（2026-11-30 起）
 
 - **审查起始日**：2026-11-30；**执行完成日**：2026-12-01。
@@ -342,7 +350,7 @@ git status --porcelain # 见 8.1；docs/ui-copy-audit/ 为未跟踪目录
 - `C:\Users\austo\AppData\Local\Temp\opencode\deadline-badge-evidence.txt`：截止徽标 7 个时间边界的真实输入/输出。
 - Lint 报告：`app/build/reports/lint-results-debug.html` / `.xml`；测试报告：`app/build/test-results/testDebugUnitTest/*.xml`。
 
-### 8.4 限制与未做
+### 8.4 限制与未做项
 
 - **未做设备/模拟器走查**：本轮没有可用设备，未执行 `connectedDebugAndroidTest`，也未人工点按验证。AndroidTest 只做到编译通过。
 - **未做全量逐条人工验收**：399 条是建议登记数；需产品确认的 73 条候选（问题有重叠）未实施，其余事实确定项也非逐条完成。第 8.2 节说明保留原因，不以片段命中充当完成数。

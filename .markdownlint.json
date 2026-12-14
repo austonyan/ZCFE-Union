@@ -1,0 +1,36 @@
+{
+  "default": false,
+  "MD001": true,
+  "MD003": {
+    "style": "atx"
+  },
+  "MD009": {
+    "code_blocks": false
+  },
+  "MD010": {
+    "code_blocks": false
+  },
+  "MD012": {
+    "maximum": 1
+  },
+  "MD018": true,
+  "MD019": true,
+  "MD022": {
+    "lines_above": 1,
+    "lines_below": 1
+  },
+  "MD023": true,
+  "MD025": {
+    "front_matter_title": "^__never_match__$"
+  },
+  "MD031": {
+    "list_items": true
+  },
+  "MD040": true,
+  "MD042": true,
+  "MD047": true,
+  "MD048": {
+    "style": "backtick"
+  },
+  "MD051": true
+}

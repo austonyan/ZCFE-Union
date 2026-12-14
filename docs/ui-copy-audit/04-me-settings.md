@@ -1,3 +1,11 @@
+---
+title: 我的与设置文案审查
+date: 2026-12-01
+status: 已完成
+tags:
+  - 审计
+---
+
 # 我的与设置文案审查
 
 - 基线：`ec7e5524f37417b45252ae4677941680d7f2a89f`。
@@ -6,7 +14,7 @@
 - 五个 Tab 仍为今天／课表／教务／生活／我的；帮助、关于、隐私仍在设置下；入口仍叫“凭证中心”。本稿不建议全局更名。
 - 文中原文按运行时展示文本记录；源码用 `+` 拼接的相邻字符串合并展示。`${...}` 与格式占位符保留。删除项明确标为“删除”；主辅文案均指现有可见文字位置，不假定已有额外展开控件。
 
-## 完整文件与保留清单
+## 1. 完整文件与保留清单
 
 以下各文件均为全量审查；除后文列出的建议及明确待核实事项，其余界面原文保留。
 
@@ -23,7 +31,7 @@
 | `app/src/main/java/com/union/campus/ui/screens/me/AboutScreen.kt` | 1–268，全量 | 保留“郑财校园”、学校及平台品牌、全部导航名、检查更新、动态当前/新版本号、发布说明原文及截断逻辑、作者“Auston · 设计与开发”、项目地址、`© 2026 Auston. 保留所有权利。`、第三方库与许可证入口、“个人开发的校园工具，非学校官方应用。”及无发布说明时打开发布页的提示。 |
 | `app/src/main/java/com/union/campus/ui/screens/me/LicensesScreen.kt` | 1–57，全量 | 全部保留：“开源许可”“第三方库与许可证”“正在读取开源许可”。第三方库名、许可证、版权及法律全文由 `R.raw.aboutlibraries` 与 AboutLibraries 呈现；不改写、删减或补造第三方原文。本稿的全量范围是该 Kotlin 文件，不声称逐份重审生成资源里的法律文本。 |
 
-## 关键事实与证据
+## 2. 关键事实与证据
 
 - **F01 独立账号与本机加密**：四个平台分别探测，单个平台的账号字段独立。凭证文件使用 Android Keystore 密钥加密；“仅在本机加密保存”说的是保存位置，不能扩成“登录时从不向平台发送凭证”。证据：`app/src/main/java/com/union/campus/ui/screens/me/AccountHealth.kt:18`；`app/src/main/java/com/union/campus/data/store/CredentialStore.kt:22`、`:43`、`:73`。
 - **F02 状态不能合并**：未检查时“已保存”仅代表本机有凭证，不等于已通过检查。未绑定、失效、网络/服务不可用、正常有独立分支。电费检查可读取已有房间缓存，不能承诺每次均实时验证服务器。证据：`app/src/main/java/com/union/campus/ui/screens/me/AccountStatus.kt:59`；`app/src/main/java/com/union/campus/ui/screens/me/AccountHealth.kt:41`；`app/src/main/java/com/union/campus/data/repo/ElectricRepository.kt:75`、`:100`。
@@ -32,7 +40,7 @@
 - **F05 缓存与全部数据的范围**：清缓存只执行 `EntityStore.removeAll()`，保留凭证和设置，但会删除学习通快照/提醒日志及洗浴会话文件，不只是展示缓存。清全部数据还删除本机凭证文件与应用设置并返回欢迎页；不过 `ReminderDedup` 将课程提醒去重键写在独立的 `union_reminder_state` SharedPreferences，退出、清缓存和清全部数据路径都未删除它，不能声称清除了全部本机持久状态。清缓存点按即执行；清全部数据与单个/全部退出均有一个现有确认弹窗，没有第二个弹窗。不可撤销警示保留。证据：`app/src/main/java/com/union/campus/ui/screens/me/PrivacyScreen.kt:72–87`、`:188–193`；`app/src/main/java/com/union/campus/ui/screens/me/CredentialScreens.kt:95–100`；`app/src/main/java/com/union/campus/data/store/EntityStore.kt:50`；`app/src/main/java/com/union/campus/data/store/SettingsStore.kt:175`；`app/src/main/java/com/union/campus/data/store/CredentialStore.kt:87`；`app/src/main/java/com/union/campus/work/UnionNotifications.kt:151–163`；`app/src/main/java/com/union/campus/app/UnionApp.kt:527`。
 - **F06 洗浴操作风险**：上述清理/退出路径未调用结束设备、取消预约或取消排队接口；不得把删除本机状态写成“设备已停止”或“预约已取消”。正在使用/预约/排队时的处理需产品确认，不推测会继续扣费多久。证据：F03–F05；设备结束接口另在 `app/src/main/java/com/union/campus/data/repo/ShowerRepository.kt:362`，预约超时仅尝试取消见 `app/src/main/java/com/union/campus/ui/screens/life/ShowerScreens.kt:623`。
 
-## 改写建议：我的、账号与设置
+## 3. 改写建议：我的、账号与设置
 
 | ID / 位置 | 原文 | 改写 | 理由、层级与确认 |
 | --- | --- | --- | --- |
@@ -53,7 +61,7 @@
 | ME-015 · `app/src/main/java/com/union/campus/ui/screens/me/CredentialScreens.kt:224` | 账号体检 | 账号检查 | 与“检查全部账号”统一，去除不必要比喻；“凭证中心”不更名。层级：分组标题；无需确认。 |
 | ME-016 · `app/src/main/java/com/union/campus/ui/screens/me/SettingsScreen.kt:160` | 动态取色（莫奈） | 使用壁纸配色 | 描述用户看到的效果，删实现术语/别名；Android 12 及以上条件与不支持时的回退说明保留。层级：设置项；无需确认。 |
 
-## 改写建议：隐私与数据
+## 4. 改写建议：隐私与数据
 
 | ID / 位置 | 原文 | 改写 | 理由、层级与确认 |
 | --- | --- | --- | --- |
@@ -65,8 +73,7 @@
 | ME-022 · `app/src/main/java/com/union/campus/ui/screens/me/PrivacyScreen.kt:198`（辅助文案） | 含凭证，不可撤销 | 删除本机凭证、业务缓存和设置；课程提醒的部分本机记录仍可能保留。不可撤销。 | 在入口说明清理范围，避免将清数据等同于清除全部本机持久状态。层级：必要辅助；**需产品确认 Q11**；F05。 |
 | ME-023 · `app/src/main/java/com/union/campus/ui/screens/me/PrivacyScreen.kt:211` | 再次进入需验证 | 离开应用达到所选时长后，再次进入需验证 | 补上时长条件，避免误读为每次重入都验证；不扩写为验证失败必定阻断访问。层级：辅助；无需确认。证据：`app/src/main/java/com/union/campus/MainActivity.kt:69`。 |
 
-
-## 改写建议：提醒中心
+## 5. 改写建议：提醒中心
 
 | ID / 位置 | 原文 | 改写 | 理由、层级与确认 |
 | --- | --- | --- | --- |
@@ -87,7 +94,7 @@
 | ME-038 · `app/src/main/java/com/union/campus/ui/screens/me/RemindersScreen.kt:426`（正常预览分支） | `当前：${formatHour(start)}–${formatHour(end)}` | `待保存：${formatHour(start)}–${formatHour(end)}` | 本地选择尚未写入，保留两个时间插值及起止相同错误。层级：预览状态；无需确认。 |
 | ME-039 · `app/src/main/java/com/union/campus/ui/screens/me/RemindersScreen.kt:348` | 后台提醒可能延迟，重要事项请打开应用确认。 | 后台提醒可能延迟，重要事项需打开应用确认。 | 风险和核对动作都保留，只调整语气。层级：必要风险辅助；无需确认。 |
 
-## 改写建议：帮助
+## 6. 改写建议：帮助
 
 全部问题标题和主题保留；以下回答仍放在现有展开答案内，不将必要知识一概删除。
 
@@ -118,7 +125,7 @@
 
 帮助建议 ME-040–061 已在前一节逐条列出，此处不重复计数。
 
-## 改写建议：关于及补充核对
+## 7. 改写建议：关于及补充核对
 
 | ID / 位置 | 原文 | 改写 | 理由、层级与确认 |
 | --- | --- | --- | --- |
@@ -134,7 +141,7 @@
 
 许可页无建议改写项：`app/src/main/java/com/union/campus/ui/screens/me/LicensesScreen.kt:29`、`app/src/main/java/com/union/campus/ui/screens/me/LicensesScreen.kt:30`、`app/src/main/java/com/union/campus/ui/screens/me/LicensesScreen.kt:48` 原文全部保留。第三方许可证与版权原文不擅改。
 
-## 待产品确认
+## 8. 待产品确认
 
 共有 **13 条改写建议** 标为需产品确认，涉及以下 **11 个未决问题**。候选文字不是已确认事实；确认前不要直接应用。
 
@@ -150,19 +157,19 @@
 10. **Q10 · 洗浴启动结果不明时的处理**（ME-051）：洗浴页仅在打开期间后台每 15 秒尝试轮询设备与预约；没有相应手动刷新控件，启动失败也不保证释放预约。确认安全的核对/再次操作指引。证据：`ShowerScreens.kt:349–362`、`:638–695`、`ShowerRepository.kt:343–346`。
 11. **Q11 · 课程提醒去重状态是否纳入清理**（ME-008、ME-017、ME-020、ME-022、ME-057）：`ReminderDedup` 将状态存入 `union_reminder_state` SharedPreferences；退出、清缓存、清全部数据链都未清它。确认产品是否希望各清理路径删除此状态；在决策前不宣称清除了全部本机持久状态。证据：`UnionNotifications.kt:151–163`、`CredentialScreens.kt:95–100`、`PrivacyScreen.kt:80–87`、`:192`。
 
-## 三个普遍问题
+## 9. 三个普遍问题
 
 1. **帮助内容与现状不同步**：成绩筛选、教室能力、电费绑定输入及提醒导航沿用过时路径或能力（ME-045、ME-046、ME-052、ME-054）。
 2. **把实现细节或推测写成用户事实**：例如“写回四行”“不会上传”“唯一入口”及仅凭异常猜网络原因（ME-002、ME-040、ME-041、ME-063）。
 3. **绝对措辞遮蔽范围和状态差异**：已保存不等于正常；退出/清理不等于清除全部凭证或本机状态，也不等于洗浴设备/预约已停止；系统通知权限与应用开关不同，免打扰有加急例外（ME-005、ME-008、ME-017、ME-028、ME-035、ME-047、ME-051、ME-057）。
 
-## 三个禁用/慎用表达候选
+## 10. 三个禁用/慎用表达候选
 
 1. **禁用过时的“全部 / 必修”成绩筛选**：实际为“有效成绩 / 原始成绩”（ME-045）。
 2. **慎用“教室预约 / 可预约教室”能力承诺**：本入口实际查询空闲教室，没有在该页面提交预约的动作（ME-046）。
 3. **慎用“全部数据/本机状态已清除”“全部提交”“失败课程完整列表”“预约已取消/启动失败会释放”“手动刷新”**：必须按同步完整性、实际错误数量、已有页面状态与真实清理范围表述；洗浴页后台轮询不等于存在刷新控件，结果不明时不要建议重复启动或预约（ME-008、ME-017、ME-047、ME-049、ME-051、ME-057）。
 
-## 统计与校验口径
+## 11. 统计与校验口径
 
 - JSON `changes` 共 **70 条唯一建议**（ME-001–ME-070）；其中 **13 条** `needsProductConfirmation: true`，含同一建议映射多个问题的情况。
 - `productQuestions` 共 **11 个待决问题**（Q01–Q11）；Q06 是事实核验项，不对应强行改写；Q07–Q11 分别覆盖同步完整性、验证码恢复、错误列表边界、洗浴状态核对及提醒去重存储。

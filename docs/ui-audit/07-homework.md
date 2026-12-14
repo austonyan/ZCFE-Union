@@ -1,3 +1,11 @@
+---
+title: 07 作业模块 UI 文案与动效统一性审计
+date: 2026-12-10
+status: 已完成
+tags:
+  - 审计
+---
+
 # 07 作业模块 UI 文案与动效统一性审计
 
 ## 1. 审计范围
@@ -12,7 +20,7 @@
 ## 2. 文案问题表
 
 | 编号 | 问题（原文与出现位置） | 类型 | 对照依据（全仓主流/基线） | 严重度 | 建议统一写法 |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | V1 | 同一「逾期未交」状态三名并存：分组桶 `HS:421` `"已过期"`、徽标 `HS:536` `"已截止"`、读屏 `HS:550` `"已过截止时间"`。Hero 用 `countdownText` 显示「已截止…」（`HS:360` 调 `domain/XxtHomework.kt:152`）——同屏分组头显「已过期」、徽标显「已截止」指同一批作业 | 术语 | 领域倒计时统一用「已截止」：`domain/XxtHomework.kt:152` `"已截止 $text"`；`data/repo/TodoRepository.kt:356-357` 注释亦定「文案由页面重算成『已截止』」。「已过期」在全仓是内容/预约过期语境（`ui/common/ExpiredDetailScreen.kt:25`「内容已过期」） | 中 | 分组桶改「已截止」；读屏保留全称风格可改为「已截止」或「已过截止时间」二选一后全仓（页面+提醒）共用 |
 | V2 | 「已完成」状态多名：徽标 `HS:533` `"已交"`、分组 `HS:422` `"已交"`、读屏 `HS:549` `"已提交"`、行副标题直出平台原文 `HS:452-455`（如「已批阅」「已评分」，词表见 `domain/XxtHomework.kt:89`）、展开详情再列 `HS:499` `"状态：${item.status}"` 与副标题重复 | 术语 | 可见徽标与分组头本身一致（已交），分歧在读屏与副标题两处；平台原文在领域注释中定位为「展示兜底」（`domain/XxtHomework.kt:14-15`），不应与自有状态词并列在同一行 | 低 | 读屏改「已交」与徽标对齐；行副标题只留课程名（与 `HS:456-457` 非已交分支一致），平台原文状态只在展开详情 `HS:499` 出现一次 |
 | V3 | 倒计时在同屏三套格式：可见徽标无空格 `HS:537` `"不足1分"`、`HS:538` `"${minutesLeft}分钟"`、`HS:539` `"${remainHours.toInt()}小时"`、`HS:540` `"${…}天"`；读屏带空格且单位变长 `HS:551` `"剩余不足 1 分钟"`、`HS:552-554` `"剩余 … 分钟/小时/天"`；分组头带空格 `HS:417` `"24 小时内"`、`HS:418` `"3 天内"`；Hero 经领域函数带空格 `domain/XxtHomework.kt:147-150`。另「不足」（徽标/读屏）与领域 `domain/XxtHomework.kt:150` `"不到 1 分钟"` 用词不一，`HS:544` 注释自称读屏「必须和可见文字一致」实际不一致 | 数字与单位格式 | 全仓计数类写法主流带空格：`HS:686`「未交 N」、领域提醒 `domain/XxtHomework.kt:185` `"${bucket} 小时内截止"`、Hero 本文件 `HS:360` 同屏即带空格学习 | 中 | 定一套：可见徽标若因 44.dp 宽度必须紧缩，至少统一（空格或无空格）与「分钟」全称，并把「不足/不到」统一一词；读屏与可见文字逐字对齐（注释 `HS:544` 的承诺要真正成立） |
@@ -30,7 +38,7 @@
 ## 3. 动效问题表
 
 | 编号 | 问题（参数原文与出现位置） | 类型 | 对照依据（基线/主流） | 严重度 | 建议统一写法 |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | M1 | 展开箭头瞬时翻转：`HS:482` 与 `HS:891` 均为 `.rotate(if (expanded) 180f else 0f)`，无动画 spec——图标瞬间跳 180°，而同行展开内容以 `animateContentSize(motion.tween(PrismMotion.Quick))`（180ms，`HS:758-759,813-814`）缓动，箭头与内容节奏脱钩（共 2 处：作业行、通知行） | 展开收起/按压反馈 | 已落地的标准写法：`me/HelpScreen.kt:402-406` `animateFloatAsState(targetValue = if (expanded) 180f else 0f, animationSpec = motion.spec(PrismMotion.springSmooth()))` + `HS` 同款语义 `已展开/已收起`（`HelpScreen.kt:422-424` 与 `HS:487,896` 一致），且自动尊重减少动效（`PrismMotion.kt:161-171` snap 退化）。注：`study/GradesScreen.kt:632` 有同款瞬时 rotate，属仓外同类问题，汇总时一并核对 | 中 | 两处箭头改 `animateFloatAsState + motion.spec(PrismMotion.springSmooth())`（对齐 HelpScreen），rotate 读动画值 |
 | M2 | 登录成功触觉双响：`HL:144` `haptics.success()` 紧跟 `HL:145` `messenger.success("已登录学习通")`，而宿主会再按 tone 播一次 `success`（`prism/PrismMessenger.kt:111-114`） | 点击后即时反馈/触觉 | 基线明文约束：`PrismMessenger.kt:62-67` 与 `120-126`「页面不要再自己调 `haptics.success()/warning()/error()`，否则同一次结果会响两遍」；同族登录页均只触觉一次：`LoginAcademicScreen.kt:163-164`（`haptics.success()` 后 `onNext()`，无 messenger）、`LoginShowerScreen.kt:170-171`。本模块错误路径 `HL:150,155` 的 `haptics.error()` 配内嵌 `formError`（无 messenger）属单次，不在此列；`HS` 内同步成功只发 messenger（`HS:166,168`）是正例 | 中 | 删除 `HL:144` 手动触觉，成功触觉只留 messenger 一条出口 |
 | M3 | 表单错误瞬时插入：`HL:268-277` `formError?.let { Text(…liveRegion…) }` 直接进出组合，把下方按钮瞬间顶开，无入场动画 | 加载与错误反馈 | 同族登录页共用已动画化组件：`onboarding/OnboardingIntro.kt:52-63`「出现时淡入并轻微上移」`animateTo(1f, motion.tween(PrismMotion.Quick))`，调用方 `LoginAcademicScreen.kt:392-394`、`LoginShowerScreen.kt:301` | 低 | 本页错误改用 `OnboardingError`（或同款 Animatable 淡入+上移 Quick），保留现有 polite liveRegion |

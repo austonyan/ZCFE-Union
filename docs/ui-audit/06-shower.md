@@ -1,3 +1,11 @@
+---
+title: 06 淋浴（洗浴）全流程模块 UI 文案与动效统一性审计
+date: 2026-12-10
+status: 已完成
+tags:
+  - 审计
+---
+
 # 06 淋浴（洗浴）全流程模块 UI 文案与动效统一性审计
 
 ## 1. 审计范围
@@ -5,7 +13,7 @@
 只审计以下 6 个文件（简称对照表头缩写，行号均为当前 master 工作区实测）：
 
 | 缩写 | 文件 | 行数 |
-|---|---|---|
+| --- | --- | --- |
 | Screens | `app/src/main/java/com/union/campus/ui/screens/life/ShowerScreens.kt` | 1114 |
 | Device | `app/src/main/java/com/union/campus/ui/screens/life/ShowerDeviceScreens.kt` | 474 |
 | Session | `app/src/main/java/com/union/campus/ui/screens/life/ShowerSessionScreens.kt` | 430 |
@@ -24,7 +32,7 @@
 严重度仅分 高/中/低。「出现位置」列全同一类问题的全部位置并计次；对照列给出全仓主流写法出处。
 
 | 编号 | 问题 | 出现位置（文件:行号 + 原文） | 类型 | 对照依据（主流写法） | 严重度 | 建议统一写法 |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | T01 | 设备状态（state=1/2/故障）三套叫法：同一台他人设备在卡片/图例叫「洗浴/预约」、详情叫「使用中/已预约」、页内又出现「故障/维护」与「故障」两种故障名 | state=1：Components:361 `device.state == 1 -> "洗浴"`；Screens:896 图例 `1 to "洗浴"`；对照 Device:350 `"使用中"`、Device:400 `"使用中"`、Device:445 `"设备使用中，暂不可预约"`。state=2：Components:359 `"预约"`；Screens:896 `2 to "预约"`；对照 Device:351/401 `"已预约"`、Device:446 `"设备已被他人预约，暂不可用"`。故障：Components:362 `"故障"`；Device:352 `else -> "故障/维护"`；Device:402 `else -> "故障"`；Device:419 `"设备异常，请更换设备或联系管理人员"`；Device:447 `"设备故障或维护中，暂不可用"`。共 3 组词形、12 处 | 术语叫法不一致 | 仓内设备状态的规范注释在 `data/repo/ShowerRepository.kt:789`：「设备状态：0 空闲 / 1 使用中 / 2 已预约 / 3 故障」，与详情页 Device:350/400 一致；「我的会话」固定叫洗浴中（Session:351、Screens:844、Device:433），与他人设备状态本应分开 | 中 | 以 Repository:789 四词为基准：详情与卡片/图例统一 `空闲 / 使用中 / 已预约 / 故障`；卡片短标签若需缩写，state=1 用「使用中」而非「洗浴」（避免与「我的洗浴中」混淆），Device:352 的「故障/维护」改为「故障」，Device:419/447 的故障描述句保留但状态名词统一为「故障」 |
 | T02 | 同一操作在「首页 Screens」与「详情页 Device」各写一份，完成后文案漂移（3 组） | ①预约超时警告：Screens:693 `预约已超时，已尝试取消；取消结果以预约状态为准` vs Device:201 `预约已超时，已尝试取消。请稍后查看预约状态`。②启动失败：Screens:750 `启动失败：${e.userFacingMessage()}。请确认设备与预约状态后再操作` vs Device:242 `启动失败：${e.userFacingMessage()}`。③预约确认框正文：Screens:706 `设备 ${device.name} · $buildingText $areaText\n请在倒计时内启动，超时会尝试取消。` vs Device:253 `设备 ${device.name}。请在倒计时内启动，超时会尝试取消。`（标题与确认按钮两页一致：Screens:705/707 与 Device:252/254） | 同一提示跨页措辞差异 | 同类复制函数在另外几处保持了逐字一致（预约成功、已取消预约等，见第 4 节基线 3），证明漂移非有意分工；对话框正文主流句尾带句号：`ElectricScreens.kt:500` 解绑框正文以「。」结尾 | 中 | 三组各保留一份：①②统一为信息更全的一版（693 第一分句 + 201 的行动指引合并为一句定版，如「预约已超时，已尝试取消，请稍后查看预约状态」）；③统一带楼栋区域的 706 版并补句号；长期把 `reservationExpired/startReserved/reserve` 的文案抽为共享常量，避免再漂移 |
 | T03 | 「暂无/加载失败」三种呈现轨：空数据时而是整页错误态+重试、时而是空状态无动作、时而是一行小字 | ①走错误态（`PrismErrorState`+重试）：Screens:257 `该学校暂无洗浴校区`、Screens:352 `暂无可选洗浴区域`（均写入 `error`，经 Screens:1015-1018 渲染）；Screens:401 `设备加载失败：…` 同轨。②走空状态无动作：Screens:379 设备接口异常时 `deviceError = "切换区域或稍后重试"`，经 Screens:1027-1031 以 `暂无设备数据/设备加载失败` 标题 + 该句作 subtitle 显示，无重试按钮。③一行小字：Components:198 与 Components:232 均为 `暂无可选项`（`footnoteStyle` 纯 Text，无图标/动作）。共 6 处 | 空状态话术/错误呈现不一致 | 统一契约在 `ui/common/ScreenScaffold.kt:216-225`：`UiState.Empty -> NullStatus`；`:203-214`：`Failed -> PrismErrorState`（带 hint 与重试/登录动作）；同域先例 `ElectricScreens.kt:688` 无数据走 `NullStatus(…, "暂无电量数据", subtitle = …)` | 中 | 空→`NullStatus`（标题+一句 subtitle，可带动作）；失败→`PrismErrorState`（message+重试）：257/352 从 `error` 改走空状态，379 的设备失败改走错误态并给重试（或给 `NullStatus` 加重试 action）；位置面板 198/232 的纯小字改为带图标的空状态行或至少保留同一形态一处 |
@@ -44,7 +52,7 @@
 ## 3. 动效问题表
 
 | 编号 | 问题 | 出现位置（文件:行号 + 原文） | 类型 | 对照依据（主流写法） | 严重度 | 建议统一写法 |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | M01 | 结果触觉双响/绕过统一入口：`messenger.success(…)` 外再直调 `haptics.success()`，同一次结果震两遍；另两处无文案成功直接调 haptics 而不用 `messenger.feedback()` | 双调直连共 7 组：Device:267-268、Screens:449-450、Screens:538-539、Screens:598-599、Session:130-131、Session:160-161、Session:192-193（均为相邻两行 `haptics.success()` + `messenger.success(…)`）。绕过入口 2 处：Screens:742 `haptics.success()` 后直接 `onOpenSession()`(:743)；Device:234 同（:235 打开会话页） | 交互反馈（触觉）不统一 | 基线明文禁止：`PrismMessenger.kt:65-66`「页面不要再自己调 `haptics.success()/warning()/error()`，否则同一次结果会响两遍」，`:124` 同义重申；无文案触觉的正道入口为 `messenger.feedback(tone)`（`PrismMessenger.kt:90-93`，宿主在 `:111-118` 按 tone 只播一次） | 中 | 删 7 组中的页面侧 `haptics.success()`，由 `PrismSnackbarHost` 按 tone 单播；2 处跳转前触觉改为 `messenger.feedback(PrismMessageTone.Success)` |
 | M02 | 首页外层 Column 无高度动画：排队卡/横幅出现消失时下方内容硬跳；详情页已专门加高度动画解决同一问题 | 无动画：Screens:822-829 首页 `Column(…verticalScroll…).padding(horizontal = 16.dp)` 无 `.animateContentSize(…)`，其条件块在 :830（洗浴中卡）、:854（位置卡）、:918（他区排队横幅）、:931（排队卡）。有动画：Device:331 `.animateContentSize(motion.tween(PrismMotion.Quick))`，且 Device:330 注释明说「预约卡/提示条出现或消失时整页高度平滑让位，避免下方内容被硬顶一下」；Screens:1040 设备网格同样有 | 展开/出现动画不一致 | 高度动画主流式样即 `motion.tween(PrismMotion.Quick)`：详情页 Device:331、本模块 Screens:1040 均为此式（全仓 `ClassroomFilters.kt:314`、`GradesScreen.kt:611` 等同式） | 中 | 给 Screens:822 首页 Column 加 `.animateContentSize(motion.tween(PrismMotion.Quick))`，与 Device:331 同式；15 秒轮询（Screens:422）触发的插拔由此平滑 |
 | M03 | 位置选择面板内部层级切换硬切：选学校→校区→楼栋→区域及回跳时列表整块替换，无淡入淡出或高度过渡 | 切换点：Components:181 `editLevel = 1`、:187 `= 2`、:193 `= 3`，回跳在 Components:162/165/168/171 的摘要 chip；承载区 Components:177-213 `when (editLevel)` 直接换列表；面板根 Column 在 Components:150-156 无 `AnimatedContent`/`animateContentSize` | 页面内转场缺失 | 同模块阶段切换有标准规格：Screens:1004-1011 `AnimatedContent` + `fadeIn(motion.tween(PrismMotion.Quick)) togetherWith fadeOut(motion.tween(PrismMotion.Fast))`，与 `ScreenScaffold.kt:188-194` 的 `StateContent` 规格逐字一致 | 低 | 面板层级区按 Screens:1004 同规格包 `AnimatedContent(targetState = editLevel, …)`（contentKey 用层级值），或至少给面板 Column 加 `animateContentSize(motion.tween(PrismMotion.Quick))`（与 M02 同式） |

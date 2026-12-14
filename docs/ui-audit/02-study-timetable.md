@@ -1,3 +1,11 @@
+---
+title: 02 课表与空教室 · UI 文案与动效统一性审计
+date: 2026-12-10
+status: 已完成
+tags:
+  - 审计
+---
+
 # 02 课表与空教室 · UI 文案与动效统一性审计
 
 ## 1. 审计范围与方法
@@ -5,7 +13,7 @@
 只审计以下 6 个文件（全仓其他文件仅作对照搜索，不计入本模块问题数）：
 
 | 文件 | 行数 |
-|---|---:|
+| --- | --- |
 | `app/src/main/java/com/union/campus/ui/screens/study/TimetableScreen.kt` | 1431 |
 | `app/src/main/java/com/union/campus/ui/screens/study/TimetableSettingsScreen.kt` | 370 |
 | `app/src/main/java/com/union/campus/ui/common/TimetableSchedulePicker.kt` | 115 |
@@ -23,7 +31,7 @@
 ## 2. 文案问题表
 
 | 编号 | 问题 | 证据（文件:行号 + 原文） | 类型 | 对照依据（全仓主流写法） | 严重度 | 建议统一写法 |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | V01 | 「课程表」与「课表」两种叫法；页头与底栏/路由不一致 | `TimetableScreen.kt:575` `title = "课程表"`；同文件注释 `:349`「课程表设置」（实际设置页名不带「课程」）；本模块其余文案均用「课表」：`:277` 登录教务后才能加载**课表**、`:723` 登录教务后查看**课表**、`:730` **课表**加载失败、`:844/:940` **课表**加载中；`TimetableSettingsScreen.kt:126` `title = "课表设置"` | 术语一致性 | 底栏与路由用「课表」：`navigation/Routes.kt:39` `"课表"`、`:44` `"课表设置"`；`me/SettingsScreen.kt:216` `title = "课表设置"`；`me/HelpScreen.kt:101`「课表设置」。全仓 UI 字面量中「课程表」仅此 1 处（:575） | 中 | 统一为「课表」：页头改「课表」；注释 :349 同步改「课表设置」 |
 | V02 | 时间/日期范围分隔符四种形态并存：无空格 en-dash、空格 en-dash、空格 hyphen、「至」 | 无空格 `–`：`TimetableSchedulePicker.kt:109` `"第 3 节 ${third.start}–${third.end} · 第 4 节 …"`、`FreeClassroomsScreen.kt:531` `"${time.start}–${time.end}"`、`TimetableSettingsScreen.kt:252` `"晚休 $dinnerStart–$dinnerEnd"`、`TimetableScreen.kt:1321` `"晚休 $start–$end"`、`:1208` `"第 $start–$end 节"`；空格 en-dash：`TimetableSettingsScreen.kt:245` `"${time.start} – ${time.end}"`（同文件 :252 却无空格）；hyphen：`TimetableScreen.kt:479` `"${TimeText.monthDay(it)} - ${TimeText.monthDay(it.plusDays(4))}"`；「至」：`TimetableScreen.kt:1219` `"${it.start} 至 ${it.end}"`（读屏 spoken）；另斜杠无标签并列：`TimetableSettingsScreen.kt:220` `"午休 $sEnd4 / $jEnd4 起"`（两个时刻无 S/J 标签，须回看上方卡片猜顺序） | 标点/格式 | 无空格 `–` 为主流：`study/EvaluationScreen.kt:537` `joinToString("–")`、`me/PrivacyScreen.kt:252`「（1–60 分钟）」、`domain/TimetableSchedule.kt:15-16` 楼组名「J1–J6」；hyphen 空格形在课时文案仅见 `today/TodayScreen.kt:890/:1088` `"${it.start} - ${it.end}"`，与课表域内写法不同 | 中 | 可见文案统一无空格 `–`（日期范围 :479 与节次时间同形）；:245 删两侧空格；:220 改为带标签「午休 S 组 … / J 组 … 起」或分别成行；读屏 :1219「至」可保留为唯一例外并注释（见第 5 节） |
 | V03 | 节次枚举用间隔号「·」而非顿号「、」，与模块内其他枚举不一致 | `FreeClassroomsScreen.kt:598` `"第 ${sections.sorted().joinToString("·")} 节"`（显示如「第 1·3·5 节」）；连带 `ClassroomComponents.kt:324` `"${filterLabel}空闲"`（渲染「第1·3节空闲」，无分隔） | 标点 | 同模块枚举用「、」：`TimetableSettingsScreen.kt:220`「第 3、4 节」、`ClassroomComponents.kt:508` 楼名 `joinToString("、")`；`domain/TimetableSchedule.kt:83`「第 1、2 节」 | 低 | 枚举统一「、」：「第 1、3、5 节」；筛选结果行（:324）随之变为「第 1、3 节空闲」并加谓语分隔如「第 1、3 节 · 空闲」 |
@@ -41,7 +49,7 @@
 | V15 | 刷新按钮读屏名按 refreshing 状态改写，违反组件契约、状态被读两遍 | `FreeClassroomsScreen.kt:296` `contentDescription = if (refreshing) "正在刷新空闲教室" else "刷新空闲教室"`；组件本身在刷新时已追加状态描述「正在刷新」（`PrismRefreshButton.kt:64-67` `refreshingSemantics`） | 读屏文案/组件契约 | 组件文档明文禁止此写法：`PrismRefreshButton.kt:26-27`「contentDescription 传稳定的动作标签…不要自己按 refreshing 改文案，否则忙碌状态会被读两遍」；模块内正确先例：`TimetableScreen.kt:587` 传稳定名「刷新课表」。（模块外 `ShowerScreens.kt:810`、`ShowerDeviceScreens.kt:318` 有同类写法，不计入本模块） | 中 | 改传稳定名「刷新空闲教室」，忙碌状态交给组件的「正在刷新」状态描述 |
 | V16 | 同一文案字面量多处重复硬编码、无收敛常量；一处已成死文案且与现行显示不一致 | 重复字面量：「选择节次」`ClassroomFilters.kt:307/:318`、「选择教学楼」`:385/:397`（paneTitle 与可见标题各一份，语义上可接受但字面量双写）、「课表加载中」`TimetableScreen.kt:844/:940`、`第 $week 周` `:818/:820/:838/:890`、「暂未获取到学期列表。当前：…」`TimetableSettingsScreen.kt:147/:150`、「未同步」`:85/:88`；死文案：`ClassroomFilters.kt:82-86` `dateChipLabel()` 全仓仅此 1 处定义、0 调用（grep 核实），其文案「今天 · 周一 09.30」与现行 `DateFilterControl`「不再写今天」（:116 注释）相抵触；模块内已有正确收敛先例：`TimetableScreen.kt:723` `UNBOUND_MESSAGE` 常量两处共用 | 维护性/一致性 | 全仓 UI 文案普遍硬编码于界面文件（`res/values/strings.xml` 仅 app_name 与小组件文案，`stringResource` 全仓 0 处），故不以资源化为要求；但同文件内重复字面量应收敛，正如 `UNBOUND_MESSAGE`（:723）与 `WeekdayLabels`（`ClassroomFilters.kt:73`）的既有做法 | 低 | 同文件重复字面量提常量（如 `其余节次` 标题、加载标签、重复失败句各提炼一处）；删除无调用的 `dateChipLabel`（:82-86） |
 
-### 本模块做对了、未计入问题的文案点（防误报）
+### 2.1 本模块做对了、未计入问题的文案点（防误报）
 
 - 「已刷新」成功提示（`TimetableScreen.kt:554`）与全仓主流一致（`life/LifeScreen.kt:184`、`today/TodayScreen.kt:403`、`study/AffairsScreens.kt:230`）。
 - 「重试」按钮词（`TimetableSettingsScreen.kt:184`、`TimetableScreen.kt:822`）与基线默认一致（`PrismScreenState.kt:54`、`PrismControls.kt:345`、`ScreenScaffold.kt:153/:182`）；「重试失败楼栋」(`ClassroomComponents.kt:516`) 带对象后缀属合理变体。
@@ -52,7 +60,7 @@
 ## 3. 动效与交互反馈问题表
 
 | 编号 | 问题 | 证据（文件:行号 + 原文） | 类型 | 对照依据 | 严重度 | 建议 |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | D01 | 结果区过渡硬编码 210/90 毫秒，数值复制了 tab 规格却不用规格本身，且缓动与规格不一致 | `FreeClassroomsScreen.kt:363-364`：`fadeIn(motion.tween(210, delayMillis = 90)) togetherWith fadeOut(motion.tween(90))`（无缩放、默认 StandardEasing） | 时长/缓动令牌 | 210/90 的出处是 tab 规格：`PrismMotion.kt:98-109` `tabEnter`（210 + Decelerate + 0.98 缩放）/`tabExit`（90 + Accelerate）；全模块唯一的字面量时长段。合规先例：`ScreenScaffold.kt:192-193` 状态切换用 `motion.tween(PrismMotion.Quick/Fast)`，全局导航直接用规格 `app/UnionApp.kt:760-777`（`PrismSpec.tabEnter/pushEnter/popEnter`）。注：`motion.tween` 经 `PrismMotionConfig`（`PrismMotion.kt:161-165`）退化 snap，减少动效仍生效，本条只指参数漂移风险 | 中 | 二选一：直接复用 `PrismSpec.tabEnter/tabExit` 做 `transitionSpec`；或在 `PrismMotion` 增命名规格（fade-through + 进入延迟）后引用。禁止页面层再写裸毫秒数字面量 |
 | D02 | 日期选择用 M3 默认 `DatePickerDialog`，是模块内唯一的非 Prism 弹层；弹入动画、形状、按钮排版全走 M3 默认 | `FreeClassroomsScreen.kt:565-585` `DatePickerDialog(...)`（内含 :576「确定」/:580「取消」两个 `PrismTextButton`，但容器动画/形状非 Prism） | 弹窗出现方式 | Prism 基线：`PrismComponents.kt:1090` `PrismAlertDialog` 进场 fade + 0.92→1 `springSnappy`（:1121-1125）、退场 `Quick+Accelerate` + 关闭延迟 `Quick+20`（:1110、:1126-1130）、按钮等宽/堆叠自适应（`PrismDialogActions.kt:54-64`）；全仓对话框调用均为 `PrismAlertDialog`，M3 `DatePickerDialog` 仅此一处（import :18、调用 :565）。模块内其余选择器（学期/节次/教学楼）均走 `PrismSnapSheet`（`TimetableSettingsScreen.kt:287`、`ClassroomFilters.kt:307/:385`） | 中 | 日期弹层改走 Prism 体系：包进 `PrismSnapSheet`（与同页节次/教学楼选择器同形）或为 `PrismAlertDialog` 增内容槽；按钮词随之与 D05 一并定规约 |
 | D03 | 加载反馈四分：纯文本卡、转圈块（且为不可达分支）、手搓骨架行、纯文本行；周页占位注释称「轻骨架」实为纯文本 | `TimetableScreen.kt:830-850` `TimetablePagePlaceholder` 纯文本「第 $week 周」「课表加载中」无骨架无转圈（调用点 :653 绑定预读、:676 邻周未就位；:675 注释却称「给一块轻骨架」）；`TimetableScreen.kt:938-942` `TimetableGrid` 空数据走 `PrismLoadingBlock(label = "课表加载中")` 转圈——该函数全仓仅 :685 一个调用点且恒传 Ready 数据，此分支不可达，与占位逻辑重复表意；`TimetableSettingsScreen.kt:146` 纯文本「正在加载学期列表…」；合格先例在本模块内：`FreeClassroomsScreen.kt:488` → `ClassroomComponents.kt:576-615` `ClassroomSkeleton` 用 `PrismSkeleton` 块按真实行形排布 | 加载反馈/骨架统一 | 基线：`ScreenScaffold.kt:199-202` Loading→`PrismSkeletonList`（`PrismScreenState.kt:28`「首次加载才铺骨架屏」）；骨架组件规范 `PrismSkeleton.kt:68/:107-111`「形状越接近内容越好；扫光共享进度」 | 中 | 定两档：整页/整周加载→`PrismSkeletonList` 式骨架（周页占位 :830 改骨架块，与 :675 注释相符）；局部小块→`PrismLoadingBlock`。删除不可达的 :938-942 分支或让占位与网格共用同一实现，消除「课表加载中」双实现 |
@@ -61,7 +69,7 @@
 | D06 | 跨多周跳转与状态整页替换为硬切，无过渡（与同模块淡入淡出基线不一致） | `TimetableScreen.kt:420-422` 相邻一页才滑动画，跨周直接 `changeWeek`；`:489-522` `goThisWeek` 先 `:495` 位移归零再整页换周数据；`TimetableSettingsScreen.kt:139-171` 学期卡在「文本行↔可点行」间直接互换，均无淡入淡出 | 状态切换动画 | 基线 `StateContent` 状态间淡入淡出（`ScreenScaffold.kt:188-194`，Quick 进/Fast 出经 reduced-motion 退化）；本模块内 `FreeClassroomsScreen.kt:360-369` 结果层已按此做 `AnimatedContent`。注：相邻周拖动/按钮滑页（`TimetableScreen.kt:393-397` 弹簧 + :627-649 跟手拖动）是刻意的连续手感设计，不在此列 | 低 | 多周跳转（键盘式连跳、「返回本周」）补一层淡入淡出（复用 `StateContent` 同款 Quick/Fast）；设置页卡片互换可加 `AnimatedContent` 或 `animateContentSize`（先例：`ClassroomFilters.kt:314/:393`） |
 | D07 | 按压缩放与触觉反馈不齐：课程格无缩放无触觉，翻周触觉在动画完成后才响 | 课程格：`TimetableScreen.kt:1241-1243` 裸 `.clickable` 打开课程（有全局按压 ink，`ui/theme/Theme.kt:95` `LocalIndication provides PrismPressIndication`，但无 `prismPressScale`、无 haptics）；翻周触觉延迟：`TimetableScreen.kt:366` `haptics.select()` 在 `changeWeek` 内，按钮路径经 :427-431 动画结束后才触发（同文件 :490 `goThisWeek` 则是点击即响）；对照本模块其余控件均有缩放+触觉：`ClassroomFilters.kt:128/:175/:261/:283` `prismPressScale` 配 `:172 tap`/`:239/:253 select`/`:280 tap`，`ClassroomComponents.kt:396` 按下松开响 `haptics.tap()` 且 :420-425 方块缩放 | 按压/触觉即时性 | 基线：`PrismPress.kt:148-162` `prismPressScale`（0.985 缩放 + `PrismSpec.pressDown/Up` 弹簧 + reduced-motion 豁免）；结果触觉只经宿主一处（`PrismMessenger.kt:111-117/:123-125`）——本模块无双响问题，仅即时性问题 | 低 | 课程格补点击瞬间触觉（`select` 或 `tap`，与节次方块 :396 对齐）；翻周按钮路径在点击启动动画时即响、滑到位不再补响；缩放可视网格密度豁免（格子过密），但触觉不应豁免 |
 
-### 经核实合规、未计入问题的动效点（防误报）
+### 3.1 经核实合规、未计入问题的动效点（防误报）
 
 - 令牌化总体良好：6 文件无裸 `tween()`/`spring()` 调用（grep 核实）。翻周弹簧走 `motion.springSmooth(stiffness)`（`TimetableScreen.kt:395`，默认 `Spring.StiffnessMediumLow` :386）与滚轮吸附同源（`PrismWheelPicker.kt:311` 同款写法、`PrismDragSnap.kt:61-66` 明示共用），且关闭动效时在 :387-392 直接落位——属项目既定范式，非私自定义。
 - 列表项动画合规：`ClassroomComponents.kt:218-222/:228-232/:246-250` 三处 `animateItem(fadeIn=Quick, placement=springSmooth(), fadeOut=Fast)` 全走 `rememberPrismMotion`，与 `today/TodayScreen.kt:571`、`homework/HomeworkScreen.kt:671` 等主流写法一致（规格在三处重复字面，见第 5 节存疑）。
@@ -88,7 +96,7 @@
 以下条目有行号证据但定性依赖跨页规约，单列存疑，不计入 V/D 计数：
 
 | 编号 | 疑问 | 证据 | 需汇总确认的点 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Q01 | 下拉刷新覆盖不一致 | 课表有下拉+顶栏双刷新（`TimetableScreen.kt:562-565/:585-589`）；空闲教室只有顶栏按钮无下拉（`FreeClassroomsScreen.kt:294-299`，文件内无 `PullToRefresh`）；课表设置两者皆无（仅失败行「重试」`TimetableSettingsScreen.kt:181-185`） | 全仓列表页规约：是否「可滚动页必须下拉刷新」。注意成绩/选课页也只有顶栏刷新（`study/GradesScreen.kt:336` 附近无下拉容器），需统一裁定后再定空闲教室是否补下拉 |
 | Q02 | 读屏范围用「至」是否应豁免统一 | `TimetableScreen.kt:1219` spoken 用「至」，其余可用 `–` 读作「到」亦可 | 汇总定：读屏长句是否统一「至」；若豁免，V02 的建议范围收窄为可见文案 |
 | Q03 | 日期前后词「前一天/后一天」 | `ClassroomFilters.kt:115`「前一天」/`:148`「后一天」，全仓无「下一天」先例；模块内方向词范式为「上一周/下一周」(`TimetableScreen.kt:880/:905`) | 汇总定方向词表：天用「前一天/下一天」还是维持「前一天/后一天」这对固定搭配 |

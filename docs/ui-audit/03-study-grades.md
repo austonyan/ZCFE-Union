@@ -1,3 +1,11 @@
+---
+title: 03 成绩与学业 — UI 文案与动效统一性审计
+date: 2026-12-10
+status: 已完成
+tags:
+  - 审计
+---
+
 # 03 成绩与学业 — UI 文案与动效统一性审计
 
 ## 1. 审计范围
@@ -6,7 +14,7 @@
 均指 `app/src/main/java/com/union/campus/ui/screens/study/` 下同名文件）：
 
 | 文件 | 行数 | 主要界面 |
-|---|---|---|
+| --- | --- | --- |
 | `app/src/main/java/com/union/campus/ui/screens/study/GradesScreen.kt` | 986 | 成绩页：学期绩点尺、学分账本、分组课程列表、成绩分布、学期选择抽屉 |
 | `app/src/main/java/com/union/campus/ui/screens/study/AcademicsScreen.kt` | 414 | 教务首页（Tab）：常用功能四入口、学习通行、教务事务、最近通知 |
 | `app/src/main/java/com/union/campus/ui/screens/study/DetailScreens.kt` | 603 | 课程详情、成绩详情、考试列表、考试详情共 4 屏 |
@@ -28,7 +36,7 @@
 ## 2. 文案问题表
 
 | 编号 | 位置（文件:行） | 原文 | 类型 | 对照依据（全仓主流/令牌） | 严重度 | 建议统一写法 |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | T1 | `GradesScreen.kt:393`；`DetailScreens.kt:436` | 标题「刷新失败，显示上次成绩」（Warning，`GradesScreen.kt:395,397`）；标题「刷新失败，显示的是上次结果」（Warning，`DetailScreens.kt:438,439`），动作「登录」/「重试」 | 术语/语气：同概念两页标题互不一致（成绩 vs 的是…结果），且绕开统一横幅组件自行拼装；鉴权失败时横幅标题仍只写「刷新失败」（`GradesScreen.kt:393`），与 Toast「登录已失效…」（`GradesScreen.kt:268`）同屏矛盾 | 统一组件 `UiFailureBanner`（`ui/common/ScreenScaffold.kt:149-169`）已规定：标题 `UiFailure.bannerTitle`（`ScreenScaffold.kt:122`）「刷新失败，显示上次内容」/「登录已失效，显示上次内容」，tone=Error（`:160`），动作「重新登录」/「重试」`（`:161-165`）；全仓仅 `HomeworkScreen.kt:700` 在用该组件。横幅标题全仓变体还有 `EvaluationScreen.kt:300`「显示上次列表」、`ElectricScreens.kt:1102`「刷新失败，仍显示上次结果」 | 高 | 改走 `UiFailure` + `UiFailureBanner`（或至少统一标题模板「刷新失败，显示上次内容」+ Error tone + 鉴权动作「重新登录」）；对象词（成绩/结果）只进正文不进标题 |
 | T2 | `GradesScreen.kt:268,270,272`（横幅在 `:392-399`） | 刷新失败保留快照时：横幅 `message = drift`（`:394`）与 `messenger.warning(current.failedMessage)`（`:272`）同屏重复同一句；无快照走整页 Failed 时 `messenger.error(current.message)`（`:270`）与整页错误态正文重复；鉴权走缓存时 Toast「登录已失效，显示上次成绩。重新登录后更新。」（`:268`）再与横幅叠加 | 错误提示重复通道：同一失败消息在横幅与 Toast 双写，用户读两遍 | 统一契约注释 `ui/common/ScreenScaffold.kt:130-136`「只把失败提示交回页面叠加横幅」——单通道；本模块内 `DetailScreens.kt:434-441` 考试页只用横幅、不再 Toast，为单通道做法 | 中 | 成绩页二选一：保留横幅时不再发同义 Toast（顶栏转圈已是刷新反馈）；整页 Failed 时也不再 Toast。Toast 只保留「登录教务后才能同步成绩」类无快照 info（`:265`） |
 | T3 | `GradesScreen.kt:343-346`（实现 `:969-978,984`）；`DetailScreens.kt:298-313` | 两处图标均为 Share 但 `contentDescription` 均为「复制成绩」；成绩页点按仅 `launchUi { shareGrades(...) }`（`:346`），实现里 `clipboard?.setPrimaryClip(...)`（`:984`）无 else、无任何 `messenger` 反馈，剪贴板不可用时静默无反应；详情页同动作却有三分支 Toast「成绩已复制，可粘贴分享」`:309` /「复制失败，系统剪贴板不可用」`:304` /「复制失败，可重试」`:311` | 按钮动词与图标不一致（Share 图标 + 复制语义）；点击后即时反馈缺失且两页不对等（同功能一页静默一页有 Toast） | Share 图标全仓仅此 2 处（搜索 `Icons.Outlined.Share` 共 2 命中，均在本模块）；Toast 结果反馈规范见 `PrismMessenger.kt:110-118`（宿主按 tone 播报，页面只发消息） | 中 | 二选一统一：真分享走系统分享面板；复制则换复制图标且两页共用同一反馈文案「成绩已复制，可粘贴分享」/「复制失败，系统剪贴板不可用」，失败必须 Toast |
@@ -49,7 +57,7 @@
 ## 3. 动效问题表
 
 | 编号 | 位置（文件:行） | 原文（动效参数/写法） | 类型 | 对照依据（基线令牌/全仓写法） | 严重度 | 建议统一写法 |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | M1 | `GradesScreen.kt:377`；`DetailScreens.kt:413-414`；`AcademicsScreen.kt:88-90,122,299` | 三页加载反馈三种形态：成绩页走 `StateContent`（`GradesScreen.kt:377`）→ 骨架列表；考试页 `loading -> PrismLoadingBlock(label = "考试安排加载中")` `:414` 且 `when` 分支硬切无转场 `:413-471`；教务首页根本无加载态——首帧以默认值渲染（`week` 初值 1 `:89` → 副标题先闪「第 1 周」`:168`，`courseCount` 初值 0 `:90`，`semesterLabel` 空 →「当前学期」`:192`），通知区加载后直接弹出 `:299-325` 无高度动画 | 加载反馈不统一；教务首页默认值冒充真实数据闪烁（周次未算出先显示第 1 周）；考试页状态切换无淡入淡出 | 基线：`PrismScreenState.kt:27-28`「首次加载才铺骨架屏」+ `StateContent` 用 `AnimatedContent` 按状态类淡入淡出（`ScreenScaffold.kt:188-202`，进场 `PrismMotion.Quick` / 退场 `PrismMotion.Fast`）；全仓另一形态 `PrismLoadingBlock` 亦存在（`EvaluationScreen.kt:279,383`、`TimetableScreen.kt:940`），即仓库本身两种并行——但本模块三页各取一种外加一种「无」 | 高 | 三页统一走 `StateContent`/`PrismScreenStateContent`（骨架+交叉淡化）；教务首页首帧不得用 `week=1` 冒充，加载中副标题留空或铺骨架，通知区进入加 `animateContentSize(motion.tween(Quick))` |
 | M2 | `GradesScreen.kt:626-633`；对照组 `:499-504` | 分段展开箭头 `.rotate(if (expanded) 0f else -90f)` `:632` 为瞬时跳转，无 `animateFloatAsState`；同页学期選擇箭头为静态 `ArrowDropDown` 无旋转 `:499-504`，高度变化却走 180ms `animateContentSize` `:611`，箭头跳变与高度补间脱步 | 展开指示动画缺失/脱步；同页两种下拉指示行为不一致 | 动画化正例：`HelpScreen.kt:403-407` `animateFloatAsState(..., motion.spec(PrismMotion.springSmooth()))` 再 `.rotate(arrowAngle)` `:419`。注：瞬时 `.rotate` 在作业页亦出现 2 处（`HomeworkScreen.kt:482,891`），全仓 2:1 为瞬时——此条按「与本页容器 180ms 补间脱步」定性，非单纯指责瞬时写法 | 中 | 分组箭头改 `animateFloatAsState` + `motion.spec(PrismMotion.springSmooth())`（与高度同用 `rememberPrismMotion()`）；学期行箭头若保留静态，视觉上与可展开组头区分开（换图标或加旋转同步） |
 | M3 | `GradesScreen.kt:479-486,636-642,717-723` | 手搓可点行三处按压反馈残缺：学期行 `:479-486`、课程行 `:717-723` 有 `prismPressScale`+`LocalIndication` 但无焦点环；分段头展开点击 `:636-642` 仅 `clickable(role,onClickLabel)`，无 `prismPressScale`、无焦点环、无显式 indication | 按压/焦点反馈不齐：键盘/DPad 聚焦时无可见环；分段头点击零形变反馈（仅靠高度动画事后反馈） | 组件基线 `PrismRow`（`PrismComponents.kt:258-267`）= `prismPressScale(0.985)` + `prismFocusRing` + `clickable(indication=LocalIndication.current)` 三件齐；`PrismCard` 点击态同款 `:119-127`；`prismFocusRing` 全仓 11 处均在组件层 | 中 | 课程行/学期行补 `.prismFocusRing(interaction, RoundedCornerShape(6.dp))`（与 `PrismRow` 同参）；分段头补 `MutableInteractionSource` + `prismPressScale` 或直接改用 `SectionHeader` 的可点形态与其他页展开头（如 `HelpScreen.kt:408` 的 `PrismRow`）对齐 |

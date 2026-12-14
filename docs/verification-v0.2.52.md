@@ -1,6 +1,15 @@
+---
+title: v0.2.52 验收证据
+date: 2026-11-27
+status: 已完成
+tags:
+  - 实施记录
+version: "0.2.52"
+---
+
 # v0.2.52 验收证据
 
-本页只放可复现的命令与实测输出，供逐条核对。功能与协议说明见 `docs/study-homework-v0.2.51.md`。
+本页只放可复现的命令与实测输出，供逐条核对。功能与协议说明见 [`docs/study-homework-v0.2.51.md`](study-homework-v0.2.51.md)。
 
 环境：Windows 11 + Gradle 9.7.1（AGP 9.3.2 / Kotlin 2.3.0）+ MUMU 模拟器（Android 12，设备号 `127.0.0.1:16384`）。
 
@@ -18,7 +27,7 @@
 
 ## 2. 单元测试
 
-```
+```bash
 $ ./gradlew.bat :app:testDebugUnitTest
 BUILD SUCCESSFUL
 app/build/test-results/testDebugUnitTest/*.xml → tests=131 failures=0 errors=0
@@ -28,7 +37,7 @@ app/build/test-results/testDebugUnitTest/*.xml → tests=131 failures=0 errors=0
 
 ## 3. 设备端 Compose 测试（MUMU / Android 12）
 
-```
+```bash
 $ adb install -r app-debug.apk && adb install -r app-debug-androidTest.apk
 $ adb shell am instrument -w -e class com.union.campus.ui.screens.homework.HomeworkContentTest \
       com.union.campus.test/androidx.test.runner.AndroidJUnitRunner
@@ -41,7 +50,7 @@ OK (4 tests)
 
 v0.2.53 追加通知到达用例（共 5 项设备端用例）：
 
-```
+```bash
 $ adb shell am instrument -w -e class com.union.campus.ui.screens.homework.XxtNotificationTest       com.union.campus.test/androidx.test.runner.AndroidJUnitRunner
 OK (1 test)
 ```
@@ -50,7 +59,7 @@ OK (1 test)
 
 ## 4. 真机链路
 
-```
+```bash
 $ adb shell settings put global http_proxy 10.0.2.2:7890   # 模拟器经宿主代理出网
 填写 19900000000 / 错误密码 → 点击「登录学习通」
 界面：学习通账号或密码不正确（用户名或密码错误）
@@ -62,7 +71,7 @@ $ adb shell settings put global http_proxy 10.0.2.2:7890   # 模拟器经宿主�
 
 ## 5. 后台任务
 
-```
+```bash
 $ adb shell dumpsys jobscheduler | grep -A5 com.union.campus/androidx.work
 JOB #u0a57/2 ... Minimum latency: +1h59m59s931ms   # 学习通作业：2 小时周期
 JOB #u0a57/0 ... Minimum latency: +17h46m59s998ms  # 低电费：每日 20:00
@@ -70,7 +79,7 @@ JOB #u0a57/0 ... Minimum latency: +17h46m59s998ms  # 低电费：每日 20:00
 
 ## 6. 构建产物与发布
 
-```
+```bash
 $ apksigner verify --verbose 郑财校园-release-v0.2.52.apk
 Verified using v2 scheme (APK Signature Scheme v2): true
 $ sha256sum 郑财校园-release-v0.2.52.apk
@@ -90,7 +99,7 @@ b9e17440a7189eed6bbecb908eeb57619e77f89b   # 与本地 HEAD 一致
 
 Worker 与测试共用 `work/XxtNotifications.notify()`；测试发一条「6 小时内截止」提醒后，从系统侧查回：
 
-```
+```bash
 $ adb shell dumpsys notification --noredact | grep android.title
 android.title=String (6 小时内截止：单元测试作业)
 $ adb shell cmd statusbar expand-notifications
@@ -99,17 +108,17 @@ $ adb exec-out screencap -p > docs/img/xxt-11-notification.png
 
 截图里能看到「郑财校园 · 现在 / 6 小时内截止：单元测试作业 / 高等数学 还有 5 小时（11-27 23:59）」。
 
-## 9. 端到端链路（v0.2.54）
+## 8. 端到端链路（v0.2.54）
 
 `XxtFlowTest` 在本机起一个极简 HTTP 服务，按学习通真实响应形状回包，让**真实 OkHttp 客户端**走完整链路：
 
-```
+```text
 login → checkLogin → fetchCourses → fetchHomeworkList → fetchHomeworkDetail → fetchNotices
 ```
 
 断言覆盖：会话 cookie、课程名/教师、作业标题/状态/详情直链、题量与作答时间、通知未读状态。这条用例验证的是“网络层 → 解析层”之间的接线，不依赖账号。
 
-## 8. 未覆盖
+## 9. 未做项
 
 没有可用的真实学习通账号，登录后的课程 / 作业 / 通知真实数据未在设备上端到端跑通。
 该段由参考项目的实测协议结论 + 页面 fixture 回归覆盖；拿到账号后应补一次真实同步核对。

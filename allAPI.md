@@ -1,14 +1,22 @@
+---
+title: 校园一体化 API 总表（allAPI）
+date: 2026-11-06
+status: 现行
+tags:
+  - API
+---
+
 # 校园一体化 API 总表（allAPI）
 
 > 整理范围：**教务系统**（郑州财经学院 / Kingosoft 青果）、**洗澡 App**（大白U帮 `com.zhuochi.hydream` 2.2.1）、**电费**（完美校园 / 新开普）。
 > 整理日期：2026-11-05。
-> 整理原则：教务只保留**学生（STU）身份可用**的接口，教师端、辅导员端、审批端、教务管理端已剔除，完整剔除清单见 [§1.8](#18-已剔除教师--辅导员--管理端接口)；洗澡按确认**只保留原生接口**，Flutter `dabai` 接口不收录。
+> 整理原则：教务只保留**学生（STU）身份可用**的接口，教师端、辅导员端、审批端、教务管理端已剔除，完整剔除清单见 [§2.8](#28-已剔除教师--辅导员--管理端接口)；洗澡按确认**只保留原生接口**，Flutter `dabai` 接口不收录。
 > 所有结论均来自仓库内三份文档的实测、抓包或逆向结果，未在本文件重新发起请求。
 
-## 0. 总览
+## 1. 总览
 
 | 子系统 | Base URL | 认证方式 | 协议 | 学生端接口规模 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | 教务 · H5 | `https://jw.zzife.edu.cn/wap/{接口名}.action` | CAS 登录后持 `JSESSIONID` Cookie | POST 表单 + 参数加密（JSON 响应） | **163** 个 |
 | 教务 · 辅助 | `https://jw.zzife.edu.cn` | 同上 | 上传/下载/登录辅助 | 8 个 |
 | 教务 · PC | `https://jw.zzife.edu.cn` | 同上 + `Referer` | JSP/Action，GBK HTML/XML | 13 个 Kingo 端点 + 10 个补充数据接口 |
@@ -16,16 +24,16 @@
 | 电费 · 上游 | `https://xqh5.17wanxiao.com/smartWaterAndElectricityService` | 明文查询接口**不校验登录**；支付需 `loginCheck` 的 token | 表单 `cmd` 命令 / AES 加密通道 | 13 个已确认命令 + 支付/开放平台链路 |
 | 电费 · 本地封装 | `http://127.0.0.1:8000` | 无 | 本项目 `webapp.py` 自有 HTTP JSON | 12 个 |
 
-### 0.1 三套系统互不共享凭证
+### 1.1 三套系统互不共享凭证
 
 | 凭证 | 所属 | 能做什么 | 不能做什么 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `JSESSIONID` | 教务 | H5 JSON API、PC 页面/数据接口 | 不能调洗浴、电费 |
 | `LoginEntity.token`（`TOKEN_ID`） | 洗澡原生（`lz`） | `DeviceApi/*`、`DeviceAreaApi/*`、`KailuApi/*` | 不能调教务、电费 |
 | 学校编码 + 学号 | 电费明文通道 | 查询/绑定/解绑房间与用量 | 不能支付、不能解绑用户 |
 | `loginCheck` token / `wxToken` | 电费支付 | 下单、收银台、支付状态 | 不能查教务/洗浴 |
 
-### 0.2 标记说明
+### 1.2 标记说明
 
 - ✅ 已实测（返回真实业务数据；写入类会单独标注）。
 - ⚠️ 端点存在，但需更具体参数、角色受限，或本部署返回 404。
@@ -35,12 +43,12 @@
 
 ---
 
-# 1. 教务系统（郑州财经学院 Kingosoft）
+## 2. 教务系统（郑州财经学院 Kingosoft）
 
-## 1.1 基本信息与架构
+### 2.1 基本信息与架构
 
 | 项 | 值 |
-|---|---|
+| --- | --- |
 | 教务入口 | `https://jw.zzife.edu.cn/` |
 | 统一认证 | `https://authserver.zzife.edu.cn/authserver/login` |
 | 学校代码 | `13497` |
@@ -64,10 +72,10 @@
   /student/**  /kbbp/**            /wap/*.action
 ```
 
-## 1.2 CAS 登录（4 步，全部可用）
+### 2.2 CAS 登录（4 步，全部可用）
 
 | 步骤 | 请求 | 关键点 |
-|---|---|---|
+| --- | --- | --- |
 | ① | `GET https://authserver.zzife.edu.cn/authserver/login?service=https%3A%2F%2Fjw.zzife.edu.cn%2Fcaslogin` | 从 HTML 解析 `pwdEncryptSalt`（AES 盐，每次会话不同）与 `execution`（如 `e1s1`）；`lt` 可为空 |
 | ② | `GET /authserver/needCaptcha.html?username={学号}&pwdEncrypt2={pwdEncryptSalt}&_={毫秒时间戳}` | 返回文本 `true`/`false`；`true` 时需 `GET /authserver/captcha.html` 图形验证码 |
 | ③ | `POST /authserver/login`（`application/x-www-form-urlencoded`，跟随重定向） | 成功后 302 → `https://jw.zzife.edu.cn/caslogin?ticket=ST-…` → `/frame/homes.html`，写入 `JSESSIONID` |
@@ -92,7 +100,7 @@ rmShown=1
 > ⚠️ 密码错误时返回登录页 HTML，含 `id="msg"` / `errormessages`；连续失败后 `needCaptcha=true`。
 > ① 的替代入口：`GET https://jw.zzife.edu.cn/caslogin`，未登录时返回 JS 重定向到 authserver。
 
-### 1.2.1 密码加密（AES-CBC）
+#### 2.2.1 密码加密（AES-CBC）
 
 复刻自 `authserver/zzifeThemec/static/common/encrypt.js`，已用 Python 实测：
 
@@ -110,9 +118,9 @@ def encrypt_password(password: str, salt: str) -> str:
     return base64.b64encode(cipher.encrypt(pad((rand64 + password).encode(), 16))).decode()
 ```
 
-## 1.3 H5 JSON API 调用规范
+### 2.3 H5 JSON API 调用规范
 
-### 1.3.1 统一流水线
+#### 2.3.1 统一流水线
 
 ```text
 业务参数 biz ──┐
@@ -131,7 +139,7 @@ extraParam ───┘        （已有键不覆盖；mapping 重命名；delet
 - 响应：HTTP 200 + JSON（UTF-8），**无统一包裹层**；顶层键随接口而异（`resultSet`/`result`/`xnxq`/`xscj`…）；`flag="0"` 为成功；空数组/空对象不是错误。
 - 空学期、未开放功能通常返回空数组，而不是错误。
 
-### 1.3.2 参数加密算法（Python 复刻）
+#### 2.3.2 参数加密算法（Python 复刻）
 
 ```python
 import hashlib
@@ -176,7 +184,7 @@ def get_md5_2(data: str) -> str:
 
 > 密钥 `<token>` 即页面注入的 `G_ENCRYPT`。学校若更换，从 `/h5/` 首页引用的 `/custom/js/SetRootPath4H5.jsp` 读取。
 
-### 1.3.3 会话失效的三种形态（HTTP 状态码恒为 200）
+#### 2.3.3 会话失效的三种形态（HTTP 状态码恒为 200）
 
 1. HTTP 200 + JS `alert('温馨提示：凭证已失效，请重新登录!')` + 跳转 `/`（`/jw/common/*`、`/student/*`）。
 2. HTTP 200 + HTML「错误:无效访问请求」页（PC 页面/教评类）。
@@ -184,14 +192,14 @@ def get_md5_2(data: str) -> str:
 
 客户端必须检查响应体，不能只看状态码。
 
-## 1.4 H5 学生端接口总表（163 个）
+### 2.4 H5 学生端接口总表（163 个）
 
 > URL：`POST https://jw.zzife.edu.cn/wap/{接口名}.action`。
 > 「主要参数」只列**业务参数**，`userid/userId/yhzh/usertype` 等通用参数不重复列；`—` 表示只带通用参数即可。
 > 「实测」：✅=已返回 JSON；⚠️200=需更具体参数或角色受限；⚠️404=本部署未开放；➖=写入类未真实提交。
 
 | 模块 | step | 接口名（URL 文件名） | 功能 | 主要业务参数 | 类别 | 实测 |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | Getaskbjdyskdmc | Getaskbjdyskdmcdetail | `Getaskbjdyskdmcdetail_H5` | 上课点名册（随堂考勤） | xn、xq、kcdm、skbjdm | 查询 | ✅ |
 | Getaskbjdyskdmc | Getaskbjdyskdmclist | `Getaskbjdyskdmclist_H5` | 上课点名册（随堂考勤） | xn、xq、loginid | 查询 | ⚠️200 |
 | Getaskbjdyskdmc | xnxq | `getxnxq_xl` | 上课点名册（随堂考勤）·学年学期列表 | —（通用参数） | 查询 | ✅ |
@@ -356,10 +364,10 @@ def get_md5_2(data: str) -> str:
 | zgjbxx | tjZgjbxx | `doZgjbxx` | 增改基本信息（家庭等） | dataset | 写入 | ➖未测 |
 | zxsj | detail | `getZxsj` | 作息时间·详情 | —（通用参数） | 查询 | ✅ |
 
-### 1.4.1 常用接口速查
+#### 2.4.1 常用接口速查
 
 | 场景 | 接口 | 关键参数 | 说明 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 学期字典 | `getxnxq_xl` | — | 最轻量，可作会话保活探针；`dm` 即各接口的 `xnxq`，`xn=dm[0:4]`，`xq=dm[4]` |
 | 我的课表 | `mycourseschedule` | `xnxq`、可选 `week` / `jsdm` / `bjdm` | 返回 `week1..week7` 七天课程数组 |
 | 学业成绩 | `MyCourseScore` | `xnxq`、可选 `type=1` 有效 / `0` 原始 | 返回 `xscj[]`；空学期为 `{"xscj":[]}` |
@@ -371,10 +379,10 @@ def get_md5_2(data: str) -> str:
 | 空闲教室 | `getJsxx` | `rq`、`jxl` | 指定日期/教学楼 |
 | 重修查询 | `MyCxKc` | — | 可重修课程 |
 
-## 1.5 H5 平台级辅助接口（8 个）
+### 2.5 H5 平台级辅助接口（8 个）
 
 | 接口 | 方法 | 说明 | 实测 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `POST /wap/FilesUpload.action` | POST(multipart) | 附件上传；`name=fileName`，formData 含 `param`=of_encrypt(参数串)、`param2`=getMd5_2(参数串) | ➖ |
 | `POST /wap/mp_YdFilesAction.do` | POST(multipart) | 移动端文件上传；`name=file`，formData 传 `enc=AES(JSON)` | ➖ |
 | `GET/POST /wap/H5FileStreamServlet` | GET | 申请附件下载流 | ➖ |
@@ -384,14 +392,14 @@ def get_md5_2(data: str) -> str:
 | `POST /h5if/dingDingGetUserInfo_h5.action` | POST | 钉钉通道用户信息（本部署未启用） | ➖ |
 | `POST /wap/jwApi.jsp`、`/wap/wapController.jsp` | POST | 通用分发入口；拦截器按 `type/step` 重写为具体 `*.action`，单独调用无业务意义 | ✅(跳板) |
 
-## 1.6 PC 网页端接口
+### 2.6 PC 网页端接口
 
 通用约束：Cookie `JSESSIONID` + 请求头 `Referer: https://jw.zzife.edu.cn/frame/homes.html`（或具体页面 URL）；响应多为 **GBK HTML**，部分为 XML。缺 `Referer` 返回「错误:无效访问请求」。
 
-### 1.6.1 Kingo 工具 13 个端点（全部存活，2026-11-05 实测）
+#### 2.6.1 Kingo 工具 13 个端点（全部存活，2026-11-05 实测）
 
 | # | 端点 | 方法 | 用途 | 实测结论 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | 1 | `/caslogin` | GET | 登录入口 | ✅ 未登录返回 JS 重定向；已登录返回 `frame/homes.html` |
 | 2 | `authserver/login?service=…` | GET/POST | CAS 统一认证 | ✅ 盐值 + AES 流程可用；**无 UA 时 502** |
 | 3 | `/cas/genValidateCode?dateTime=Sat` | GET | 教务侧验证码图片 | ✅ 200，image/jpeg，免登录 |
@@ -422,10 +430,10 @@ pjzt_m=20
 
 `menucode` 对照：`S20101`=培养方案、`S20301`=课表、`S20403`=考试安排、`S40303`=成绩、`S902`=教评。
 
-### 1.6.2 PC 补充数据接口
+#### 2.6.2 PC 补充数据接口
 
 | 数据接口 | 方法 | 关键参数 | 返回 | 实测 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `POST /student/ksap.ksapb_date.jsp` | POST(表单) | `xn`、`xq`、`kslc`（考试轮次代码，取自 `Ms_KSSW_FBKSLC`，下拉源 `DataTable.jsp?tableId=2538&fre=1`）、`title` | HTML 考试安排表 | ⚠️ 缺 `kslc` 返回 0 字节（必填） |
 | `POST /STU_BaseInfoAction.do` | POST(表单) | `hidOption=InitData`、`menucode_current` | **XML** 学籍档案（GBK） | ✅ |
 | `POST /STU_BaseInfoAction.do` | POST(表单) | `hidOption=CHECKPHOTO` | 证件照校验/流 | ✅ |
@@ -441,10 +449,10 @@ pjzt_m=20
 
 > PC 端另有 **46 个学生功能页**（`/student/**`、`/kbbp/**`，GET，需会话）。它们返回 HTML 页面而非 JSON API，完整清单见 `教务/API_FINAL.md §3.3` 与 `教务/APIDOC.MD §4.1`，本文不重复。
 
-## 1.7 错误处理与调用约束
+### 2.7 错误处理与调用约束
 
 | # | 场景 | 识别特征 | 处理建议 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1 | 未登录/会话失效 | 200 + JS `alert('凭证已失效…')`；或 HTML「错误:无效访问请求」；或 JSON `{type:"noLogin"/"invalidSession"}` | 重新走 CAS；勿只看 HTTP 状态码 |
 | 2 | 页面/接口未部署 | HTTP 404 + 「错误:页面不存在」 | 功能未开放（`MyWjdc`、`MyWjdckc_jg`、`getBzrpj*`、`xqerWorkflowShBack` 等） |
 | 3 | 参数缺失/非法 | 200 + HTML 错误页；空响应体（如 `ksapb_date` 缺 `kslc`）；JSON 空对象/空数组；个别接口挂起 | 补参；空数组不是错误；统一 15~30s 超时 |
@@ -457,12 +465,12 @@ pjzt_m=20
 | 10 | H5 param2 校验失败 | 200 + 「错误:无效访问请求」 | 检查 `of_encrypt`/`getMd5_2` 与 `G_ENCRYPT` |
 | 11 | 选课未开放 | 业务 JSON `flag/msg` 提示未开放 | 按 msg 展示，勿重试提交 |
 
-## 1.8 已剔除（教师 / 辅导员 / 管理端）接口
+### 2.8 已剔除（教师 / 辅导员 / 管理端）接口
 
-按需求，以下模块**未写入 §1.4 总表**。共 **92 个端点**：255 − 92 = **163** 个学生端接口。若后续需要教师/辅导员端，可按模块名回查 `教务/APIDOC.MD`。
+按需求，以下模块**未写入 §2.4 总表**。共 **92 个端点**：255 − 92 = **163** 个学生端接口。若后续需要教师/辅导员端，可按模块名回查 `教务/APIDOC.MD`。
 
 | 模块 | 端点数 | 角色 / 原因 |
-|---|---|---|
+| --- | --- | --- |
 | `bsdt_sh` | 8 | 办事大厅**审核**（审批端，非学生申请页） |
 | `cltksq` | 9 | 调课处理（教务 / 教师） |
 | `h5bkesq` | 8 | 补课申请（教师） |
@@ -482,14 +490,14 @@ pjzt_m=20
 
 ---
 
-# 2. 洗澡 App（大白U帮 · 原生接口）
+## 3. 洗澡 App（大白U帮 · 原生接口）
 
 > 本项目洗澡只接入**原生接口** `lz.hydream.cn`；App 内另一套 Flutter `dabai.hydream.cn` 接口不纳入本表。
 
-## 2.1 基础信息
+### 3.1 基础信息
 
 | 项 | 值 |
-|---|---|
+| --- | --- |
 | Base URL | `http://lz.hydream.cn/api/v1/`（登录响应 `service_host` 可覆盖） |
 | 使用界面 | 原生 `HomeContent`、`OriginFragment`、`LineUpFragment`、`ServicingFragment` |
 | 认证 | `header.token` = 登录响应 `LoginEntity.token`（App 存 SharedPreferences `TOKEN_ID`） |
@@ -501,12 +509,12 @@ pjzt_m=20
 > 原生 token 与手机号/密码不是一回事，只从 `LoginEntity.token` 取；`service_host`/`service_uri` 可能把后续请求切到校区专属域名。
 > 旧的 `sw.hydream.cn/api_v1/Bathroom/*` 常量未被当前洗浴 UI 引用，不要按它开发。
 
-## 2.2 协议
+### 3.2 协议
 
-### 2.2.1 基础
+#### 3.2.1 基础
 
 | 项 | 值 |
-|---|---|
+| --- | --- |
 | Base URL | `http://lz.hydream.cn/api/v1/`（登录响应 `service_host` 可覆盖） |
 | 方法 | 全部 `POST`，`application/x-www-form-urlencoded` |
 | 唯一表单字段 | `ztechMsg`，值为**内层** `{"head":{...},"data":"..."}`（不要多包一层） |
@@ -518,7 +526,7 @@ pjzt_m=20
 
 > `<DES_KEY>` 与 `<SHA1_SALT>` 是占位符，具体值以 `洗澡/docs/shower-api/native-api.md`、`洗澡/apidoc.md` 中的注入值为准，本文不展开。
 
-### 2.2.2 请求结构
+#### 3.2.2 请求结构
 
 ```text
 POST http://lz.hydream.cn/api/v1/DeviceApi/turnOn
@@ -564,7 +572,7 @@ ztechMsg={"head":{...},"data":"<DES-Base64>"}
 - `token` 来自登录响应 `LoginEntity.token`（SharedPreferences `TOKEN_ID`）。
 - 真机抓包会带 `mobile`/`pwd`/`version_code`/`client_type`/`device` 等共享字段，**不要照抄**；服务端接受只带必要字段的干净请求。
 
-### 2.2.3 响应结构
+#### 3.2.3 响应结构
 
 ```json
 {
@@ -584,15 +592,15 @@ ztechMsg={"head":{...},"data":"<DES-Base64>"}
 
 `code == 200` 成功；`100` 也被客户端当作成功；`100127` 走特殊失败分支。
 
-## 2.3 接口总表（113 个）
+### 3.3 接口总表（113 个）
 
 > 路径前缀统一为 `http://lz.hydream.cn/api/v1/`；全部 `POST`；`data` 为内层业务字段。
 > 认证：「需 token」= `header.token`；「登录前」= 不需要；「?」= 文档未恢复请求构造。
 
-### 2.3.1 UserApi — 登录 / 注册 / 用户 / 钱包（15）
+#### 3.3.1 UserApi — 登录 / 注册 / 用户 / 钱包（15）
 
 | 路径 | act | data 字段 | 认证 | 说明 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `UserApi/addUserFace` | `addUserFace` | `image` | 需 token | 上传人脸 |
 | `UserApi/fastLogin` | `fastLogin` | `mobile`, `verifyCode` | 登录前 | 短信验证码登录 |
 | `UserApi/forgetPassword` | `forgetPassword` | `mobile`, `verifyCode`, `pwd` | 登录前 | 找回密码 |
@@ -611,18 +619,18 @@ ztechMsg={"head":{...},"data":"<DES-Base64>"}
 
 登录成功 `data.data` 为 `LoginEntity`：`token`、`id`、`mobile`、`user_type`、`user_status`、`user_nickname`、`avatar`、`default_org_id`、`default_org_area_id`、`default_building_id`、`default_device_area_id`、`default_device_area_name`、`user_oauth`、`service_uri`、`service_host`。`service_host`/`service_uri` 可能切换后续 Base URL，客户端需保存并替换。
 
-### 2.3.2 OauthApi — token / 推送 / 上传授权（3）
+#### 3.3.2 OauthApi — token / 推送 / 上传授权（3）
 
 | 路径 | act | data 字段 | 认证 | 说明 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `OauthApi/getPushAuth` | `getPushAuth` | `package_name` | 可选 | 推送授权 |
 | `OauthApi/getToken` | `getToken` | — | 登录前 | 获取 OAuth token |
 | `OauthApi/getUploadFileToken` | `getUploadFileToken` | `package_name` | 可选 | 上传文件 token |
 
-### 2.3.3 MemberApi — 会员资料 / 设备信息 / 实名（9）
+#### 3.3.3 MemberApi — 会员资料 / 设备信息 / 实名（9）
 
 | 路径 | act | data 字段 | 认证 | 说明 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `MemberApi/changBaseInfo` | `changBaseInfo` | `birthday, sex, signature, user_nickname, grade_current, grade_length, id_card_type, id_card, real_name, mobile, userInfo` | 需 token | 修改资料 |
 | `MemberApi/changeMobile` | `changeMobile` | `from_mobile, pwd, to_mobile, verifyCode` | 需 token | 换绑手机号 |
 | `MemberApi/changePassword` | `changePassword` | `mobile, old_pwd, changed_pwd` | 需 token | 修改登录密码 |
@@ -633,10 +641,10 @@ ztechMsg={"head":{...},"data":"<DES-Base64>"}
 | `MemberApi/setDeviceInfo` | `setDeviceInfo` | `mobile, default_org_id, default_org_area_id, default_building_id, default_device_area_id, deviceInfo` | 需 token | 设置默认校区/楼栋/区域 |
 | `MemberApi/validateIdNo` | `validateIdNo` | `onecard_username, mobile, idcard, idtype, proof_params` | 需 token | 身份证/一卡通校验 |
 
-### 2.3.4 DeviceAreaApi — 学校 / 楼栋 / 区域 / 排队（17）
+#### 3.3.4 DeviceAreaApi — 学校 / 楼栋 / 区域 / 排队（17）
 
 | 路径 | act | data 字段 | 认证 | 说明 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `DeviceAreaApi/cancelQueue` | `cancelQueue` | `deviceAreaId, deviceTypeKey` | 需 token | 取消排队 |
 | `DeviceAreaApi/deviceSelector` | `deviceSelector` | `org_type` | 需 token | 组织/设备选择器 |
 | `DeviceAreaApi/getBuildings` | `getBuildings` | `orgAreaId` | 需 token | 楼栋列表 |
@@ -655,10 +663,10 @@ ztechMsg={"head":{...},"data":"<DES-Base64>"}
 | `DeviceAreaApi/selectDevicesByAreaId` | `selectDevicesByAreaId` | `deviceAreaId, deviceTypeKey` | 需 token | 设备列表；真机 area 875/faucet 返回 19 台 |
 | `DeviceAreaApi/selectQueueCountByOrgAreaId` | `selectQueueCountByOrgAreaId` | `orgAreaId, deviceTypeKey` | 需 token | 区域排队人数 |
 
-### 2.3.5 DeviceApi — 开关 / 预约 / 设备密码（8）
+#### 3.3.5 DeviceApi — 开关 / 预约 / 设备密码（8）
 
 | 路径 | act | data 字段 | 认证 | 说明 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `DeviceApi/cancelReserve` | `cancelReserve` | `uuid, deviceType` | 需 token | 取消预约 |
 | `DeviceApi/changeDevicePwd` | `changeDevicePwd` | `originalDevicePwd, inputDevicePwd` | 需 token | 修改设备密码 |
 | `DeviceApi/getSoundInfo` | `getSoundInfo` | `deviceKey, orderSn` | 需 token | 设备提示音/订单 |
@@ -668,25 +676,25 @@ ztechMsg={"head":{...},"data":"<DES-Base64>"}
 | `DeviceApi/turnOff` | `turnOff` | `uuid, deviceType` | 需 token | 关闭洗浴 |
 | `DeviceApi/turnOn` | `turnOn` | `uuid, deviceType`；预付费重载另带 `chargeType, prepaidAmount` | 需 token | 开启洗浴 |
 
-### 2.3.6 KailuApi — 开鲁直连洗浴（3）
+#### 3.3.6 KailuApi — 开鲁直连洗浴（3）
 
 | 路径 | act | data 字段 | 认证 | 说明 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `KailuApi/bathBeginOrder` | `bathBeginOrder` | `kailuOrder` | 需 token | 开鲁直连开始洗浴 |
 | `KailuApi/bathEndOrder` | `bathEndOrder` | `kailuOrder` | 需 token | 开鲁直连结束洗浴 |
 | `KailuApi/syncAmount` | `syncAmount` | — | 需 token | 开鲁金额同步 |
 
-### 2.3.7 BusApi — MQTT 设备状态轮询（2）
+#### 3.3.7 BusApi — MQTT 设备状态轮询（2）
 
 | 路径 | act | data 字段 | 认证 | 说明 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `BusApi/exchangeMsg` | `exchangeMsg` | `deviceAreaId, deviceTypeKey, lastId, isManual, usingMqtt` | 需 token | MQTT 消息交换（非 GZ） |
 | `BusApi/exchangeMsgGz` | `BusApi/exchangeMsgGz` | `deviceAreaId, deviceTypeKey, lastId, isManual, usingMqtt` | 需 token | 真机实际状态轮询；`lastId` 递增 |
 
-### 2.3.8 OrderApi / ConsumptionApi / CapitalApi（6）
+#### 3.3.8 OrderApi / ConsumptionApi / CapitalApi（6）
 
 | 路径 | act | data 字段 | 认证 | 说明 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `OrderApi/doubtAboutOrder` | `doubtAboutOrder` | `orderSn, reason` | 需 token | 订单申诉 |
 | `OrderApi/getOutstandingOrder` | `getOutstandingOrder` | — | 需 token | 未完成订单；`data` 为 bool |
 | `ConsumptionApi/consumptionLog` | `consumptionLog` | `mobile, uid, device_type_key, page, limit` | 需 token | 消费/订单明细；真机 10 条 |
@@ -694,10 +702,10 @@ ztechMsg={"head":{...},"data":"<DES-Base64>"}
 | `CapitalApi/balanceLog` | `balanceLog` | `uid, mobile, handle_type, search_begin, search_end, page, limit` | 需 token | 余额流水 |
 | `CapitalApi/balanceLogDetail` | `balanceLogDetail` | `mobile, uid, log_id` | 需 token | 余额流水详情 |
 
-### 2.3.9 BankrollApi — 退款 / 转账 / 充值卡（12）
+#### 3.3.9 BankrollApi — 退款 / 转账 / 充值卡（12）
 
 | 路径 | act | data 字段 | 认证 | 说明 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `BankrollApi/allowRechargeMethod` | `allowRechargeMethod` | `uid, mobile` | 需 token | 可用充值方式 |
 | `BankrollApi/allowRefundType` | `allowRefundType` | `mobile` | 需 token | 可用退款方式 |
 | `BankrollApi/allowTransferType` | `allowTransferType` | `mobile` | 需 token | 可用转账方式 |
@@ -711,10 +719,10 @@ ztechMsg={"head":{...},"data":"<DES-Base64>"}
 | `BankrollApi/transfer` | `transfer` | `from_mobile, capital_type, amount, to_mobile, vcode` | 需 token | 余额转账 |
 | `BankrollApi/userCancelRefund` | `userCancelRefund` | `uid, mobile, pwd, refund_id` | 需 token | 取消退款 |
 
-### 2.3.10 PaymentApi — 支付 / 充值（9）
+#### 3.3.10 PaymentApi — 支付 / 充值（9）
 
 | 路径 | act | data 字段 | 认证 | 说明 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `PaymentApi/creditAuth` | `creditAuth` | — | 需 token | 信用授权 |
 | `PaymentApi/doRecharge` | `doRecharge` | `user_id, mobile, mode, recharge_id, idcard, pwd, onecard_username, proof_params, options` | 需 token | 充值下单 |
 | `PaymentApi/getAllowedPayType` | `getAllowedPayType` | `orderSn` | 需 token | 订单可用支付方式 |
@@ -725,10 +733,10 @@ ztechMsg={"head":{...},"data":"<DES-Base64>"}
 | `PaymentApi/orderPay` | `orderPay` | `orderSn, mode, pwd, options` | 需 token | 订单支付 |
 | `PaymentApi/payDeposit` | `payDeposit` | `settlementAreaId, mode` | 需 token | 支付押金 |
 
-### 2.3.11 CouponsApi / CardApi / MessageApi（7）
+#### 3.3.11 CouponsApi / CardApi / MessageApi（7）
 
 | 路径 | act | data 字段 | 认证 | 说明 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `CouponsApi/couponTransfer` | `couponTransfer` | `couponId, toMobile` | 需 token | 转赠优惠券 |
 | `CouponsApi/getMyCouponList` | `getMyCouponList` | `page, state` | 需 token | 我的优惠券 |
 | `CouponsApi/getMyCouponLogList` | `getMyCouponLogList` | `page` | 需 token | 优惠券流水 |
@@ -737,10 +745,10 @@ ztechMsg={"head":{...},"data":"<DES-Base64>"}
 | `MessageApi/messageListByType` | `messageListByType` | `mobile, msg_sort` | 需 token | 按类型消息列表 |
 | `MessageApi/messageType` | `messageType` | `mobile` | 需 token | 消息类型 |
 
-### 2.3.12 FeedbackApi — 反馈 / 客服（6）
+#### 3.3.12 FeedbackApi — 反馈 / 客服（6）
 
 | 路径 | act | data 字段 | 认证 | 说明 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `FeedbackApi/feedback` | `feedback` | `type_id, content, imgs, phone, mobile, feedbackInfo` | 需 token | 提交反馈 |
 | `FeedbackApi/feedbackAppraisal` | `feedbackAppraisal` | `appraisal, is_solved, relation_su_id, type_id, content, imgs, dialogInfo` | 需 token | 反馈评价 |
 | `FeedbackApi/feedbackDetailList` | `feedbackDetailList` | `mobile, su_id` | 需 token | 反馈对话 |
@@ -748,10 +756,10 @@ ztechMsg={"head":{...},"data":"<DES-Base64>"}
 | `FeedbackApi/feedbackTypeList` | `feedbackTypeList` | `mobile` | 需 token | 反馈类型 |
 | `FeedbackApi/myFeedbackList` | `myFeedbackList` | `mobile` | 需 token | 我的反馈 |
 
-### 2.3.13 SettingApi / AdApi / AdmApi / ActApi（10）
+#### 3.3.13 SettingApi / AdApi / AdmApi / ActApi（10）
 
 | 路径 | act | data 字段 | 认证 | 说明 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `SettingApi/commonProblem` | `commonProblem` | `mobile` | 需 token | 常见问题 |
 | `SettingApi/contactManager` | `contactManager` | `mobile` | 需 token | 联系管理员 |
 | `SettingApi/getAdList` | `getAdList` | `orgAreaId` | 需 token | 广告列表 |
@@ -763,10 +771,10 @@ ztechMsg={"head":{...},"data":"<DES-Base64>"}
 | `AdmApi/getConfig` | `getConfig` | — | ? | 管理配置；无请求构造 |
 | `ActApi/getList` | `getList` | — | ? | 活动列表；无请求构造 |
 
-### 2.3.14 RankingListApi / UserTaskApi / HealthApi（6）
+#### 3.3.14 RankingListApi / UserTaskApi / HealthApi（6）
 
 | 路径 | act | data 字段 | 认证 | 说明 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `RankingListApi/getOrderRankingList` | `getOrderRankingList` | — | 需 token | 消费排行 |
 | `RankingListApi/getRankingListByType` | `getRankingListByType` | `mobile, rankType, page, limit` | 需 token | 按类型排行 |
 | `RankingListApi/getRankingType` | `getRankingType` | `mobile, serviceType` | 需 token | 排行榜类型 |
@@ -774,9 +782,9 @@ ztechMsg={"head":{...},"data":"<DES-Base64>"}
 | `UserTaskApi/status` | `status` | —（真机带 `deviceTypeKey`/`orgAreaId`） | 需 token | 任务状态 |
 | `HealthApi/createLog` | `createLog` | `bodyTemperature` | 需 token | 体温/健康上报 |
 
-## 2.4 典型流程
+### 3.4 典型流程
 
-### 2.4.1 标准洗浴流程
+#### 3.4.1 标准洗浴流程
 
 ```text
 UserApi/loginWidthPwd {mobile, pwd}
@@ -818,10 +826,10 @@ KailuApi/bathBeginOrder {kailuOrder}
   -> KailuApi/bathEndOrder {kailuOrder}
 ```
 
-## 2.5 错误码
+### 3.5 错误码
 
 | code | 含义 | 触发 |
-|---|---|---|
+| --- | --- | --- |
 | 90 | 您尚未登陆 | 空 token 调 `DeviceAreaApi/getOrgs` |
 | 102 | 手机号/账号或密码不正确 | `loginWidthPwd` 错误账号 |
 | 139 | 设备不存在: device area ID: x | `queueUp` / `selectDevicesByAreaId` 传不存在区域 |
@@ -836,12 +844,12 @@ KailuApi/bathBeginOrder {kailuOrder}
 
 ---
 
-# 3. 电费（完美校园 / 新开普）
+## 4. 电费（完美校园 / 新开普）
 
-## 3.1 上游基础
+### 4.1 上游基础
 
 | 项 | 值 |
-|---|---|
+| --- | --- |
 | Base | `https://xqh5.17wanxiao.com/smartWaterAndElectricityService` |
 | 落地页 | `https://xqh5.17wanxiao.com/userwaterelecmini/index.html#/?params=<加密串>` |
 | 学校编码 | 本校 `7268`（`config.json` 固化） |
@@ -859,14 +867,14 @@ User-Agent: … Wanxiao/5.8.34
 
 > 该接口偶发 SSL EOF / 读超时（限流或抖动），客户端应内置重试（本项目 `_post` 重试 3 次）。
 
-## 3.2 登录态链路
+### 4.2 登录态链路
 
-### 3.2.1 `GET /userwaterelecmini/index.html#/?params=<加密串>`
+#### 4.2.1 `GET /userwaterelecmini/index.html#/?params=<加密串>`
 
 - 链接本身携带按用户生成的登录凭证 `params`；在完美校园 App「全部应用 → 智能水电」中获取。
 - 作用：取得 `params`，供 `loginCheck` 换取登录态；查询前也可"热身"访问一次保持一致会话。
 
-### 3.2.2 `POST /loginCheck` —— 用 `params` 换登录态
+#### 4.2.2 `POST /loginCheck` —— 用 `params` 换登录态
 
 - 请求：`data=<params 原始值>`（**原始值勿 URL 解码**）。
 - 响应：`{"resultdata": "<Base64>"}`。
@@ -874,14 +882,14 @@ User-Agent: … Wanxiao/5.8.34
 - 解密后 `body.data` 关键字段：
 
 | 字段 | 用途 |
-|---|---|
+| --- | --- |
 | `customerCode` / `customerid` | 学校编码 → 后续 `customercode` |
 | `command` | 服务命令 → 后续 `command` |
 | `outid` / `userid` | 账号 → `account` |
 | `token` / `wxToken` | 支付流程用 |
 | `name` / `schoolname` | 姓名 / 学校名 |
 
-## 3.3 `POST /SWAEServlet` —— 业务接口（明文版，本项目使用）
+### 4.3 `POST /SWAEServlet` —— 业务接口（明文版，本项目使用）
 
 **不需要登录**：无 token 校验，凭 `customercode` + `account` 即可调用（本项目按「学号直查」直连）。
 
@@ -903,7 +911,7 @@ command      = <该校命令，可空，本校 JBSWaterElecService>
 外层只代表网关通过，**业务结果在内层 `body`**（需二次解析）：
 
 | 内层字段 | 含义 |
-|---|---|
+| --- | --- |
 | `result` = `"0"` / 0 | 成功 |
 | `_result` = false | 业务失败，`_message` 说明 |
 | `-90004` | 该 `roomverify` 未绑定 |
@@ -914,10 +922,10 @@ command      = <该校命令，可空，本校 JBSWaterElecService>
 | `-1` | 业务失败（如解绑时未绑定） |
 | `8099` | 客户学校不存在（外层） |
 
-### 3.3.1 已实现并实测的命令（13）
+#### 4.3.1 已实现并实测的命令（13）
 
 | cmd | 附加参数 | 作用 | 登录 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `h5_getstuindexpage` | `roomverify`（空=全部绑定房间） | **查余额/余量**：`modlist[]`（旧版 `detaillist[]`）中 `businesstype` 0=电费 / 1=冷水 / 2=热水；余额 `odd`，另有 `todayuse/price/devicename` | ❌ |
 | `getbindroom` | 无 | 查账号绑定房间（`existflag=2` 时含 `roomlist[]`） | ❌ |
 | `getstroomday` | `businesstype,roomverify,starttime,endtime,page,pagesize` | 每日读数（余额 `odd`、日用量 `dayuse`、累计 `sumse`、日期 `statdate`）；约 84 天窗口 | ❌ |
@@ -935,33 +943,33 @@ command      = <该校命令，可空，本校 JBSWaterElecService>
 > `roomverify` 格式：`<zoneid>-<buildid>--<floorid>-<roomid>`，例如 `102-22--112-11330`。
 > `gettimeusedetail` / `getusedetail` 不登录、不加密，凭学校编码 + 学号即可，但房间须已绑定到该账号。
 
-### 3.3.2 `h5_getstuindexpage` 响应中的用量字段（无需额外请求）
+#### 4.3.2 `h5_getstuindexpage` 响应中的用量字段（无需额外请求）
 
 每个 `modlist[]` 还自带：`weekuselist[]`（本周每日，`date/use/weekday`）、`monthuselist[]`（历史月度，`yearmonth` 为点分隔 `"2026.09"`）、`sumbuy`（实测与 `odd` 同值）、`linestatus[]`（如「第一路一般送电」）、`isshowpay`（是否显示缴费入口）、`accode`（充值类型码，电费 `51101`）、`todayuse`、`price`、`devicename` 等。
 
-### 3.3.3 H5 前端出现过的其余命令（未逐项验证）
+#### 4.3.3 H5 前端出现过的其余命令（未逐项验证）
 
 `login`、`loginCheck`、`getLocalParam`、`geth5config`、`getbindmsg`、`userbind`、`changepwd`、`bindusertelephone`、`getalertsubinfo`、`getwxopenid`、`h5_getrechargelist`（充值记录）、`h5_userrefund`、`placeorder`、`getPayInfo`、`getorderdetail`、`getbackfarelist` / `getbackfareinfobyid`（退款）、`getexpplan`、`uploadplanresult`、`getrepairlist` / `getrepairdetail` / `saverepair` / `saverepairimg` / `getrepairimg`（报修）、`getthirdroomdayuse`、`writeLogs`、`GetNotiResult`、`getpwdconfig`。
 
 > 绑定/解绑均为**写操作且上游不校验身份**：知道学号即可查房间，知道房间 id 即可绑房，解绑同理。对外部署必须自行加防护（内网 / 口令 / 学校 CAS / 操作日志），并只操作本人账号与房间。
 
-## 3.4 `POST /SWAEEncryptServlet` —— 业务接口（加密版）
+### 4.4 `POST /SWAEEncryptServlet` —— 业务接口（加密版）
 
 - 用途：与 `SWAEServlet` 同一套业务命令；App/H5 现行通道。
 - 请求：`encryptData`（AES 加密的 `{param, customercode, method, command}` JSON）+ `randomStr` + `timestamp` + `method`。
-- 响应：外层 `encryptData`（同法解密）→ 内层结构与 §3.3 相同。
+- 响应：外层 `encryptData`（同法解密）→ 内层结构与 §4.3 相同。
 - 密钥由**时间戳/随机串派生**（H5 内 `d(timestamp)`、响应 `d(timestamp, randomStr)`；**具体派生算法未逆出**）。
 - `saverepairimg` 例外走明文 FormData。
 - 旧明文 `SWAEServlet` 仍可用，本项目即走明文。
 
-## 3.5 支付链路（未实现，仅供迁移参考）
+### 4.5 支付链路（未实现，仅供迁移参考）
 
 > 来源：公开项目 `JustaSage/ZCST_FEE_Bot`（AGPL-3.0）+ 社区逆向，未在本项目验证。涉及真实资金，务必只做「生成支付链接 → 用户自行付款」，不托管支付密码。
 
 充值类型 `txcode`：**51101 电费 / 51201 冷水 / 51301 热水**。
 
 | 步骤 | 接口 | 登录 | 作用 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 0（备选） | `POST {学校CAS}/v1/tickets` → `{TGT}` → `GET {SERVICE_URL}&ticket=…` → `POST hub.17wanxiao.com/bsacs/redirect.action` | 学校统一认证账号密码 | 自动换取落地页链接（`flag=cassso_*` 为学校专属值）；本项目走手动复制链接 |
 | 1 | `POST .../smartWaterAndElectricityService/goPay`（`cmd=getPayInfo`） | `loginCheck` 的 `token`/`wxToken` | 下单，返回 `body.data = {url, jsonData, sign}` |
 | 2 | `GET {url}?jsonData=&sign=`（禁止跟随 302） | 同上 | 从 `Location` 提取 `uuid` |
@@ -971,32 +979,32 @@ command      = <该校命令，可空，本校 JBSWaterElecService>
 | 6 | `POST https://openapi.alipay.com/gateway.do` → 302 收银台 → `alipays://` scheme | 用户在支付宝确认 | 实际付款 |
 | 7 | 轮询 `h5_getstuindexpage` | ❌ | 到账监控（余额增加即成功） |
 
-## 3.6 官方开放平台（需商务对接）
+### 4.6 官方开放平台（需商务对接）
 
 - Base：`https://api.17wanxiao.com/`；文档：`open.17wanxiao.com` / `open.wanmeiqiye.com/kdword_*.html`。
 
 | 接口 | 作用 |
-|---|---|
+| --- | --- |
 | `POST /api/1/wx/recharge/apply` | 三方支付平台向一卡通系统发起充值付款申请 |
 | `POST /api/1/wx/recharge/submit` | 充值结果回执通知 |
 | `POST /api/1/wxpay/gateways` | 获取可用支付方式（微信/翼支付等） |
 
 - 认证：`access_token` + `app_id` + `pay_code` + `norce_str` + **签名**；`app_id` / `pay_code` 由新开普在商务接入时分配，个人/学生无法自助申请。
 
-## 3.7 其他已知域名
+### 4.7 其他已知域名
 
 | 端点 | 说明 |
-|---|---|
+| --- | --- |
 | `https://apipay.17wanxiao.com/PayService` | App 自身支付/缴费服务入口（未调用） |
 | `server.17wanxiao.com` / `share.17wanxiao.com` / `opentest.17wanxiao.com` | 主服务 / 分享 / 开放测试域 |
 | `.../bleUtil` | 蓝牙（电表）相关工具接口，未使用、未验证 |
 
-## 3.8 本地封装 API（`wanxiao-query` / `webapp.py`，非上游）
+### 4.8 本地封装 API（`wanxiao-query` / `webapp.py`，非上游）
 
 > 本项目自己提供的 HTTP 服务，默认 `http://127.0.0.1:8000`，**全部无需登录**。它把上面的上游命令封装成 JSON，便于网页/脚本调用。若你的 App 直接调上游，可跳过本节。
 
 | # | 接口 | 方法 | 关键参数 | 作用 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | 1 | `/`（`/index.html`） | GET | — | 查询页面（学号 → 房间列表 → 明细） |
 | 2 | `/stats`（`/stats.html`） | GET | `?month=YYYY-MM` | 统计页面 |
 | 3 | `/api/config` | GET | — | 返回 `{"customercode":"7268","command":"JBSWaterElecService"}` |
@@ -1014,18 +1022,18 @@ command      = <该校命令，可空，本校 JBSWaterElecService>
 
 ---
 
-# 4. 统一接入建议
+## 5. 统一接入建议
 
-## 4.1 凭证与调用矩阵
+### 5.1 凭证与调用矩阵
 
 | 场景 | 第一步 | 凭证 | 后续 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 教务 | CAS 登录（UA 必带） | `JSESSIONID` | 直接调 `/wap/*.action`；PC 另加 `Referer` |
 | 洗澡原生 | `loginWidthPwd`（`pwd`） | `LoginEntity.token` | 放进 `header.token`；`service_host` 可换域名 |
 | 电费查询 | 无需登录 | 学校编码 `7268` + 学号 | `SWAEServlet` + `JBSWaterElecService` |
 | 电费支付 | 完美校园「智能水电」链接 | `params` → `loginCheck` 的 `token`/`wxToken` | `goPay` → 收银台 → 支付宝 |
 
-## 4.2 通用工程约定
+### 5.2 通用工程约定
 
 - **超时**：教务 15~30s（个别接口会挂起）；电费上游偶发 SSL EOF，建议 3 次重试；洗浴原生状态轮询（`BusApi/exchangeMsgGz`）需处理断线与 `lastId` 递增。
 - **重试**：GET/查询类可重试；所有「提交/取消/删除/支付/开关/排队」不可自动重试，必须二次确认与防抖。
@@ -1034,7 +1042,7 @@ command      = <该校命令，可空，本校 JBSWaterElecService>
 - **空数据**：教务空数组/空对象是正常结果；电费未绑定房间返回空 `rooms`；洗浴空闲 `data: []` 或空字符串。
 - **写入类**：本文学生端总表中的 31 个教务写入接口、洗浴开关/排队/预约/支付/充值、电费绑定/解绑/支付，均需在真实账号上先小流量验证。
 
-## 4.3 安全与合规
+### 5.3 安全与合规
 
 1. 只使用本人有权使用的账号、校园与设备；不要绕过授权或访问他人数据。
 2. 不要把 `JSESSIONID`、`LoginEntity.token`、`params`、`loginCheck` 结果写入日志或前端明文存储。
@@ -1044,10 +1052,10 @@ command      = <该校命令，可空，本校 JBSWaterElecService>
 
 ---
 
-# 5. 来源文件
+## 6. 来源文件
 
 | 文件 | 内容 |
-|---|---|
+| --- | --- |
 | `教务/API_FINAL.md` | 教务最终合并版（CAS / H5 / PC / 错误处理） |
 | `教务/APIDOC.MD` | 教务 255 个 H5 接口总表 + PC 功能页 |
 | `教务/apidetail.md` | 教务逐模块明细、PC 接口、写入风险、教师端清单 |

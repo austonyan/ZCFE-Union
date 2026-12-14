@@ -1,10 +1,18 @@
+---
+title: 今天页与学习通文案全量审查
+date: 2026-12-01
+status: 已完成
+tags:
+  - 审计
+---
+
 # 今天页与学习通文案全量审查
 
 审查基线：`ec7e5524f37417b45252ae4677941680d7f2a89f`。本轮只交付审查与改写建议，不修改应用源码、交互、布局或导航。
 
 共登记 **45 条核验记录，其中 44 条为适用改写建议，10 条需产品确认，归并为 6 个确认问题**。HW-020 保留为不可达分支的核验记录，标记为不适用、不计入 44 条适用建议；JSON 的 `counts` 明确区分登记数和适用数，两份报告对适用建议使用相同 ID。同一行不同可见条件分别记录；未直接渲染和不可达原文另行说明。标为需确认的条件稿不能作为通用字符串直接替换。
 
-## 实际审查文件与覆盖边界
+## 1. 实际审查文件与覆盖边界
 
 | 文件 | 审查情况 |
 | --- | --- |
@@ -28,11 +36,11 @@
 - `app/src/main/java/com/union/campus/data/repo/TodoRepository.kt:23`：待办来源；`app/src/main/java/com/union/campus/ui/screens/life/LifeScreen.kt:178`：预计可用天数；`app/src/main/java/com/union/campus/ui/prism/PrismControls.kt:249`：现有错误态的“重试”按钮。
 - `app/src/main/java/com/union/campus/data/repo/ElectricRepository.kt:55`：电费账号绑定状态；`app/src/main/java/com/union/campus/work/UnionNotifications.kt:102`：通知发送前核实通知许可。
 
-## 改写建议
+## 2. 改写建议
 
 “主文案 / 辅助文案”表示同一现有文案区域内的信息先后，不表示当前已有展开控件，也不要求添加控件。所有按钮建议均为单行。事实列说明不能随精简一起删去的条件。
 
-### 今天页
+### 2.1 今天页
 
 | ID / 位置 | 可核对的原文 | 建议改写 | 理由 / 信息层级 | 确认与保留事实 |
 | --- | --- | --- | --- | --- |
@@ -46,7 +54,7 @@
 | TH-008 `app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt:431` | `下一节 · 未开始` | `下一节` | “未开始”与下一节状态重复；课程状态标签。 | 否。不改当前/下一节判断、开课倒计时或上课提醒。 |
 | TH-009 `app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt:446` | `课表未同步` | 需确认原因后分别写：未绑定时“教务账号未绑定”；首次尚未同步时“课表未同步”；加载失败时“课表加载失败”。确认前保留原文。 | `hasTimetable == false` 只能说明没有课表对象，不能证明从未同步；概览主状态。 | **需产品确认 Q2**。不能把上述状态改成“今日无课”；保留“查看本周课表”，不杜撰绑定入口。 |
 
-### 学习通作业页
+### 2.2 学习通作业页
 
 | ID / 位置 | 可核对的原文 | 建议改写 | 理由 / 信息层级 | 确认与保留事实 |
 | --- | --- | --- | --- | --- |
@@ -76,7 +84,7 @@
 | HW-025 `app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt:532` | `学习通通知 · ${snapshot.unreadNotices.size} 条未读` | `学习通通知预览 · ${snapshot.unreadNotices.size} 条未读` | 明确此处只是截断后的预览，避免误当完整通知列表/全文；分区标题。 | 否。最多显示前 5 条，正文先取 48 个字符再按两行显示；不承诺“最近 5 条”，不添加查看全文或标记已读操作。 |
 | HW-026 `app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt:543` | `上次同步 ${formatUpdatedAt(snapshot.syncedAt)} · 课程 ${snapshot.courseCount} 门` | `${formatUpdatedAt(snapshot.syncedAt)} · ${snapshot.courseCount} 门课程`；时间为空时省略它和前导分隔符。 | 格式化结果已有“更新”，避免“上次同步 HH:mm 更新”叠用；页尾辅助信息。 | 否。课程数是取得的课程列表数量，不是同步成功数；空快照导致元数据丢失另见 Q3，不能用假时间或假课程数补齐。 |
 
-### 学习通登录页
+### 2.3 学习通登录页
 
 | ID / 位置 | 可核对的原文 | 建议改写 | 理由 / 信息层级 | 确认与保留事实 |
 | --- | --- | --- | --- | --- |
@@ -91,11 +99,11 @@
 | LG-009 `app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt:201` | `只保留账号，过期后需手动登录` | `不保存密码，登录失效后需手动登录。` | “只保留账号”遗漏仍保存登录状态的事实，用户真正需要知道的是不保存密码；关闭记住密码的辅助说明。 | 否。不暗示关闭后立即退出或清除当前登录状态；账号和会话信息仍可在本机保存。 |
 | LG-010 `app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt:235` | `需要图形验证码时，请先在浏览器登录一次学习通再重试。` | 若确认浏览器验证能解除该限制，改为“遇到图形验证码时，先在浏览器完成学习通验证，再重试登录。”未核实前保留原文待确认，不承诺验证后一定成功。 | 删去“请”和“一次”，把指引落到验证操作；异常情况辅助说明。 | **需产品确认 Q6**。当前没有浏览器会话导入或共享流程；不能擅自增加验证码输入框、浏览器按钮或保证自动接续登录。 |
 
-## 已清楚的文案与动态内容：逐文件保留说明
+## 3. 已清楚的文案与动态内容：逐文件保留说明
 
 以下列出未进入改写清单的全部用户文案类别与关键分支；代码注释、日志、缓存键、深链值、包名、字体参数及纯分隔符不是可编辑的界面文案。动态来源的显示结构也已经审查，并非漏审。
 
-### TodayScreen.kt
+### 3.1 TodayScreen.kt
 
 | 位置 | 原文 / 来源 | 保留判断 |
 | --- | --- | --- |
@@ -113,7 +121,7 @@
 | `app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt:643`、`app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt:653` | 课程名；节次与地点的“ · ”拼接。 | 不把动态课程内容改成静态短语；保留空字段过滤。 |
 | `app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt:706`、`app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt:707`、`app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt:708`、`app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt:721` | `%d 小时 %02d 分`、`%d 分钟`、“不足 1 分钟”、`距下课 %d 分钟` / “距下课不足 1 分钟”。 | 时间含义、临界值和方向清楚，保留原精度，不为统一字数而丢掉“不足”。 |
 
-### HomeworkScreen.kt
+### 3.2 HomeworkScreen.kt
 
 | 位置 | 原文 / 来源 | 保留判断 |
 | --- | --- | --- |
@@ -139,7 +147,7 @@
 | --- | --- | --- |
 | HW-020 · `app/src/main/java/com/union/campus/ui/screens/homework/HomeworkScreen.kt:451` | `?` | 不适用：`remain == null` 保护分支当前不可达。前一条件已对 `deadlineAt <= 0L` 返回，其他正截止时间的 `remainHours` 返回数值。保留登记用于验收追溯，不提出界面改写建议。 |
 
-### HomeworkLoginScreen.kt
+### 3.3 HomeworkLoginScreen.kt
 
 | 位置 | 原文 / 来源 | 保留判断 |
 | --- | --- | --- |
@@ -151,7 +159,7 @@
 | `app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt:207` | `error`。 | 展示经过校验/错误处理得到的实际消息；没有凭空新增错误类型。诊断拼接问题单列 LG-004。 |
 | `app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt:223`、`app/src/main/java/com/union/campus/ui/screens/homework/HomeworkLoginScreen.kt:230` | “正在登录…” / “登录学习通”、“稍后绑定”。 | 按钮动词、进行态和跳过后果清楚；“稍后绑定”只在现有 `onSkip` 提供时显示，不添加跳过路径。 |
 
-## 必须保留的关键事实
+## 4. 必须保留的关键事实
 
 1. 学习通仅同步课程作业与通知，不答题、不代提交、不改动学习通数据。“仅同步”不能改成“自动完成作业”。依据：`app/src/main/java/com/union/campus/domain/XxtHomework.kt:14` 及现有登录/绑定说明。
 2. 默认提醒档位是截止前 **24 / 6 / 1 小时**；仅对未交、有有效截止时间、未过期且进入对应档位的作业生成截止提醒，同一档去重。依据：`app/src/main/java/com/union/campus/domain/XxtHomework.kt:93`、`app/src/main/java/com/union/campus/domain/XxtHomework.kt:183`。
@@ -167,7 +175,7 @@
 12. 今天页的上课提醒受总开关、上课提醒开关和提前分钟设置约束；课程卡保留起止时间、教师、地点、节次及“查看课程”读屏动作。依据：`app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt:220`、`app/src/main/java/com/union/campus/ui/screens/today/TodayScreen.kt:613`。
 13. 本轮不更名“学习通”“电费”“洗浴”或“凭证中心”。如后续账号提示需要路径，使用现有“我的 → 凭证中心”，不添加虚构导航。“凭证中心”若要更名，应另行产品确认，不作为本轮直接改写。
 
-## 需产品确认的问题
+## 5. 需产品确认的问题
 
 | 问题 | 对应建议 | 需要确认的具体内容 |
 | --- | --- | --- |
@@ -178,13 +186,13 @@
 | Q5 登录错误详情 | LG-004 | 哪些服务端提示（验证码、账号限制等）确实是用户必须知道的操作要求？建立确认过的用户文案后，才可移除原始响应/JSON/HTTP 等诊断拼接，避免连同有效原因一起删掉。 |
 | Q6 浏览器验证码指引 | LG-010 | 以浏览器完成学习通验证，是否能解除此客户端的账号/设备限制？客户端不共享浏览器会话，现有代码不足以证明该办法必定有效；需在真实验证码场景验证。 |
 
-## 最普遍的 3 个问题
+## 6. 最普遍的 3 个问题
 
 1. **用空结果推断事实。** “作业都交了”“截止时间还没公布”“课表未同步”分别把结果缺失解释成提交完成、教师未公布或从未同步；真正原因可能是未获取、部分失败或状态信息已丢失。
 2. **重复展示压缩有效信息。** 页头、概览、筛选反复显示未交数，概览和页尾重复同步时间；错误正文再说“请重试”，而现有按钮已提供下一步。保留筛选与关键状态，删除重复解释。
 3. **用泛称、营销或实现词代替用户含义。** “一眼看完”“搬到手机里”“未拉到”“会话续期”“?”“h”需要用户自行翻译；“同步完成”与错误课程计数又容易淡化不完整结果。改成实际对象、动作与已知条件。
 
-## 3 条禁用 / 慎用表达候选
+## 7. 3 条禁用 / 慎用表达候选
 
 1. **慎用“全部 / 都 / 已完成同步”。** 只有结果范围与完整性已被验证时才能作全称判断；部分失败使用“部分内容未同步，结果可能不完整”，全失败明确写失败。
 2. **慎用“还没公布 / 未同步 / 自动续期 / 即可 / 准时”。** 不从未知结果猜原因，不保证自动恢复或准点提醒。使用“截止未知”“尝试自动登录”，并保留 24 / 6 / 1 小时档位及后台、权限、免打扰条件。

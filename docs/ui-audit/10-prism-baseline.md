@@ -1,3 +1,11 @@
+---
+title: 10 设计系统基线 — UI 文案与动效统一性审计
+date: 2026-12-10
+status: 已完成
+tags:
+  - 审计
+---
+
 # 10 设计系统基线 — UI 文案与动效统一性审计
 
 ## 1. 审计范围
@@ -17,7 +25,7 @@
 ## 2. 文案问题表
 
 | 编号 | 问题（类型·严重度） | 模块内证据（文件:行 原文） | 对照依据（全仓主流） | 建议统一写法 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | C1 | 登录失效态的同一动作两个标签：「去登录」vs「重新登录」，且同一文件还有第三种说法（登录入口指路）。类型：按钮动词/术语 · **中** | `ui/common/GoLoginButton.kt:18` `text: String = "去登录"`；`ui/common/ScreenScaffold.kt:163` `failure.isAuth -> "重新登录"`；同文件 `:209` hint `登录入口：「我的 → 凭证中心」`；相关：`app/UnionApp.kt:110` warning `"本地登录凭证已失效，请重新登录"` | `StateContent` 鉴权失败时各页传的 `authAction` 一律是 `GoLoginButton` 默认「去登录」且同跳凭证中心（`ui/screens/study/AffairsScreens.kt:281`、`:480`，`CourseSelectScreen.kt:189`，`GradesScreen.kt:383`，均为 `GoLoginButton(onClick = onOpenCredentials)`），与横幅条 `UiFailureBanner` 的「重新登录」是同一目的地、同一失效语义、两个标签。学习通独立体系的覆盖文案是例外且有单独语义（`HomeworkScreen.kt:239`「重新登录学习通」、`:296`「绑定学习通账号」）。 | 定版一个动词：登录失效与未绑定同用「去登录」（以 `GoLoginButton` 为准，横幅条鉴权动作改走同一常量/同一组件文案）；「重新登录」只保留在凭证中心已绑定行内（如 `CredentialScreens.kt:228` 的 `bound ? "重新登录" : "登录"` 语境）。 |
 | C2 | 详情过期页双标题自相矛盾：顶栏标题与正文标题不是一回事，且覆盖参数时正文理由会错位；返回动作两个标签。类型：空/错误态话术 + 按钮 · **中** | `ui/common/ExpiredDetailScreen.kt:25` `title: String = "内容已过期"` 作顶栏标题（`:28`）；正文硬编码 `:40` `title = "应用在后台被回收"`；`:42` 按钮 `Text("返回列表")`；`app/UnionApp.kt:478` 传入 `title = "课程信息已过期"` | 顶栏自带返回箭头的话术是 `ui/common/ScreenScaffold.kt:83` `contentDescription = "返回"`，与正文「返回列表」是同一 `onBack` 的两个标签。主流空态正文用具体标题+可选副标题（`NullStatus` 调用如 `ElectricScreens.kt:681`「电费未绑定」），标题由参数决定、不与顶栏另写一套。 | 正文标题由 `title` 参数派生或统一为「内容已过期」+ 一句副标题说明原因（如「打开方式已失效，请返回重新打开」）；正文按钮与顶栏箭头二选一，文案统一「返回」。 |
 | C3 | 基线文案默认值多处字面量复制、无单一来源（全仓 `stringResource(` 计 0 处）。类型：硬编码/重复 · 低 | `retryText = "重试"` 四处：`ui/prism/PrismScreenState.kt:54`、`ui/prism/PrismControls.kt:345`、`ui/common/ScreenScaffold.kt:153`、`:182`；`emptyTitle = "暂无数据"` 两处：`PrismScreenState.kt:51`、`ScreenScaffold.kt:177`；「取消」两处：`ui/prism/PrismComponents.kt:1097`（对话框默认）、`ui/prism/PrismWheelPicker.kt:154`（`Text("取消")` 硬编码）；`app/UnionApp.kt:253/:282/:301` 三处同式 `skipLabel = if (credentialMode) "取消" else "稍后绑定"` 复制；`PrismWheelPicker.kt:102` `confirmLabel = "保存"` 是全仓唯一的「保存」（全仓搜 `"保存"` 计 1 处）。 | 页面层同样遍地字面量：「重试」全仓 18 处（页面硬编码 `Text("重试")`/`actionLabel = "重试"` 14+ 处，如 `LifeScreen.kt:283`、`TodayScreen.kt:613`），说明基线没有给页面一个可引用的常量，各页只能抄字面量。 | 在 prism 或 common 建 `PrismCopy` 常量（Retry / EmptyDefault / Cancel / Save 等），各层默认值只引用常量；`UnionApp` 三处同式收敛为一个表达式/常量。 |
@@ -35,7 +43,7 @@
 ## 3. 动效问题表
 
 | 编号 | 问题（类型·严重度） | 模块内证据（文件:行 原文） | 对照依据（基线/主流） | 建议统一写法 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | M1 | `PrismSpec` 语义转场绕过时长令牌自写魔数：导航转场与 `PrismMotion` 令牌体系双轨，改令牌不生效。类型：时长/缓动令牌 · **高** | `ui/prism/PrismMotion.kt:99/:102` `PrismMotion.tween(210, …)`（2 处）；`:105/:108` `tween(90, …)`（2 处，字面量而非已有的 `Instant=90`）；`:114/:117/:118/:123/:124/:127` `tween(240)`（6 处）；`:113/:126` `spring(1f, 420f)`（2 处裸 spring）；`:133-134` `pressDown/pressUp` 的 `spring(0.7f, 900f)`/`spring(0.9f, 500f)`；`:137-138` `entranceBouncy` `spring(0.7f, 320f)`。而令牌仅 `:40-46` 七档（90/140/180/220/300/500/1500），210 与 240 不在其中。 | 本模块其余全部动画点都走令牌：`animationSpec = motion.tween(PrismMotion.Standard/Fast/Quick/Emphasized)` 与 `motion.springSnappy()` 遍布 20+ 处（见第 4 节清单）；魔数还会外泄——`FreeClassroomsScreen.kt:363-364` 在页面里原样抄了 `tween(210)/tween(90)`。 | PrismSpec 内时长强制引用令牌或在 `PrismMotion` 新增语义常量（如 `NavEnter=210`、`Push=240`）并注明为何偏离 Standard 220；tab 退场 90 改用 `PrismMotion.Instant`；裸 `spring(1f, 420f)` 改用已有的 `PrismMotion.springSmooth(420f)`（`:65-66` 已定义）。 |
 | M2 | SnapSheet 同一组件两套弹簧：进场用 `sheetIn` 420，拖拽吸附用 333。类型：弹簧规格分叉 · **高** | 定义两处：`ui/prism/PrismMotion.kt:130` `val sheetIn = spring(dampingRatio = 1f, stiffness = 420f)`；`ui/prism/PrismSnapSheet.kt:77` `SnapSheetDefaults.SnapSpring = spring<Float>(dampingRatio = 1f, stiffness = 333f)`。使用两处：进场 `PrismSnapSheet.kt:138` `progress.animateTo(1f, PrismSpec.sheetIn)`；松手吸附 `:189-193` `animate(…, animationSpec = SnapSheetDefaults.SnapSpring)`。同一几何运动的两个阶段用了不同 stiffness，松手瞬间速度手感会跳变；且 `sheetIn` 还被 GPA 指针借用（`PrismGpaRuler.kt:86`），语义已漂移。 | 基线原则是「语义进 PrismSpec、组件只引用」（`PrismMotion.kt:92-95` 注释）；页面侧引用 `sheetIn` 的还有 `DetailScreens.kt:101`（对照）——一个 sheet 规格被三个用途共用，而 sheet 自己却另有一套 333。 | 只留一套：`SnapSpring` 删除，吸附改用 `motion.spec(PrismSpec.sheetIn)`（或反之把 sheet 规格统一改名 `sheetSettle` 并让进场也用它）；GPA 指针改用 `entranceBouncy` 或新增 `pointerLand` 语义规格。 |
 | M3 | 基线组件内硬编码时长/延迟魔数散点（6 类）。类型：时长令牌 · **中** | ①数字文本转场：`ui/prism/PrismAnimatedText.kt:46-47` `motion.tween(160)`（2 处，非令牌档）；②错峰延迟：`ui/prism/PrismControls.kt:405-406` `delayMillis = 50 * index`（2 处），且注释与代码矛盾——`PrismControls.kt:391` 与 `ui/prism/PrismComponents.kt:855` 都写「60ms 步进」；③刷新旋转：`ui/prism/PrismRefreshButton.kt:43` `tween(durationMillis = 900, easing = LinearEasing)` 裸 Compose tween 非令牌（900 不在七档）；④提示停留：`ui/prism/PrismMessenger.kt:146` `5000L / 3200L` 两常量字面量；⑤对话框关闭等待：`ui/prism/PrismComponents.kt:1110` `delay((PrismMotion.Quick + 20).toLong())`；⑥滚轮吸附刚度：`ui/prism/PrismWheelPicker.kt:311` `motion.springSmooth(Spring.StiffnessMediumLow)` 原样透传 Compose 常量而非基线默认 380（`PrismMotion.kt:65`）。 | 同模块主流是具名令牌（见 M1 对照）；全仓硬编码毫秒在基线外也以延迟类业务等待为主（15s 轮询等），动效时长魔数主要就集中在本模块这几处。 | 逐项收编令牌：160ms 定义 `TextSwap` 或复用 Fast 140/Quick 180 二选一；错峰步进定义 `StaggerStep` 并同步修正两处注释（定版 50 或 60）；900ms 定义 `RefreshRotation`；停留时长定义 `PrismMotion.MessageDwell=3200/ActionDwell=5000`；`+20` 改具名常量；滚轮 stiffness 定义语义规格。 |

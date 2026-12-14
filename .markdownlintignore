@@ -1,0 +1,8 @@
+# 机读与工具文件：结构豁免见 docs/doc-format-spec.md 第 10 节
+RELEASE_NOTES.md
+CHANGELOG.md
+.claude/skills/release/SKILL.md
+# 本地忽略的研究资料（不纳入 lint）
+教务/
+洗澡/
+电费/

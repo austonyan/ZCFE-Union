@@ -1,11 +1,19 @@
+---
+title: MotionScheme / Expressive 动效设计与分步计划
+date: 2026-12-11
+status: 现行
+tags:
+  - 改版方案
+---
+
 # MotionScheme / Expressive 动效设计与分步计划
 
 | 项 | 内容 |
-|---|---|
+| --- | --- |
 | 性质 | **设计规划 only**。本文不改任何 Kotlin/Gradle 代码；执行者（GPT-6.1）按 §5 分步落地，验收者（DeepSeek）按 §6 覆盖矩阵逐项勾销、按附录 A 复跑盘点命令 |
 | 基准 | `master` @ `b5619d0`（`fix(electric): 本人学号校验与绑定恢复，统一房间与统计口径`），工作树干净 |
 | 日期 | 2026-12-11（官方页面抓取日同日） |
-| 上游约束 | 继承 `1c562be fix(ui): 优化开关与按钮动效硬切并收口行内展开动画` 的成果，不回退（见 §2.4） |
+| 上游约束 | 继承 `1c562be fix(ui): 优化开关与按钮动效硬切并收口行内展开动画` 的成果，不回退（见 §2.6） |
 | 现行结论 | 项目**已经**在 material3 1.5.0-rc01、且主题已接入 `MotionScheme.expressive()`；真正缺口是自研 `PrismMotion` 是一套**不读 MotionScheme** 的平行 token 体系（§2）。本轮主线是“接桥 + 规格迁移 + 少量 Expressive 组件试点”，不是推倒重做 |
 
 ---
@@ -23,7 +31,7 @@
 ### 2.1 版本与主题入口
 
 | 项 | 现状（证据） |
-|---|---|
+| --- | --- |
 | material3 | `1.5.0-rc01`，在 `gradle/libs.versions.toml:12` 显式钉版（注释已写明选它的原因：Expressive API 在 1.4.0 为 internal、1.5.0 起公开） |
 | Compose BOM | `2026.09.00`（`libs.versions.toml:10`）；material3 由版本目录显式版本覆盖 BOM 的传递版本 |
 | Kotlin / AGP | Kotlin `2.3.0`、AGP `9.3.2`（`libs.versions.toml:3-4`） |
@@ -35,7 +43,7 @@
 - **`PrismMotion.kt`（350 行）是事实上的动效总线**：时长 token（`Instant=90` … `Slow=500`、`Shimmer=1500`、以及保留手感的 `TextSwap/RefreshRotation/ChartStagger` 等具名值，`PrismMotion.kt:44-65`）、三条手写 `CubicBezierEasing`（全仓 easing 定义**只此一处**，4 处命中全在该文件）、`springSmooth/springSnappy` 工厂（`:84-88`）、系统动画开关读取 `animationsEnabled()`（读 `ANIMATOR_DURATION_SCALE`+`TRANSITION_ANIMATION_SCALE`，任一为 0 即关，`:95-108`）。
 - **语义规格层 `PrismSpec`**（`:115-228`）：dialog/snackbar/tab/push/pop/fadeThrough/press/entrance 等。其中 dialog/snackbar/fadeThrough 是吃 `PrismMotionConfig` 的函数（reduced-motion 时可退化 `snap`），而 **`tabEnter/pushEnter/popEnter` 等是直接捕获 `PrismMotion.tween(...)` 的 `val`**，自身不感知开关，靠 `UnionApp.kt:785-808` 调用点 `if (animationsEnabled) … else EnterTransition.None` 兜底——两种风格并存，是 S2 要收口的地方。
 - **开关下发**：`PrismMotionProvider`（`:293-298`）在应用根观察一次系统设置，经 `LocalPrismMotionConfig` 下发；`rememberPrismMotion()` 组件内取配置（`:302-308`），根部没挂时回退自身观察（预览/测试兼容）。`PrismMotionConfig`（`:252-281`）关闭时把 tween/spring 一律退化为 `snap()`，无限动画另有契约：调用方须按 `enabled` 停建驱动，不能拿零时长 snap 无限重复。
-- **覆盖度**：`rememberPrismMotion(` 81 处 / 49 文件，`PrismMotion.` 211 处 / 45 文件——体系已铺满屏幕层（2026-12-02 的 `docs/ui-motion-text-plan-2026-12-02.md` 已执行过一轮全页铺设，27 文件）。
+- **覆盖度**：`rememberPrismMotion(` 81 处 / 49 文件，`PrismMotion.` 211 处 / 45 文件——体系已铺满屏幕层（2026-12-02 的 [`docs/ui-motion-text-plan-2026-12-02.md`](ui-motion-text-plan-2026-12-02.md) 已执行过一轮全页铺设，27 文件）。
 - **散落魔法数字现状：干净**。全仓直调核心 `tween(`/`spring(` 且带数字字面量、位于 `PrismMotion.kt` 之外的命中为 **0**（附录 A 第 4 条收紧口径复跑为 0；宽口径下仅剩的 2 行都是带前缀的合规调用——`PrismPress.kt:72` 的 `currentPrismMotion().tween(duration)` 与 `PrismSnapSheet.kt:142` 的 `PrismMotion.tween(...)`，非核心直调）；`import androidx.compose.animation.core.tween` 仅 3 处（`PrismMotion.kt:29`、`ShowerComponents.kt:7` 后者实际只用 `motion.tween`，属冗余 import，S3 顺带清）。直调核心 `spring(` 只在 `PrismMotion.kt` 内 6 处。所以“禁止魔法数字”在本项目主要是**守成门禁**（每步 grep 核对），不是大扫除。
 - **原生组件例外清单已有人写好**：`PrismMotion.kt:241-249` 明确列了尚未接入本配置的原生动效——`MotionScheme.expressive()` 本身、`PrismDock` 的 `NavigationRailItem` 指示器、原生 `Slider`、`PrismDropdownField` 菜单/尾部图标、`PrismRefreshContainer` 的默认下拉指示器，并标注“尚未验证”。§5 的 S6 就是逐项销这张表，执行时以这张表为准、不要另编清单。
 
@@ -44,7 +52,7 @@
 主源码共 **150 个 `.kt`**。关键计数（`grep -rn -E`，口径见附录 A）：
 
 | 类别 | 命中 | 文件数 | 说明 |
-|---|---:|---:|---|
+| --- | --- | --- | --- |
 | `animate*AsState` | 77 | 19 | 大本营在 prism 组件（Controls/Switch/Components/Dock/Segmented 合计 38） |
 | `AnimatedVisibility(` | 7 | 6 | 已被 `PrismInlineActionReveal` 等组件收口，页面直写很少 |
 | `AnimatedContent(` | 21 | 15 | 状态切换/数字/图表的主力 |
@@ -63,12 +71,12 @@
 
 屏幕结构：导航枚举 `navigation/Routes.kt` 共 **42 屏**（枚举注释与实际一致；简单按行首正则数会数到 41，因为 `Timetable` 的 route 写在下一行，别被误导），5 个 tab（Today/Timetable/Academics/Life/Profile）+ 详情/二级路由，屏幕文件分布在 `ui/screens/{today,study,life,me,onboarding,homework}`（43 文件），共享组件层在 `ui/prism/`（33 文件）+ `ui/common/`。无动画 token 的 UI 文件（继承导航转场或共享组件动画、自身零规格）包括：`WelcomeScreen`、`HomeworkLoginScreen`、`CourseSelectScreen`、`AffairsScreens`、`RouteWrappers`、`ShowerReservationScreen`、`ShowerSessionScreens`、`ShowerLockedScaffold`、`PrismTextField`、`PrismScreenState` 等——覆盖矩阵（§6）逐个标注“继承/需补”。
 
-### 2.3a S9 增补对账（2026-12-11；旧表及附录 A 原数字保留为历史基线）
+### 2.4 S9 增补对账（2026-12-11；旧表及附录 A 原数字保留为历史基线）
 
 本节是 `2224c55`（S8d）之后 S9 工作树的**重新执行结果**，不是覆写 `b5619d0` 的旧盘点。附录 A 的 1–12 条全部复跑，包含命令中隐含的 AnimatedContent/Crossfade、animateItem、MotionScheme 两组替换及宽/严 tween 两口径；完整原命令、退出码和输出归档于 `/tmp/opencode/motion-s9/appendix-a.json`，逐行/文件明细为同目录 `inventory-details.json`。计数只限 `app/src/main/java/**/*.kt`，默认是 grep **命中行数**（含 import、定义、注释），不能直接当运行实例数。
 
 | 附录项 / 类别 | 设计基线 raw | S9 raw / 文件数 | 对账与边界 |
-|---|---:|---:|---|
+| --- | --- | --- | --- |
 | A1 `animate*AsState` | 77 | 86 / 20 | +9：S3 对勾分离 alpha +2；S7a 新辅助的四处动画及两条 import +6；S8c 服务卡 alpha/位移分离 +1。去 import/注释后实际调用 55 处，不是 86 个驱动 |
 | A2 AnimatedVisibility | 7 | 7 / 6 | 点位保留 |
 | A2 AnimatedContent | 21 | 21 / 15 | target/key 与状态结构保留，仅换格及显式接入尺寸规格 |
@@ -100,7 +108,7 @@ ShowerComponents 冗余 core tween import 复跑 **0**。历史 §4.1 对 expres
 **S5 多实例循环基线债务（S9 按当前源码重数，未在本批修复）**：
 
 | 场景 | 当前结构计数 | 口径与待办 |
-|---|---:|---|
+| --- | --- | --- |
 | TimetablePagePlaceholder | 每占位 26 个独立 Skeleton：1+5+5+5×3 | 无共享列表 Provider；邻周离屏占位也可能组合，不等于同屏只渲染 26。待专项共享驱动去重 |
 | ClassroomSkeleton | 每占位 36 个独立 Skeleton：3×(2+10) | ClassroomColumns=10；待专项共享驱动去重 |
 | 凭证中心全绑定且全部 Checking | 小 LoadingIndicator 结构上限 ≤9：4 平台徽标+4 结论+1 总指示 | 不含转场双层重叠；实际视口可见数/性能未实测，不因短暂显示而声称已可接受 |
@@ -112,9 +120,9 @@ ShowerComponents 冗余 core tween import 复跑 **0**。历史 §4.1 对 expres
 
 **S8 app 级仪器基线失败登记**：采用批次5验收者逐条核对口径，而非 S9 新复现或“全仪器绿”：WelcomeFlow 仍找旧文案“暂不绑定”（Welcome 在 S8 未改），HomeworkContent 的两条 assertExists 为夹具/节点预期漂移，ShowerReady 自有 stub 等设备节点超时、Reminders scrollTo 脆弱断言，以及 AppLaunch/AppTab 在离线/未认证/无数据/限1核的 600s 超时；结合相关 S8 整文件/纯规格 diff 无文案、节点或业务变化及组件级动效/可达 Today smoke 通过，验收归为陈旧用例/环境基线问题，**不是证明这些 app 级用例已修复或真实全屏路径已通过**。依据为 `/tmp/opencode/acceptance-s8-notes.md` 与 `s8-diag-*.log`；本批不逐条修测试，不启动 redroid。
 
-### 2.3b 发布后性能专项（2026-12-12；只优化执行方式，不改变动效规格语义）
+### 2.5 发布后性能专项（2026-12-12；只优化执行方式，不改变动效规格语义）
 
-§2.3a 的 S9 数字和债务保留为历史基线。本次按 `d5b97c3` 的源码核实后处理：
+§2.4 的 S9 数字和债务保留为历史基线。本次按 `d5b97c3` 的源码核实后处理：
 
 - `PrismMotionProvider` 内按需安装共享扫光与加载时钟。Skeleton 只在绘制期读同一 State；
   `DisposableEffect` 计数覆盖独立块、列表、课表邻周及转场退场层，最后一个消费者离开才停建。
@@ -139,10 +147,10 @@ ShowerComponents 冗余 core tween import 复跑 **0**。历史 §4.1 对 expres
   84 行表在几何不变的重绘中由 **84 个新 Path/次 → 0**；仅一行高度变化时最多新建该行一条路径
   （首次或宽度/全组圆角改变仍按实际使用的几何构建）。
 
-实际调用口径（仅主源码 `.kt`，排除 import/注释，不与 §2.3a raw 命中行混用）：
+实际调用口径（仅主源码 `.kt`，排除 import/注释，不与 §2.4 raw 命中行混用）：
 
 | 项 | 改前 调用/文件 | 改后 调用/文件 | 边界 |
-|---|---:|---:|---|
+| --- | --- | --- | --- |
 | `rememberInfiniteTransition(` | 3 / 3 | 3 / 3 | 静态建点没删，Skeleton 运行实例由根部去重 |
 | `infiniteRepeatable(` | 3 / 3 | 1 / 1 | 归入配置桥，包含四种原周期的惰性实例缓存 |
 | `.animateContentSize(` | 29 / 18 | 29 / 18 | 视觉轨迹与规格保留，不用删动画冒充优化 |
@@ -160,7 +168,7 @@ ShowerComponents 冗余 core tween import 复跑 **0**。历史 §4.1 对 expres
 lint 0 问题、assembleDebug 与 compileDebugAndroidTestKotlin 成功；日志为
 `/tmp/opencode/motion-perf-commit-gate.log`（含 RTL 起点最终复核）。设备仪器与真机手感不在本次已验证范围。
 
-### 2.4 `1c562be` 意图（必须继承，不得回退）
+### 2.6 `1c562be` 意图（必须继承，不得回退）
 
 该提交（`PrismComponents.kt`/`PrismControls.kt`/`PrismSwitch.kt` + `PrivacyScreen`/`RemindersScreen` 两页调用方）确立了三条规矩，本设计全程遵守：
 
@@ -168,9 +176,9 @@ lint 0 问题、assembleDebug 与 compileDebugAndroidTestKotlin 成功；日志�
 2. **行内展开收口**：横向展开手写收敛为 `PrismInlineActionReveal`（fade Fast + expand/shrinkHorizontally springSmooth），隐私页/提醒中心三处已收口；后续同类展开一律走该组件或其后继，不许页面再手写 expand 规格；
 3. **手感参数不动**：滑块位移、按压弹簧的参数在该提交中明确“不变”——本设计把 precedence 同样适用于 gesture 类弹簧（press/drag/wheel，见 §4.4 例外表）。
 
-### 2.5 已有动效文档的地位
+### 2.7 已有动效文档的地位
 
-`docs/ui-motion-text-plan-2026-12-02.md`（铺设轮次，已执行）、`docs/md3-expressive-audit-2026-11-20.md`（记录了“Motion 9/10：`MotionScheme.expressive()`、sheet/加载器/按压支持减少动效”）是历史证据，本文不与它们冲突：前者解决“有没有动画”，本文解决“动画规格从哪来、Expressive 组件用不用”。课表跟手拖动（`TimetableScreen` 的 Animatable 跟手+松手 settle）是既有标杆，本轮只许换规格来源、不许改跟手逻辑。
+[`docs/ui-motion-text-plan-2026-12-02.md`](ui-motion-text-plan-2026-12-02.md)（铺设轮次，已执行）、[`docs/md3-expressive-audit-2026-11-20.md`](md3-expressive-audit-2026-11-20.md)（记录了“Motion 9/10：`MotionScheme.expressive()`、sheet/加载器/按压支持减少动效”）是历史证据，本文不与它们冲突：前者解决“有没有动画”，本文解决“动画规格从哪来、Expressive 组件用不用”。课表跟手拖动（`TimetableScreen` 的 Animatable 跟手+松手 settle）是既有标杆，本轮只许换规格来源、不许改跟手逻辑。
 
 ---
 
@@ -181,7 +189,7 @@ lint 0 问题、assembleDebug 与 compileDebugAndroidTestKotlin 成功；日志�
 ### 3.1 MotionScheme 本体（核心）
 
 | API | 包 | 加于 | 实验性 | 说明（官方原文大意） |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `interface MotionScheme` | `androidx.compose.material3` | 1.5.0 | stable（不在 1.5.0 剩余实验清单内） | “A motion scheme provides all the FiniteAnimationSpec<s> for a MaterialTheme. There are two built-in schemes, a `standard` and an `expressive`”——可直接用，也可自定义 |
 | `MotionScheme.expressive()` | 同上 | 1.5.0 | 同上 | “Material's recommended motion scheme for prominent UI elements and hero interactions. It provides a visually engaging motion feel.” |
 | `MotionScheme.standard()` | 同上 | 1.5.0 | 同上 | “basic motion scheme for utilitarian UI elements and recurring interactions … linear motion feel.” |
@@ -202,7 +210,7 @@ lint 0 问题、assembleDebug 与 compileDebugAndroidTestKotlin 成功；日志�
 1.5.0 release notes 的总表口径：**“All components and APIs listed under New Material Design 3 Components are stable in 1.5.0, except those listed under Remaining experimental APIs”**，剩余实验清单为：Loading indicators（`LoadingIndicator`/`ContainedLoadingIndicator`/`LoadingIndicatorDefaults`/`PullToRefreshDefaults.LoadingIndicator`）、Material shapes（`MaterialShapes` 及 `toShape/toPath` 扩展）、`AppBarWithSearch`、`Modifier.carouselParallaxScrollEffect`、standalone static `BottomSheet`。逐项核对结果：
 
 | 组件/API（包均 `androidx.compose.material3`） | 加于 | 实验性（官方证据） | 本项目现状 | 本轮结论（§5 步号） |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `ButtonGroup(overflowIndicator, modifier, expandedRatio, …, content: ButtonGroupScope.()->Unit)` + `ButtonGroupScope` 的 `Modifier.animateWidth(...)` | 1.5.0 | **stable**（release notes 列入新稳定组件；参考页签名无实验注解） | 未用；有自研 `PrismSegmented`（单选分段、竖排回退、`Role.RadioButton`+`selectableGroup`） | **试点**（S7a）：只替一个分段控件场景，判据见 §3.5 |
 | `ToggleButton` / `Elevated` / `FilledTonal` / `OutlinedToggleButton`（含 `ToggleButtonSize` 形变） | 1.5.0 | **stable**（同上） | 未用；有 `PrismSwitch`（开关，语义不同）+ `PrismChip`（选中筛选） | **试点**（S7b）：仅二进制筛选切换，不碰开关 |
 | `LoadingIndicator` / `ContainedLoadingIndicator` | 1.5.0 | **实验性**：参考页签名带 `@ExperimentalMaterial3ExpressiveApi`，release notes 明列剩余实验 | 已用：`PrismLoadingIndicator` 包一层（`PrismControls.kt:318-343`），reduced-motion 时自绘静态环 | **保留现状**，只守住“单点 OptIn”隔离；`ContainedLoadingIndicator` 可在试点中评估替 `PrismLoadingBlock` 的内层，不扩散 |
@@ -226,7 +234,7 @@ lint 0 问题、assembleDebug 与 compileDebugAndroidTestKotlin 成功；日志�
 ### 3.4 明确不采用清单（写进验收，防止执行者“为了 Expressive 而 Expressive”）
 
 | 对象 | 不采用理由 | 替代做法（本轮） |
-|---|---|---|
+| --- | --- | --- |
 | `FloatingToolbar` | 项目的浮动面需求已被 `PrismDock`（底部导航，含几何不变量与 TalkBack 模式讨论在案）与 `NavigationRail` 覆盖；再加浮动工具栏会与 Dock 争抢屏幕底区。官方文档亦注明：开启触控探索时它会保持展开——这是另一套手势模型，引入成本大于收益 | `PrismDock` 选中胶囊弹簧改走 MotionScheme spatially 规格（S4），组件本体不动 |
 | `MaterialExpressiveTheme` | 它是整套主题装配（colorScheme/shapes/typography 默认值），会冲掉 `PrismMaterialShapes` 与预设色板；本项目只需要它提供的 `motionScheme` 一项，而 `MaterialTheme(motionScheme=…)` 已能给 | 维持现行 `MaterialTheme(..., motionScheme = expressive())` 单点 |
 | 官方 Expressive `FilterChip` 家族替换 `PrismChip` | `PrismChip` 已有 pressed look、触感、选中对勾淡入缩放（1c562be），与全局视觉语言一致；替换收益只是形变动画，代价是整套 chip 视觉/语义回归 | `PrismChip`/`PrismValueChip` 只把 `springSnappy`/`tween(Fast)` 迁到 MotionScheme 格子（S3） |
@@ -260,7 +268,7 @@ lint 0 问题、assembleDebug 与 compileDebugAndroidTestKotlin 成功；日志�
 按官方定义选格，不按“感觉快慢”选格：
 
 | 动画类型 | 选格 | 本项目例 |
-|---|---|---|
+| --- | --- | --- |
 | 颜色/alpha 状态过渡（不改边界） | `*EffectsSpec` | `animateColorAsState`（开关轨道、chip 启停色、dock 内容色）、fadeIn/fadeOut、loading 交叉淡（alpha）→ 默认用 `defaultEffects`，微状态（按下/选中对勾）用 `fastEffects` |
 | 位置/尺寸/形状/缩放（改边界） | `*SpatialSpec` | `animateFloatAsState` 的位移与缩放、`animateDpAsState`（dock 胶囊）、shape 圆角 morph（Segmented）、`animateContentSize`、expand/shrink、slideIn/Out → 默认 `defaultSpatial`，按压回弹/选中指示用 `fastSpatial`，hero 入场（dialog 弹出、欢迎页品牌元素）可用 `slowSpatial`（仅此一类） |
 | 转场编排（tab/push/pop 的 fade+slide 组合） | fade 部分 events 格、slide 部分 spatial 格，**成对取**，不许一侧 spring 一侧 tween 自由搭配 | S2 |
@@ -280,7 +288,7 @@ lint 0 问题、assembleDebug 与 compileDebugAndroidTestKotlin 成功；日志�
 
 - 按压：`PrismSpec.pressDown/pressUp`（0.7/900、0.9/500）及 `PrismPress` 的 Animatable 三路（hover/focus/press，`PrismPress.kt:63-72`）；
 - 拖拽吸附：`PrismSnapSheet`、`PrismDragSnap`、`PrismWheelPicker` 的 settle（`wheelSettle`，`StiffnessMediumLow`）；
-- 课表跟手：`TimetableScreen` 的 Animatable 跟手（标杆逻辑，§2.5）；
+- 课表跟手：`TimetableScreen` 的 Animatable 跟手（标杆逻辑，§2.7）；
 - GPA 指针落位 `pointerLand`、Dock 指示器刚度这类“已调到位的具名参数”——Dock 指示器是离散切换可入格，指针落位也可入格复核，但迁移时若手感判异，保留具名参数 + 注释「为何不入格」，不许无声改值。
 
 例外不是豁免：例外项仍须走 `PrismMotionConfig.spec(...)` 过 snap 闸（现行 press/wheel 已这么做），且每项保留具名常量 + 一行注释说明不入格的原因。验收时例外清单与本表逐项对账，对不上表的新增例外判不通过。
@@ -312,14 +320,14 @@ lint 0 问题、assembleDebug 与 compileDebugAndroidTestKotlin 成功；日志�
 
 步序原则：**地基（升版→接桥）→ 规格层收口 → 通用组件两组 → 原生例外销账 → Expressive 试点（各自独立可撤）→ 按屏幕组迁移 → 补测收尾**。每步验收命令：编译类改动以 `:app:testDebugUnitTest`（含编译）为主 proof，高风险步加 `:app:lintDebug`；纯文档/注释步单测即可。手工项（真机 reduce-motion）写在步内、不能用命令替代、不能跳过只写“已测”——要写清设备结论（已测/未测，判废处理见 §7）。
 
-### S0 — 版本升级：material3 rc01 → 1.5.0 stable
+### 5.1 S0 — 版本升级：material3 rc01 → 1.5.0 stable
 
 - **范围**：`gradle/libs.versions.toml`（仅 `material3` 一行 `1.5.0-rc01 → 1.5.0`，并更新行上方的选版注释为稳定版理由）。
 - **具体改动**：只改版本行与注释。若编译因实验注解变化报错：**保留** `@OptIn`（预期内，stable 总表与 rc01 可能仍有实验残余，以编译器为准）；若 Slider 签名在 stable 再变，按官方 stateful 示例只修 `PrismControls.kt` 的 `PrismSlider` 一处并在提交说明标注。**不删** `Theme.kt`/`PrismControls.kt` 现有 OptIn，除非编译器确认多余且 lint 无“unused opt-in”告警（以实际 lint 输出为准）。
 - **验收**：`./gradlew :app:dependencies --configuration debugRuntimeClasspath | grep material3` 确认解析版本 `1.5.0`；`./gradlew :app:testDebugUnitTest :app:assembleDebug` 全绿；`./gradlew :app:lintDebug` 无新增 error（基线：0 error，本步允许因版本变化新增的 deprecation 以 error 出现——出现即修，不许加豁免进 `app/lint.xml` 蒙混）。
 - **建议提交**：`chore(deps): material3 1.5.0-rc01 升至 1.5.0 stable`
 
-### S1 — 接桥：PrismMotionConfig 消费 MotionScheme（不换任何调用点）
+### 5.2 S1 — 接桥：PrismMotionConfig 消费 MotionScheme（不换任何调用点）
 
 - **范围**：`ui/prism/PrismMotion.kt`；`ui/theme/Theme.kt`（provider 位置与 scheme remember）。
 - **具体改动**：
@@ -329,98 +337,98 @@ lint 0 问题、assembleDebug 与 compileDebugAndroidTestKotlin 成功；日志�
 - **验收**：`./gradlew :app:testDebugUnitTest :app:assembleDebug`；人工核对：主题里 scheme 为 remember 实例（读代码）。本步不改手感，任何肉眼可见变化即判失败回滚。
 - **建议提交**：`feat(motion): PrismMotionConfig 接入 MotionScheme 六规格（调用点未迁移）`
 
-### S2 — 规格层收口：PrismSpec 的 val 转函数、转场改吃 scheme
+### 5.3 S2 — 规格层收口：PrismSpec 的 val 转函数、转场改吃 scheme
 
 - **范围**：`ui/prism/PrismMotion.kt`（`PrismSpec` 的 tab/push/pop/dialog/snackbar/fadeThrough）、`app/UnionApp.kt:783-808`（tabRoute/pushRoute 两组 NavHost 参数）。
 - **具体改动**：`tabEnter/tabExit/pushEnter/pushExit/popEnter/popExit` 由 `val` 改为吃 `PrismMotionConfig` 的函数，fade 段取 effects 格、slide/scale 段取 spatial 格；**保留**位移比例（入场 `it/12`、退场 `it/24`）、tab 的 0.98→1 微缩放、“先退场再延迟淡入”的 fadeThrough 时序（延迟是时长语义、保留具名常量）。调用点去掉 `if (animationsEnabled)` 外层判断改为传 config 求值（config 关闭时规格即 snap，`EnterTransition.None` 的硬兜底是否保留由 NavHost 语义定：若 snap 转场在 NavHost 下有闪帧实测，保留硬兜底并注释，二选一写清、不许两样都留着说不清）。`dialogEnter/snackbarEnter` 等已有 config 函数的结算段同批改吃 spatial 格。
 - **验收**：`./gradlew :app:testDebugUnitTest :app:assembleDebug`，加 `:app:lintDebug`（动了 UnionApp 导航面）；手工：tab 切换/push-pop 各走一遍、置系统缩放 0 后方向感不丢（无动画直切可接受、方向性残留动画不可接受）。
 - **建议提交**：`refactor(motion): PrismSpec 转场规格改吃 MotionScheme（保留位移比例与时序）`
 
-### S3 — 通用组件组 A（状态类控件）：只换规格来源
+### 5.4 S3 — 通用组件组 A（状态类控件）：只换规格来源
 
 - **范围**：`ui/prism/PrismSwitch.kt`、`PrismControls.kt`（Chip/ValueChip/IconButton 的颜色与对勾、`PrismButton` loading 交叉淡）、`PrismComponents.kt`（ToggleRow 副标题 `animateContentSize`、`PrismInlineActionReveal`、IconButton tint、Button 的 `contentAlpha`）。
-- **具体改动**：颜色/alpha → `defaultEffects`/`fastEffects`（对勾淡入缩放：alpha 走 effects、scale 走 spatial，成对）；`inlineAction` 展开的 expandHorizontal 走 spatial、fade 走 effects。**完整保留 1c562be 的全部动画点位**（§2.4 之 1）与参数语义，只换来源。顺手删除 `ShowerComponents.kt:7` 冗余的 core tween import（属组 B 五文件之外的单点清理，写进本提交说明、逻辑零变化）。`PrismSlider` 若 S0 已动签名，本步只对其颜色类动画换格，不碰拖拽手感。
-- **验收**：`./gradlew :app:testDebugUnitTest :app:assembleDebug`；手工：四类控件各走“开→关→loading”全程无硬切回归（对照 §2.4 清单逐项打勾）；门禁 grep（附录 A）输出 0 直调。
+- **具体改动**：颜色/alpha → `defaultEffects`/`fastEffects`（对勾淡入缩放：alpha 走 effects、scale 走 spatial，成对）；`inlineAction` 展开的 expandHorizontal 走 spatial、fade 走 effects。**完整保留 1c562be 的全部动画点位**（§2.6 之 1）与参数语义，只换来源。顺手删除 `ShowerComponents.kt:7` 冗余的 core tween import（属组 B 五文件之外的单点清理，写进本提交说明、逻辑零变化）。`PrismSlider` 若 S0 已动签名，本步只对其颜色类动画换格，不碰拖拽手感。
+- **验收**：`./gradlew :app:testDebugUnitTest :app:assembleDebug`；手工：四类控件各走“开→关→loading”全程无硬切回归（对照 §2.6 清单逐项打勾）；门禁 grep（附录 A）输出 0 直调。
 - **建议提交**：`refactor(motion): 开关/芯片/按钮动效改吃 MotionScheme（保留 1c562be 动画点位）`
 
-### S4 — 通用组件组 B（容器/拖拽/列表基建）：规格迁移，手势弹簧按例外表
+### 5.5 S4 — 通用组件组 B（容器/拖拽/列表基建）：规格迁移，手势弹簧按例外表
 
 - **范围**：`PrismDock.kt`（胶囊 `animateDpAsState` + 内容色）、`PrismSegmented.kt`（shape morph + 双色）、`PrismSnapSheet.kt`、`PrismDragSnap.kt`、`PrismWheelPicker.kt`、`PrismGpaRuler.kt`（指针落位）、`PrismAnimatedText.kt`、`PrismMessenger.kt`、`PrismRecordTable.kt`、`ui/common/ScreenScaffold.kt`（`StateContent` 的 AnimatedContent：`ScreenScaffold.kt:191-197`）、`PrismProgressRail.kt`。
 - **具体改动**：离散状态动画（Dock 胶囊、Segmented 形变/颜色、AnimatedText、StateContent 淡入淡出、ProgressRail）改吃对应格；手势类（SnapSheet 吸附、DragSnap、WheelPicker settle、课表同源逻辑）按 §4.4 例外保留具名参数、补一行不入格注释，并确认仍过 `spec()` snap 闸。`PrismDock` 的 `offset {}` lambda 布局相写法不许改回重组写法（§4.6）。`PrismSegmented` 的竖排回退与 `Role.RadioButton` 语义不动（这是 S7a 试点的对照基线）。
 - **验收**：`./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug`；手工：Dock 五 tab 来回切、Segmented 横竖两种布局、SnapSheet 拖拽吸附、StateContent 四态切换，均无手感异变（可辨差异按 §4.2 先查选格）。
 - **建议提交**：`refactor(motion): Dock/分段/状态容器动效改吃 MotionScheme（手势弹簧保留具名例外）`
 
-### S5 — 无限动画与装饰动画审计（只审计+必要时补闸，不换组件）
+### 5.6 S5 — 无限动画与装饰动画审计（只审计+必要时补闸，不换组件）
 
 - **范围**：`PrismSkeleton.kt`（shimmer）、`PrismRefreshButton.kt`（旋转）、`AboutScreen.kt`（品牌扫光）、`PrismControls.kt` 的 `PrismLoadingIndicator`/`PrismLoadingBlock`。
 - **具体改动**：逐站点确认“动画关 → 不构建 infiniteRepeatable”（Skeleton/Refresh/About 现行都有 `if (enabled)` 分支，复核并把结论写进对应文件注释一行）；确认同屏无限动画 ≤1 的既有页面不被新增无限项打破（§4.6）。LoadingIndicator 维持现有单点 OptIn 与静态环兜底，不扩散到新文件；若同屏小 loading 实例 >3，提交说明报数并说明为何可接受（或合并为一处）。
 - **验收**：`./gradlew :app:testDebugUnitTest :app:assembleDebug`；手工：两项缩放置 0 运行期切换，三个无限站点全停（轮询列表页抽查 Skeleton/下拉刷新一页）。
 - **建议提交**：`fix(motion): 无限动画站点审计确认关动画停建（补注释结论）`（无代码改动则改为仅注释提交；确实无改动可与 S4 合批但须在 S4 提交说明列结论）
 
-### S6 — 原生例外销账（对应 §2.2 既有清单，逐项实测）
+### 5.7 S6 — 原生例外销账（对应 §2.2 既有清单，逐项实测）
 
 - **范围**：`PrismDock` 的 `NavigationRailItem`（中等宽度布局）、`PrismControls.PrismSlider` 与 `PrismDropdownField`（菜单与尾部图标）、`PrismScreenState.PrismRefreshContainer` 的下拉指示器、主题 scheme 喂的其余原生组件动画。
 - **具体改动**：以真机实测表回填 `PrismMotion.kt:241-249` 的例外注释——已测项写设备与结论、未测项保留原文。处置分三档：①已随系统停 → 销账；②不停但可通过参数传入 snap/None 规格 → 在 Prism 包装层补闸（唯一动点，写明）；③不停且无参数入口 → 保留为登记例外（写明 API 层原因），不许假装已接入。若发现 `PullToRefreshDefaults.LoadingIndicator`（实验性）在 1.5 下可经 `PrismRefreshContainer` 显式传入且实测关动画可控，可在此步作**登记项**写明结论，但不在本步启用（启用与否列入 S7 试点池，单独裁）。
 - **验收**：`./gradlew :app:testDebugUnitTest :app:assembleDebug`（注释步）或含补闸时加 `:app:lintDebug`；手工实测记录表（设备、系统版本、两项缩放值、运行期切换结果）贴提交说明或 PR 描述，缺记录判未完成。
 - **建议提交**：`docs(motion): 原生动效例外真机销账（reduce-motion 实测结论）`（含补闸时前缀改 `fix(motion):`）
 
-### S7a — 试点：ButtonGroup 替一个分段控件场景
+### 5.8 S7a — 试点：ButtonGroup 替一个分段控件场景
 
 - **范围**：先报候选（`PrismSegmented` 的使用页里挑**选项固定、横排不溢出**的一处，如设置类二三项选择；候选页写入提交说明），只动该页该处 + 必要的 Prism 层薄包装（不改 `PrismSegmented` 本体语义）。
 - **具体改动**：用 `ButtonGroup` + 子项 `Modifier.animateWidth`（按官方签名，含 `ButtonGroupScope`），选中语义保持单选（对照基线的 `selectableGroup`+`RadioButton`）；溢出进菜单的行为在候选页若会发生（窄屏/大字号下子项超宽），直接判废回退，不许靠横滑/缩字硬撑。
 - **验收**：`./gradlew :app:assembleDebug :app:lintDebug` + §3.5 五判据逐条记录（读屏、48dp、大字号 2.0 倍下不溢出、关动画无形变残留）；判废则本步无代码提交、只在进度记录写“判废+原因”（见 §7）。
 - **建议提交**：`feat(motion): ButtonGroup 试点替换〈页名〉分段选择（判据见设计 §3.5）`
 
-### S7b — 试点：ToggleButton 替一处二进制筛选
+### 5.9 S7b — 试点：ToggleButton 替一处二进制筛选
 
 - **范围**：`ClassroomFilters.kt`（或另一处“按钮模拟切换”的筛选位，提交说明报候选与现状证据）、必要的 Prism 薄包装。
 - **具体改动**：用 `ToggleButton` 家族中与视觉语言最接近的一档（提交说明写所选档位与理由——filled/tonal/outlined 只选一），形变三态用默认 `ToggleButtonDefaults`，不许逐页改形状参数；**不碰** `PrismSwitch`（开关语义不同：Switch 是即时显隐设置项，ToggleButton 是带文案的切换按钮）。
 - **验收**：同 §3.5 五判据 + `:app:assembleDebug :app:lintDebug`；判废路径同 S7a。
 - **建议提交**：`feat(motion): ToggleButton 试点替换〈位置〉筛选切换`
 
-### S7c — 试点：LinearWavyProgressIndicator 替一条确定性进度轨
+### 5.10 S7c — 试点：LinearWavyProgressIndicator 替一条确定性进度轨
 
 - **范围**：`PrismProgressRail.kt` 的调用方里挑一条**纯等待/完成度**语义的进度（如电费余额距阈值类展示轨，提交说明报候选）；不动 ElectricBarChart 的柱状数据可视化本体。
 - **具体改动**：`LinearWavyProgressIndicator(progress = { … })` 确定性重载，`amplitude` 降到不干扰读数的水平（提交说明写取值与理由），颜色取主题色；关动画/无障碍下轨仍读得出进度（读屏进度语义验证）。indeterminate 波形不用于列表 loading（Skeleton 已覆盖）。
 - **验收**：同 §3.5 + `:app:assembleDebug`；判废同上。
 - **建议提交**：`feat(motion): LinearWavyProgress 试点替换〈轨位置〉进度条`
 
-### S7d — 试点：SelectableDropdownMenuItem 替一处单选菜单项
+### 5.11 S7d — 试点：SelectableDropdownMenuItem 替一处单选菜单项
 
 - **范围**：`PrismControls.PrismDropdownField` 的菜单项层，或其单个调用页（`TimetableSchedulePicker` 一类单选场景，提交说明报候选）。
 - **具体改动**：菜单项换 `SelectableDropdownMenuItem`（stable），选中语义用其单选支持语义替代手写对勾；菜单弹出动画走原生（S6 已销账的前提下才试点）。
 - **验收**：同 §3.5 + `:app:assembleDebug :app:lintDebug`。
 - **建议提交**：`feat(motion): SelectableDropdownMenuItem 试点替换〈位置〉单选菜单`
 
-### S8a — 屏幕组 Today + Homework（规格迁移 + 残留硬切补齐）
+### 5.12 S8a — 屏幕组 Today + Homework（规格迁移 + 残留硬切补齐）
 
 - **范围**：`ui/screens/today/TodayScreen.kt`（1886 行，大文件：`animateItem` 10 处、AnimatedContent 2 处、tween 热点）、`ui/screens/homework/`（HomeworkScreen 为主、HomeworkLoginScreen 补核）。
 - **具体改动**：既有动画换格（`animateItem` 的 placement/fade 走 spatial/effects 成对）；残留 `when(state)` 硬切改走 `StateContent`（S4 已迁格）；HomeworkLoginScreen 若零动画属继承转场则在矩阵标“继承（NavHost push）”，不强加页内动画。
 - **验收**：`./gradlew :app:testDebugUnitTest :app:assembleDebug`；手工：Today 待办增删/排序、两处 AnimatedContent 内容切换、下拉刷新全程。
 - **建议提交**：`refactor(motion): 今天/作业组动效改吃 MotionScheme`
 
-### S8b — 屏幕组 Study（课表只换源不换逻辑）
+### 5.13 S8b — 屏幕组 Study（课表只换源不换逻辑）
 
 - **范围**：`ui/screens/study/`（含 TimetableScreen 的 Animatable 跟手与邻周预览——**逻辑禁区**，仅 settle 段规格换源；Grades/Academics/Evaluation/CourseSelect/Affairs/Detail/TimetableSettings）。
 - **具体改动**：各页 `AnimatedContent`/`Crossfade`/`animateContentSize` 换格；Evaluation 双 AnimatedContent 的时序保留；AffairsScreens/CourseSelect/RouteWrappers 零动画文件逐个判：继承转场够用则标继承、属状态硬切则补 `StateContent`（该补的在提交说明列页名与证据）。
-- **验收**：`./gradlew :app:testDebugUnitTest :app:assembleDebug`；手工：课表左右滑跟手+松手落点（对照 §2.5 标杆，差异即回滚本页改动）、成绩筛选结果切换。
+- **验收**：`./gradlew :app:testDebugUnitTest :app:assembleDebug`；手工：课表左右滑跟手+松手落点（对照 §2.7 标杆，差异即回滚本页改动）、成绩筛选结果切换。
 - **建议提交**：`refactor(motion): 学习组动效改吃 MotionScheme（课表跟手逻辑不变）`
 
-### S8c — 屏幕组 Life
+### 5.14 S8c — 屏幕组 Life
 
 - **范围**：`ui/screens/life/` 13 文件（Electric 4 AnimatedContent、Shower 三件套、Classroom 筛选/列表、LifeScreen 双 AnimatedContent、ElectricBarChart 的 Animatable 生长、LifeServiceCard 的数值切换）。
 - **具体改动**：换格为主；ShowerReservation/Session/锁定脚手架零动画页逐个判定继承或补状态切换；ElectricBarChart 入场步进（`ChartStagger` 时长语义保留）与柱高动画分开记账（步进不入格、柱高 spatial 可入格）。
 - **验收**：`./gradlew :app:testDebugUnitTest :app:assembleDebug`；手工：电费页切换与图表入场、洗浴设备列表、空闲教室筛选结果过渡。
 - **建议提交**：`refactor(motion): 生活组动效改吃 MotionScheme`
 
-### S8d — 屏幕组 Me + Onboarding
+### 5.15 S8d — 屏幕组 Me + Onboarding
 
 - **范围**：`ui/screens/me/`（Settings/Credentials/Reminders/Privacy/Help/About/Licenses/AccountStatus/MeScreens）、`ui/screens/onboarding/`（Welcome/Intro 动画链/三登录页/BindElectric/BindDone）。
-- **具体改动**：Crossfade 站点（Credentials 2、Settings 2 等）换 effects/fadeThrough 成对规格；Privacy/Reminders 的 `PrismInlineActionReveal` 调用只核对不改结构（§2.4）；OnboardingIntro 的多步动画链保留序列语义、只换格；WelcomeScreen 品牌入场若属 hero 可用 `slowSpatial`（全仓唯一允许 slow 的两类场景之一，另一类是 dialog，提交说明标明）。
+- **具体改动**：Crossfade 站点（Credentials 2、Settings 2 等）换 effects/fadeThrough 成对规格；Privacy/Reminders 的 `PrismInlineActionReveal` 调用只核对不改结构（§2.6）；OnboardingIntro 的多步动画链保留序列语义、只换格；WelcomeScreen 品牌入场若属 hero 可用 `slowSpatial`（全仓唯一允许 slow 的两类场景之一，另一类是 dialog，提交说明标明）。
 - **验收**：`./gradlew :app:testDebugUnitTest :app:assembleDebug`；手工：引导链步骤切换、设置页开关全程（对照 1c562be 清单）、关于页品牌扫光关动画停建（S5 结论复核）。
 - **建议提交**：`refactor(motion): 我的/引导组动效改吃 MotionScheme`
 
-### S9 — 补测与收口
+### 5.16 S9 — 补测与收口
 
 - **范围**：`app/src/test/` 新增动效桥单测、`PrismMotion.kt` 注释收尾、本文档状态回填（§6 勾销）。
 - **具体改动**：单测覆盖——①`PrismMotionConfig(enabled=false)` 的六工厂均返回 `snap` 型规格（以类型/行为断言，不依赖内部弹簧参数）；②enabled 时六工厂返回非 snap 且 fast/default/slow 三档互不相等（以实例或参数可辨性为准，实现方式由执行者选可测的那种，测不到的点写进测试注释说明为何）；③`animationsEnabled` 的判定逻辑纯函数化后补双开关真值表（若需为此抽纯函数，只许抽判定层、不许改读取时机）。旧 tween/spring 工厂若 S3/S4 后已无调用点，在本步删除并跑门禁 grep 确认；仍有调用点则保留并在注释更新剩余清单，不许强删。
@@ -434,7 +442,7 @@ lint 0 问题、assembleDebug 与 compileDebugAndroidTestKotlin 成功；日志�
 S9 回填口径：`☑` 仅表示已验收的代码/审计或继承/出范围判定，**不表示实体设备 M 完成**。`T`=`:app:testDebugUnitTest`，`A`=`:app:assembleDebug`，`L`=`:app:lintDebug`，`AT`=`:app:assembleDebugAndroidTest`（只编译）。各行 `☑T/A/L` 引用相应步骤及当前全量构建门禁，不表示每页都有独立 JVM 行为测试。`P` 是已归档的容器仪器/像素或语义证据，**不等于真机、TalkBack 真人走读或主观手感**；所有这些未在实体设备完成的项保留 **M 待真机**。
 
 | # | 屏幕/组件 | 设计基线（历史证据） | 落地结果 / 边界 | MotionScheme 规格 | 状态 / 步骤 / 提交 | 验证（分层） |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | 1 | 主题 UnionTheme | expressive 已接入但无人读 | remember scheme；Provider 在主题内；S0 解析版本 1.5.0 | 全局 expressive | ☑ S0 `abafcd6`；S1 `eac76f8` | ☑T/A/L；主题静态核验 |
 | 2 | 桥 PrismMotionConfig | 手写 tween/spring 平行体系 | 六格缓存/snap 闸；S9 新增 17 纯 JVM 用例、只抽双缩放判定层 | 六格齐 | ☑ S1 `eac76f8`；S9 本提交（测试待独立验收） | ☑T/A/L/AT；S9 定向17/17+全量315/315，无设备 |
 | 3 | UnionApp tab/push/pop | val 直捕 tween、硬兜底 | 函数化；保留 /12、/24、tab 微缩及 fadeThrough 先退后入；NavHost None 兜底保留 | effects+spatial | ☑ S2 `81b036a` | ☑T/A/L；M 待真机：tab/push/pop、快速切换及运行期缩放 |
@@ -482,7 +490,7 @@ S9 回填口径：`☑` 仅表示已验收的代码/审计或继承/出范围判
 ## 7. 风险与回退
 
 | # | 风险 | 触发信号 | 处置（按步） | 回退 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | R1 | 版本升级 rc01→stable 断编译（Slider 再变更、注解增减） | S0 编译/lint 报错 | 只在 Prism 包装层修签名（官方 stateful 示例）；OptIn 以编译器为准，不预删 | 版本行改回 `1.5.0-rc01`，单提交 revert |
 | R2 | 误升 1.6 alpha 或用上 1.6 才有的导航转场 API | 编译找不到符号 / 版本目录出现 alpha | 本轮版本线锁 1.5.0；1.6 转场记为后续立项，不在本轮以 alpha 顶替 | 删除该调用，恢复 S2 自研转场 |
 | R3 | 实验性 API 后续变化（LoadingIndicator/MaterialShapes 等） | 升版编译错或行为变化 | LoadingIndicator 只许在 `PrismControls.PrismLoadingIndicator` 一处 OptIn（现状），其余文件不扩散；MaterialShapes 本轮不引入 | 包装层换回静态环/CircularProgress（兜底已存在于低动效分支） |
@@ -494,20 +502,20 @@ S9 回填口径：`☑` 仅表示已验收的代码/审计或继承/出范围判
 | R9 | 大字号/窄屏下试点组件溢出或截断（分段竖排基线被破坏） | S7a 在 2.0 倍字号下子项进菜单/截断 | 判废 ButtonGroup 试点，PrismSegmented 竖排回退保留 | revert 试点提交 |
 | R10 | 动画铺过头：每秒刷新内容被加动画、同屏多个无限动效 | 倒计时抖动、多处同屏扫光 | §4.7 克制线复核；S5 已审计 | 撤该点动画，状态直达 |
 
-### 回退总则
+### 7.1 回退总则
 
 - 每步一提交即回滚单元；`git revert <步提交>` 为默认回退方式，禁止用 `git reset --soft` 混批、禁止跨步夹带格式化改动（格式化 diff 会让 revert 变脏）。
 - S0 与 S1 是地基：S0 可独立回退；S1 回退后 S2-S9 不得继续，须从 S1 重走。
 - S7 试点与 S3-S6/S8 规格迁移**互不依赖**（试点基线是迁移后的 Prism 组件）：试点判废只 revert 试点提交，不回退迁移成果。
 - 全部回退后基线对照命令：`./gradlew :app:testDebugUnitTest :app:assembleDebug` 应回到 298 单测全绿（见附录 C）。
 
-### 完成判据（设计层面）
+### 7.2 完成判据（设计层面）
 
 本设计“完成”≠代码全改完，而是：§5 每步有提交或判废记录、§6 矩阵 35 行全勾销（继承/出范围行也要写判定依据）、附录 A 复跑计数已对账、S6 实测表归档、S9 三绿。任一缺失，验收结论只能给“未完成”，不能以“动画看起来更顺了”代偿。
 
 S9 回填补充：本轮 `☑` 只结算代码迁移/审计和自动门禁，P 只引用已归档的容器证据。矩阵全部技术行有结论不等于 M 全通过；**实体真机主观手感、真人 TalkBack、各屏端到端与循环去重目标仍未完成**，不得用本次补测收口宣称“全部体验验收完成”。
 
-## 附录 A：盘点命令（DeepSeek 可原样复跑，计数已于 2026-12-11 在 `b5619d0` 实测）
+## 8. 附录 A：盘点命令（DeepSeek 可原样复跑，计数已于 2026-12-11 在 `b5619d0` 实测）
 
 在仓库根执行，`--include='*.kt'` 限定主源码 Kotlin。期望计数与 §2.3 表一致：animateAsState 77 / AnimatedVisibility 7 / AnimatedContent 21 / Crossfade 9 / spring() 6 / tween()总183 / infinite 13 / animateContentSize 49 / animateItem 15 / rememberPrismMotion 81 / PrismSpec 20 / MaterialTheme.motionScheme 0 / MotionScheme. 2。
 
@@ -524,10 +532,10 @@ S9 回填补充：本轮 `☑` 只结算代码迁移/审计和自动门禁，P �
 11. 主题唯一入口核对：`grep -rn 'MaterialTheme(' app/src/main/java --include='*.kt'` → 仅 `Theme.kt:104` 一处真调用（PrismTokens.kt:197 为注释）
 12. `1c562be` 核对：`git show --stat 1c562be` → 5 文件（PrismComponents/PrismControls/PrismSwitch + PrivacyScreen + RemindersScreen），131+/61-
 
-## 附录 B：官方来源（2026-12-11 实抓，均成功取回正文）
+## 9. 附录 B：官方来源（2026-12-11 实抓，均成功取回正文）
 
 | 主题 | URL |
-|---|---|
+| --- | --- |
 | MotionScheme 接口、expressive()/standard()、六个 *Spec() | https://developer.android.google.cn/reference/kotlin/androidx/compose/material3/MotionScheme |
 | MaterialTheme（含 motionScheme 属性、LocalMaterialTheme） | https://developer.android.google.cn/reference/kotlin/androidx/compose/material3/MaterialTheme |
 | ExperimentalMaterial3ExpressiveApi 注解本体 | https://developer.android.google.cn/reference/kotlin/androidx/compose/material3/ExperimentalMaterial3ExpressiveApi |
@@ -544,12 +552,12 @@ S9 回填补充：本轮 `☑` 只结算代码迁移/审计和自动门禁，P �
 
 抓取失败并已剔除的路径（避免后人重踩无效 URL）：`.../material3/ButtonGroup`、`.../material3/LoadingIndicator`（不带 `.composable` 后缀的页面在 .cn/.com 均为 404，正确形式见上表）、`.../material3/MaterialShapes.composable.md.txt`（404，类页用 `.md.txt`）、m3.material.io 的 motion 总览页当日取回为空正文，故动效结论不依赖该页、只依赖上表可取回的参考页与 release notes。
 
-## 附录 C：基线构建记录（设计时点，`b5619d0`，2026-12-11）
+## 10. 附录 C：基线构建记录（设计时点，`b5619d0`，2026-12-11）
 
 执行者开工前应先复跑本节命令对账（用同一组合命令，与 CI 主线一致），结果应与下表一致；不一致先查环境（JDK/Gradle 缓存/机时），不要直接开工。
 
 | 命令 | 结果 | 证据 |
-|---|---|---|
+| --- | --- | --- |
 | `./gradlew :app:clean :app:testDebugUnitTest :app:assembleDebug --no-build-cache --console=plain` | **BUILD SUCCESSFUL**，`Total time 2m47s`（墙钟 168s），47 actionable tasks 全 executed | 2026-12-11 实跑，clean 全量编译非缓存结果 |
 | 单测汇总（`app/build/test-results/testDebugUnitTest/*.xml` 聚合） | tests=298 failures=0 errors=0 skipped=0 | 同上一次运行回读 XML 聚合计数 |
 | APK 产物 | `app/build/outputs/apk/debug/app-debug.apk` 约 26M 已生成 | 同上 |
