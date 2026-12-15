@@ -2,15 +2,11 @@ package com.union.campus.ui.screens.homework
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,33 +24,24 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import com.union.campus.core.AppError
-import com.union.campus.core.logDebugDetail
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
-import com.union.campus.ui.common.UnionScreenScaffold
-import com.union.campus.ui.common.ScrollablePageColumn
+import com.union.campus.ui.common.LoginSubmitOutcome
 import com.union.campus.ui.common.rememberDiscardInputGuard
+import com.union.campus.ui.common.runLoginSubmit
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlpha
-import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PasswordVisibilityTrailingIcon
-import com.union.campus.ui.prism.PrismMessageTone
-import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismTextField
-import com.union.campus.ui.prism.PrismTextRole
-import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismToggleRow
-import com.union.campus.ui.prism.color
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.withAlpha
+import com.union.campus.ui.screens.onboarding.LoginFormScaffold
 import com.union.campus.ui.screens.onboarding.OnboardingCopy
-import com.union.campus.ui.screens.onboarding.OnboardingError
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** 表单里能承接错误的字段：提交失败时焦点落到第一个出错的字段。 */
@@ -122,43 +109,27 @@ fun HomeworkLoginScreen(
             focusTarget = firstInvalid
             return
         }
-        loading = true
         scope.launch {
-            try {
+            val outcome = runLoginSubmit(
+                messenger = messenger,
+                tag = "HomeworkLogin",
+                genericError = { e -> "登录失败：${e.userFacingMessage()}" },
+                successMessage = "已登录学习通",
+                setLoading = { loading = it },
+                setError = { formError = it.ifBlank { null } },
+            ) {
                 repo.login(name, password, rememberPassword)
-                messenger.success("已登录学习通")
-                onLoggedIn()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: AppError) {
-                messenger.feedback(PrismMessageTone.Error)
-                // 原始异常细节只进日志，不要拼进提示（否则会把 HTML/类名展示给用户）。
-                e.logDebugDetail("HomeworkLogin")
-                formError = e.userMessage
-            } catch (e: Exception) {
-                messenger.feedback(PrismMessageTone.Error)
-                formError = "登录失败：${e.userFacingMessage()}"
-            } finally {
-                loading = false
             }
+            if (outcome is LoginSubmitOutcome.Success) onLoggedIn()
         }
     }
 
-    UnionScreenScaffold(
+    LoginFormScaffold(
         onBack = guardedBack,
         modifier = modifier,
-    ) { padding ->
-        ScrollablePageColumn(
-            padding = padding,
-            ime = true,
-        ) {
-            if (showProgress) {
-                PrismProgressRail(
-                    step = 3,
-                    total = 5,
-                    labels = OnboardingCopy.StepLabels,
-                )
-            }
+        showProgress = showProgress,
+        progressStep = 3,
+        intro = {
             HomeworkIntroCard(
                 title = "作业截止提醒",
                 body = "登录后按截止时间列出未交作业。",
@@ -179,77 +150,62 @@ fun HomeworkLoginScreen(
                     )
                 }
             }
-
-            PrismTextField(
-                value = account,
-                onValueChange = { account = it; accountError = null; formError = null },
-                label = "手机号或学号",
-                modifier = Modifier.focusRequester(accountFocus),
-                contentType = ContentType.Username,
-                leadingIcon = Icons.Outlined.Person,
-                errorText = accountError,
-                isError = accountError != null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                enabled = !loading,
-            )
-            // 错误统一走 errorText（与教务/洗浴登录页一致）；密码框前导 Lock 图标各屏原样保留
-            // （本屏 Outlined、教务/洗浴 Rounded），这里只统一尾部显隐按钮，visualTransformation 仍留调用点。
-            PrismTextField(
-                value = password,
-                onValueChange = { password = it; passwordError = null; formError = null },
-                label = "学习通密码",
-                modifier = Modifier.focusRequester(passwordFocus),
-                contentType = ContentType.Password,
-                leadingIcon = Icons.Outlined.Lock,
-                errorText = passwordError,
-                isError = passwordError != null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                visualTransformation = if (passwordVisible) VisualTransformation.None
-                else PasswordVisualTransformation(),
-                trailingIcon = {
-                    PasswordVisibilityTrailingIcon(
-                        visible = passwordVisible,
-                        onToggle = { passwordVisible = !passwordVisible },
-                    )
-                },
-                enabled = !loading,
-            )
-
-            PrismGroupedList {
-                PrismToggleRow(
-                    title = "记住密码",
-                    subtitle = if (rememberPassword) "登录已失效时尝试自动登录" else "不保存密码，失效后手动登录",
-                    checked = rememberPassword,
-                    enabled = !loading,
-                    onCheckedChange = { rememberPassword = it },
+        },
+        // 服务端错误没有可归因的字段：走骨架的表单级错误条播报，不抢焦点。
+        error = formError,
+        submitLabel = "登录学习通",
+        submitLoading = loading,
+        submitEnabled = !loading,
+        onSubmit = { submit() },
+        skipLabel = OnboardingCopy.SkipBinding,
+        skipEnabled = !loading,
+        onSkip = onSkip,
+        footnote = "遇到图形验证码时，应用内暂无输入入口，可稍后再试。",
+    ) {
+        PrismTextField(
+            value = account,
+            onValueChange = { account = it; accountError = null; formError = null },
+            label = "手机号或学号",
+            modifier = Modifier.focusRequester(accountFocus),
+            contentType = ContentType.Username,
+            leadingIcon = Icons.Outlined.Person,
+            errorText = accountError,
+            isError = accountError != null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+            enabled = !loading,
+        )
+        // 错误统一走 errorText（与教务/洗浴登录页一致）；密码框前导 Lock 图标各屏原样保留
+        // （本屏 Outlined、教务/洗浴 Rounded），这里只统一尾部显隐按钮，visualTransformation 仍留调用点。
+        PrismTextField(
+            value = password,
+            onValueChange = { password = it; passwordError = null; formError = null },
+            label = "学习通密码",
+            modifier = Modifier.focusRequester(passwordFocus),
+            contentType = ContentType.Password,
+            leadingIcon = Icons.Outlined.Lock,
+            errorText = passwordError,
+            isError = passwordError != null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            visualTransformation = if (passwordVisible) VisualTransformation.None
+            else PasswordVisualTransformation(),
+            trailingIcon = {
+                PasswordVisibilityTrailingIcon(
+                    visible = passwordVisible,
+                    onToggle = { passwordVisible = !passwordVisible },
                 )
-            }
+            },
+            enabled = !loading,
+        )
 
-            // 服务端错误没有可归因的字段：用带入退场动画的错误条播报，不抢焦点。
-            OnboardingError(formError)
-
-            PrismButton(
-                onClick = { submit() },
-                loading = loading,
+        PrismGroupedList {
+            PrismToggleRow(
+                title = "记住密码",
+                subtitle = if (rememberPassword) "登录已失效时尝试自动登录" else "不保存密码，失效后手动登录",
+                checked = rememberPassword,
                 enabled = !loading,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.Login, null)
-                Text("登录学习通")
-            }
-
-            onSkip?.let { skip ->
-                PrismTextButton(onClick = skip, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Rounded.Schedule, null)
-                    Text("稍后绑定", maxLines = 1)
-                }
-            }
-
-            Text(
-                "遇到图形验证码时，应用内暂无输入入口，可稍后再试。",
-                style = footnoteStyle(),
-                color = PrismTextRole.Secondary.color(),
+                onCheckedChange = { rememberPassword = it },
             )
         }
+
     }
 }

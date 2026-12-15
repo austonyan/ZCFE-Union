@@ -164,4 +164,51 @@ class XxtParsingTest {
         assertEquals(first.noticeId, second.noticeId)
         assertTrue(first.noticeId.startsWith("t"))
     }
+
+    // ---- B5：unescapeHtml 委托 core.decodeHtmlEntities 后的已接受新口径 ----
+
+    @Test
+    fun unescapeHtmlDecodesDoubleEscapedEntitiesOneExtraRound() {
+        // 二次转义：先解 &amp; 再解一轮，&amp;nbsp; 最终成为空格而不是露出 &nbsp;
+        assertEquals(" ", XxtParse.unescapeHtml("&amp;nbsp;"))
+        assertEquals("&", XxtParse.unescapeHtml("&amp;amp;"))
+        assertEquals("<", XxtParse.unescapeHtml("&amp;lt;"))
+    }
+
+    @Test
+    fun unescapeHtmlDecodesHexEntities() {
+        assertEquals("AB", XxtParse.unescapeHtml("&#x41;&#X42;"))
+        assertEquals("中", XxtParse.unescapeHtml("&#x4E2D;"))
+    }
+
+    @Test
+    fun unescapeHtmlDecodesExpandedNamedEntities() {
+        assertEquals("“引号”", XxtParse.unescapeHtml("&ldquo;引号&rdquo;"))
+        assertEquals("a—b…c·d", XxtParse.unescapeHtml("a&mdash;b&hellip;c&middot;d"))
+        assertEquals("©®™", XxtParse.unescapeHtml("&copy;&reg;&trade;"))
+    }
+
+    @Test
+    fun unescapeHtmlKeepsInvalidCodePointsAsOriginalText() {
+        assertEquals("&#0;", XxtParse.unescapeHtml("&#0;"))
+        assertEquals("&#xD800;", XxtParse.unescapeHtml("&#xD800;"))
+        assertEquals("&#55296;", XxtParse.unescapeHtml("&#55296;"))
+        assertEquals("&#1114112;", XxtParse.unescapeHtml("&#1114112;"))
+        assertEquals("&#9999999999;", XxtParse.unescapeHtml("&#9999999999;"))
+    }
+
+    @Test
+    fun stripTagsKeepsEscapedTagTextByStrippingRealTagsFirst() {
+        // 红线顺序：先去真实标签、后解码实体。&lt;p&gt; 解出的 <p> 是正文文本，
+        // 不能在解码后被当成标签删掉（若顺序颠倒这里只会剩「正文」）。
+        assertEquals("<p>正文</p>", XxtParse.stripTags("<div>&lt;p&gt;正文&lt;/p&gt;</div>"))
+    }
+
+    @Test
+    fun unescapeHtmlDecodesUrlAmpersandsCompletely() {
+        assertEquals(
+            "https://example.com/work?a=1&b=2&c=3",
+            XxtParse.unescapeHtml("https://example.com/work?a=1&amp;b=2&amp;c=3"),
+        )
+    }
 }

@@ -60,6 +60,53 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
+/** 选中控件的容器色与内容色配对，始终成对缓动、成对替换。 */
+internal data class PrismSelectedColorPair(
+    val container: Color,
+    val content: Color,
+)
+
+/**
+ * 选中配色动画：禁用优先（onSurface 12% 底 / 38% 内容），其次选中色对，
+ * 未选回落中性色对；四项具体颜色可由调用方注入，null 时用本函数默认档。
+ * 两路动画均取 defaultEffects，[label] 为动画名前缀（容器为 "$label-container"、内容为 "$label-content"）。
+ */
+@Composable
+internal fun rememberPrismSelectedColors(
+    selected: Boolean,
+    enabled: Boolean = true,
+    selectedContainer: Color? = null,
+    selectedContent: Color? = null,
+    unselectedContainer: Color? = null,
+    unselectedContent: Color? = null,
+    label: String = "selected",
+): PrismSelectedColorPair {
+    val motion = rememberPrismMotion()
+    val selectedContainerColor = selectedContainer ?: MaterialTheme.colorScheme.secondaryContainer
+    val selectedContentColor = selectedContent ?: MaterialTheme.colorScheme.onSecondaryContainer
+    val unselectedContainerColor = unselectedContainer ?: surfaceColorOf(SurfaceLevel.Inset)
+    val unselectedContentColor = unselectedContent ?: MaterialTheme.colorScheme.onSurfaceVariant
+    val container by animateColorAsState(
+        targetValue = when {
+            !enabled -> MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Track)
+            selected -> selectedContainerColor
+            else -> unselectedContainerColor
+        },
+        animationSpec = motion.defaultEffects(),
+        label = "$label-container",
+    )
+    val content by animateColorAsState(
+        targetValue = when {
+            !enabled -> MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Disabled)
+            selected -> selectedContentColor
+            else -> unselectedContentColor
+        },
+        animationSpec = motion.defaultEffects(),
+        label = "$label-content",
+    )
+    return PrismSelectedColorPair(container = container, content = content)
+}
+
 /**
  * 筛选芯片：中性未选中、secondaryContainer/onSecondaryContainer 配对选中；
  * 禁用态统一用 onSurface 12% 底色与 38% 内容色，不再叠加第二层选中透明度。
@@ -88,42 +135,23 @@ fun PrismChip(
         label = "chip-shape",
     )
     val pill = prismShape(radius)
-    val container by animateColorAsState(
-        targetValue = when {
-            !enabled -> MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Track)
-            selected -> MaterialTheme.colorScheme.secondaryContainer
-            else -> surfaceColorOf(SurfaceLevel.Inset)
-        },
-        animationSpec = motion.defaultEffects(),
-        label = "chip-container",
+    val selectedColors = rememberPrismSelectedColors(
+        selected = selected,
+        enabled = enabled,
+        label = "chip",
     )
-    val content by animateColorAsState(
-        targetValue = when {
-            !enabled -> MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Disabled)
-            selected -> MaterialTheme.colorScheme.onSecondaryContainer
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = motion.defaultEffects(),
-        label = "chip-content",
-    )
-    // 对勾微状态成对取格：alpha 用 effects、缩放用 spatial；首次组合不重播入场。
-    val checkAlpha by animateFloatAsState(
-        targetValue = if (selected) 1f else 0f,
-        animationSpec = motion.fastEffects(),
-        label = "chip-check-alpha",
-    )
-    val checkProgress by animateFloatAsState(
-        targetValue = if (selected) 1f else 0f,
-        animationSpec = motion.fastSpatial(),
-        label = "chip-check",
-    )
+    val container = selectedColors.container
+    val content = selectedColors.content
     WithPressLook(PressLook.Tint) {
         Surface(
             modifier = modifier
-                .prismPressScale(interactionSource, target = PrismPressScale.Chip, enabled = enabled)
-                .minimumInteractiveComponentSize()
-                .clip(pill)
-                .prismFocusRing(interactionSource, pill, enabled = enabled)
+                .prismPressChain(
+                    interactionSource,
+                    pill,
+                    target = PrismPressScale.Chip,
+                    enabled = enabled,
+                    afterPress = Modifier.minimumInteractiveComponentSize(),
+                )
                 // 单选筛选语义：TalkBack 读作「单选按钮，已选中/未选中」。
                 // 调用方在外层 Row 上补 Modifier.selectableGroup() 即可获得分组语义。
                 .selectable(
@@ -155,12 +183,7 @@ fun PrismChip(
                         tint = content,
                         modifier = Modifier
                             .size(14.dp)
-                            .graphicsLayer {
-                                alpha = checkAlpha
-                                val s = 0.6f + 0.4f * checkProgress
-                                scaleX = s
-                                scaleY = s
-                            },
+                            .prismCheckReveal(visible = selected, label = "chip-check"),
                     )
                 }
                 Text(
@@ -197,26 +220,14 @@ fun PrismValueChip(
     purpose: String? = null,
 ) {
     val haptics = rememberPrismHaptics()
-    val motion = rememberPrismMotion()
-    // 启停颜色与 PrismChip 同口径缓动，避免开关切换时胶囊颜色硬跳。
-    val content by animateColorAsState(
-        targetValue = if (enabled) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Disabled)
-        },
-        animationSpec = motion.defaultEffects(),
-        label = "value-chip-content",
+    // 启用的数值胶囊恒用选中色对，与 PrismChip 同口径缓动，避免开关切换时胶囊颜色硬跳。
+    val selectedColors = rememberPrismSelectedColors(
+        selected = true,
+        enabled = enabled,
+        label = "value-chip",
     )
-    val container by animateColorAsState(
-        targetValue = if (enabled) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Track)
-        },
-        animationSpec = motion.defaultEffects(),
-        label = "value-chip-container",
-    )
+    val container = selectedColors.container
+    val content = selectedColors.content
     val named = purpose?.takeIf { it.isNotBlank() }
     val modifyLabel = if (named != null) "修改$named" else "修改"
     val interactionSource = remember { MutableInteractionSource() }
@@ -279,6 +290,37 @@ fun PrismValueChip(
     }
 }
 
+/**
+ * 状态大图标盒：72dp、Hero 圆角、[containerColor] 底居中。
+ * 仅当 [contentDescription] 非空（非空白）时才挂语义，使盒身可作为状态描述节点被读屏定位。
+ */
+@Composable
+internal fun PrismStateIconBox(
+    containerColor: Color,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+    content: @Composable () -> Unit,
+) {
+    val description = contentDescription?.takeIf { it.isNotBlank() }
+    Box(
+        modifier = modifier
+            .size(72.dp)
+            .clip(prismShape(PrismShapeRole.Hero))
+            .background(containerColor)
+            .then(
+                if (description != null) {
+                    val desc = description
+                    Modifier.semantics { this.contentDescription = desc }
+                } else {
+                    Modifier
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
 @Composable
 fun PrismLoadingBlock(
     modifier: Modifier = Modifier,
@@ -291,12 +333,10 @@ fun PrismLoadingBlock(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(
-            Modifier.size(72.dp).clip(prismShape(PrismShapeRole.Hero))
-                .background(MaterialTheme.colorScheme.secondaryContainer)
-                // 加载块把 label 作为进度描述，读屏能听到"正在加载什么"。
-                .semantics { if (!label.isNullOrBlank()) contentDescription = label },
-            contentAlignment = Alignment.Center,
+        // 加载块把 label 作为进度描述，读屏能听到"正在加载什么"。
+        PrismStateIconBox(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentDescription = label,
         ) {
             PrismLoadingIndicator(size = 28.dp, color = MaterialTheme.colorScheme.onSecondaryContainer)
         }
@@ -327,11 +367,7 @@ fun PrismErrorState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(
-            Modifier.size(72.dp).clip(prismShape(PrismShapeRole.Hero))
-                .background(MaterialTheme.colorScheme.errorContainer),
-            contentAlignment = Alignment.Center,
-        ) {
+        PrismStateIconBox(containerColor = MaterialTheme.colorScheme.errorContainer) {
             Icon(
                 Icons.Rounded.ErrorOutline,
                 contentDescription = null,
@@ -452,6 +488,34 @@ fun PrismDropdownField(
     }
 }
 
+/**
+ * 对勾显隐动画：alpha 取 effects 档、缩放进度取 spatial 档，
+ * 图形层双轴缩放 0.6→1.0；[label] 为进度动画名，alpha 动画名为 "$label-alpha"。
+ */
+@Composable
+internal fun Modifier.prismCheckReveal(
+    visible: Boolean,
+    label: String = "check",
+): Modifier {
+    val motion = rememberPrismMotion()
+    val alpha by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = motion.fastEffects(),
+        label = "$label-alpha",
+    )
+    val progress by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = motion.fastSpatial(),
+        label = label,
+    )
+    return graphicsLayer {
+        this.alpha = alpha
+        val s = 0.6f + 0.4f * progress
+        scaleX = s
+        scaleY = s
+    }
+}
+
 /** 选中态的小勾：缩放淡入，避免列表里状态切换显得生硬。 */
 @Composable
 fun PrismCheckMark(
@@ -496,8 +560,12 @@ fun SelectableOptionRow(
         title = title,
         subtitle = subtitle,
         modifier = modifier
-            .prismPressScale(interaction, target = PrismPressScale.CardRow)
-            .prismFocusRing(interaction, prismShape(PrismShapeRole.GroupInner))
+            .prismPressChain(
+                interaction,
+                prismShape(PrismShapeRole.GroupInner),
+                target = PrismPressScale.CardRow,
+                clipShape = null,
+            )
             .selectable(
                 selected = selected,
                 interactionSource = interaction,

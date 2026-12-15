@@ -54,7 +54,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -109,13 +108,11 @@ import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRecordEntry
 import com.union.campus.ui.prism.PrismRecordRow
 import com.union.campus.ui.prism.PrismRecordTable
-import com.union.campus.ui.prism.PrismPressScale
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.prismAnimateItem
-import com.union.campus.ui.prism.prismFocusRing
-import com.union.campus.ui.prism.prismPressScale
+import com.union.campus.ui.prism.prismPressChain
 import com.union.campus.ui.prism.prismRecordGroup
 import com.union.campus.ui.prism.prismRecordItems
 import com.union.campus.ui.prism.PrismRow
@@ -364,9 +361,7 @@ private fun ShowerOrderRow(
         index = index,
         count = count,
         modifier = modifier
-            .prismPressScale(interaction, target = PrismPressScale.CardRow)
-            .clip(rowShape)
-            .prismFocusRing(interaction, rowShape)
+            .prismPressChain(interaction, rowShape)
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,

@@ -22,6 +22,7 @@ import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ShowerArea
 import com.union.campus.domain.ShowerDevice
 import com.union.campus.domain.ShowerQueue
+import com.union.campus.navigation.Screen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -103,7 +104,7 @@ class ShowerQueueWorker(context: Context, params: WorkerParameters) : CoroutineW
                         id = NOTIFICATION_ID,
                         title = "洗浴排队已到号",
                         text = "点击查看当前排队状态，及时预约空闲设备。",
-                        deepLink = "shower",
+                        deepLink = Screen.Shower.route,
                         urgent = true,
                     )
                 },

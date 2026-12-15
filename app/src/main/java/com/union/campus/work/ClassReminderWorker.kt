@@ -16,6 +16,7 @@ import com.union.campus.domain.SemesterCalc
 import com.union.campus.domain.TimetableData
 import com.union.campus.domain.TimetableSchedule
 import com.union.campus.domain.TimetableScheduleConfig
+import com.union.campus.navigation.Screen
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
@@ -97,7 +98,7 @@ class ClassReminderFireWorker(context: Context, params: WorkerParameters) :
                 id = key.hashCode(),
                 title = title,
                 text = text,
-                deepLink = "timetable",
+                deepLink = Screen.Timetable.route,
                 urgent = minutes <= 5,
             )
         }

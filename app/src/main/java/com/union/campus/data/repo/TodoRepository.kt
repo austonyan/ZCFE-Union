@@ -5,15 +5,22 @@ import com.union.campus.core.userFacingMessage
 import com.union.campus.data.store.CacheTtl
 import com.union.campus.data.store.SettingsStore
 import com.union.campus.domain.AcademicProgressCalc
+import com.union.campus.domain.AcademicProgressData
+import com.union.campus.domain.ElectricBalance
+import com.union.campus.domain.ElectricRoom
 import com.union.campus.domain.ElectricStats
 import com.union.campus.domain.EvaluationItem
+import com.union.campus.domain.Exam
 import com.union.campus.domain.ExamGroups
 import com.union.campus.domain.LowElectricReminder
 import com.union.campus.domain.LowElectricSettings
 import com.union.campus.domain.SemesterCalc
 import com.union.campus.domain.TodoItem
+import com.union.campus.domain.TrainingCourse
+import com.union.campus.domain.XxtHomeworkSnapshot
 import com.union.campus.domain.classifyExams
 import com.union.campus.domain.parseExamTimeRange
+import com.union.campus.navigation.Screen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
@@ -93,57 +100,54 @@ class TodoRepository constructor(
             return TodoSnapshot(updatedAt = now)
         }
         val agg = TodoAggregation()
-        val todos = mutableListOf<TodoItem>()
-        val today = todayOf(now)
+        // 五开关只读一次，取数门控与纯函数聚合共用同一份值。
+        val flags = TodoRemindFlags(
+            evaluation = settings.remindEvaluation.first(),
+            exam = settings.remindExam.first(),
+            academicProgress = settings.remindAcademicProgress.first(),
+            lowElectric = settings.remindLowElectric.first(),
+            homework = settings.remindXxtHomework.first(),
+        )
 
-        // 评教：待评数（无缓存，显式刷新时实时请求；未刷新时用进程内最近一次结果）
-        if (settings.remindEvaluation.first()) {
-            val pending = if (refresh && jw.isBound()) {
+        // 评教：待评数（无缓存，显式刷新时实时请求；未刷新时用进程内最近一次结果）。
+        // 取数编排保留在本层，计数与成项交给纯函数。
+        val evaluations: List<EvaluationItem>? = if (flags.evaluation) {
+            if (refresh && jw.isBound()) {
                 agg.attempt(TodoSource.Evaluation) { jw.pendingEvaluations().also { lastEvaluations = it } }
             } else {
                 lastEvaluations
             }
-            val pendingCount = pending?.count { it.isPending } ?: 0
-            if (pendingCount > 0) {
-                todos += TodoItem(
-                    id = "evaluations",
-                    source = "jw",
-                    type = "evaluation",
-                    title = "$pendingCount 门课程待评",
-                    subtitle = "逐门确认并提交，截止时间以教务为准",
-                    dueText = "",
-                    deepLink = "evaluation",
-                )
-            }
-        }
+        } else null
 
         // 刷新失败也按当前时刻重算缓存，不能把上次选中的已结束场次捡回来。
-        val exams = if (settings.remindExam.first() && jw.isBound()) {
+        val exams: List<Exam> = if (flags.exam && jw.isBound()) {
             val semesterDm = readSemesterDm(now)
             val fresh = if (refresh) {
                 agg.attempt(TodoSource.Exam) { jw.exams(semesterDm, forceRefresh = true) }
             } else null
-            fresh ?: agg.cached { jw.cachedExams(semesterDm) }
-        } else null
-        val examGroups = classifyExams(exams?.exams.orEmpty(), now)
-        nearestExamEnd.value = examGroups.nearest?.range?.endMs
-        examGroups.examTodo()?.let { todos += it }
+            (fresh ?: agg.cached { jw.cachedExams(semesterDm) })?.exams.orEmpty()
+        } else emptyList()
 
         // 学业进展：进展与培养方案属于同一来源；已修完整集合单独取，失败不连累前两者、也不抑制必修当前未获兜底。
-        if (settings.remindAcademicProgress.first() && jw.isBound()) {
+        // 取数编排保留在本层；earned==null 时传空方案的口径收进纯函数。
+        var progress: AcademicProgressData? = null
+        var plan: List<TrainingCourse>? = null
+        var earnedCourseNames: Set<String>? = null
+        var currentTermIndex: Int? = null
+        if (flags.academicProgress && jw.isBound()) {
             val progressAndPlan = if (refresh) {
                 agg.attempt(TodoSource.Progress) {
                     jw.academicProgress(forceRefresh = true) to jw.trainingPlan(forceRefresh = true)
                 }
             } else {
                 agg.cached {
-                    val progress = jw.cachedAcademicProgress() ?: return@cached null
-                    progress to jw.cachedTrainingPlan()
+                    val cachedProgress = jw.cachedAcademicProgress() ?: return@cached null
+                    cachedProgress to jw.cachedTrainingPlan()
                 }
             }
             // 已修完整集合只服务于落后判定：取数失败时以「不可用」参与生成（不判落后），
             // 绝不把整个 Progress 源判失败而丢弃已成功的进展/方案，也不抑制必修当前未获兜底。
-            val earnedCompleteNames: Set<String>? = if (refresh) {
+            earnedCourseNames = if (refresh) {
                 try {
                     jw.earnedCourseNames()
                 } catch (t: Throwable) {
@@ -154,56 +158,43 @@ class TodoRepository constructor(
                 jw.cachedEarnedCourseNames()
             }
             if (progressAndPlan != null) {
-                val (progress, plan) = progressAndPlan
-                val currentTermIndex = readProgressTermIndex(refresh)
-                AcademicProgressCalc.todoItem(
-                    progress = progress,
-                    // 已修集合不可用（不完整/失败/空字典）时传空方案，避免拿未知已修冒充全部未修而误报落后；
-                    // 但必修当前未获仍按官方汇总提示，兜底不受影响。
-                    plan = if (earnedCompleteNames == null) emptyList() else plan.orEmpty(),
-                    earnedCourseNames = earnedCompleteNames.orEmpty(),
-                    currentTermIndex = currentTermIndex,
-                )?.let { todos += it }
+                progress = progressAndPlan.first
+                plan = progressAndPlan.second
+                currentTermIndex = readProgressTermIndex(refresh)
             }
         }
 
-        // 低电费：只读缓存（今天页刷新电费后写入，待办从同一批数据派生）
-        if (settings.remindLowElectric.first() && electric.isBound()) {
+        // 低电费：只读缓存（今天页刷新电费后写入，待办从同一批数据派生）；已预算项由本层取好交给纯函数。
+        val lowElectric: TodoItem? = if (flags.lowElectric && electric.isBound()) {
             agg.cached { electric.cachedLowElectricTodo(settings.lowElectricSettings.first(), now) }
-                ?.let { todos += it }
-        }
+        } else null
 
         // 学习通作业：缓存优先，显式刷新时同步一次（未绑定/失败都保留已有的作业项）
-        if (settings.remindXxtHomework.first()) {
-            val snapshot = if (refresh && xxt.isBound()) {
+        val homework: XxtHomeworkSnapshot? = if (flags.homework) {
+            if (refresh && xxt.isBound()) {
                 agg.attempt(TodoSource.Homework) { xxt.snapshot(refresh = true) }
             } else {
                 agg.cached { xxt.cached() }
             }
-            if (snapshot != null) {
-                // 未交且三天内要交的，折叠成一条待办（明细在作业页）
-                val pending = snapshot.pending.filter { it.deadlineAt > now }
-                val soon = pending.filter { it.deadlineAt <= now + 3 * 24 * 3600_000L }
-                val nearest = (if (soon.isNotEmpty()) soon else pending).minByOrNull { it.deadlineAt }
-                if (nearest != null) {
-                    todos += TodoItem(
-                        id = "xxt_homework",
-                        source = "xxt",
-                        type = "homework",
-                        title = if (soon.size > 1) "学习通 ${soon.size} 项作业待交"
-                        else "学习通作业：${nearest.title}",
-                        // 倒计时不在仓库里烤死：页面按 deadlineAt 每分钟重算。
-                        subtitle = nearest.courseName,
-                        dueText = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
-                            .format(Date(nearest.deadlineAt)),
-                        deepLink = "homework",
-                        deadlineAt = nearest.deadlineAt,
-                    )
-                }
-            }
-        }
+        } else null
 
-        val visible = todos.filterNot { isTodoExpired(it, today, now) }
+        // 五源组装、成项文案与过期过滤统一交给纯函数；attempt 统计与 lastGood 回退仍留在本层。
+        val result = aggregateTodos(
+            TodoSourceInputs(
+                evaluations = evaluations,
+                exams = exams,
+                progress = progress,
+                plan = plan,
+                earnedCourseNames = earnedCourseNames,
+                currentTermIndex = currentTermIndex,
+                lowElectric = lowElectric,
+                homework = homework,
+            ),
+            flags,
+            now,
+        )
+        nearestExamEnd.value = result.nearestExamEndMs
+        val visible = result.items
         val snapshot = TodoSnapshot(
             items = visible,
             loading = false,
@@ -246,55 +237,64 @@ class TodoRepository constructor(
      */
     suspend fun cachedTodos(now: Long = System.currentTimeMillis()): TodoSnapshot {
         if (!settings.remindEnabled.first()) return TodoSnapshot(updatedAt = now)
-        val todos = mutableListOf<TodoItem>()
-        val today = todayOf(now)
+        // 五开关只读一次供取数门控与纯函数共用；本路径的绑定差异 deliberate 保留：
+        // 考试/低电费/学习通不查绑定（只读缓存），学业进展仍查 jw.isBound()，评教不取数（inputs.evaluations 留空）。
+        val flags = TodoRemindFlags(
+            evaluation = settings.remindEvaluation.first(),
+            exam = settings.remindExam.first(),
+            academicProgress = settings.remindAcademicProgress.first(),
+            lowElectric = settings.remindLowElectric.first(),
+            homework = settings.remindXxtHomework.first(),
+        )
 
-        if (settings.remindExam.first()) runCatching {
+        var exams: List<Exam> = emptyList()
+        if (flags.exam) runCatching {
             val semesterDm = readSemesterDm(now)
-            val exams = jw.cachedExams(semesterDm) ?: return@runCatching
-            classifyExams(exams.exams, now).examTodo()?.let { todos += it }
+            exams = jw.cachedExams(semesterDm)?.exams.orEmpty()
         }
 
-        if (settings.remindAcademicProgress.first() && jw.isBound()) runCatching {
-            val progress = jw.cachedAcademicProgress() ?: return@runCatching
-            val plan = jw.cachedTrainingPlan()
-            val earnedCourseNames = jw.cachedEarnedCourseNames()
-            val currentTermIndex = readProgressTermIndex(refresh = false)
-            AcademicProgressCalc.todoItem(
+        var progress: AcademicProgressData? = null
+        var plan: List<TrainingCourse>? = null
+        var earnedCourseNames: Set<String>? = null
+        var currentTermIndex: Int? = null
+        if (flags.academicProgress && jw.isBound()) runCatching {
+            // 先在块内取齐再一次性写入外层变量：块内任一读取抛错都与原实现一致地整源放弃，不留部分输入。
+            val cachedProgress = jw.cachedAcademicProgress() ?: return@runCatching
+            val cachedPlan = jw.cachedTrainingPlan()
+            val cachedEarned = jw.cachedEarnedCourseNames()
+            val cachedTermIndex = readProgressTermIndex(refresh = false)
+            progress = cachedProgress
+            plan = cachedPlan
+            earnedCourseNames = cachedEarned
+            currentTermIndex = cachedTermIndex
+        }
+
+        var lowElectric: TodoItem? = null
+        if (flags.lowElectric) runCatching {
+            lowElectric = electric.cachedLowElectricTodo(settings.lowElectricSettings.first(), now)
+        }
+
+        var homework: XxtHomeworkSnapshot? = null
+        if (flags.homework) runCatching {
+            homework = xxt.cached()
+        }
+
+        // 末段组装（评教为空、考试、学业进展、低电费、学习通与过期过滤）统一交给纯函数。
+        val result = aggregateTodos(
+            TodoSourceInputs(
+                exams = exams,
                 progress = progress,
-                // 与 localTodos 同口径：缺任一比对缓存时不把整个培养方案冒充未修清单。
-                plan = if (earnedCourseNames == null) emptyList() else plan.orEmpty(),
-                earnedCourseNames = earnedCourseNames.orEmpty(),
+                plan = plan,
+                earnedCourseNames = earnedCourseNames,
                 currentTermIndex = currentTermIndex,
-            )?.let { todos += it }
-        }
-
-        if (settings.remindLowElectric.first()) runCatching {
-            electric.cachedLowElectricTodo(settings.lowElectricSettings.first(), now)?.let { todos += it }
-        }
-
-        if (settings.remindXxtHomework.first()) runCatching {
-            val pending = xxt.cached()?.pending.orEmpty().filter { it.deadlineAt > now }
-            val soon = pending.filter { it.deadlineAt <= now + 3 * 24 * 3600_000L }
-            val nearest = (if (soon.isNotEmpty()) soon else pending).minByOrNull { it.deadlineAt }
-            if (nearest != null) {
-                todos += TodoItem(
-                    id = "xxt_homework",
-                    source = "xxt",
-                    type = "homework",
-                    title = if (soon.size > 1) "学习通 ${soon.size} 项作业待交"
-                    else "学习通作业：${nearest.title}",
-                    subtitle = nearest.courseName,
-                    dueText = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
-                        .format(Date(nearest.deadlineAt)),
-                    deepLink = "homework",
-                    deadlineAt = nearest.deadlineAt,
-                )
-            }
-        }
-
+                lowElectric = lowElectric,
+                homework = homework,
+            ),
+            flags,
+            now,
+        )
         return TodoSnapshot(
-            items = todos.filterNot { isTodoExpired(it, today, now) },
+            items = result.items,
             updatedAt = now,
         )
     }
@@ -314,10 +314,131 @@ class TodoRepository constructor(
     }
 }
 
-/** 今天页和纯缓存聚合都只读当前房间的同一份余额、七日用量快照。 */
-internal fun ElectricRepository.cachedLowElectricTodo(settings: LowElectricSettings, now: Long): TodoItem? {
-    val room = cachedRoom() ?: return null
-    val balance = cachedBalance(room.roomVerify) ?: return null
+/** 五来源提醒开关，默认全开；由编排层从设置读一次后传入纯函数，取数门控共用同一份值。 */
+internal data class TodoRemindFlags(
+    val evaluation: Boolean = true,
+    val exam: Boolean = true,
+    val academicProgress: Boolean = true,
+    val lowElectric: Boolean = true,
+    val homework: Boolean = true,
+)
+
+/**
+ * 待办纯聚合的输入集合，只装编排层已决定好的数据：
+ * - [evaluations] 为 null 表示评教不可用（无实时结果或未取数），不产出评教项；
+ * - [earnedCourseNames] 为 null 表示已修完整集合不完整/不可用，不判落后（见 [aggregateTodos]）；
+ * - [lowElectric] 为编排层已预算好的低电费待办项（可为 null）；
+ * - [homework] 为学习通快照（null 表示无可用快照）。
+ * 纯函数内不做绑定/刷新门控：两条编排路径的绑定差异 deliberate 留在编排层。
+ */
+internal data class TodoSourceInputs(
+    val evaluations: List<EvaluationItem>? = null,
+    val exams: List<Exam> = emptyList(),
+    val progress: AcademicProgressData? = null,
+    val plan: List<TrainingCourse>? = null,
+    val earnedCourseNames: Set<String>? = null,
+    val currentTermIndex: Int? = null,
+    val lowElectric: TodoItem? = null,
+    val homework: XxtHomeworkSnapshot? = null,
+)
+
+/** 聚合结果：已按顺序组装并做完过期过滤的待办项，及最近一场考试的结束时刻（无则 null）。 */
+internal data class TodoAggregationResult(
+    val items: List<TodoItem>,
+    val nearestExamEndMs: Long? = null,
+)
+
+/**
+ * 五源待办纯聚合，顺序与现行两条路径一致：评教→考试→学业进展→低电费→学习通→过期过滤。
+ * 只消费编排层决定好的 [inputs] 与 [flags]，不在此处加绑定/刷新门控。
+ */
+internal fun aggregateTodos(
+    inputs: TodoSourceInputs,
+    flags: TodoRemindFlags = TodoRemindFlags(),
+    now: Long = System.currentTimeMillis(),
+): TodoAggregationResult {
+    val todos = mutableListOf<TodoItem>()
+    var nearestExamEndMs: Long? = null
+
+    if (flags.evaluation) {
+        val pendingCount = inputs.evaluations?.count { it.isPending } ?: 0
+        if (pendingCount > 0) {
+            todos += TodoItem(
+                id = "evaluations",
+                source = "jw",
+                type = "evaluation",
+                title = "$pendingCount 门课程待评",
+                subtitle = "逐门确认并提交，截止时间以教务为准",
+                dueText = "",
+                deepLink = Screen.Evaluation.route,
+            )
+        }
+    }
+
+    if (flags.exam) {
+        val examGroups = classifyExams(inputs.exams, now)
+        nearestExamEndMs = examGroups.nearest?.range?.endMs
+        examGroups.examTodo()?.let { todos += it }
+    }
+
+    if (flags.academicProgress) {
+        inputs.progress?.let { progress ->
+            AcademicProgressCalc.todoItem(
+                progress = progress,
+                // 已修集合不可用（earnedCourseNames == null）时传空方案，避免拿未知已修冒充全部未修而误报落后；
+                // 但必修当前未获仍按官方汇总提示，兜底不受影响。
+                plan = if (inputs.earnedCourseNames == null) emptyList() else inputs.plan.orEmpty(),
+                earnedCourseNames = inputs.earnedCourseNames.orEmpty(),
+                currentTermIndex = inputs.currentTermIndex,
+            )?.let { todos += it }
+        }
+    }
+
+    if (flags.lowElectric) {
+        inputs.lowElectric?.let { todos += it }
+    }
+
+    if (flags.homework) {
+        homeworkTodo(inputs.homework, now)?.let { todos += it }
+    }
+
+    val visible = todos.filterNot { isTodoExpired(it, todayOf(now), now) }
+    return TodoAggregationResult(items = visible, nearestExamEndMs = nearestExamEndMs)
+}
+
+/**
+ * 学习通作业折叠成一条待办：未交且截止在未来的先取三天内要交的（多条时标题带项数），
+ * 否则取最近一条；没有未交作业时返回 null（明细在作业页）。
+ */
+internal fun homeworkTodo(
+    snapshot: XxtHomeworkSnapshot?,
+    now: Long = System.currentTimeMillis(),
+): TodoItem? {
+    val pending = snapshot?.pending.orEmpty().filter { it.deadlineAt > now }
+    val soon = pending.filter { it.deadlineAt <= now + 3 * 24 * 3600_000L }
+    val nearest = (if (soon.isNotEmpty()) soon else pending).minByOrNull { it.deadlineAt } ?: return null
+    return TodoItem(
+        id = "xxt_homework",
+        source = "xxt",
+        type = "homework",
+        title = if (soon.size > 1) "学习通 ${soon.size} 项作业待交"
+        else "学习通作业：${nearest.title}",
+        // 倒计时不在仓库里烤死：页面按 deadlineAt 每分钟重算。
+        subtitle = nearest.courseName,
+        dueText = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
+            .format(Date(nearest.deadlineAt)),
+        deepLink = Screen.Homework.route,
+        deadlineAt = nearest.deadlineAt,
+    )
+}
+
+/** 低电费待办纯成项：由当前房间与同一份余额快照派生（天数预测 / 度数兜底两种文案形态）。 */
+internal fun lowElectricTodo(
+    room: ElectricRoom,
+    balance: ElectricBalance,
+    settings: LowElectricSettings,
+    now: Long,
+): TodoItem? {
     val reminder = ElectricStats.lowElectricReminder(
         room.roomVerify, balance, settings, now, CacheTtl.ELECTRIC_BALANCE,
     ) ?: return null
@@ -330,8 +451,15 @@ internal fun ElectricRepository.cachedLowElectricTodo(settings: LowElectricSetti
             is LowElectricReminder.Days -> "${room.fullName} · ${reminder.cutoff}"
             is LowElectricReminder.Kwh -> "${room.fullName} · 剩余 ${balance.kwh} 度 · ${TimeText.dateTime(now)}"
         },
-        deepLink = "electric",
+        deepLink = Screen.Electric.route,
     )
+}
+
+/** 今天页和纯缓存聚合都只读当前房间的同一份余额、七日用量快照；取数后委托 [lowElectricTodo] 成项。 */
+internal fun ElectricRepository.cachedLowElectricTodo(settings: LowElectricSettings, now: Long): TodoItem? {
+    val room = cachedRoom() ?: return null
+    val balance = cachedBalance(room.roomVerify) ?: return null
+    return lowElectricTodo(room, balance, settings, now)
 }
 
 /** 两条待办路径都只展示考试页 Hero 对应的那一场。 */
@@ -342,7 +470,7 @@ internal fun ExamGroups.examTodo(): TodoItem? = nearest?.exam?.let { exam ->
         type = "exam",
         title = "考试倒计时",
         subtitle = "${exam.courseName} · ${TimeText.normalize(exam.time)}",
-        deepLink = "exams",
+        deepLink = Screen.Exams.route,
     )
 }
 

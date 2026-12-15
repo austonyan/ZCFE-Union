@@ -240,6 +240,8 @@ fun <T> StateContent(
     authAction: (@Composable () -> Unit)? = null,
     retryText: String = PrismCopy.Retry,
     onRetry: () -> Unit = {},
+    // 给定则整段替换默认骨架（调用方自带进度行/页边距时用）；缺省 null 时现行默认骨架零影响。
+    loadingContent: (@Composable () -> Unit)? = null,
     ready: @Composable (T) -> Unit,
 ) {
     val motion = rememberPrismMotion()
@@ -260,10 +262,14 @@ fun <T> StateContent(
             modifier = Modifier.fillMaxSize(),
         ) { current ->
             when (current) {
-                is UiState.Loading -> PrismSkeletonList(
-                    modifier = Modifier.fillMaxSize().padding(top = StateContentSkeletonTop),
-                    rows = StateContentSkeletonRows,
-                )
+                is UiState.Loading -> if (loadingContent != null) {
+                    loadingContent()
+                } else {
+                    PrismSkeletonList(
+                        modifier = Modifier.fillMaxSize().padding(top = StateContentSkeletonTop),
+                        rows = StateContentSkeletonRows,
+                    )
+                }
                 is UiState.Failed -> Box(
                     Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,

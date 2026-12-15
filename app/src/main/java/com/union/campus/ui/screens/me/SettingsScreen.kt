@@ -61,8 +61,7 @@ import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.footnoteStyle
-import com.union.campus.ui.prism.prismFocusRing
-import com.union.campus.ui.prism.prismPressScale
+import com.union.campus.ui.prism.prismPressChain
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
@@ -322,12 +321,16 @@ private fun ThemePresetTile(
     )
     Column(
         modifier
-            .prismPressScale(interaction, target = 0.98f)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            // 选中态 2dp 边框为刻意强提示（与 prismEdge 发丝描边不同档），Transparent 占位防抖动。
-            .border(2.dp, borderColor, shape)
-            .prismFocusRing(interaction, shape)
+            .prismPressChain(
+                interactionSource = interaction,
+                shape = shape,
+                target = 0.98f,
+                // afterClip 夹在 clip 与焦点环之间：底色 + 选中边框顺序与原手写链一致，
+                // 选中态 2dp 边框为刻意强提示（与 prismEdge 发丝描边不同档），Transparent 占位防抖动。
+                afterClip = Modifier
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .border(2.dp, borderColor, shape),
+            )
             .selectable(
                 selected = selected,
                 interactionSource = interaction,

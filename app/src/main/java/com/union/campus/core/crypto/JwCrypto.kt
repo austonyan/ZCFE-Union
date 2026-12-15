@@ -1,12 +1,7 @@
 package com.union.campus.core.crypto
 
 import com.union.campus.BuildConfig
-import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.Base64
-import javax.crypto.Cipher
-import javax.crypto.spec.IvParameterSpec
-import javax.crypto.spec.SecretKeySpec
 
 /**
  * 教务系统（郑州财经学院 Kingosoft）加密算法。
@@ -25,14 +20,13 @@ object JwCrypto {
     fun encryptCasPassword(password: String, salt: String): String {
         val rand64 = randomChars(64)
         val iv = randomChars(16)
-        val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
-        cipher.init(
-            Cipher.ENCRYPT_MODE,
-            SecretKeySpec(salt.toByteArray(Charsets.UTF_8), "AES"),
-            IvParameterSpec(iv.toByteArray(Charsets.UTF_8)),
+        // 随机盐/IV 与明文拼接保留本地，只把加密体委托给 CbcCrypto。
+        return CbcCrypto.encryptToBase64(
+            "AES",
+            salt.toByteArray(Charsets.UTF_8),
+            iv.toByteArray(Charsets.UTF_8),
+            rand64 + password,
         )
-        val plain = (rand64 + password).toByteArray(Charsets.UTF_8)
-        return Base64.getEncoder().encodeToString(cipher.doFinal(plain))
     }
 
     /** 喜鹊儿 H5 参数加密：逐字符 (ord(data)+ord(key)+offset) 取后 3 位数字；每 9 位数字转 base36 补齐 6 位。 */
@@ -93,11 +87,7 @@ object JwCrypto {
         return sb.toString()
     }
 
-    fun md5Hex(text: String): String =
-        MessageDigest.getInstance("MD5").digest(text.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+    fun md5Hex(text: String): String = DigestHex.md5(text)
 
-    fun sha1Hex(text: String): String =
-        MessageDigest.getInstance("SHA-1").digest(text.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+    fun sha1Hex(text: String): String = DigestHex.sha1(text)
 }

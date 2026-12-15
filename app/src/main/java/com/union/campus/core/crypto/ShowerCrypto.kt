@@ -1,11 +1,8 @@
 package com.union.campus.core.crypto
 
-import java.util.Base64
+import com.union.campus.core.textOrNull
 import java.util.UUID
 import java.util.zip.Inflater
-import javax.crypto.Cipher
-import javax.crypto.spec.IvParameterSpec
-import javax.crypto.spec.SecretKeySpec
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -25,26 +22,19 @@ object ShowerCrypto {
 
     private val json = Json { encodeDefaults = true }
 
-    fun desEncrypt(plain: String): String {
-        val cipher = Cipher.getInstance("DES/CBC/PKCS5Padding")
-        cipher.init(
-            Cipher.ENCRYPT_MODE,
-            SecretKeySpec(DES_KEY.toByteArray(Charsets.UTF_8), "DES"),
-            IvParameterSpec(DES_IV.toByteArray(Charsets.UTF_8)),
-        )
-        return Base64.getEncoder().encodeToString(cipher.doFinal(plain.toByteArray(Charsets.UTF_8)))
-    }
+    fun desEncrypt(plain: String): String = CbcCrypto.encryptToBase64(
+        "DES",
+        DES_KEY.toByteArray(Charsets.UTF_8),
+        DES_IV.toByteArray(Charsets.UTF_8),
+        plain,
+    )
 
-    fun desDecrypt(cipherTextB64: String): ByteArray {
-        val raw = Base64.getDecoder().decode(cipherTextB64)
-        val cipher = Cipher.getInstance("DES/CBC/PKCS5Padding")
-        cipher.init(
-            Cipher.DECRYPT_MODE,
-            SecretKeySpec(DES_KEY.toByteArray(Charsets.UTF_8), "DES"),
-            IvParameterSpec(DES_IV.toByteArray(Charsets.UTF_8)),
-        )
-        return cipher.doFinal(raw)
-    }
+    fun desDecrypt(cipherTextB64: String): ByteArray = CbcCrypto.decryptFromBase64(
+        "DES",
+        DES_KEY.toByteArray(Charsets.UTF_8),
+        DES_IV.toByteArray(Charsets.UTF_8),
+        cipherTextB64,
+    )
 
     /** 构造请求 ztechMsg：内层 {"head":{...},"data":"<DES-Base64>"}。 */
     fun buildEnvelope(act: String, data: JsonObject?, token: String): String {
@@ -80,11 +70,10 @@ object ShowerCrypto {
 
     /** 解响应：解 DES；head.enc=GZ 时先 zlib inflate。返回内层 JSON（header/data）。 */
     fun decodeResponse(envelope: JsonObject): JsonObject {
-        val cipherText = envelope["data"]?.toString()
-            ?.removeSurrounding("\"")
+        val cipherText = envelope.textOrNull("data")
             ?: throw IllegalStateException("响应缺少 data 字段")
         var payload = desDecrypt(cipherText)
-        val enc = envelope["head"]?.jsonObject?.get("enc")?.toString()?.removeSurrounding("\"")
+        val enc = envelope["head"]?.jsonObject?.textOrNull("enc")
         if (enc.equals("GZ", ignoreCase = true)) {
             payload = try {
                 inflate(payload, nowrap = false) // java.util.zip.Deflater 默认 zlib 包装

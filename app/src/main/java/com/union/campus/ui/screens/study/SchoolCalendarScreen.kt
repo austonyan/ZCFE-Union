@@ -18,9 +18,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
-import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.SchoolCalendar
 import com.union.campus.domain.Semester
@@ -30,6 +28,7 @@ import com.union.campus.ui.common.UiFailureBanner
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.formatUpdatedAt
+import com.union.campus.ui.common.runPageLoad
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismGroupedList
@@ -63,26 +62,6 @@ fun SchoolCalendarScreen(
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var loadJob by remember { mutableStateOf<Job?>(null) }
 
-    suspend fun reportFailure(dm: String, message: String, isAuth: Boolean) {
-        if (selectedDm != dm) return
-        val snapshot = screen.data?.takeIf { it.semesterDm == dm }
-        if (snapshot != null) {
-            screen = screen.withPhase(
-                UiState.Ready(snapshot, snapshot.fetchedAt, failedMessage = message, failedAuth = isAuth),
-            )
-            return
-        }
-        val cached = withContext(Dispatchers.IO) { jw.cachedSchoolCalendar(dm) }
-        if (selectedDm != dm) return
-        screen = screen.withPhase(
-            if (cached != null) {
-                UiState.Ready(cached, cached.fetchedAt, failedMessage = message, failedAuth = isAuth)
-            } else {
-                UiState.Failed(message, isAuth = isAuth)
-            },
-        )
-    }
-
     fun load(dm: String, forceRefresh: Boolean) {
         if (dm.isBlank()) return
         // 切学期是新查询：取消在飞请求，不让旧学期响应盖住新选择。
@@ -100,26 +79,44 @@ fun SchoolCalendarScreen(
                     if (forceRefresh) messenger.info("登录教务后查看校历")
                     return@launch
                 }
-                // 无本学期内容时先吃落盘快照，再按仓库缓存优先语义取数。
-                if (screen.data?.semesterDm != dm) {
-                    val cached = withContext(Dispatchers.IO) { jw.cachedSchoolCalendar(dm) }
-                    if (cached != null && selectedDm == dm) {
-                        screen = screen.withPhase(UiState.Ready(cached, cached.fetchedAt))
-                            .withRefreshing(true)
+                // 快照先按本请求学期过滤（别拿别的学期内容冒充回退）；时间取数据自带的 fetchedAt。
+                val snapshot = screen.data?.takeIf { it.semesterDm == dm }?.let { it to it.fetchedAt }
+                val result = runPageLoad(
+                    genericPrefix = "校历加载失败",
+                    snapshot = snapshot,
+                    loadCache = {
+                        // 二级仍保留学期校验：读盘前后各查一次所选学期（原 reportFailure 的两次短路）。
+                        if (selectedDm != dm) {
+                            null
+                        } else {
+                            // 取数前已预置的本学期内容优先于磁盘二级，与原快照分支一致。
+                            val seeded = screen.data?.takeIf { it.semesterDm == dm }
+                            if (seeded != null) {
+                                seeded to seeded.fetchedAt
+                            } else {
+                                val cached = withContext(Dispatchers.IO) { jw.cachedSchoolCalendar(dm) }
+                                if (selectedDm != dm) null else cached?.let { it to it.fetchedAt }
+                            }
+                        }
+                    },
+                ) {
+                    // 无本学期内容时先吃落盘快照，再按仓库缓存优先语义取数。
+                    if (screen.data?.semesterDm != dm) {
+                        val cached = withContext(Dispatchers.IO) { jw.cachedSchoolCalendar(dm) }
+                        if (cached != null && selectedDm == dm) {
+                            screen = screen.withPhase(UiState.Ready(cached, cached.fetchedAt))
+                                .withRefreshing(true)
+                        }
                     }
+                    val data = jw.schoolCalendar(dm, forceRefresh = forceRefresh)
+                    data to data.fetchedAt
                 }
-                val data = jw.schoolCalendar(dm, forceRefresh = forceRefresh)
+                // 学期已切换就整段丢弃（成功/失败都不赋值），与原先赋值前短路一致。
                 if (selectedDm != dm) return@launch
-                screen = screen.withPhase(UiState.Ready(data, data.fetchedAt))
-                if (forceRefresh) messenger.success("已刷新")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: AppError.AuthExpired) {
-                reportFailure(dm, e.userMessage, isAuth = true)
-            } catch (e: AppError) {
-                reportFailure(dm, e.userMessage, isAuth = false)
-            } catch (e: Exception) {
-                reportFailure(dm, "校历加载失败：${e.userFacingMessage()}", isAuth = false)
+                screen = screen.withPhase(result)
+                if (forceRefresh && result is UiState.Ready && result.failedMessage == null) {
+                    messenger.success("已刷新")
+                }
             } finally {
                 if (selectedDm == dm) screen = screen.withRefreshing(false)
             }

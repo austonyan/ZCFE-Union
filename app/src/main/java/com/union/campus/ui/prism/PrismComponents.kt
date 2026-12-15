@@ -120,10 +120,12 @@ fun PrismCard(
         val interaction = remember { MutableInteractionSource() }
         Surface(
             modifier = modifier
-                .prismPressScale(interaction, target = PrismPressScale.CardRow)
-                .prismEdge(shape)
-                .clip(shape)
-                .prismFocusRing(interaction, shape)
+                .prismPressChain(
+                    interaction,
+                    shape,
+                    target = PrismPressScale.CardRow,
+                    afterPress = Modifier.prismEdge(shape),
+                )
                 .clickable(
                     interactionSource = interaction,
                     indication = LocalIndication.current,
@@ -205,14 +207,24 @@ fun PrismGroupedList(
             }
         }
     }
-    // 连接角走连续圆角（与外框 PrismShape 同源）；radius=0 仅为占位，实际由 corners 决定四角。
+    // 连接角走连续圆角（与外框 PrismShape 同源）；中间两项为首/末行拼角，0/3 为均匀角。
     val connectedShapes = remember(density.density) {
         val outerPx = outer
         val innerPx = inner
         listOf(
             PrismShape(innerPx),
-            PrismShape(0f, corners = floatArrayOf(outerPx, outerPx, innerPx, innerPx)),
-            PrismShape(0f, corners = floatArrayOf(innerPx, innerPx, outerPx, outerPx)),
+            prismCornersShapePx(
+                topLeftPx = outerPx,
+                topRightPx = outerPx,
+                bottomRightPx = innerPx,
+                bottomLeftPx = innerPx,
+            ),
+            prismCornersShapePx(
+                topLeftPx = innerPx,
+                topRightPx = innerPx,
+                bottomRightPx = outerPx,
+                bottomLeftPx = outerPx,
+            ),
             PrismShape(outerPx),
         )
     }
@@ -315,8 +327,12 @@ fun PrismRow(
                 .then(
                     if (click != null) {
                         Modifier
-                            .prismPressScale(interaction, target = PrismPressScale.CardRow)
-                            .prismFocusRing(interaction, prismShape(PrismShapeRole.GroupInner))
+                            .prismPressChain(
+                                interaction,
+                                prismShape(PrismShapeRole.GroupInner),
+                                target = PrismPressScale.CardRow,
+                                clipShape = null,
+                            )
                             .clickable(
                                 interactionSource = interaction,
                                 indication = LocalIndication.current,
@@ -841,13 +857,7 @@ fun NullStatus(
     ) {
         StaggerItem(shown, 0) {
             // 空态与加载态共用调和容器，图标使用完整的 onContainer 配对。
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(prismShape(PrismShapeRole.Hero))
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
+            PrismStateIconBox(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
                 androidx.compose.material3.Icon(
                     icon, contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,

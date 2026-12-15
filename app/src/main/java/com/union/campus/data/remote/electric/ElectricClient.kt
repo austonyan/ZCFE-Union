@@ -2,8 +2,14 @@ package com.union.campus.data.remote.electric
 
 import com.union.campus.core.AppError
 import com.union.campus.core.AppJson
+import com.union.campus.core.boolOrNull
+import com.union.campus.core.intOrNull
+import com.union.campus.core.textOrNull
 import com.union.campus.data.remote.HttpBase
 import com.union.campus.data.remote.executeText
+import com.union.campus.data.remote.formBody
+import com.union.campus.data.remote.noReplayClient
+import com.union.campus.data.remote.oneShotBody
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -11,11 +17,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
-import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
-import okio.BufferedSink
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -36,8 +40,7 @@ class ElectricClient : ElectricGateway {
 
     // 业务层一次循环仍不足以保证写不重放：关闭连接/重定向重试，body 也标记 one-shot，
     // 阻止 OkHttp 对 408/503/认证等 follow-up 的重发。
-    internal val writeClient: OkHttpClient = client.newBuilder()
-        .retryOnConnectionFailure(false)
+    internal val writeClient: OkHttpClient = client.noReplayClient().newBuilder()
         .followRedirects(false)
         .followSslRedirects(false)
         .build()
@@ -61,17 +64,17 @@ class ElectricClient : ElectricGateway {
                 put("timestamp", timestamp)
                 extra.forEach { (k, v) -> put(k, v) }
             }
-            val form = FormBody.Builder()
-                .add("param", payload.toString())
-                .add("customercode", context.customerCode)
-                .add("method", cmd)
-                .add("command", context.command)
-                .build()
+            val form = formBody(
+                "param" to payload.toString(),
+                "customercode" to context.customerCode,
+                "method" to cmd,
+                "command" to context.command,
+            )
             val req = Request.Builder()
                 .url("$apiBase/SWAEServlet")
                 .apply { HEADERS.forEach { (k, v) -> header(k, v) } }
                 .header("User-Agent", UA)
-                .post(if (write) oneShotElectricBody(form) else form)
+                .post(if (write) oneShotBody(form) else form)
                 .build()
 
             var lastError: Exception? = null
@@ -83,7 +86,7 @@ class ElectricClient : ElectricGateway {
                         if (!resp.isSuccessful) throw java.io.IOException("HTTP ${resp.code}")
                         val body = resp.body.string()
                         val outer = json.parseToJsonElement(body).jsonObject
-                        val code_ = (outer["code_"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0
+                        val code_ = outer.intOrNull("code_") ?: 0
                         if (code_ == 8099) throw AppError.Upstream("学校编码无效（8099），请检查绑定设置")
                         if (code_ != 0) throw AppError.Upstream("网关异常 code_=$code_")
                         swaeInnerBody(outer)
@@ -100,11 +103,11 @@ class ElectricClient : ElectricGateway {
 
     /** 内层业务错误映射。 */
     private fun requireOk(body: JsonObject, cmd: String): JsonObject {
-        val result = (body["result"] as? JsonPrimitive)?.content
+        val result = body.textOrNull("result")
         if (result == "0") return body
-        val message = (body["message"] as? JsonPrimitive)?.content
-            ?: (body["_message"] as? JsonPrimitive)?.content
-        val _result = (body["_result"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
+        val message = body.textOrNull("message")
+            ?: body.textOrNull("_message")
+        val _result = body.boolOrNull("_result")
         if (_result == false) {
             throw AppError.Upstream("$cmd: ${message ?: "业务失败"}")
         }
@@ -130,7 +133,7 @@ class ElectricClient : ElectricGateway {
         val isWrite = write || cmd in setOf("bindroom", "unbindroom")
         val body = call(context, cmd, extra, isWrite)
         // 查询无绑定是可达但无房间，而非身份验证失败。
-        if (cmd == "getbindroom" && (body["result"] as? JsonPrimitive)?.content in setOf("-87", "-90004")) {
+        if (cmd == "getbindroom" && body.textOrNull("result") in setOf("-87", "-90004")) {
             return JsonObject(body + ("existflag" to JsonPrimitive("0")))
         }
         return requireOk(body, cmd)
@@ -138,12 +141,7 @@ class ElectricClient : ElectricGateway {
 
 }
 
-internal fun oneShotElectricBody(body: RequestBody): RequestBody = object : RequestBody() {
-    override fun contentType() = body.contentType()
-    override fun contentLength() = body.contentLength()
-    override fun isOneShot() = true
-    override fun writeTo(sink: BufferedSink) = body.writeTo(sink)
-}
+internal fun oneShotElectricBody(body: RequestBody): RequestBody = oneShotBody(body)
 
 /**
  * 网关外层是 `{"code_":0,"body":"{\"result\":\"0\",...}"}`，
@@ -151,7 +149,7 @@ internal fun oneShotElectricBody(body: RequestBody): RequestBody = object : Requ
  * 不能用 `toString().removeSurrounding("\"")`，否则内层引号仍是 `\"`，解析必失败。
  */
 internal fun swaeInnerBody(outer: JsonObject): JsonObject {
-    val bodyStr = (outer["body"] as? JsonPrimitive)?.content
+    val bodyStr = outer.textOrNull("body")
         ?: throw AppError.Upstream("网关响应缺少 body")
     return AppJson.instance.parseToJsonElement(bodyStr).jsonObject
 }

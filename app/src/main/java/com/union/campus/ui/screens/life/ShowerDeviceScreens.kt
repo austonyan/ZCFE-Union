@@ -35,7 +35,6 @@ import com.union.campus.core.userFacingMessage
 import com.union.campus.data.repo.formatShowerEpoch
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ShowerDevice
-import com.union.campus.domain.ShowerReservation
 import kotlinx.coroutines.flow.first
 import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.UnionScreenScaffold
@@ -50,8 +49,6 @@ import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismRefreshButton
-import com.union.campus.ui.prism.LocalPrismMessenger
-import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.subheadlineStyle
@@ -85,15 +82,10 @@ fun DeviceDetailScreen(
 ) {
     val shower = ServiceLocator.showerRepository
     val settings = ServiceLocator.settings
-    val messenger = LocalPrismMessenger.current
+    val ops = rememberShowerReservationOps()
     var reserveConfirm by remember { mutableStateOf(false) }
-    // 初次预约提交防重：提交前同步置位，整段请求 finally 释放。
-    var reserving by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     var buildingName by remember { mutableStateOf("") }
-    var reservation by remember { mutableStateOf<ShowerReservation?>(null) }
-    var reservationBusy by remember { mutableStateOf(false) }
-    var expiredGuard by remember { mutableStateOf<String?>(null) }
     val activeSession by shower.activeSession.collectAsState(initial = null)
     // 设备状态以最近成功快照为准；释放后按钮随快照同步，失败不清空已显示内容。
     // 快照按 UUID 记忆：同一实例换到另一台设备时不能沿用上一台的快照。
@@ -104,7 +96,7 @@ fun DeviceDetailScreen(
 
     LaunchedEffect(Unit) {
         buildingName = settings.lastShowerBuilding.first()
-        reservation = runCatching { shower.refreshReservation() }.getOrNull()
+        ops.syncReservation(runCatching { shower.refreshReservation() }.getOrNull())
     }
 
     /** 手动刷新设备状态：失败保留最近成功快照并标示更新时间。 */
@@ -143,9 +135,9 @@ fun DeviceDetailScreen(
                 try {
                     val latest = shower.refreshReservation()
                     if (latest != null) {
-                        reservation = latest
-                    } else if ((reservation?.expiresAt ?: 0L) <= System.currentTimeMillis()) {
-                        reservation = null
+                        ops.syncReservation(latest)
+                    } else if ((ops.reservation?.expiresAt ?: 0L) <= System.currentTimeMillis()) {
+                        ops.syncReservation(null)
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
@@ -169,89 +161,6 @@ fun DeviceDetailScreen(
         }
     }
 
-    fun cancelReservation() {
-        val r = reservation ?: return
-        if (reservationBusy) return
-        reservationBusy = true
-        launchUi {
-            try {
-                shower.cancelReserve(r.deviceUuid)
-                reservation = null
-                expiredGuard = null
-                messenger.info("已取消预约")
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: AppError) {
-                result = e.userMessage
-            } catch (e: Exception) {
-                result = "取消预约失败：${e.userFacingMessage()}"
-            } finally {
-                reservationBusy = false
-            }
-        }
-    }
-
-    fun reservationExpired() {
-        val r = reservation ?: return
-        if (expiredGuard == r.deviceUuid) return
-        // 与启动/取消共用同一个操作状态：启动请求在途时不要并发发出取消，
-        // 否则取消先落地会让本次有效启动回落到“请先预约”。
-        if (reservationBusy) return
-        expiredGuard = r.deviceUuid
-        reservationBusy = true
-        launchUi {
-            try {
-                runCatching { shower.cancelReserve(r.deviceUuid) }
-                reservation = runCatching { shower.refreshReservation() }.getOrNull()
-                messenger.warning(SHOWER_RESERVATION_EXPIRED_MESSAGE)
-            } finally {
-                reservationBusy = false
-            }
-        }
-    }
-
-    /**
-     * 全屏锁定页的「启动设备」：用预约数据启动被预约的那台设备。
-     *
-     * 从详情页进入锁定页后当前设备可能已不是预约设备（例如先预约 A、再打开 B 的详情），
-     * 因此这里只依赖预约里的 uuid/name 构造启动目标，不读取区域设备列表。
-     */
-    fun startLockedReservation() {
-        if (reservationBusy) return
-        reservationBusy = true
-        launchUi {
-            try {
-                val latest = shower.refreshReservation()
-                if (latest == null) {
-                    reservation = null
-                    result = "预约已超时或取消，请重新预约"
-                    return@launchUi
-                }
-                reservation = latest
-                val target = ShowerDevice(
-                    uuid = latest.deviceUuid,
-                    name = latest.deviceName,
-                    state = 2,
-                )
-                shower.startShower(target, latest.areaName.ifBlank { areaName }, buildingName)
-                reservation = null
-                expiredGuard = null
-                messenger.feedback(PrismMessageTone.Success)
-                onOpenSession()
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: AppError) {
-                result = showerStartFailureMessage(e.userMessage)
-                reservation = runCatching { shower.refreshReservation() }.getOrNull()
-            } catch (e: Exception) {
-                result = showerStartFailureMessage(e.userFacingMessage())
-                reservation = runCatching { shower.refreshReservation() }.getOrNull()
-            } finally {
-                reservationBusy = false
-            }
-        }
-    }
-
     if (reserveConfirm) {
         val buildingText = buildingName.takeIf { it.isNotBlank() }?.let(::buildingLabel)
             ?: SHOWER_UNNAMED_BUILDING
@@ -262,29 +171,14 @@ fun DeviceDetailScreen(
             onConfirm = {
                 // 提交前同步检查并置 reserving：请求在途时再次确认会被忽略，
                 // 按钮显示 loading，整段请求结束才 finally 释放。
-                if (!reserving) {
+                if (!ops.reserving) {
                     reserveConfirm = false
-                    reserving = true
-                    launchUi {
-                        try {
-                            val r = shower.reserveDevice(device, areaName)
-                            reservation = r
-                            expiredGuard = null
-                            if (r != null) {
-                                messenger.success("预约成功，请在倒计时内启动设备")
-                            } else {
-                                messenger.info("预约已提交，结果待确认。稍后查看预约状态，勿重复预约。")
-                            }
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
-                        } catch (e: AppError) {
-                            result = e.userMessage
-                        } catch (e: Exception) {
-                            result = "预约失败：${e.userFacingMessage()}"
-                        } finally {
-                            reserving = false
-                        }
-                    }
+                    ops.reserve(
+                        device = device,
+                        areaNameFor = { areaName },
+                        onResult = { result = it },
+                        requireNoExistingReservation = false,
+                    )
                 }
             },
             onDismiss = { reserveConfirm = false },
@@ -293,23 +187,55 @@ fun DeviceDetailScreen(
     LifeResultDialog(title = "洗浴操作结果", message = result, onDismiss = { result = null })
 
     // 预约存在时整页切换为全屏锁定页：与洗浴中页共用同一骨架，系统返回也只提示。
-    // 启动走 startLockedReservation()，以预约数据定位设备，而不是详情页当前的 device。
-    val lockedReservation = reservation
+    // 启动以预约数据定位设备，而不是详情页当前的 device。
+    val lockedReservation = ops.reservation
     if (lockedReservation != null) {
         // 按 Q19 暂定，锁定页接管时刻意硬切：立即移除可操作的设备详情，观感复核后再统一决定是否淡变。
         ShowerReservationScreen(
             reservation = lockedReservation,
             buildingName = buildingName,
-            busy = reservationBusy,
-            onStart = ::startLockedReservation,
-            onCancel = ::cancelReservation,
-            onExpired = ::reservationExpired,
+            busy = ops.busy,
+            onStart = {
+                ops.startFromLocked(
+                    areaNameFor = { areaName },
+                    buildingNameFor = { buildingName },
+                    onResult = { result = it },
+                    onReadyToConfirm = { latest, areaText, buildingText ->
+                        // 从详情页进入锁定页后当前设备可能已不是预约设备（例如先预约 A、再打开 B 的详情），
+                        // 因此这里只依赖预约里的 uuid/name 构造启动目标，不读取区域设备列表。
+                        val target = ShowerDevice(
+                            uuid = latest.deviceUuid,
+                            name = latest.deviceName,
+                            state = 2,
+                        )
+                        ops.performStart(
+                            device = target,
+                            areaName = areaText,
+                            buildingName = buildingText,
+                            onResult = { result = it },
+                            onOpenSession = onOpenSession,
+                            onFailure = {
+                                ops.syncReservation(
+                                    runCatching { shower.refreshReservation() }.getOrNull(),
+                                )
+                            },
+                            refreshOnAnyFailure = true,
+                        )
+                    },
+                )
+            },
+            onCancel = {
+                ops.cancel(
+                    onResult = { result = it },
+                )
+            },
+            onExpired = { ops.expire() },
             modifier = Modifier.fillMaxSize(),
         )
         return
     }
 
-    val reservedHere = reservation?.deviceUuid == deviceState.uuid
+    val reservedHere = ops.reservation?.deviceUuid == deviceState.uuid
 
     UnionScreenScaffold(
         onBack = onBack,
@@ -361,7 +287,7 @@ fun DeviceDetailScreen(
                     icon = Icons.Rounded.WaterDrop,
                 )
             }
-            val otherReservation = reservation
+            val otherReservation = ops.reservation
             if (!reservedHere && otherReservation != null) {
                 PrismNoticeBanner(
                     title = "已在 ${otherReservation.deviceName} 预约",
@@ -418,9 +344,9 @@ fun DeviceDetailScreen(
             }
             when {
                 deviceState.state == 0 -> PrismButton(
-                    onClick = { if (!reserving) reserveConfirm = true },
-                    enabled = activeSession == null && otherReservation == null && !reserving,
-                    loading = reserving,
+                    onClick = { if (!ops.reserving) reserveConfirm = true },
+                    enabled = activeSession == null && otherReservation == null && !ops.reserving,
+                    loading = ops.reserving,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Rounded.Schedule, null, modifier = Modifier.size(PrismIconSize.Row))

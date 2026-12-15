@@ -1,8 +1,6 @@
 package com.union.campus
 
 import com.union.campus.core.TimeText
-import com.union.campus.data.remote.electric.ElectricGateway
-import com.union.campus.data.remote.electric.ElectricRequestContext
 import com.union.campus.data.repo.ElectricRepository
 import com.union.campus.data.repo.cachedLowElectricTodo
 import com.union.campus.data.store.*
@@ -10,16 +8,12 @@ import com.union.campus.domain.*
 import com.union.campus.work.checkLowElectric
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.Clock
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
-import java.io.IOException
 
 /** 当前房间的联网/纯缓存两条路径使用相同 fake，绝无真实网络。 */
 class ElectricCurrentRoomTest {
@@ -278,45 +272,11 @@ class ElectricCurrentRoomTest {
     }
 
     private inner class Fixture(repoClock: Clock = clock) {
-        val credentials = FakeCredentials(verified().copy(electricAccount = "fixture-A", electricSelectedRoom = "A"))
+        val credentials = FakeElectricCredentials(verified().copy(electricAccount = "fixture-A", electricSelectedRoom = "A"))
         val cache = MemoryEntityCache(now = { System.currentTimeMillis() })
-        val settings = FakeSettings()
-        val gateway = FakeGateway()
+        val settings = FakeElectricSettings()
+        val gateway = FakeElectricGateway().apply { handler = roomFixtureHandler() }
         val repo = ElectricRepository(gateway, cache, credentials, settings, repoClock)
-    }
-    private class FakeCredentials(var value: CredentialStore.Credentials) : CredentialAccess {
-        override fun load() = value
-        override fun save(credentials: CredentialStore.Credentials) { value = credentials }
-    }
-    private class FakeSettings : ElectricRoomSettings {
-        override val lastElectricRoom = MutableStateFlow("")
-        override suspend fun setLastElectricRoom(value: String) { lastElectricRoom.value = value }
-    }
-    private data class Call(val cmd: String, val extra: Map<String, String>)
-    private class FakeGateway : ElectricGateway {
-        val calls = mutableListOf<Call>()
-        var rooms = listOf("A", "B")
-        var delay: suspend (ElectricRequestContext) -> Unit = { }
-        var emptyBalance = false
-        var failPrediction = false
-        override suspend fun request(context: ElectricRequestContext, cmd: String, extra: Map<String, String>, write: Boolean): JsonObject {
-            calls += Call(cmd, extra.toMap())
-            delay(context)
-            return when (cmd) {
-                "getbindroom" -> jsonObjectOf(if (rooms.isEmpty()) """{"existflag":"0"}""" else
-                    """{"existflag":"2","roomlist":[${rooms.joinToString(",") { """{"roomverify":"$it","roomfullname":"fixture $it"}""" }}]}""")
-                "h5_getstuindexpage" -> if (emptyBalance) jsonObjectOf("{}") else
-                    jsonObjectOf("""{"modlist":[{"odd":"${if (extra["roomverify"] == "A") "100" else "19.9"}","price":"0.56","todayuse":"2"}]}""")
-                "gettimeusedetail" -> {
-                    if (failPrediction) throw IOException("fake complete-day endpoint unavailable")
-                    val start = LocalDate.parse(extra.getValue("startdate"))
-                    val end = LocalDate.parse(extra.getValue("enddate"))
-                    val list = generateSequence(start) { it.plusDays(1) }.takeWhile { it <= end }.joinToString(",") { """{"date":"$it","use":"2"}""" }
-                    jsonObjectOf("""{"dayuselist":[$list],"sumuse":"14"}""")
-                }
-                else -> jsonObjectOf("{}")
-            }
-        }
     }
     companion object {
         private fun verified(account: String = "fixture-A", generation: String = "generation-A") = CredentialStore.Credentials(

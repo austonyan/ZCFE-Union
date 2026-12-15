@@ -1,10 +1,13 @@
 package com.union.campus.ui.prism
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.graphics.shapes.CornerRounding
@@ -113,4 +116,66 @@ private fun RoundedPolygon.toComposePath(w: Float, h: Float): Path {
     return path
 }
 
-// 常用形状统一走 PrismTokens.prismShape(dp)，不再保留第二套工厂。
+/**
+ * 逐角形状（像素）：四角半径依次为左上、右上、右下、左下，0 为直角。
+ * 底层工厂；像素入参，供已按 density 折算的调用方复用同一拼角逻辑。
+ */
+fun prismCornersShapePx(
+    topLeftPx: Float,
+    topRightPx: Float,
+    bottomRightPx: Float,
+    bottomLeftPx: Float,
+    smoothing: Float = PrismSmoothing,
+): PrismShape = PrismShape(
+    radius = 0f,
+    smoothing = smoothing,
+    corners = floatArrayOf(topLeftPx, topRightPx, bottomRightPx, bottomLeftPx),
+)
+
+/**
+ * 分段连接角（像素）：纵向排列时首段顶边、末段底边为外角，
+ * 横向排列时首段左缘、末段右缘为外角，其余角为内角；单段时四角皆为外角。
+ */
+fun prismSegmentCornersPx(
+    outerPx: Float,
+    innerPx: Float,
+    first: Boolean,
+    last: Boolean,
+    vertical: Boolean,
+    smoothing: Float = PrismSmoothing,
+): PrismShape = prismCornersShapePx(
+    topLeftPx = if (first) outerPx else innerPx,
+    topRightPx = if (if (vertical) first else last) outerPx else innerPx,
+    bottomRightPx = if (last) outerPx else innerPx,
+    bottomLeftPx = if (if (vertical) last else first) outerPx else innerPx,
+    smoothing = smoothing,
+)
+
+/**
+ * 连接式分组形状（dp）：首行顶角、末行底角为外角，其余为内角。
+ * 与 [prismShape] 同风格：按 density 折算并 remember，密度变化时重建。
+ */
+@Composable
+fun prismConnectedShape(
+    first: Boolean,
+    last: Boolean,
+    outerDp: Float = PrismShapeRole.GroupOuter,
+    innerDp: Float = PrismShapeRole.GroupInner,
+    smoothing: Float = PrismSmoothing,
+): PrismShape {
+    val density = LocalDensity.current.density
+    return remember(first, last, outerDp, innerDp, smoothing, density) {
+        val outerPx = outerDp * density
+        val innerPx = innerDp * density
+        prismCornersShapePx(
+            topLeftPx = if (first) outerPx else innerPx,
+            topRightPx = if (first) outerPx else innerPx,
+            bottomRightPx = if (last) outerPx else innerPx,
+            bottomLeftPx = if (last) outerPx else innerPx,
+            smoothing = smoothing,
+        )
+    }
+}
+
+// 常用均匀形状统一走 PrismTokens.prismShape(dp)；逐角/分段/连接角工厂收口于本文件，
+// 不再另立第二套工厂。

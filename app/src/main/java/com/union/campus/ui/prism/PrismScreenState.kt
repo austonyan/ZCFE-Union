@@ -47,6 +47,8 @@ fun <T> PrismScreenStateContent(
     authAction: (@Composable () -> Unit)? = null,
     retryText: String = PrismCopy.Retry,
     onRetry: () -> Unit = {},
+    // 透传给 StateContent：给定则整段替换默认骨架，缺省沿用默认骨架。
+    loadingContent: (@Composable () -> Unit)? = null,
     ready: @Composable (T) -> Unit,
 ) {
     StateContent(
@@ -58,6 +60,7 @@ fun <T> PrismScreenStateContent(
         authAction = authAction,
         retryText = retryText,
         onRetry = onRetry,
+        loadingContent = loadingContent,
         ready = ready,
     )
 }

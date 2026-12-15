@@ -53,6 +53,7 @@ import com.union.campus.ui.common.UiFailureBanner
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.formatUpdatedAt
+import com.union.campus.ui.common.runPageLoad
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismCard
@@ -118,7 +119,15 @@ fun AcademicProgressScreen(
     }
 
     suspend fun loadProgress(forceRefresh: Boolean) {
-        try {
+        // 快照时间与原失败保留口径一致，取数据自带的 fetchedAt（不是外层 Ready 的 updatedAt）。
+        val snapshot = screen.data?.let { it to it.fetchedAt }
+        // 预置缓存仍在取数前同一时机吃下：失败时刚预置的内容经 loadCache 按失败时刻的
+        // 画面快照回退，与原 catch 里读 screen.data 的口径一致（此处二级只读内存，不另读盘）。
+        val result = runPageLoad(
+            genericPrefix = "学业进展加载失败",
+            snapshot = snapshot,
+            loadCache = { screen.data?.let { it to it.fetchedAt } },
+        ) {
             if (screen.data == null) {
                 val cached = withContext(Dispatchers.IO) { jw.cachedAcademicProgress() }
                 if (cached != null) {
@@ -135,15 +144,12 @@ fun AcademicProgressScreen(
                 null
             }
             val data = jw.academicProgress(forceRefresh = forceRefresh)
-            screen = screen.withPhase(UiState.Ready(data, data.fetchedAt)).withRefreshing(true)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: AppError.AuthExpired) {
-            reportFailure(e.userMessage, isAuth = true)
-        } catch (e: AppError) {
-            reportFailure(e.userMessage)
-        } catch (e: Exception) {
-            reportFailure("学业进展加载失败：${e.userFacingMessage()}")
+            data to data.fetchedAt
+        }
+        screen = if (result is UiState.Ready && result.failedMessage == null) {
+            screen.withPhase(result).withRefreshing(true)
+        } else {
+            screen.withPhase(result)
         }
     }
 

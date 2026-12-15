@@ -20,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -35,8 +34,7 @@ import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.prismRecordGroup
 import com.union.campus.ui.prism.prismRecordItems
 import com.union.campus.ui.prism.bodyStyle
-import com.union.campus.ui.prism.prismFocusRing
-import com.union.campus.ui.prism.prismPressScale
+import com.union.campus.ui.prism.prismPressChain
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.rememberPrismMotion
 
@@ -65,9 +63,7 @@ fun SemesterSelectorRow(
             .semantics(mergeDescendants = true) {
                 contentDescription = "选择学期，当前为 $termTitle"
             }
-            .clip(shape)
-            .prismPressScale(interaction)
-            .prismFocusRing(interaction, shape)
+            .prismPressChain(interaction, shape)
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,

@@ -2,11 +2,13 @@ package com.union.campus
 
 import com.union.campus.data.remote.HttpBase
 import com.union.campus.data.remote.jw.UnionCookieJar
+import com.union.campus.data.remote.noReplayClient
 import com.union.campus.data.remote.xxt.XxtCookieJar
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,6 +53,26 @@ class HttpBaseTest {
         assertEquals(8_000, update.readTimeoutMillis)
         // 基础 client 的超时不被派生设置污染
         assertEquals(10_000, HttpBase.client.connectTimeoutMillis)
+    }
+
+    @Test
+    fun noReplayClientSharesPoolAndKeepsTimeouts() {
+        val jar = UnionCookieJar()
+        val source = HttpBase.derivedClient(
+            connectSec = 15,
+            readSec = 25,
+            writeSec = 15,
+            cookieJar = jar,
+        )
+        val write = source.noReplayClient()
+
+        assertFalse(write.retryOnConnectionFailure)
+        assertSame(source.connectionPool, write.connectionPool)
+        assertSame(source.dispatcher, write.dispatcher)
+        assertEquals(source.connectTimeoutMillis, write.connectTimeoutMillis)
+        assertEquals(source.readTimeoutMillis, write.readTimeoutMillis)
+        assertEquals(source.writeTimeoutMillis, write.writeTimeoutMillis)
+        assertSame(jar, write.cookieJar)
     }
 
     @Test

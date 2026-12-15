@@ -13,7 +13,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -175,4 +177,25 @@ fun Modifier.prismPressScale(
         scaleX = scale
         scaleY = scale
     }
+}
+
+/**
+ * 按压反馈链工厂：按压缩放 → [afterPress] → 裁剪（[clipShape]）→ [afterClip] → 焦点环，
+ * 收口各站点重复手写的同一前缀；两基元本体不变，调用方仍在链尾接 clickable/selectable。
+ */
+@Composable
+fun Modifier.prismPressChain(
+    interactionSource: InteractionSource,
+    shape: Shape,
+    target: Float = PrismPressScale.CardRow,
+    enabled: Boolean = true,
+    clipShape: Shape? = shape,
+    afterPress: Modifier = Modifier,
+    afterClip: Modifier = Modifier,
+): Modifier {
+    var chain = prismPressScale(interactionSource, target = target, enabled = enabled)
+    chain = chain.then(afterPress)
+    if (clipShape != null) chain = chain.clip(clipShape)
+    chain = chain.then(afterClip)
+    return chain.prismFocusRing(interactionSource, shape, enabled = enabled)
 }

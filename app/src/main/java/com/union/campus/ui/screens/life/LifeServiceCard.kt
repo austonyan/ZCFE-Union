@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,8 +43,10 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.union.campus.ui.prism.PrismCard
+import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSkeleton
+import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.metricStyle
@@ -248,4 +251,111 @@ private fun splitMetric(value: String): Pair<String, String> {
     val split = text.lastIndexOf(' ')
     if (split <= 0 || split == text.lastIndex) return text to ""
     return text.substring(0, split) to text.substring(split + 1)
+}
+
+/** 单个数据源的首屏状态：等待 / 未绑定 / 已绑定但失败 / 有数据。 */
+internal sealed interface SourceState<out T> {
+    data object Loading : SourceState<Nothing>
+    data object Unbound : SourceState<Nothing>
+    data class Failed(val message: String) : SourceState<Nothing>
+    data class Ready<T>(val data: T) : SourceState<T>
+}
+
+/**
+ * 生活卡就绪态的展示参数：由各卡的 ready 转换给出，状态壳原样喂给 [LifeServiceCard]。
+ * [container]/[onContainer] 为 null 时用 [LifeServiceCard] 的默认卡面（Card 本色 / onSurface）。
+ */
+internal data class LifeServiceReadyContent(
+    val location: String,
+    val value: String,
+    val detail: String,
+    val status: String? = null,
+    val statusIcon: ImageVector? = null,
+    val container: Color? = null,
+    val onContainer: Color? = null,
+)
+
+/**
+ * 生活服务卡状态壳：等待占位 / 未绑定引导 / 失败重试 / 正常读数四态互斥，
+ * 三态（Loading/Unbound/Failed）映射到 [LifeServiceCard] 的既有参数，
+ * Ready 交给调用方的 [ready] 转换成本壳的就绪参数；[LifeServiceCard] 本体不改。
+ *
+ * onClick 三态约定与现行一致：Loading/Failed 为 null，Unbound/Ready 走 [onOpen]；
+ * Failed 带 ErrorOutline 与「重试」文字钮。整卡恒全宽（壳内 AnimatedContent 已 fillMaxWidth）。
+ */
+@Composable
+internal fun <T> LifeServiceStateCard(
+    state: SourceState<T>,
+    title: String,
+    icon: ImageVector,
+    label: String,
+    unboundLocation: String,
+    unboundDetail: String,
+    failedLocation: String,
+    // modifier 作为第一个可选参数（Lint ModifierParameter）。
+    modifier: Modifier = Modifier,
+    failedStatus: String = "可重试，或检查网络与账号状态",
+    onOpen: () -> Unit,
+    onRetry: () -> Unit,
+    // @Composable 与 StateContent 的 ready 同形态：各卡在 lambda 内逐字沿用现行 @Composable 取色调用。
+    ready: @Composable (T) -> LifeServiceReadyContent,
+) {
+    val motion = rememberPrismMotion()
+    AnimatedContent(
+        targetState = state,
+        contentKey = { it::class },
+        transitionSpec = { PrismSpec.fadeContentTransform(motion) },
+        modifier = modifier.fillMaxWidth(),
+        label = label,
+    ) { cardState ->
+        when (cardState) {
+            SourceState.Loading -> LifeServiceCard(
+                title = title,
+                location = "",
+                value = "—",
+                detail = "",
+                icon = icon,
+                loading = true,
+                onClick = null,
+            )
+
+            SourceState.Unbound -> LifeServiceCard(
+                title = title,
+                location = unboundLocation,
+                value = "—",
+                detail = unboundDetail,
+                icon = icon,
+                onClick = onOpen,
+            )
+
+            is SourceState.Failed -> LifeServiceCard(
+                title = title,
+                location = failedLocation,
+                value = "—",
+                detail = cardState.message,
+                icon = icon,
+                // 失败也可能来自账号状态加载，此时无法断言已绑定。
+                status = failedStatus,
+                statusIcon = Icons.Rounded.ErrorOutline,
+                statusAction = { PrismTextButton(onClick = onRetry) { Text("重试") } },
+                onClick = null,
+            )
+
+            is SourceState.Ready -> {
+                val content = ready(cardState.data)
+                LifeServiceCard(
+                    title = title,
+                    location = content.location,
+                    value = content.value,
+                    detail = content.detail,
+                    icon = icon,
+                    status = content.status,
+                    statusIcon = content.statusIcon ?: icon,
+                    onClick = onOpen,
+                    container = content.container ?: surfaceColorOf(SurfaceLevel.Card),
+                    onContainer = content.onContainer ?: MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
 }

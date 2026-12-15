@@ -1,6 +1,5 @@
 package com.union.campus.ui.screens.life
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,13 +12,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shower
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,16 +47,13 @@ import com.union.campus.domain.ShowerBuilding
 import com.union.campus.domain.ShowerDevice
 import com.union.campus.domain.ShowerOrg
 import com.union.campus.domain.ShowerQueue
-import com.union.campus.domain.ShowerReservation
 import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.launchUi
-import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismActionRow
 import com.union.campus.ui.prism.PrismCard
-import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.MetaChip
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismNoticeBanner
@@ -67,11 +61,8 @@ import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
-import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
-import com.union.campus.ui.prism.PrismSkeletonList
-import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.footnoteStyle
@@ -80,7 +71,6 @@ import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismShapeRole
-import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.metricCompactStyle
 import com.union.campus.work.ShowerQueueWatch
@@ -89,21 +79,10 @@ import kotlinx.coroutines.flow.first
 
 // ---------------- 洗浴首页 ----------------
 
-/** 洗浴设备区的呈现阶段：仅用于状态淡入淡出，不承载业务判断。 */
-private sealed interface ShowerDevicesPhase {
-    data object Loading : ShowerDevicesPhase
-    data class Error(val message: String) : ShowerDevicesPhase
-    data object Unbound : ShowerDevicesPhase
-    data class Empty(val title: String, val subtitle: String) : ShowerDevicesPhase
-    data object Ready : ShowerDevicesPhase
-}
-
 private data class ShowerEmptyState(
     val title: String,
     val subtitle: String,
 )
-
-private const val SHOWER_NO_ORG_MESSAGE = "未找到所属学校。到「我的 → 凭证中心」登录大白U帮。"
 
 /** 洗浴：位置/设备、预约等待、排队叫号与钱包入口；启动必须经过预约。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -121,6 +100,7 @@ fun ShowerScreen(
     val context = LocalContext.current.applicationContext
     val messenger = LocalPrismMessenger.current
     val motion = rememberPrismMotion()
+    val ops = rememberShowerReservationOps()
 
     var orgs by remember { mutableStateOf<List<ShowerOrg>>(emptyList()) }
     var orgAreas by remember { mutableStateOf<List<ShowerOrg>>(emptyList()) }
@@ -144,8 +124,6 @@ fun ShowerScreen(
     var startConfirmArea by remember { mutableStateOf("") }
     var startConfirmBuilding by remember { mutableStateOf("") }
     var reserveTarget by remember { mutableStateOf<ShowerDevice?>(null) }
-    var reserveBusy by remember { mutableStateOf(false) }
-    var expiredGuard by remember { mutableStateOf<String?>(null) }
     var queueNotifiedFor by remember { mutableStateOf<String?>(null) }
     var queueConfirm by remember { mutableStateOf(false) }
     var cancelQueueConfirm by remember { mutableStateOf(false) }
@@ -157,8 +135,6 @@ fun ShowerScreen(
     val hasActiveSession = activeSession != null
     // repo 预约流是服务端回填后的权威状态：进程重建/从详情返回时用它补回全屏锁定页。
     val repoReservation by shower.reservation.collectAsState(initial = null)
-    var reservation by remember { mutableStateOf<ShowerReservation?>(null) }
-    var reservationBusy by remember { mutableStateOf(false) }
     var locationSheet by remember { mutableStateOf(false) }
     val remindEnabled by settings.remindEnabled.collectAsState(initial = false)
     val remindShowerQueue by settings.remindShowerQueue.collectAsState(initial = false)
@@ -173,8 +149,11 @@ fun ShowerScreen(
                 orgs = list
                 if (list.isEmpty()) {
                     // 列表为空或请求失败时，也优先沿用页面里已有的学校，避免返回后被清空。
-                    val savedOrg = orgId.ifBlank { settings.lastShowerOrgId.first() }
-                    if (savedOrg.isNotBlank() && savedOrg != "0") {
+                    val savedOrg = showerCascadeFallbackId(
+                        currentId = orgId,
+                        savedId = if (orgId.isBlank()) settings.lastShowerOrgId.first() else "",
+                    )
+                    if (savedOrg != null) {
                         orgId = savedOrg
                         error = null
                     } else {
@@ -185,9 +164,12 @@ fun ShowerScreen(
                 }
                 val saved = settings.lastShowerOrgId.first()
                 // 返回本页时优先用保存的学校；失效了再回落到上次记录/第一项。
-                val target = list.firstOrNull { it.id == orgId }
-                    ?: list.firstOrNull { it.id == saved }
-                    ?: list.first()
+                val target = resolveShowerCascadeTarget(
+                    items = list,
+                    currentId = orgId,
+                    savedId = saved,
+                    idOf = { it.id },
+                ) ?: list.first()
                 orgId = target.id
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -197,8 +179,11 @@ fun ShowerScreen(
                     loading = false
                 } else {
                     // 列表为空或请求失败时，也优先沿用页面里已有的学校，避免返回后被清空。
-                    val savedOrg = orgId.ifBlank { settings.lastShowerOrgId.first() }
-                    if (savedOrg.isNotBlank() && savedOrg != "0") {
+                    val savedOrg = showerCascadeFallbackId(
+                        currentId = orgId,
+                        savedId = if (orgId.isBlank()) settings.lastShowerOrgId.first() else "",
+                    )
+                    if (savedOrg != null) {
                         orgId = savedOrg
                         error = null
                     } else {
@@ -244,14 +229,14 @@ fun ShowerScreen(
             loading = false
         } else {
             loadOrgs()
-            reservation = runCatching { shower.refreshReservation() }.getOrNull()
+            ops.syncReservation(runCatching { shower.refreshReservation() }.getOrNull())
         }
     }
 
     // 本地镜像为空时用 repo 流补齐；已存在时以页面里的实时倒计时为准。
     LaunchedEffect(repoReservation?.deviceUuid, repoReservation?.expiresAt) {
         val r = repoReservation ?: return@LaunchedEffect
-        if (reservation == null) reservation = r
+        ops.syncReservationIfAbsent(r)
     }
 
     // 学校 -> 校区
@@ -265,12 +250,15 @@ fun ShowerScreen(
             orgAreas = list
             val saved = settings.lastShowerOrgArea.first()
             // 返回本页时保留已选校区；已不存在再按上次记录/第一项回落。
-            val target = list.firstOrNull { it.id == orgAreaId }
-                ?: list.firstOrNull { it.id == saved }
-                ?: list.firstOrNull()
+            val target = resolveShowerCascadeTarget(
+                items = list,
+                currentId = orgAreaId,
+                savedId = saved,
+                idOf = { it.id },
+            )
             if (target == null) {
-                val fallback = orgAreaId.ifBlank { saved }
-                if (fallback.isNotBlank() && fallback != "0") {
+                val fallback = showerCascadeFallbackId(orgAreaId, saved)
+                if (fallback != null) {
                     orgAreaId = fallback
                     error = null
                 } else {
@@ -289,8 +277,11 @@ fun ShowerScreen(
                 loading = false
             } else {
                 // 校区列表接口异常时，直接用登录返回/上次保存的 orgArea 继续加载
-                val fallback = orgAreaId.ifBlank { settings.lastShowerOrgArea.first() }
-                if (fallback.isNotBlank() && fallback != "0") {
+                val fallback = showerCascadeFallbackId(
+                    currentId = orgAreaId,
+                    savedId = if (orgAreaId.isBlank()) settings.lastShowerOrgArea.first() else "",
+                )
+                if (fallback != null) {
                     orgAreas = emptyList()
                     orgAreaId = fallback
                     error = null
@@ -319,16 +310,24 @@ fun ShowerScreen(
             val saved = settings.lastShowerBuildingId.first()
             val savedAreaName = settings.lastShowerArea.first()
             // 返回本页时优先保留已选楼栋，再按上次记录/区域名反查/第一栋回落。
-            var target = list.firstOrNull { it.id == buildingId }
-                ?: list.firstOrNull { it.id == saved }
-            // 旧版本只存了区域名称：用区域反查它所在的楼栋，避免一律落在 1 号楼
-            if (target == null && savedAreaName.isNotBlank()) {
-                val match = runCatching { shower.areasWithState(orgAreaId) }
-                    .getOrNull()
-                    ?.firstOrNull { it.name == savedAreaName }
-                target = list.firstOrNull { it.id == match?.buildingId }
-            }
-            target = target ?: list.firstOrNull()
+            val target = resolveShowerCascadeTarget(
+                items = list,
+                currentId = buildingId,
+                savedId = saved,
+                candidateId = {
+                    // 旧版本只存了区域名称：用区域反查它所在的楼栋，避免一律落在 1 号楼
+                    if (savedAreaName.isNotBlank()) {
+                        // 登记：沿用现行 runCatching 吞 Cancellation 的行为，本轮保持异常语义不变。
+                        runCatching { shower.areasWithState(orgAreaId) }
+                            .getOrNull()
+                            ?.firstOrNull { it.name == savedAreaName }
+                            ?.buildingId
+                    } else {
+                        null
+                    }
+                },
+                idOf = { it.id },
+            )
             if (target == null) {
                 // 楼栋接口不可用/为空时不阻塞区域加载，直接显示该校区全部区域
                 buildings = emptyList()
@@ -367,10 +366,14 @@ fun ShowerScreen(
             val savedId = settings.lastShowerAreaId.first()
             val savedName = settings.lastShowerArea.first()
             // 返回本页时优先保留已选区域；已不存在再按上次记录/名称/第一项回落。
-            val target = list.firstOrNull { it.id == areaId }
-                ?: list.firstOrNull { it.id == savedId }
-                ?: list.firstOrNull { it.name == savedName }
-                ?: list.firstOrNull()
+            val target = resolveShowerCascadeTarget(
+                items = list,
+                currentId = areaId,
+                savedId = savedId,
+                savedName = savedName,
+                idOf = { it.id },
+                nameOf = { it.name },
+            )
             if (target == null) {
                 emptyState = ShowerEmptyState("暂无可选洗浴区域", "返回上一级选择其他位置")
                 error = null
@@ -458,7 +461,7 @@ fun ShowerScreen(
                 runCatching { queueInfo = readQueue() }
                 runCatching { queueCounts = shower.queueCounts(orgAreaId) }
                 runCatching { devices = shower.devices(areaId, forceRefresh = true) }
-                reservation = runCatching { shower.refreshReservation() }.getOrNull()
+                ops.syncReservation(runCatching { shower.refreshReservation() }.getOrNull())
                 runCatching { shower.areasForBuilding(orgAreaId, buildingId, forceRefresh = true) }
                     .getOrNull()
                     ?.takeIf { it.isNotEmpty() }
@@ -476,12 +479,12 @@ fun ShowerScreen(
     val idleCount = showerIdleCount(devices, selectedArea)
     val queueTurn = isShowerQueueTurn(myQueueAtArea, idleCount)
     val queueElsewhere = queueInfo != null && queueInfo!!.areaId.isNotBlank() && queueInfo!!.areaId != areaId
-    val canReserveNow = !hasActiveSession && reservation == null && !queueElsewhere &&
+    val canReserveNow = !hasActiveSession && ops.reservation == null && !queueElsewhere &&
         (myQueueAtArea == null || queueTurn)
     val queueCancelAreaId = queueInfo?.areaId?.takeIf { it.isNotBlank() } ?: areaId
 
     // 页内提示独立于系统通知权限，仍受提醒总开关和排队开关约束。
-    val notifyTurn = shouldNotifyShowerTurn(remindEnabled, remindShowerQueue, queueTurn, reservation != null)
+    val notifyTurn = shouldNotifyShowerTurn(remindEnabled, remindShowerQueue, queueTurn, ops.reservation != null)
     LaunchedEffect(notifyTurn, myQueueAtArea?.areaId, myQueueAtArea?.position) {
         if (notifyTurn) {
             val key = "${myQueueAtArea?.areaId ?: areaId}:${myQueueAtArea?.position ?: 0}"
@@ -497,8 +500,8 @@ fun ShowerScreen(
     }
 
     // 服务端/手动预约成功后退出排队，避免同时占着队列和设备
-    LaunchedEffect(reservation?.deviceUuid, queueInfo?.areaId) {
-        if (reservation == null) return@LaunchedEffect
+    LaunchedEffect(ops.reservation?.deviceUuid, queueInfo?.areaId) {
+        if (ops.reservation == null) return@LaunchedEffect
         ShowerQueueWorker.stop(context)
         val q = queueInfo ?: return@LaunchedEffect
         if (q.areaId.isNotBlank() || areaId.isNotBlank()) {
@@ -639,132 +642,6 @@ fun ShowerScreen(
         }
     }
 
-    /** 预约用户点选的具体设备；成功后进入等待倒计时，不再直接启动。 */
-    fun reserve(device: ShowerDevice) {
-        if (hasActiveSession) {
-            result = "请先结束当前洗浴"
-            return
-        }
-        if (myQueueAtArea != null && !queueTurn) {
-            result = "排队中，到号后可预约"
-            return
-        }
-        if (queueElsewhere) {
-            result = "请先取消其他区域排队"
-            return
-        }
-        if (reserveBusy || reservation != null) return
-        reserveBusy = true
-        val areaText = selectedArea?.name ?: "当前区域"
-        launchUi {
-            try {
-                val r = shower.reserveDevice(device, areaText)
-                reservation = r
-                expiredGuard = null
-                devices = runCatching { shower.devices(areaId, forceRefresh = true) }
-                    .getOrDefault(devices)
-                if (r != null) {
-                    messenger.success("预约成功，请在倒计时内启动设备")
-                } else {
-                    messenger.info("预约已提交，结果待确认。稍后查看预约状态，勿重复预约。")
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: AppError) {
-                result = e.userMessage
-            } catch (e: Exception) {
-                result = "预约失败：${e.userFacingMessage()}"
-            } finally {
-                reserveBusy = false
-            }
-        }
-    }
-
-    /** 从预约卡片启动：先向服务端核对预约，再进入启动确认。 */
-    fun startReserved() {
-        if (reservationBusy) return
-        reservationBusy = true
-        launchUi {
-            try {
-                val latest = shower.refreshReservation()
-                if (latest == null) {
-                    reservation = null
-                    result = "预约已超时或取消，请重新预约"
-                    return@launchUi
-                }
-                reservation = latest
-                // 用最新预约的权威 UUID/名称/区域构造启动目标；当前区域列表只用于浏览，
-                // 预约属于其他区域或列表请求失败时也能启动。
-                startConfirm = ShowerDevice(
-                    uuid = latest.deviceUuid,
-                    name = latest.deviceName,
-                    state = 2,
-                )
-                startConfirmArea = latest.areaName.ifBlank { selectedArea?.name ?: "当前区域" }
-                startConfirmBuilding = selectedBuilding?.let { buildingLabel(it.name) } ?: SHOWER_UNNAMED_BUILDING
-                // 只在成功时刷新浏览列表，不再用“列表里没有该设备”拦截启动。
-                runCatching { shower.devices(areaId, forceRefresh = true) }
-                    .getOrNull()
-                    ?.takeIf { it.isNotEmpty() }
-                    ?.let { devices = it }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: AppError) {
-                result = e.userMessage
-            } catch (e: Exception) {
-                result = "预约状态刷新失败：${e.userFacingMessage()}"
-            } finally {
-                reservationBusy = false
-            }
-        }
-    }
-
-    fun cancelReservation() {
-        val r = reservation ?: repoReservation ?: return
-        if (reservationBusy) return
-        reservationBusy = true
-        launchUi {
-            try {
-                shower.cancelReserve(r.deviceUuid)
-                reservation = null
-                expiredGuard = null
-                devices = runCatching { shower.devices(areaId, forceRefresh = true) }
-                    .getOrDefault(devices)
-                messenger.info("已取消预约")
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: AppError) {
-                result = e.userMessage
-            } catch (e: Exception) {
-                result = "取消预约失败：${e.userFacingMessage()}"
-            } finally {
-                reservationBusy = false
-            }
-        }
-    }
-
-    /** 本地倒计时归零：主动释放预约并以服务端状态为准，避免占住设备。 */
-    fun reservationExpired() {
-        val r = reservation ?: repoReservation ?: return
-        if (expiredGuard == r.deviceUuid) return
-        if (reservationBusy) return
-        expiredGuard = r.deviceUuid
-        // 与启动/取消共用同一个操作状态：整段请求期间按钮保持 loading 并禁用重复提交。
-        reservationBusy = true
-        launchUi {
-            try {
-                runCatching { shower.cancelReserve(r.deviceUuid) }
-                reservation = runCatching { shower.refreshReservation() }.getOrNull()
-                runCatching { shower.devices(areaId, forceRefresh = true) }
-                    .getOrNull()
-                    ?.let { devices = it }
-                messenger.warning(SHOWER_RESERVATION_EXPIRED_MESSAGE)
-            } finally {
-                reservationBusy = false
-            }
-        }
-    }
-
     if (reserveTarget != null) {
         val device = reserveTarget!!
         val areaText = selectedArea?.name ?: "当前区域"
@@ -775,7 +652,24 @@ fun ShowerScreen(
             confirmText = "预约",
             onConfirm = {
                 reserveTarget = null
-                reserve(device)
+                ops.reserve(
+                    device = device,
+                    areaNameFor = { selectedArea?.name ?: "当前区域" },
+                    onResult = { result = it },
+                    requireNoExistingReservation = true,
+                    precheck = {
+                        when {
+                            hasActiveSession -> "请先结束当前洗浴"
+                            myQueueAtArea != null && !queueTurn -> "排队中，到号后可预约"
+                            queueElsewhere -> "请先取消其他区域排队"
+                            else -> null
+                        }
+                    },
+                    afterChanged = {
+                        devices = runCatching { shower.devices(areaId, forceRefresh = true) }
+                            .getOrDefault(devices)
+                    },
+                )
             },
             onDismiss = { reserveTarget = null },
         )
@@ -794,30 +688,34 @@ fun ShowerScreen(
             onConfirm = {
                 // 确认提交时同步置 busy，整段启动请求 finally 才释放；
                 // 请求在途时再次确认会被忽略，不再重复发起 turnOn。
-                if (!reservationBusy) {
+                if (!ops.busy) {
                     startConfirm = null
-                    reservationBusy = true
+                    ops.beginBusy()
                     launchUi {
                         try {
-                            shower.startShower(device, areaText, buildingText)
-                            if (queueInfo != null && queueCancelAreaId.isNotBlank()) {
-                                runCatching { shower.cancelQueue(queueCancelAreaId) }
-                            }
-                            reservation = null
-                            expiredGuard = null
-                            queueInfo = null
-                            result = null
-                            messenger.feedback(PrismMessageTone.Success)
-                            onOpenSession()
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
-                        } catch (e: AppError) {
-                            result = showerStartFailureMessage(e.userMessage)
-                            reservation = runCatching { shower.refreshReservation() }.getOrNull()
-                        } catch (e: Exception) {
-                            result = showerStartFailureMessage(e.userFacingMessage())
+                            ops.performStart(
+                                device = device,
+                                areaName = areaText,
+                                buildingName = buildingText,
+                                onResult = { result = it },
+                                onOpenSession = onOpenSession,
+                                onFailure = {
+                                    ops.syncReservation(
+                                        runCatching { shower.refreshReservation() }.getOrNull(),
+                                    )
+                                },
+                                afterStartShower = {
+                                    if (queueInfo != null && queueCancelAreaId.isNotBlank()) {
+                                        runCatching { shower.cancelQueue(queueCancelAreaId) }
+                                    }
+                                },
+                                afterCleared = {
+                                    queueInfo = null
+                                    result = null
+                                },
+                            )
                         } finally {
-                            reservationBusy = false
+                            ops.endBusy()
                             startConfirmArea = ""
                             startConfirmBuilding = ""
                         }
@@ -849,17 +747,61 @@ fun ShowerScreen(
     LifeResultDialog(title = "洗浴操作结果", message = result, onDismiss = { result = null })
 
     // 预约存在时整页切换为全屏锁定页：不渲染设备列表/排队，也不显示返回箭头。
-    // 启动仍复用 startReserved()（先向服务端核对预约，再进入启动确认）。
-    val lockedReservation = reservation ?: repoReservation
+    // 启动先向服务端核对预约，再进入启动确认。
+    val lockedReservation = ops.reservation ?: repoReservation
     if (lockedReservation != null) {
         // 按 Q19 暂定，锁定页接管时刻意硬切：立即移除可操作的设备列表，观感复核后再统一决定是否淡变。
         ShowerReservationScreen(
             reservation = lockedReservation,
             buildingName = selectedBuilding?.name.orEmpty(),
-            busy = reservationBusy,
-            onStart = ::startReserved,
-            onCancel = ::cancelReservation,
-            onExpired = ::reservationExpired,
+            busy = ops.busy,
+            onStart = {
+                ops.startFromLocked(
+                    areaNameFor = { selectedArea?.name ?: "当前区域" },
+                    buildingNameFor = {
+                        selectedBuilding?.let { buildingLabel(it.name) } ?: SHOWER_UNNAMED_BUILDING
+                    },
+                    onResult = { result = it },
+                    onReadyToConfirm = { latest, areaText, buildingText ->
+                        // 用最新预约的权威 UUID/名称/区域构造启动目标；当前区域列表只用于浏览，
+                        // 预约属于其他区域或列表请求失败时也能启动。
+                        startConfirm = ShowerDevice(
+                            uuid = latest.deviceUuid,
+                            name = latest.deviceName,
+                            state = 2,
+                        )
+                        startConfirmArea = areaText
+                        startConfirmBuilding = buildingText
+                    },
+                    afterChanged = {
+                        // 只在成功时刷新浏览列表，不再用“列表里没有该设备”拦截启动。
+                        runCatching { shower.devices(areaId, forceRefresh = true) }
+                            .getOrNull()
+                            ?.takeIf { it.isNotEmpty() }
+                            ?.let { devices = it }
+                    },
+                )
+            },
+            onCancel = {
+                ops.cancel(
+                    fallback = { repoReservation },
+                    onResult = { result = it },
+                    afterChanged = {
+                        devices = runCatching { shower.devices(areaId, forceRefresh = true) }
+                            .getOrDefault(devices)
+                    },
+                )
+            },
+            onExpired = {
+                ops.expire(
+                    fallback = { repoReservation },
+                    afterChanged = {
+                        runCatching { shower.devices(areaId, forceRefresh = true) }
+                            .getOrNull()
+                            ?.let { devices = it }
+                    },
+                )
+            },
             modifier = Modifier.fillMaxSize(),
         )
         return
@@ -980,7 +922,7 @@ fun ShowerScreen(
             }
 
             // 已在其他区域排队时给出提示，避免重复排队
-            if (!loading && error == null && reservation == null && queueInfo != null && queueInfo!!.areaId.isNotBlank() && queueInfo!!.areaId != areaId) {
+            if (!loading && error == null && ops.reservation == null && queueInfo != null && queueInfo!!.areaId.isNotBlank() && queueInfo!!.areaId != areaId) {
                 val q = queueInfo!!
                 PrismNoticeBanner(
                     title = "已在 ${q.areaName.ifBlank { "其他区域" }} 排队" +
@@ -993,7 +935,7 @@ fun ShowerScreen(
             }
 
             // 无空闲设备时提供排队入口；已排队时显示进度
-            if (!loading && error == null && reservation == null && selectedArea != null && shower.isBound() &&
+            if (!loading && error == null && ops.reservation == null && selectedArea != null && shower.isBound() &&
                 !queueElsewhere && (idleCount == 0 || myQueueAtArea != null)
             ) {
                 val queueBadgeContainer = if (queueTurn) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.tertiaryContainer
@@ -1072,98 +1014,65 @@ fun ShowerScreen(
                 devices.isEmpty() -> ShowerDevicesPhase.Empty("暂无设备数据", "切换区域查看设备")
                 else -> ShowerDevicesPhase.Ready
             }
-            AnimatedContent(
-                targetState = devicesPhase,
-                contentKey = { it::class },
-                transitionSpec = { PrismSpec.fadeContentTransform(motion) },
-                label = "shower-devices",
-            ) { dp ->
-            when {
-                dp is ShowerDevicesPhase.Loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4, showHero = false)
-                dp is ShowerDevicesPhase.Error -> PrismErrorState(
-                    message = dp.message,
-                    hint = if (dp.message == SHOWER_NO_ORG_MESSAGE) "登录入口：「我的 → 凭证中心」" else null,
-                    onRetry = { reload() },
-                    action = if (dp.message == SHOWER_NO_ORG_MESSAGE) {
-                        {
-                            PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
-                                Icon(Icons.Rounded.Shower, null, modifier = Modifier.size(PrismIconSize.Row))
-                                Text("登录大白U帮")
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                )
-                dp is ShowerDevicesPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
-                    NullStatus(Icons.Rounded.Shower, "洗浴未绑定", subtitle = "登录大白U帮后查看空闲设备与排队状态")
-                    PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Rounded.Shower, null, modifier = Modifier.size(PrismIconSize.Row))
-                        Text("登录大白U帮")
-                    }
-                }
-                dp is ShowerDevicesPhase.Empty -> NullStatus(
-                    Icons.Rounded.Shower,
-                    dp.title,
-                    subtitle = dp.subtitle,
-                )
-                else -> {
-                    // AnimatedContent 的内容层是层叠容器，不继承外层 Column 的排版：
-                    // 提示行 / 设备标题 / 设备网格必须自己用 Column 串起来。
-                    // S5：设备区走 PrismSection 单一实现（自带分组头节奏），不再手叠 SectionHeader。
-                    PrismSection(title = "设备") {
+            ShowerDevicesPhaseContent(
+                phase = devicesPhase,
+                modifier = Modifier,
+                onRetry = { reload() },
+                onOpenBind = onOpenBind,
+            ) {
+                // 提示行 / 设备标题 / 设备网格必须自己用 Column 串起来。
+                // S5：设备区走 PrismSection 单一实现（自带分组头节奏），不再手叠 SectionHeader。
+                PrismSection(title = "设备") {
                     Column(
                         Modifier
                             .fillMaxWidth()
                             .animateContentSize(motion.defaultSpatial()),
                     ) {
-                    // 每行 4 张设备卡；末行不足 4 个时用等宽占位补齐，列宽保持一致。
-                    devices.chunked(4).forEach { rowDevices ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            rowDevices.forEach { d ->
-                                DeviceCard(
-                                    device = d,
-                                    reservedByMe = reservation?.deviceUuid == d.uuid,
-                                    onClick = {
-                                        if (hasActiveSession) {
-                                            onOpenSession()
-                                        } else {
-                                            val r = reservation
-                                            when {
-                                                r != null && r.deviceUuid == d.uuid -> {
-                                                    // 从设备列表启动：位置用当前浏览的区域/楼栋，
-                                                    // 先清掉预约启动留下的位置，避免沿用旧值。
-                                                    startConfirmArea = ""
-                                                    startConfirmBuilding = ""
-                                                    startConfirm = d
+                        // 每行 4 张设备卡；末行不足 4 个时用等宽占位补齐，列宽保持一致。
+                        devices.chunked(4).forEach { rowDevices ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                rowDevices.forEach { d ->
+                                    DeviceCard(
+                                        device = d,
+                                        reservedByMe = ops.reservation?.deviceUuid == d.uuid,
+                                        onClick = {
+                                            if (hasActiveSession) {
+                                                onOpenSession()
+                                            } else {
+                                                val r = ops.reservation
+                                                when {
+                                                    r != null && r.deviceUuid == d.uuid -> {
+                                                        // 从设备列表启动：位置用当前浏览的区域/楼栋，
+                                                        // 先清掉预约启动留下的位置，避免沿用旧值。
+                                                        startConfirmArea = ""
+                                                        startConfirmBuilding = ""
+                                                        startConfirm = d
+                                                    }
+                                                    r != null -> result = "请先启动或取消当前预约（${r.deviceName}）"
+                                                    d.state == 0 -> if (canReserveNow) {
+                                                        reserveTarget = d
+                                                    } else if (queueElsewhere) {
+                                                        result = "请先取消其他区域排队"
+                                                    } else if (myQueueAtArea != null && !queueTurn) {
+                                                        result = "排队中，到号后可预约"
+                                                    } else {
+                                                        result = "请先完成当前预约或洗浴"
+                                                    }
+                                                    else -> onOpenDevice(d, selectedArea)
                                                 }
-                                                r != null -> result = "请先启动或取消当前预约（${r.deviceName}）"
-                                                d.state == 0 -> if (canReserveNow) {
-                                                    reserveTarget = d
-                                                } else if (queueElsewhere) {
-                                                    result = "请先取消其他区域排队"
-                                                } else if (myQueueAtArea != null && !queueTurn) {
-                                                    result = "排队中，到号后可预约"
-                                                } else {
-                                                    result = "请先完成当前预约或洗浴"
-                                                }
-                                                else -> onOpenDevice(d, selectedArea)
                                             }
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                repeat(4 - rowDevices.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
                             }
-                            repeat(4 - rowDevices.size) {
-                                Spacer(Modifier.weight(1f))
-                            }
+                            Spacer(Modifier.height(8.dp))
                         }
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    }
                     }
                 }
-            }
             }
         }
         }

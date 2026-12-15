@@ -249,15 +249,13 @@ fun PrismSnapSheet(
         }
     }
 
-    // 仅顶角圆角（radius=0 为占位，实际由 corners 决定）。
+    // 仅顶角圆角，底角恒为 0（不取 GroupInner），拼角走底层工厂。
     val topShape = remember(density.density) {
-        PrismShape(
-            0f,
-            corners = floatArrayOf(
-                PrismCorner.Sheet * density.density,
-                PrismCorner.Sheet * density.density,
-                0f, 0f,
-            ),
+        prismCornersShapePx(
+            topLeftPx = PrismCorner.Sheet * density.density,
+            topRightPx = PrismCorner.Sheet * density.density,
+            bottomRightPx = 0f,
+            bottomLeftPx = 0f,
         )
     }
     val handleShape = prismShape(PrismHairlineRadius)

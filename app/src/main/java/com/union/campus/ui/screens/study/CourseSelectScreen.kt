@@ -28,16 +28,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import com.union.campus.core.AppError
-import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.GoLoginButton
 import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.StateContent
+import com.union.campus.ui.common.UiFailure
+import com.union.campus.ui.common.UiFailureBanner
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.dataOrNull
 import com.union.campus.ui.common.launchUi
+import com.union.campus.ui.common.runPageLoad
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
@@ -80,15 +81,6 @@ fun CourseSelectScreen(
     // 已有内容时，刷新只在顶栏图标转圈，不把整页换成骨架屏。
     var refreshing by remember { mutableStateOf(false) }
 
-    // 已有内容时刷新失败只提示、保留内容；确实没内容才给带重试的错误态。
-    fun reportFailure(message: String, isAuth: Boolean = false) {
-        if (state.dataOrNull() != null) {
-            messenger.error(message)
-        } else {
-            state = UiState.Failed(message, isAuth = isAuth)
-        }
-    }
-
     fun load(forceRefresh: Boolean = false) {
         if (forceRefresh) {
             if (refreshing) return
@@ -104,32 +96,52 @@ fun CourseSelectScreen(
                     if (forceRefresh) messenger.info("登录教务后才能查看可选课程")
                     return@launchUi
                 }
-                // 可选课程：Zxkc_wsxk（未开放时为空 → 空态）
-                val element = jw.rawCall(
-                    "Zxkc_wsxk",
-                    mapOf("xktype" to "1", "njzy" to "", "sellx" to ""),
-                )
-                val arr = com.union.campus.data.repo.Parse.array(element)
-                val list = com.union.campus.data.repo.Parse.objects(arr).mapIndexed { i, c ->
-                    SelectableCourse(
-                        id = com.union.campus.data.repo.Parse.str(c, "kcid", "kcdm", "id").ifBlank { "kc_$i" },
-                        name = com.union.campus.data.repo.Parse.str(c, "kcmc", "name").ifBlank { "未命名课程" },
-                        credit = com.union.campus.data.repo.Parse.str(c, "xf", "credit"),
-                        teacher = com.union.campus.data.repo.Parse.str(c, "jsmc", "teacher"),
-                        time = com.union.campus.data.repo.Parse.str(c, "sksj", "time"),
-                    )
+                // 已有内容刷新失败保留内容只叠横幅（toastOnSnapshot 传 null）；快照时间沿用 Ready 上的更新时间。
+                val snapshot = state.dataOrNull()?.let {
+                    it to ((state as? UiState.Ready<*>)?.updatedAt ?: 0L)
                 }
-                state = if (list.isEmpty()) UiState.Empty("暂未获取到可选课程") else UiState.Ready(list)
+                val result = runPageLoad(
+                    genericPrefix = "选课加载失败",
+                    snapshot = snapshot,
+                    toastOnSnapshot = null,
+                ) {
+                    // 可选课程：Zxkc_wsxk（未开放时为空 → 空态）
+                    val element = jw.rawCall(
+                        "Zxkc_wsxk",
+                        mapOf("xktype" to "1", "njzy" to "", "sellx" to ""),
+                    )
+                    val arr = com.union.campus.data.repo.Parse.array(element)
+                    val list = com.union.campus.data.repo.Parse.objects(arr).mapIndexed { i, c ->
+                        SelectableCourse(
+                            id = com.union.campus.data.repo.Parse.str(c, "kcid", "kcdm", "id").ifBlank { "kc_$i" },
+                            name = com.union.campus.data.repo.Parse.str(c, "kcmc", "name").ifBlank { "未命名课程" },
+                            credit = com.union.campus.data.repo.Parse.str(c, "xf", "credit"),
+                            teacher = com.union.campus.data.repo.Parse.str(c, "jsmc", "teacher"),
+                            time = com.union.campus.data.repo.Parse.str(c, "sksj", "time"),
+                        )
+                    }
+                    list to 0L
+                }
+                // 空列表转 Empty 留在赋值外：runPageLoad 只表达取数成败，空态口径不变。
+                state = if (
+                    result is UiState.Ready<List<SelectableCourse>> &&
+                        result.data.isEmpty() && result.failedMessage == null
+                ) {
+                    UiState.Empty("暂未获取到可选课程")
+                } else {
+                    result
+                }
                 if (forceRefresh) {
                     // 空列表不代表新数据到手，别报假成功。
-                    if (list.isEmpty()) messenger.info("已刷新，暂未获取到可选课程") else messenger.success("已刷新")
+                    if (
+                        result is UiState.Ready<List<SelectableCourse>> &&
+                            result.data.isEmpty() && result.failedMessage == null
+                    ) {
+                        messenger.info("已刷新，暂未获取到可选课程")
+                    } else if (result is UiState.Ready && result.failedMessage == null) {
+                        messenger.success("已刷新")
+                    }
                 }
-            } catch (e: AppError.AuthExpired) {
-                reportFailure(e.userMessage, isAuth = true)
-            } catch (e: AppError) {
-                reportFailure(e.userMessage)
-            } catch (e: Exception) {
-                reportFailure("选课加载失败：${e.userFacingMessage()}")
             } finally {
                 refreshing = false
             }
@@ -179,6 +191,16 @@ fun CourseSelectScreen(
                 val selectedCourse = list.firstOrNull { it.id == selectedCourseId }
                 val visibleCourses = filterCourses(list, keyword)
                 Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
+                    // 刷新失败但保留了上次课程时，在内容上方叠加失败横幅，不整页替换。
+                    val drift = (state as? UiState.Ready)?.failedMessage
+                    val driftAuth = (state as? UiState.Ready)?.failedAuth == true
+                    if (drift != null) {
+                        UiFailureBanner(
+                            failure = UiFailure(message = drift, isAuth = driftAuth),
+                            onRetry = { load(forceRefresh = true) },
+                            onLogin = { onOpenCredentials() },
+                        )
+                    }
                     if (keyword.isNotEmpty()) {
                         Text(
                             text = "匹配 ${visibleCourses.size} 门 · 共 ${list.size} 门",

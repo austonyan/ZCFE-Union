@@ -96,21 +96,29 @@ import com.union.campus.ui.screens.study.TimetableRoute
 import com.union.campus.ui.screens.study.TimetableSettingsScreen
 import com.union.campus.ui.screens.today.TodayScreen
 
-/** 系统通知深链字面量到页面的映射；未收录的链接消费后直接忽略，不残留等待。 */
-internal fun notificationDeepLinkTarget(link: String): Screen? = when (link) {
-    "electric" -> Screen.Electric
-    HomeworkTarget.Route -> Screen.Homework
-    "timetable" -> Screen.Timetable
-    "exams" -> Screen.Exams
-    "notices" -> Screen.Notices
-    "grades" -> Screen.Grades
-    "evaluation" -> Screen.Evaluation
-    "academic-progress" -> Screen.Progress
+/**
+ * 系统通知深链允许落到的页面白名单：链接先按 [Screen.fromRoute] 解析，
+ * 再以本表过滤；未收录的链接消费后直接忽略，不残留等待。
+ * 十个目标（电费/学习通/课表/考试/通知/成绩/评价/学业进展/今天/洗浴）
+ * 与此前 when 映射逐项等价（各 Screen.route 值与原字面量一致）。
+ */
+private val notificationDeepLinkScreens: Set<Screen> = setOf(
+    Screen.Electric,
+    Screen.Homework,
+    Screen.Timetable,
+    Screen.Exams,
+    Screen.Notices,
+    Screen.Grades,
+    Screen.Evaluation,
+    Screen.Progress,
     // 生活小组件洗浴卡发的 today：之前没有映射，清空后静默忽略，应用停在原页。
-    "today" -> Screen.Today
-    "shower" -> Screen.Shower
-    else -> null
-}
+    Screen.Today,
+    Screen.Shower,
+)
+
+/** 系统通知深链到页面的映射：经 [notificationDeepLinkScreens] 白名单过滤，未收录返回 null。 */
+internal fun notificationDeepLinkTarget(link: String): Screen? =
+    Screen.fromRoute(link)?.takeIf { it in notificationDeepLinkScreens }
 
 /**
  * 页面转场：详情页走 24dp 短位移 push/pop（[PrismSpec]），

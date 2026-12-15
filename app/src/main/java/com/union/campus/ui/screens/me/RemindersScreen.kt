@@ -36,13 +36,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.LowElectricMode
 import com.union.campus.domain.LowElectricSettings
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.ScrollablePageColumn
+import com.union.campus.ui.common.notificationActionLabel
+import com.union.campus.ui.common.rememberNotificationDelivery
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
@@ -82,48 +82,20 @@ fun RemindersCenterScreen(
     val motion = rememberPrismMotion()
     val context = LocalContext.current
     // 真实投递状态（权限 / 总开关 / 渠道）与提醒偏好是两件事，这里只放前者。
-    var delivery by remember { mutableStateOf(UnionNotifications.deliveryStatus(context)) }
-    // 系统是否还会弹授权框：问过且不再提示，就只剩去系统设置这一条路。
-    var canAskPermission by remember {
-        mutableStateOf(UnionNotifications.canRequestPostNotificationPermission(context))
-    }
-
-    // 从系统设置、权限框回来时重新读一次：三处开关都可能在那边被改动。
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        delivery = UnionNotifications.deliveryStatus(context)
-        canAskPermission = UnionNotifications.canRequestPostNotificationPermission(context)
-    }
-
-    fun settingsUnavailable() =
-        messenger.warning("无法打开通知设置。请在手机设置中找到本应用并允许通知。")
+    // 从系统设置、权限框回来时由 rememberNotificationDelivery 的 ON_RESUME 重新读一次。
+    val deliveryState = rememberNotificationDelivery()
 
     /**
      * 主动恢复：先重读状态，再按缺口走不同的路——
      * 运行时未授权先申请权限，系统不再弹框或总开关关闭进应用通知设置，渠道关闭进渠道设置。
+     * 打开设置页失败时按缺口类型给出对应警告（回调参数 true 为渠道、false 为应用通知设置）。
      */
     fun requestNotifications() {
-        delivery = UnionNotifications.deliveryStatus(context)
-        when (delivery) {
-            UnionNotifications.DeliveryStatus.Allowed -> Unit
-            UnionNotifications.DeliveryStatus.PermissionMissing -> {
-                // Android 13 起同一权限还能再问一次，所以先按系统实际状态判断还能不能弹框；
-                // 只有系统不再弹（永久拒绝）时才退到应用通知设置。
-                canAskPermission = UnionNotifications.canRequestPostNotificationPermission(context)
-                if (canAskPermission &&
-                    UnionNotifications.requestPostNotificationPermission(context)
-                ) {
-                    // 结果不需要回调：ON_RESUME 会重读 deliveryStatus；这里只负责把授权框叫出来。
-                    return
-                }
-                if (!UnionNotifications.openAppNotificationSettings(context)) settingsUnavailable()
-            }
-            UnionNotifications.DeliveryStatus.AppDisabled -> {
-                if (!UnionNotifications.openAppNotificationSettings(context)) settingsUnavailable()
-            }
-            UnionNotifications.DeliveryStatus.ChannelBlocked -> {
-                if (!UnionNotifications.openChannelNotificationSettings(context)) {
-                    messenger.warning("无法打开通知渠道设置。请在手机设置中找到「校园提醒」并允许。")
-                }
+        deliveryState.recover(context) { channel ->
+            if (channel) {
+                messenger.warning("无法打开通知渠道设置。请在手机设置中找到「校园提醒」并允许。")
+            } else {
+                messenger.warning("无法打开通知设置。请在手机设置中找到本应用并允许通知。")
             }
         }
     }
@@ -184,7 +156,7 @@ fun RemindersCenterScreen(
     }
 
     // 状态卡片文案：先说清「偏好开着、系统没放行」的区别，再给出这一种缺口对应的唯一动作。
-    val blockedTitle = when (delivery) {
+    val blockedTitle = when (deliveryState.status) {
         UnionNotifications.DeliveryStatus.Allowed -> null
         UnionNotifications.DeliveryStatus.PermissionMissing ->
             if (remindEnabled == true) "提醒已开启，但通知未授权" else "通知未授权"
@@ -192,7 +164,7 @@ fun RemindersCenterScreen(
             if (remindEnabled == true) "提醒已开启，但系统通知已关闭" else "系统通知已关闭"
         UnionNotifications.DeliveryStatus.ChannelBlocked -> "「校园提醒」渠道已关闭"
     }
-    val blockedBody = when (delivery) {
+    val blockedBody = when (deliveryState.status) {
         UnionNotifications.DeliveryStatus.Allowed -> ""
         UnionNotifications.DeliveryStatus.PermissionMissing ->
             "系统还没允许本应用发送通知。允许后，已开启的提醒会立即恢复送达。"
@@ -201,13 +173,10 @@ fun RemindersCenterScreen(
         UnionNotifications.DeliveryStatus.ChannelBlocked ->
             "应用通知已允许，但「校园提醒」渠道被关闭，提醒无法送达。到渠道设置里重新打开即可。"
     }
-    val blockedAction = when (delivery) {
-        UnionNotifications.DeliveryStatus.Allowed -> null
-        UnionNotifications.DeliveryStatus.PermissionMissing ->
-            if (canAskPermission) "允许通知" else "去系统设置"
-        UnionNotifications.DeliveryStatus.AppDisabled -> "去系统设置"
-        UnionNotifications.DeliveryStatus.ChannelBlocked -> "渠道设置"
-    }
+    val blockedAction = notificationActionLabel(
+        status = deliveryState.status,
+        canAskPermission = deliveryState.canAskPermission,
+    )
     val blockedContent = if (blockedTitle != null && blockedAction != null) {
         Triple(blockedTitle, blockedBody, blockedAction)
     } else {
@@ -265,7 +234,7 @@ fun RemindersCenterScreen(
                                     jwGrades = remindGradeUpdate ?: true,
                                 ) { settings.setRemindEnabled(on) }
                                 if (on) {
-                                    if (delivery == UnionNotifications.DeliveryStatus.Allowed) {
+                                    if (deliveryState.status == UnionNotifications.DeliveryStatus.Allowed) {
                                         messenger.success("提醒已开启")
                                     } else {
                                         messenger.warning("提醒已开启，允许系统通知后才会送达")

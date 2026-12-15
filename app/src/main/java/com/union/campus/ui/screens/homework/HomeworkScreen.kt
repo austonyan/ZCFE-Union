@@ -1,13 +1,6 @@
 package com.union.campus.ui.screens.homework
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.rememberScrollState
@@ -83,11 +76,11 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismChip
-import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismScreenState
+import com.union.campus.ui.prism.PrismScreenStateContent
 import com.union.campus.ui.prism.PrismMotionConfig
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
@@ -133,7 +126,6 @@ fun HomeworkScreen(
     val repo = ServiceLocator.xxtRepository
     val messenger = LocalPrismMessenger.current
     val scope = rememberCoroutineScope()
-    val motion = rememberPrismMotion()
 
     var bound by remember { mutableStateOf(repo.isBound()) }
     var screen by remember { mutableStateOf(PrismScreenState<XxtHomeworkSnapshot>()) }
@@ -246,29 +238,21 @@ fun HomeworkScreen(
         },
         modifier = modifier,
     ) { padding ->
-        AnimatedContent(
-            targetState = screen.phase,
-            modifier = Modifier.fillMaxSize(),
-            // 按阶段类型设稳定 key：Ready → Ready 复用同一棵内容树，同步成功不重建列表，
+        if (!bound) {
+            BindHomeworkCard(
+                onLogin = onLogin,
+                modifier = Modifier.padding(padding),
+            )
+        } else {
+            // 按阶段类型设稳定 key 沿用 StateContent 内部 AnimatedContent：Ready → Ready 复用同一棵内容树，
             // 列表位置与展开项（见 contentState）都留在状态切换之外。
-            contentKey = { it::class },
-            transitionSpec = {
-                if (motion.enabled) {
-                    (fadeIn(motion.defaultEffects()) togetherWith fadeOut(motion.fastEffects()))
-                        .using(SizeTransform { _, _ -> motion.defaultSpatial() })
-                } else {
-                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                }
-            },
-            label = "homework-state",
-        ) { s ->
-            when {
-                !bound -> BindHomeworkCard(
-                    onLogin = onLogin,
-                    modifier = Modifier.padding(padding),
-                )
-                s is UiState.Loading -> {
-                    Column(Modifier.fillMaxSize().padding(padding)) {
+            PrismScreenStateContent(
+                state = screen,
+                modifier = Modifier.padding(padding),
+                onRetry = { load(refresh = true) },
+                authAction = { GoLoginButton(onClick = onLogin, text = "登录学习通") },
+                loadingContent = {
+                    Column(Modifier.fillMaxSize()) {
                         if (screen.refreshing && progress.isNotBlank()) {
                             HomeworkSyncProgress(
                                 progress = progress,
@@ -284,37 +268,14 @@ fun HomeworkScreen(
                             showMetricRow = false,
                         )
                     }
-                }
-                s is UiState.Failed -> {
-                    Column(
-                        Modifier.fillMaxSize().padding(padding),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        if (screen.refreshing && progress.isNotBlank()) {
-                            HomeworkSyncProgress(
-                                progress = progress,
-                                modifier = Modifier.padding(horizontal = PrismSpace.Page, vertical = 8.dp),
-                            )
-                        }
-                        // 鉴权失效只留登录出口（与 StateContent authOnly 同规则），普通失败保留重试。
-                        PrismErrorState(
-                            message = s.message,
-                            onRetry = if (s.isAuth) null else ({ load(refresh = true) }),
-                            action = if (s.isAuth) {
-                                { GoLoginButton(onClick = onLogin, text = "登录学习通") }
-                            } else {
-                                null
-                            },
-                        )
-                    }
-                }
-                s is UiState.Ready -> PrismRefreshContainer(
+                },
+            ) { snapshot ->
+                PrismRefreshContainer(
                     refreshing = screen.refreshing,
                     onRefresh = { load(refresh = true) },
-                    modifier = Modifier.padding(padding),
                 ) {
                     HomeworkReadyContent(
-                        snapshot = s.data,
+                        snapshot = snapshot,
                         showAll = showAll,
                         syncing = screen.refreshing,
                         progress = progress,
@@ -328,11 +289,6 @@ fun HomeworkScreen(
                         onLogin = onLogin,
                     )
                 }
-                // 只剩「未绑定」一种空态：绑定动作在上面统一处理，这里只兜底。
-                else -> BindHomeworkCard(
-                    onLogin = onLogin,
-                    modifier = Modifier.padding(padding),
-                )
             }
         }
     }
@@ -689,7 +645,7 @@ private fun DeadlineBadge(item: XxtHomework) {
 /**
  * 内容树的跨刷新状态：列表滚动位置、当前展开项、通知是否已展开全部。
  *
- * 三者都放在状态切换（[AnimatedContent]）之外持有，同步成功时内容树被复用，
+ * 三者都放在状态切换（StateContent 内部的 AnimatedContent）之外持有，同步成功时内容树被复用，
  * 不会把用户带回顶部，也不会收起正在阅读的作业/通知。
  */
 @Stable

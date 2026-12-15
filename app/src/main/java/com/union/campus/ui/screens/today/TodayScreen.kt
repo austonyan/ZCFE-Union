@@ -90,6 +90,7 @@ import com.union.campus.domain.TimetableScheduleConfig
 import com.union.campus.domain.TodoItem
 import com.union.campus.domain.XxtHomeworkRules
 import com.union.campus.domain.XxtHomeworkSnapshot
+import com.union.campus.navigation.Screen
 import com.union.campus.ui.common.formatUpdatedAt
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.pageWidth
@@ -120,8 +121,7 @@ import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismCourseContainer
 import com.union.campus.ui.prism.prismCourseOnContainer
 import com.union.campus.ui.prism.prismEdge
-import com.union.campus.ui.prism.prismFocusRing
-import com.union.campus.ui.prism.prismPressScale
+import com.union.campus.ui.prism.prismPressChain
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.rememberPrismHaptics
@@ -1272,8 +1272,11 @@ private fun TodayCourseRow(
     Column(
         modifier
             .fillMaxWidth()
-            .prismPressScale(interaction)
-            .prismFocusRing(interaction, prismShape(PrismShapeRole.GroupInner))
+            .prismPressChain(
+                interaction,
+                prismShape(PrismShapeRole.GroupInner),
+                clipShape = null,
+            )
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
@@ -1541,8 +1544,11 @@ private fun TodayLifeCell(
     // 加载中禁点：没有点击目标时不挂按压与点击。
     val pressModifier = if (onClick != null) {
         Modifier
-            .prismPressScale(interaction)
-            .prismFocusRing(interaction, prismShape(PrismShapeRole.GroupInner))
+            .prismPressChain(
+                interaction,
+                prismShape(PrismShapeRole.GroupInner),
+                clipShape = null,
+            )
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
@@ -1621,9 +1627,9 @@ private fun TodayTodoSection(
 ) {
     val motion = rememberPrismMotion()
     var expanded by remember { mutableStateOf(false) }
-    val homeworkTodo = visibleTodos.firstOrNull { it.deepLink == "homework" }
+    val homeworkTodo = visibleTodos.firstOrNull { it.deepLink == Screen.Homework.route }
     // 学习通作业待办合并进常驻入口：同一条信息不在卡里出现两次、点两次都跳同一个页面。
-    val rows = visibleTodos.filterNot { it.deepLink == "homework" }
+    val rows = visibleTodos.filterNot { it.deepLink == Screen.Homework.route }
     val shown = if (expanded) rows else rows.take(TODO_PREVIEW_LIMIT)
     val hiddenCount = rows.size - shown.size
     val errorText = todos.errors.joinToString("；") { it.message }.takeIf { it.isNotBlank() }
@@ -1660,9 +1666,9 @@ when {
                             now = now,
                             onClick = when {
                                 todo.type == "progress" -> onOpenProgress
-                                todo.deepLink == "evaluation" -> onOpenEvaluation
-                                todo.deepLink == "exams" -> onOpenExams
-                                todo.deepLink == "electric" -> onOpenElectric
+                                todo.deepLink == Screen.Evaluation.route -> onOpenEvaluation
+                                todo.deepLink == Screen.Exams.route -> onOpenExams
+                                todo.deepLink == Screen.Electric.route -> onOpenElectric
                                 else -> null
                             },
                             modifier = Modifier.semantics {

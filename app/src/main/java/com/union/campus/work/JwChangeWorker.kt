@@ -11,6 +11,7 @@ import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.Grade
 import com.union.campus.domain.JwNotice
 import com.union.campus.domain.SemesterCalc
+import com.union.campus.navigation.Screen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -65,7 +66,7 @@ class JwChangeWorker(context: Context, params: WorkerParameters) :
                         id = NOTICE_NOTIFICATION_ID,
                         title = if (isChange) "教务通知 · 调课更新" else "教务通知有更新",
                         text = "$title$suffix",
-                        deepLink = "notices",
+                        deepLink = Screen.Notices.route,
                     )
                 },
                 notifyGrades = { changes ->
@@ -81,7 +82,7 @@ class JwChangeWorker(context: Context, params: WorkerParameters) :
                         id = GRADE_NOTIFICATION_ID,
                         title = "成绩更新",
                         text = text,
-                        deepLink = "grades",
+                        deepLink = Screen.Grades.route,
                     )
                 },
             )

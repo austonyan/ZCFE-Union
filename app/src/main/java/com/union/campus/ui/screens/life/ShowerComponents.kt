@@ -20,13 +20,16 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shower
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,15 +39,28 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.union.campus.core.AppError
+import com.union.campus.core.userFacingMessage
+import com.union.campus.data.repo.ShowerRepository
+import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ShowerArea
 import com.union.campus.domain.ShowerBuilding
 import com.union.campus.domain.ShowerDevice
 import com.union.campus.domain.ShowerOrg
+import com.union.campus.domain.ShowerReservation
+import com.union.campus.ui.common.launchUi
+import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismActionRow
+import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
+import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismLoadingIndicator
+import com.union.campus.ui.prism.PrismMessageTone
+import com.union.campus.ui.prism.PrismMessenger
+import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.SelectableOptionRow
 import com.union.campus.ui.prism.PrismSpace
@@ -452,4 +468,305 @@ internal fun rememberReservationRemaining(expiresAt: Long): Int {
         }
     }
     return ((expiresAt - now) / 1000).toInt().coerceAtLeast(0)
+}
+
+// ---------------- 设备区阶段壳 ----------------
+
+/** 洗浴设备区的呈现阶段：仅用于状态淡入淡出，不承载业务判断。 */
+internal sealed interface ShowerDevicesPhase {
+    data object Loading : ShowerDevicesPhase
+    data class Error(val message: String) : ShowerDevicesPhase
+    data object Unbound : ShowerDevicesPhase
+    data class Empty(val title: String, val subtitle: String) : ShowerDevicesPhase
+    data object Ready : ShowerDevicesPhase
+}
+
+internal const val SHOWER_NO_ORG_MESSAGE = "未找到所属学校。到「我的 → 凭证中心」登录大白U帮。"
+
+/**
+ * 洗浴设备区五态外壳：Loading / Error / Unbound / Empty / Ready 槽。
+ * 转场（contentKey、label="shower-devices"）收在壳内，调用方只负责阶段推导与 Ready 内容。
+ */
+@Composable
+internal fun ShowerDevicesPhaseContent(
+    phase: ShowerDevicesPhase,
+    modifier: Modifier = Modifier,
+    onRetry: () -> Unit,
+    onOpenBind: (() -> Unit)? = null,
+    loadingRows: Int = 4,
+    ready: @Composable () -> Unit,
+) {
+    val motion = rememberPrismMotion()
+    AnimatedContent(
+        targetState = phase,
+        modifier = modifier,
+        contentKey = { it::class },
+        transitionSpec = { PrismSpec.fadeContentTransform(motion) },
+        label = "shower-devices",
+    ) { dp ->
+        when (dp) {
+            is ShowerDevicesPhase.Loading -> PrismSkeletonList(
+                Modifier.fillMaxWidth(),
+                rows = loadingRows,
+                showHero = false,
+            )
+            is ShowerDevicesPhase.Error -> PrismErrorState(
+                message = dp.message,
+                hint = if (dp.message == SHOWER_NO_ORG_MESSAGE) "登录入口：「我的 → 凭证中心」" else null,
+                onRetry = onRetry,
+                action = if (dp.message == SHOWER_NO_ORG_MESSAGE) {
+                    { LoginBindButton(onOpenBind) }
+                } else {
+                    null
+                },
+            )
+            is ShowerDevicesPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
+                NullStatus(Icons.Rounded.Shower, "洗浴未绑定", subtitle = "登录大白U帮后查看空闲设备与排队状态")
+                LoginBindButton(onOpenBind)
+            }
+            is ShowerDevicesPhase.Empty -> NullStatus(
+                Icons.Rounded.Shower,
+                dp.title,
+                subtitle = dp.subtitle,
+            )
+            is ShowerDevicesPhase.Ready -> ready()
+        }
+    }
+}
+
+@Composable
+private fun LoginBindButton(onOpenBind: (() -> Unit)?) {
+    PrismButton(onClick = { onOpenBind?.invoke() }, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Rounded.Shower, null, modifier = Modifier.size(PrismIconSize.Row))
+        Text("登录大白U帮")
+    }
+}
+
+// ---------------- 位置级联解析 ----------------
+
+/**
+ * 位置级联统一回落链：当前 → 保存 id → [candidateId]（惰性）→ 保存名称反查 → 第一项。
+ * 保持现行解析语义，不对空白 id/名称额外加守卫。
+ */
+internal suspend fun <T> resolveShowerCascadeTarget(
+    items: List<T>,
+    currentId: String,
+    savedId: String = "",
+    savedName: String = "",
+    candidateId: suspend () -> String? = { null },
+    idOf: (T) -> String,
+    nameOf: (T) -> String? = { null },
+): T? {
+    items.firstOrNull { idOf(it) == currentId }?.let { return it }
+    items.firstOrNull { idOf(it) == savedId }?.let { return it }
+    val candidate = candidateId()
+    if (candidate != null) {
+        items.firstOrNull { idOf(it) == candidate }?.let { return it }
+    }
+    if (nameOf != null) {
+        items.firstOrNull { nameOf(it) == savedName }?.let { return it }
+    }
+    return items.firstOrNull()
+}
+
+/** 空列表/失败回落 id：当前非空优先，否则取保存；结果空白或 "0" 视为无效。 */
+internal fun showerCascadeFallbackId(currentId: String, savedId: String): String? {
+    val id = currentId.ifBlank { savedId }
+    return if (id.isNotBlank() && id != "0") id else null
+}
+
+// ---------------- 预约操作 ----------------
+
+/**
+ * 洗浴首页与设备详情共用的预约操作器：只持有仓储与轻提示，页面差异全部经方法参数承接。
+ * 入口均在调用线程同步置 busy/reserving 防重，再交给 [launchUi] 执行请求。
+ */
+@Stable
+internal class ShowerReservationOps(
+    private val repository: ShowerRepository,
+    private val messenger: PrismMessenger,
+) {
+    var reservation by mutableStateOf<ShowerReservation?>(null)
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    var reserving by mutableStateOf(false)
+        private set
+
+    private var expiredGuard: String? = null
+
+    fun syncReservation(value: ShowerReservation?) {
+        reservation = value
+    }
+
+    fun syncReservationIfAbsent(value: ShowerReservation?) {
+        if (reservation == null && value != null) reservation = value
+    }
+
+    fun beginBusy() {
+        busy = true
+    }
+
+    fun endBusy() {
+        busy = false
+    }
+
+    fun reserve(
+        device: ShowerDevice,
+        areaNameFor: () -> String,
+        onResult: (String) -> Unit,
+        requireNoExistingReservation: Boolean,
+        precheck: () -> String? = { null },
+        afterChanged: (suspend () -> Unit)? = null,
+    ) {
+        val blocked = precheck()
+        if (blocked != null) {
+            onResult(blocked)
+            return
+        }
+        if (reserving) return
+        if (requireNoExistingReservation && reservation != null) return
+        reserving = true
+        val areaText = areaNameFor()
+        launchUi {
+            try {
+                val r = repository.reserveDevice(device, areaText)
+                reservation = r
+                expiredGuard = null
+                afterChanged?.invoke()
+                if (r != null) {
+                    messenger.success("预约成功，请在倒计时内启动设备")
+                } else {
+                    messenger.info("预约已提交，结果待确认。稍后查看预约状态，勿重复预约。")
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: AppError) {
+                onResult(e.userMessage)
+            } catch (e: Exception) {
+                onResult("预约失败：${e.userFacingMessage()}")
+            } finally {
+                reserving = false
+            }
+        }
+    }
+
+    fun cancel(
+        onResult: (String) -> Unit,
+        fallback: () -> ShowerReservation? = { null },
+        afterChanged: (suspend () -> Unit)? = null,
+    ) {
+        val r = reservation ?: fallback() ?: return
+        if (busy) return
+        busy = true
+        launchUi {
+            try {
+                repository.cancelReserve(r.deviceUuid)
+                reservation = null
+                expiredGuard = null
+                afterChanged?.invoke()
+                messenger.info("已取消预约")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: AppError) {
+                onResult(e.userMessage)
+            } catch (e: Exception) {
+                onResult("取消预约失败：${e.userFacingMessage()}")
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun expire(
+        fallback: () -> ShowerReservation? = { null },
+        afterChanged: (suspend () -> Unit)? = null,
+    ) {
+        val r = reservation ?: fallback() ?: return
+        if (expiredGuard == r.deviceUuid) return
+        if (busy) return
+        expiredGuard = r.deviceUuid
+        busy = true
+        launchUi {
+            try {
+                runCatching { repository.cancelReserve(r.deviceUuid) }
+                reservation = runCatching { repository.refreshReservation() }.getOrNull()
+                afterChanged?.invoke()
+                messenger.warning(SHOWER_RESERVATION_EXPIRED_MESSAGE)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun startFromLocked(
+        areaNameFor: () -> String,
+        buildingNameFor: () -> String,
+        onResult: (String) -> Unit,
+        onReadyToConfirm: suspend (ShowerReservation, String, String) -> Unit,
+        afterChanged: (suspend () -> Unit)? = null,
+    ) {
+        if (busy) return
+        busy = true
+        launchUi {
+            try {
+                val latest = repository.refreshReservation()
+                if (latest == null) {
+                    reservation = null
+                    onResult("预约已超时或取消，请重新预约")
+                    return@launchUi
+                }
+                reservation = latest
+                val areaText = latest.areaName.ifBlank { areaNameFor() }
+                val buildingText = buildingNameFor()
+                onReadyToConfirm(latest, areaText, buildingText)
+                afterChanged?.invoke()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: AppError) {
+                onResult(e.userMessage)
+            } catch (e: Exception) {
+                onResult("预约状态刷新失败：${e.userFacingMessage()}")
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    suspend fun performStart(
+        device: ShowerDevice,
+        areaName: String,
+        buildingName: String,
+        onResult: (String) -> Unit,
+        onOpenSession: () -> Unit,
+        onFailure: suspend () -> Unit = {},
+        refreshOnAnyFailure: Boolean = false,
+        afterStartShower: suspend () -> Unit = {},
+        afterCleared: () -> Unit = {},
+    ) {
+        try {
+            repository.startShower(device, areaName, buildingName)
+            afterStartShower()
+            reservation = null
+            expiredGuard = null
+            afterCleared()
+            messenger.feedback(PrismMessageTone.Success)
+            onOpenSession()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: AppError) {
+            onResult(showerStartFailureMessage(e.userMessage))
+            onFailure()
+        } catch (e: Exception) {
+            onResult(showerStartFailureMessage(e.userFacingMessage()))
+            if (refreshOnAnyFailure) onFailure()
+        }
+    }
+}
+
+@Composable
+internal fun rememberShowerReservationOps(): ShowerReservationOps {
+    val repository = ServiceLocator.showerRepository
+    val messenger = LocalPrismMessenger.current
+    return remember(repository, messenger) { ShowerReservationOps(repository, messenger) }
 }

@@ -1,6 +1,5 @@
 package com.union.campus.ui.prism
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -119,40 +116,30 @@ private fun PrismSegment(
         label = "segment-outer",
     )
     val density = LocalDensity.current
-    // 连接角走连续圆角；radius=0 为占位，实际由 corners（tl,tr,br,bl）决定。
-    val shape = PrismShape(
-        0f,
-        corners = floatArrayOf(
-            (if (first) outer else corner) * density.density,
-            (if (if (vertical) first else last) outer else corner) * density.density,
-            (if (last) outer else corner) * density.density,
-            (if (if (vertical) last else first) outer else corner) * density.density,
-        ),
+    // 连接角走连续圆角，分段拼角逻辑收口在 prismSegmentCornersPx。
+    val shape = prismSegmentCornersPx(
+        outerPx = outer * density.density,
+        innerPx = corner * density.density,
+        first = first,
+        last = last,
+        vertical = vertical,
     )
-    val container by animateColorAsState(
-        targetValue = when {
-            !enabled -> MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Track)
-            selected -> MaterialTheme.colorScheme.secondaryContainer
-            else -> surfaceColorOf(SurfaceLevel.Inset)
-        },
-        animationSpec = motion.defaultEffects(),
-        label = "segment-container",
+    val selectedColors = rememberPrismSelectedColors(
+        selected = selected,
+        enabled = enabled,
+        label = "segment",
     )
-    val foreground by animateColorAsState(
-        targetValue = when {
-            !enabled -> MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Disabled)
-            selected -> MaterialTheme.colorScheme.onSecondaryContainer
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = motion.defaultEffects(),
-        label = "segment-label",
-    )
+    val container = selectedColors.container
+    val foreground = selectedColors.content
     Box(
         modifier = modifier
-            .prismPressScale(interaction, target = PrismPressScale.Segmented, enabled = enabled)
-            .clip(shape)
-            .background(container)
-            .prismFocusRing(interaction, shape, enabled = enabled)
+            .prismPressChain(
+                interaction,
+                shape,
+                target = PrismPressScale.Segmented,
+                enabled = enabled,
+                afterClip = Modifier.background(container),
+            )
             .selectable(
                 selected = selected,
                 interactionSource = interaction,

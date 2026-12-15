@@ -1,21 +1,17 @@
 package com.union.campus.ui.screens.life
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -41,10 +37,7 @@ import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismStatus
-import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SurfaceLevel
-import com.union.campus.ui.prism.PrismSpec
-import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.surfaceColorOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -267,83 +260,45 @@ private fun ElectricServiceCard(
     onOpen: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    val motion = rememberPrismMotion()
-    AnimatedContent(
-        targetState = state,
-        contentKey = { it::class },
-        transitionSpec = { PrismSpec.fadeContentTransform(motion) },
-        modifier = Modifier.fillMaxWidth(),
+    LifeServiceStateCard(
+        state = state,
+        title = "电费",
+        icon = Icons.Rounded.Bolt,
         label = "electric-service-state",
-    ) { cardState ->
-    when (cardState) {
-        SourceState.Loading -> LifeServiceCard(
-            title = "电费",
-            location = "",
-            value = "—",
-            detail = "",
-            icon = Icons.Rounded.Bolt,
-            loading = true,
-            onClick = null,
+        unboundLocation = "未绑定房间",
+        unboundDetail = ELECTRIC_UNBOUND_SUBTITLE,
+        failedLocation = "剩余电量加载失败",
+        onOpen = onOpen,
+        onRetry = onRetry,
+    ) { b ->
+        val state = ElectricLowState.of(b, lowThreshold)
+        val low = state == ElectricLowState.State.LOW
+        // 正常态用中性卡面 + 主色强调；低余额时整卡保留告警色。
+        val container = if (low) PrismStatus.warningContainer() else surfaceColorOf(SurfaceLevel.Card)
+        val onContainer = if (low) PrismStatus.onWarningContainer() else MaterialTheme.colorScheme.onSurface
+        val roomName = b.fullName.takeIf { it.isNotBlank() } ?: "当前房间"
+        val days = estimateDays(b)
+        val todayCost = ElectricStats.cost(ElectricStats.useValue(b.todayUse), ElectricStats.unitPrice(b))
+        LifeServiceReadyContent(
+            location = roomName,
+            value = formatElectricKwh(b.kwh),
+            detail = buildString {
+                if (days != "—") append("预计可用 $days 天（近7个完整日） · ")
+                append("今日 ${formatElectricKwh(b.todayUse)}")
+                append("（未结算）")
+                if (todayCost != null) append(" · 按当前单价估算 ¥${ElectricStats.formatMoney(todayCost)}")
+                if (ElectricStats.unitPrice(b) != null) append(" · 单价 ${formatElectricUnitPrice(b.price)}")
+            },
+            status = when (state) {
+                ElectricLowState.State.LOW -> "剩余电量低于 $lowThreshold 度"
+                ElectricLowState.State.NORMAL -> null
+                ElectricLowState.State.UNKNOWN -> if (ElectricNumbers.parse(b.kwh) == ElectricNumber.Invalid) "余额解析失败，状态未知" else "余额待同步，状态未知"
+            },
+            statusIcon = Icons.Rounded.WarningAmber,
+            container = container,
+            onContainer = onContainer,
         )
-
-        SourceState.Unbound -> LifeServiceCard(
-            title = "电费",
-            location = "未绑定房间",
-            value = "—",
-            detail = ELECTRIC_UNBOUND_SUBTITLE,
-            icon = Icons.Rounded.Bolt,
-            onClick = onOpen,
-        )
-
-        is SourceState.Failed -> LifeServiceCard(
-            title = "电费",
-            location = "剩余电量加载失败",
-            value = "—",
-            detail = cardState.message,
-            icon = Icons.Rounded.Bolt,
-            // 失败也可能来自账号状态加载，此时无法断言已绑定。
-            status = "可重试，或检查网络与账号状态",
-            statusIcon = Icons.Rounded.ErrorOutline,
-            statusAction = { PrismTextButton(onClick = onRetry) { Text("重试") } },
-            onClick = null,
-        )
-
-        is SourceState.Ready -> {
-            val b = cardState.data
-            val state = ElectricLowState.of(b, lowThreshold)
-            val low = state == ElectricLowState.State.LOW
-            // 正常态用中性卡面 + 主色强调；低余额时整卡保留告警色。
-            val container = if (low) PrismStatus.warningContainer() else surfaceColorOf(SurfaceLevel.Card)
-            val onContainer = if (low) PrismStatus.onWarningContainer() else MaterialTheme.colorScheme.onSurface
-            val roomName = b.fullName.takeIf { it.isNotBlank() } ?: "当前房间"
-            val days = estimateDays(b)
-            val todayCost = ElectricStats.cost(ElectricStats.useValue(b.todayUse), ElectricStats.unitPrice(b))
-            LifeServiceCard(
-                title = "电费",
-                location = roomName,
-                value = formatElectricKwh(b.kwh),
-                detail = buildString {
-                    if (days != "—") append("预计可用 $days 天（近7个完整日） · ")
-                    append("今日 ${formatElectricKwh(b.todayUse)}")
-                    append("（未结算）")
-                    if (todayCost != null) append(" · 按当前单价估算 ¥${ElectricStats.formatMoney(todayCost)}")
-                    if (ElectricStats.unitPrice(b) != null) append(" · 单价 ${formatElectricUnitPrice(b.price)}")
-                },
-                icon = Icons.Rounded.Bolt,
-                status = when (state) {
-                    ElectricLowState.State.LOW -> "剩余电量低于 $lowThreshold 度"
-                    ElectricLowState.State.NORMAL -> null
-                    ElectricLowState.State.UNKNOWN -> if (ElectricNumbers.parse(b.kwh) == ElectricNumber.Invalid) "余额解析失败，状态未知" else "余额待同步，状态未知"
-                },
-                statusIcon = Icons.Rounded.WarningAmber,
-                onClick = onOpen,
-                container = container,
-                onContainer = onContainer,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
     }
-}
 }
 
 /** 洗浴卡：等待占位 / 未连接引导 / 失败重试 / 正常读数四态互斥。 */
@@ -353,74 +308,27 @@ private fun ShowerServiceCard(
     onOpen: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    val motion = rememberPrismMotion()
-    AnimatedContent(
-        targetState = state,
-        contentKey = { it::class },
-        transitionSpec = { PrismSpec.fadeContentTransform(motion) },
-        modifier = Modifier.fillMaxWidth(),
+    LifeServiceStateCard(
+        state = state,
+        title = "洗浴",
+        icon = Icons.Rounded.WaterDrop,
         label = "shower-service-state",
-    ) { cardState ->
-    when (cardState) {
-        SourceState.Loading -> LifeServiceCard(
-            title = "洗浴",
-            location = "",
-            value = "—",
-            detail = "",
-            icon = Icons.Rounded.WaterDrop,
-            loading = true,
-            onClick = null,
+        // 账号已连接但没有选区域也落到这一态：不能断言「未连接账号」。
+        unboundLocation = "未连接账号或未选区域",
+        unboundDetail = "登录洗浴账号并选择区域后查看空闲设备与排队",
+        failedLocation = "空闲设备读取失败",
+        onOpen = onOpen,
+        onRetry = onRetry,
+    ) { a ->
+        val queueing = a.queueNum > 0
+        LifeServiceReadyContent(
+            location = a.name,
+            value = "${a.idleNum} 个空闲",
+            detail = "共 ${a.totalNum} 个位置 · 排队 ${a.queueNum} 人",
+            status = if (queueing) "有人排队 · 查看排队状态" else null,
+            statusIcon = Icons.Rounded.Schedule,
         )
-
-        SourceState.Unbound -> LifeServiceCard(
-            title = "洗浴",
-            // 账号已连接但没有选区域也落到这一态：不能断言「未连接账号」。
-            location = "未连接账号或未选区域",
-            value = "—",
-            detail = "登录洗浴账号并选择区域后查看空闲设备与排队",
-            icon = Icons.Rounded.WaterDrop,
-            onClick = onOpen,
-        )
-
-        is SourceState.Failed -> LifeServiceCard(
-            title = "洗浴",
-            location = "空闲设备读取失败",
-            value = "—",
-            detail = cardState.message,
-            icon = Icons.Rounded.WaterDrop,
-            status = "可重试，或检查网络与账号状态",
-            statusIcon = Icons.Rounded.ErrorOutline,
-            statusAction = { PrismTextButton(onClick = onRetry) { Text("重试") } },
-            onClick = null,
-        )
-
-        is SourceState.Ready -> {
-            val a = cardState.data
-            val queueing = a.queueNum > 0
-            LifeServiceCard(
-                title = "洗浴",
-                location = a.name,
-                value = "${a.idleNum} 个空闲",
-                detail = "共 ${a.totalNum} 个位置 · 排队 ${a.queueNum} 人",
-                icon = Icons.Rounded.WaterDrop,
-                status = if (queueing) "有人排队 · 查看排队状态" else null,
-                statusIcon = Icons.Rounded.Schedule,
-                onClick = onOpen,
-                container = surfaceColorOf(SurfaceLevel.Card),
-                onContainer = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
     }
-}
-}
-
-/** 单个数据源的首屏状态：等待 / 未绑定 / 已绑定但失败 / 有数据。 */
-private sealed interface SourceState<out T> {
-    data object Loading : SourceState<Nothing>
-    data object Unbound : SourceState<Nothing>
-    data class Failed(val message: String) : SourceState<Nothing>
-    data class Ready<T>(val data: T) : SourceState<T>
 }
 
 /** 刷新结果统计：attempted（真正发起请求的分支数）、成功数、失败数、首个错误。 */

@@ -2,7 +2,6 @@ package com.union.campus.ui.prism
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -119,17 +117,6 @@ fun PrismSwitch(
         animationSpec = motion.fastSpatial(),
         label = "switch-thumb-offset",
     )
-    // 对勾微状态成对取格：alpha 用 effects、缩放用 spatial；首次组合直接落目标，不重播入场。
-    val checkAlpha by animateFloatAsState(
-        targetValue = if (thumbIcon && checked) 1f else 0f,
-        animationSpec = motion.fastEffects(),
-        label = "switch-thumb-icon-alpha",
-    )
-    val checkProgress by animateFloatAsState(
-        targetValue = if (thumbIcon && checked) 1f else 0f,
-        animationSpec = motion.fastSpatial(),
-        label = "switch-thumb-icon",
-    )
     val density = LocalDensity.current
     val thumbOffsetPx = with(density) { thumbOffset.roundToPx() }
     // 父 Box 是 CenterStart：垂直方向已经居中，offset 只负责水平位移。
@@ -185,12 +172,10 @@ fun PrismSwitch(
                         tint = iconColor,
                         modifier = Modifier
                             .size(SwitchDefaults.IconSize)
-                            .graphicsLayer {
-                                alpha = checkAlpha
-                                val s = 0.6f + 0.4f * checkProgress
-                                scaleX = s
-                                scaleY = s
-                            },
+                            .prismCheckReveal(
+                                visible = thumbIcon && checked,
+                                label = "switch-thumb-icon",
+                            ),
                     )
                 }
             }

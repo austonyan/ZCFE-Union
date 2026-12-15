@@ -373,7 +373,7 @@ private val HTML_WHITESPACE = Regex("""[ \t\n\f\u00A0]+""")
 
 private val HREF_ATTR = Regex("""(?i)\bhref\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))""")
 
-private val HTML_ENTITY = Regex("""&(#x?[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);""")
+private val HTML_ENTITY = Regex("""&(#(?:[xX])?[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);""")
 
 /** 内容不属于正文的标签：跳到对应结束标签为止。 */
 private val SKIP_TAGS = setOf(

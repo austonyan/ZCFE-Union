@@ -4,10 +4,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -55,6 +54,40 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.union.campus.navigation.Screen
+
+/**
+ * tab 图标选择：选中取实心图标，未选优先描边图标，其次回落实心图标，均缺省时用 Home。
+ * 函数名与 [Screen.tabIcon] 属性同名，调用方以 `tab.tabIcon(selected)` 形式与属性读取区分。
+ */
+internal fun Screen.tabIcon(selected: Boolean): ImageVector =
+    if (selected) {
+        tabIcon ?: Icons.Rounded.Home
+    } else {
+        tabIconOutlined ?: tabIcon ?: Icons.Rounded.Home
+    }
+
+/**
+ * 生活页洗浴状态语义：[show] 时声明「洗浴中」状态描述，否则不声明。
+ * 原位替换 Dock/Rail 各自的手写 semantics，链上位置不变。
+ */
+@Composable
+internal fun Modifier.prismLifeActiveSemantics(show: Boolean): Modifier =
+    semantics { if (show) stateDescription = "洗浴中" }
+
+/** 生活页洗浴中状态点：成功色 6dp 圆点；对齐与偏移由调用方经 [modifier] 承接（Dock 带偏移、Rail 无）。 */
+@Composable
+internal fun LifeActiveDot(
+    show: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (show) {
+        PrismStatusDot(
+            color = PrismStatus.success(),
+            modifier = modifier,
+            size = 6,
+        )
+    }
+}
 
 /**
  * Prism 底部 dock：选中胶囊滑动、图标/文字颜色过渡、触感反馈。
@@ -116,7 +149,6 @@ fun PrismDock(
                 tabs.forEach { tab ->
                     val selected = tab == current
                     val interactionSource = remember { MutableInteractionSource() }
-                    val focused by interactionSource.collectIsFocusedAsState()
                     val contentColor by animateColorAsState(
                         targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
                         else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -133,12 +165,8 @@ fun PrismDock(
                             .testTag("dock-tab-${tabs.indexOf(tab)}")
                             .weight(1f)
                             .fillMaxHeight()
-                            .prismPressScale(interactionSource, target = PrismPressScale.Dock)
-                            .clip(pill)
-                            .then(if (focused) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, pill) else Modifier)
-                            .semantics {
-                                if (lifeActive && tab == Screen.Life) stateDescription = "洗浴中"
-                            }
+                            .prismPressChain(interactionSource, pill, target = PrismPressScale.Dock)
+                            .prismLifeActiveSemantics(show = lifeActive && tab == Screen.Life)
                             .selectable(
                                 selected = selected,
                                 interactionSource = interactionSource,
@@ -159,24 +187,17 @@ fun PrismDock(
                         ) {
                             Box {
                                 Icon(
-                                    imageVector = if (selected) {
-                                        tab.tabIcon ?: Icons.Rounded.Home
-                                    } else {
-                                        tab.tabIconOutlined ?: tab.tabIcon ?: Icons.Rounded.Home
-                                    },
+                                    imageVector = tab.tabIcon(selected = selected),
                                     contentDescription = null,
                                     tint = contentColor,
                                     modifier = Modifier.size(PrismIconSize.Dock).scale(iconScale),
                                 )
-                                if (lifeActive && tab == Screen.Life) {
-                                    PrismStatusDot(
-                                        color = PrismStatus.success(),
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .offset(x = 3.dp, y = (-2).dp),
-                                        size = 6,
-                                    )
-                                }
+                                LifeActiveDot(
+                                    show = lifeActive && tab == Screen.Life,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 3.dp, y = (-2).dp),
+                                )
                             }
                             Text(
                                 text = tab.title,
@@ -266,25 +287,19 @@ fun PrismNavigationRail(
                 icon = {
                     Box {
                         Icon(
-                            if (selected) tab.tabIcon ?: Icons.Rounded.Home
-                            else tab.tabIconOutlined ?: tab.tabIcon ?: Icons.Rounded.Home,
+                            tab.tabIcon(selected = selected),
                             contentDescription = null,
                         )
-                        if (lifeActive && tab == Screen.Life) {
-                            PrismStatusDot(
-                                color = PrismStatus.success(),
-                                modifier = Modifier.align(Alignment.TopEnd),
-                                size = 6,
-                            )
-                        }
+                        LifeActiveDot(
+                            show = lifeActive && tab == Screen.Life,
+                            modifier = Modifier.align(Alignment.TopEnd),
+                        )
                     }
                 },
                 label = {
                     Text(tab.title, style = dockLabelStyle(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
-                modifier = Modifier.semantics {
-                    if (lifeActive && tab == Screen.Life) stateDescription = "洗浴中"
-                },
+                modifier = Modifier.prismLifeActiveSemantics(show = lifeActive && tab == Screen.Life),
             )
         }
     }

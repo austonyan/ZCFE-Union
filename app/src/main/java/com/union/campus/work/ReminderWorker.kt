@@ -11,6 +11,7 @@ import com.union.campus.domain.ElectricStats
 import com.union.campus.domain.LowElectricMode
 import com.union.campus.domain.LowElectricReminder
 import com.union.campus.domain.LowElectricSettings
+import com.union.campus.navigation.Screen
 import com.union.campus.widget.UnionWidgetRefreshWorker
 import kotlinx.coroutines.flow.first
 import java.util.Calendar
@@ -90,5 +91,5 @@ internal suspend fun checkLowElectric(
         is LowElectricReminder.Days -> "${room.fullName} · ${reminder.cutoff}，建议充值"
         is LowElectricReminder.Kwh -> "${room.fullName} 剩余 ${balance.kwh} 度，建议充值"
     }
-    notify(reminder.title, text, "electric")
+    notify(reminder.title, text, Screen.Electric.route)
 }

@@ -3,21 +3,15 @@ package com.union.campus
 import com.union.campus.core.AccountCheckState
 import com.union.campus.core.AppError
 import com.union.campus.data.remote.electric.ElectricBindResult
-import com.union.campus.data.remote.electric.ElectricGateway
-import com.union.campus.data.remote.electric.ElectricRequestContext
 import com.union.campus.data.remote.electric.electricAccountPrefill
 import com.union.campus.data.remote.electric.hasConfirmedElectricRoom
 import com.union.campus.data.repo.ElectricRepository
-import com.union.campus.data.store.CredentialAccess
 import com.union.campus.data.store.CredentialStore
-import com.union.campus.data.store.ElectricRoomSettings
 import com.union.campus.domain.BindWizardNode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.IOException
@@ -98,7 +92,7 @@ class ElectricIdentityRepositoryTest {
         val f = Fixture(CredentialStore.Credentials())
         val snapshot = f.repo.prepareBinding(zone, build, floor, room, "any-student")
         assertEquals("", f.credentials.value.electricAccount) // confirmation stays read-only
-        f.gateway.handler = { call -> if (call.write) jsonObjectOf("""{"result":"0","roomverify":"rv-any"}""") else defaultBody(call) }
+        f.gateway.handler = { call -> if (call.write) jsonObjectOf("""{"result":"0","roomverify":"rv-any"}""") else defaultElectricBody(call) }
         assertTrue(f.repo.submitBinding(snapshot) is ElectricBindResult.Complete)
         assertEquals("any-student", f.credentials.value.electricAccount)
         assertEquals("", f.credentials.value.jwStudentNo)
@@ -110,7 +104,7 @@ class ElectricIdentityRepositoryTest {
 
     @Test fun checkAccountAlwaysForcesReadThroughAndSeparatesIdentityReachabilityAndRooms() = runBlocking {
         val f = Fixture()
-        f.gateway.handler = { call -> if (call.cmd == "getbindroom") boundBody("rv-A") else defaultBody(call) }
+        f.gateway.handler = { call -> if (call.cmd == "getbindroom") electricBoundBody("rv-A") else defaultElectricBody(call) }
         f.repo.rooms()
         val reads = f.cache.reads
         assertEquals(1, f.gateway.count("getbindroom"))
@@ -122,7 +116,7 @@ class ElectricIdentityRepositoryTest {
         assertEquals("已有绑定房间", check.detail)
         assertEquals(2, f.gateway.count("getbindroom"))
         assertEquals(reads, f.cache.reads)
-        f.gateway.handler = ::defaultBody
+        f.gateway.handler = ::defaultElectricBody
         val empty = f.repo.checkAccount()
         assertEquals(AccountCheckState.UNBOUND, empty.state)
         assertEquals(false, empty.identityVerified)
@@ -146,7 +140,7 @@ class ElectricIdentityRepositoryTest {
 
     @Test fun invalidParentPathFailsBeforeConfirmationAndWrite() = runBlocking {
         val f = Fixture()
-        f.gateway.handler = { call -> if (call.cmd == "getfloorlist") jsonObjectOf("""{"list":[]}""") else defaultBody(call) }
+        f.gateway.handler = { call -> if (call.cmd == "getfloorlist") jsonObjectOf("""{"list":[]}""") else defaultElectricBody(call) }
         expectValidation { f.repo.prepareBinding(zone, build, floor, room) }
         assertEquals(0, f.gateway.writes)
         assertNull(f.repo.pendingBinding())
@@ -165,7 +159,7 @@ class ElectricIdentityRepositoryTest {
                 started.complete(Unit)
                 release.await()
                 jsonObjectOf("""{"result":"0","roomverify":"new-R"}""")
-            } else defaultBody(call)
+            } else defaultElectricBody(call)
         }
         val first = async { f.repo.submitBinding(firstSnapshot) }
         started.await()
@@ -185,16 +179,16 @@ class ElectricIdentityRepositoryTest {
     @Test fun missingRoomverifyIsPendingAndRecoveryNeverUsesNameOrSubstring() = runBlocking {
         val f = Fixture()
         val snapshot = f.repo.prepareBinding(zone, build, floor, room)
-        f.gateway.handler = { call -> if (call.write) jsonObjectOf("""{"result":"0"}""") else defaultBody(call) }
+        f.gateway.handler = { call -> if (call.write) jsonObjectOf("""{"result":"0"}""") else defaultElectricBody(call) }
         assertTrue(f.repo.submitBinding(snapshot) is ElectricBindResult.Pending)
         assertTrue(f.repo.submitBinding(snapshot) is ElectricBindResult.Pending)
         assertFalse(f.repo.isBound())
         assertEquals(ElectricRepository.SessionState.PENDING, f.repo.sessionState.value)
         expectValidation { f.repo.prepareBinding(zone, build, floor, room) }
         expectValidation { f.repo.unbindRooms(listOf("contains-R")) }
-        f.gateway.handler = { call -> if (call.cmd == "getbindroom") boundBody("contains-R", "R2", "房间") else defaultBody(call) }
+        f.gateway.handler = { call -> if (call.cmd == "getbindroom") electricBoundBody("contains-R", "R2", "房间") else defaultElectricBody(call) }
         assertTrue(f.repo.recoverPendingBinding() is ElectricBindResult.Pending)
-        f.gateway.handler = { call -> if (call.cmd == "getbindroom") boundBody("exact-R") else defaultBody(call) }
+        f.gateway.handler = { call -> if (call.cmd == "getbindroom") electricBoundBody("exact-R") else defaultElectricBody(call) }
         assertTrue(f.repo.recoverPendingBinding() is ElectricBindResult.Complete)
         assertEquals("exact-R", f.credentials.value.electricSelectedRoom)
         assertEquals(1, f.gateway.writes)
@@ -204,7 +198,7 @@ class ElectricIdentityRepositoryTest {
     @Test fun successfulUpstreamButDisconnectedResponseStaysPendingAcrossRepositoryRestart() = runBlocking {
         val f = Fixture(verified().copy(electricAccount = "fixture-A", electricSelectedRoom = "old-R"))
         val snapshot = f.repo.prepareBinding(zone, build, floor, room)
-        f.gateway.handler = { call -> if (call.write) throw IOException("response disconnected after upstream accepted") else defaultBody(call) }
+        f.gateway.handler = { call -> if (call.write) throw IOException("response disconnected after upstream accepted") else defaultElectricBody(call) }
         assertTrue(f.repo.submitBinding(snapshot) is ElectricBindResult.Pending)
         assertEquals("old-R", f.credentials.value.electricSelectedRoom)
         val restored = ElectricRepository(f.gateway, f.cache, f.credentials, f.settings)
@@ -212,7 +206,7 @@ class ElectricIdentityRepositoryTest {
         assertEquals(ElectricRepository.SessionState.PENDING, restored.sessionState.value)
         // Teaching login/logout is irrelevant to electric recovery and must not trigger replay.
         f.credentials.value = f.credentials.value.copy(jwStudentNo = "different-teaching-account")
-        f.gateway.handler = { call -> if (call.cmd == "getbindroom") boundBody("accepted-R") else defaultBody(call) }
+        f.gateway.handler = { call -> if (call.cmd == "getbindroom") electricBoundBody("accepted-R") else defaultElectricBody(call) }
         assertTrue(restored.recoverPendingBinding() is ElectricBindResult.Complete)
         assertEquals("accepted-R", f.credentials.value.electricSelectedRoom)
         assertEquals(1, f.gateway.writes)
@@ -222,13 +216,13 @@ class ElectricIdentityRepositoryTest {
         val f = Fixture(verified().copy(electricAccount = "fixture-A", electricSelectedRoom = "old-R"))
         val snapshot = f.repo.prepareBinding(zone, build, floor, room)
         f.credentials.reject = { it.electricSelectedRoom == "new-R" }
-        f.gateway.handler = { call -> if (call.write) jsonObjectOf("""{"result":"0","roomverify":"new-R"}""") else defaultBody(call) }
+        f.gateway.handler = { call -> if (call.write) jsonObjectOf("""{"result":"0","roomverify":"new-R"}""") else defaultElectricBody(call) }
         assertTrue(f.repo.submitBinding(snapshot) is ElectricBindResult.Pending)
         assertEquals("old-R", f.credentials.value.electricSelectedRoom)
         assertEquals("new-R", f.repo.pendingBinding()!!.confirmedRoom!!.roomVerify)
         f.credentials.reject = { false }
         // Upstream does not expose four-level IDs, so only exact previously-confirmed verify may match.
-        f.gateway.handler = { call -> if (call.cmd == "getbindroom") jsonObjectOf("""{"existflag":"1","roomverify":"new-R"}""") else defaultBody(call) }
+        f.gateway.handler = { call -> if (call.cmd == "getbindroom") jsonObjectOf("""{"existflag":"1","roomverify":"new-R"}""") else defaultElectricBody(call) }
         assertTrue(f.repo.recoverPendingBinding() is ElectricBindResult.Complete)
         assertEquals(1, f.gateway.writes)
         assertNull(f.repo.pendingBinding())
@@ -250,7 +244,7 @@ class ElectricIdentityRepositoryTest {
         val f = Fixture()
         val snapshot = f.repo.prepareBinding(zone, build, floor, room)
         f.settings.fail = true
-        f.gateway.handler = { call -> if (call.write) jsonObjectOf("""{"result":"0","roomverify":"new-R"}""") else defaultBody(call) }
+        f.gateway.handler = { call -> if (call.write) jsonObjectOf("""{"result":"0","roomverify":"new-R"}""") else defaultElectricBody(call) }
         assertTrue(f.repo.submitBinding(snapshot) is ElectricBindResult.Pending)
         assertFalse(f.repo.isBound())
         assertNotNull(f.repo.pendingBinding())
@@ -265,8 +259,8 @@ class ElectricIdentityRepositoryTest {
             if (call.context.account == "fixture-A") {
                 started.complete(Unit)
                 release.await()
-                boundBody("rv-A")
-            } else boundBody("rv-B")
+                electricBoundBody("rv-A")
+            } else electricBoundBody("rv-B")
         }
         val old = async { runCatching { f.repo.rooms(true) } }
         started.await()
@@ -293,7 +287,7 @@ class ElectricIdentityRepositoryTest {
         val f = Fixture()
         val snapshot = f.repo.prepareBinding(zone, build, floor, room)
         f.credentials.value = f.credentials.value.copy(jwStudentNo = "", jwCookie = "")
-        f.gateway.handler = { call -> if (call.write) jsonObjectOf("""{"result":"0","roomverify":"new-R"}""") else defaultBody(call) }
+        f.gateway.handler = { call -> if (call.write) jsonObjectOf("""{"result":"0","roomverify":"new-R"}""") else defaultElectricBody(call) }
         assertTrue(f.repo.submitBinding(snapshot) is ElectricBindResult.Complete)
         assertEquals(1, f.gateway.writes)
         assertTrue(f.repo.isBound())
@@ -324,9 +318,9 @@ class ElectricIdentityRepositoryTest {
         f.repo.rooms(true)
         assertEquals(ElectricRepository.SessionState.VERIFIED_NO_ROOMS, f.repo.sessionState.value)
         f.gateway.handler = { call -> when (call.cmd) {
-            "getbindroom" -> boundBody("rv-A")
+            "getbindroom" -> electricBoundBody("rv-A")
             "h5_getstuindexpage" -> jsonObjectOf("""{"modlist":[]}""")
-            else -> defaultBody(call)
+            else -> defaultElectricBody(call)
         } }
         f.repo.rooms(true)
         assertNull(f.repo.balance("rv-A", true))
@@ -345,7 +339,7 @@ class ElectricIdentityRepositoryTest {
 
     @Test fun existingRoomSelectionIsExactReadOnlyAndCannotBeForged() = runBlocking {
         val f = Fixture()
-        f.gateway.handler = { call -> if (call.cmd == "getbindroom") boundBody("rv-owned") else defaultBody(call) }
+        f.gateway.handler = { call -> if (call.cmd == "getbindroom") electricBoundBody("rv-owned") else defaultElectricBody(call) }
         expectValidation { f.repo.selectBoundRoom("owned") }
         assertFalse(f.repo.isBound())
         f.repo.selectBoundRoom("rv-owned")
@@ -356,7 +350,7 @@ class ElectricIdentityRepositoryTest {
 
     @Test fun explicitNoRoomsInvalidatesStaleLocalBindingButMalformedResponseRetainsIt() = runBlocking {
         val f = Fixture(verified().copy(electricAccount = "fixture-A", electricSelectedRoom = "old-R"))
-        f.gateway.handler = { boundBody("old-R") }
+        f.gateway.handler = { electricBoundBody("old-R") }
         f.repo.rooms(true)
         assertTrue(f.repo.isBound())
         val oldCache = f.cache.values.toMap()
@@ -365,7 +359,7 @@ class ElectricIdentityRepositoryTest {
         assertEquals(oldCache, f.cache.values)
         assertTrue(f.repo.isBound())
         assertEquals(ElectricRepository.SessionState.READ_FAILED_RETAINED, f.repo.sessionState.value)
-        f.gateway.handler = ::defaultBody
+        f.gateway.handler = ::defaultElectricBody
         f.repo.rooms(true)
         assertFalse(f.repo.isBound())
         assertEquals(ElectricRepository.SessionState.VERIFIED_NO_ROOMS, f.repo.sessionState.value)
@@ -373,7 +367,7 @@ class ElectricIdentityRepositoryTest {
 
     @Test fun cachedBalanceAlsoAdvancesStateToReady() = runBlocking {
         val f = Fixture()
-        f.gateway.handler = { call -> if (call.cmd == "getbindroom") boundBody("rv-A")
+        f.gateway.handler = { call -> if (call.cmd == "getbindroom") electricBoundBody("rv-A")
             else jsonObjectOf("""{"modlist":[{"odd":"12","todayuse":"1","price":"0.5"}]}""") }
         f.repo.balance("rv-A", true)
         f.repo.rooms(true)
@@ -392,7 +386,7 @@ class ElectricIdentityRepositoryTest {
             started.complete(Unit)
             release.await()
             jsonObjectOf("""{"result":"0","roomverify":"rv-old-A"}""")
-        } else defaultBody(call) }
+        } else defaultElectricBody(call) }
         val pendingWrite = async { f.repo.submitBinding(snapshot) }
         started.await()
         f.credentials.value = verified("fixture-B", "generation-B").copy(
@@ -412,13 +406,13 @@ class ElectricIdentityRepositoryTest {
         val f = Fixture()
         val snapshot = f.repo.prepareBinding(zone, build, floor, room)
         f.credentials.rejectAfterSave = { it.electricSelectedRoom == "new-R" && it.electricPendingBindings.isEmpty() }
-        f.gateway.handler = { call -> if (call.write) jsonObjectOf("""{"result":"0","roomverify":"new-R"}""") else defaultBody(call) }
+        f.gateway.handler = { call -> if (call.write) jsonObjectOf("""{"result":"0","roomverify":"new-R"}""") else defaultElectricBody(call) }
         assertTrue(f.repo.submitBinding(snapshot) is ElectricBindResult.Pending)
         assertNotNull(f.repo.pendingBinding())
         assertEquals(ElectricRepository.SessionState.PENDING, f.repo.sessionState.value)
         assertTrue(f.repo.submitBinding(snapshot) is ElectricBindResult.Pending)
         f.credentials.rejectAfterSave = { false }
-        f.gateway.handler = { call -> if (call.cmd == "getbindroom") boundBody("new-R") else defaultBody(call) }
+        f.gateway.handler = { call -> if (call.cmd == "getbindroom") electricBoundBody("new-R") else defaultElectricBody(call) }
         assertTrue(f.repo.recoverPendingBinding() is ElectricBindResult.Complete)
         assertNull(f.repo.pendingBinding())
         assertEquals(1, f.gateway.writes)
@@ -434,59 +428,10 @@ class ElectricIdentityRepositoryTest {
     )
 
     private inner class Fixture(initial: CredentialStore.Credentials = verified()) {
-        val credentials = FakeCredentials(initial)
+        val credentials = FakeElectricCredentials(initial)
         val cache = MemoryEntityCache(now = { System.currentTimeMillis() })
-        val settings = FakeSettings()
-        val gateway = FakeGateway()
+        val settings = FakeElectricSettings()
+        val gateway = FakeElectricGateway()
         val repo = ElectricRepository(gateway, cache, credentials, settings)
-    }
-
-    private class FakeCredentials(var value: CredentialStore.Credentials) : CredentialAccess {
-        var saves = 0
-        var reject: (CredentialStore.Credentials) -> Boolean = { false }
-        var rejectAfterSave: (CredentialStore.Credentials) -> Boolean = { false }
-        override fun load() = value
-        override fun save(credentials: CredentialStore.Credentials) {
-            if (reject(credentials)) throw IOException("simulated local save failure")
-            value = credentials
-            saves++
-            if (rejectAfterSave(credentials)) throw IOException("simulated write persisted but verification failed")
-        }
-    }
-
-    private class FakeSettings : ElectricRoomSettings {
-        override val lastElectricRoom = MutableStateFlow("")
-        var fail = false
-        override suspend fun setLastElectricRoom(value: String) {
-            if (fail) throw IOException("settings disk unavailable")
-            lastElectricRoom.value = value
-        }
-    }
-
-    private data class Call(val context: ElectricRequestContext, val cmd: String, val extra: Map<String, String>, val write: Boolean)
-    private class FakeGateway : ElectricGateway {
-        val calls = mutableListOf<Call>()
-        var handler: suspend (Call) -> JsonObject = ::defaultBody
-        val writes get() = calls.count { it.write }
-        fun count(cmd: String) = calls.count { it.cmd == cmd }
-        override suspend fun request(context: ElectricRequestContext, cmd: String, extra: Map<String, String>, write: Boolean): JsonObject {
-            val call = Call(context.copy(), cmd, extra.toMap(), write)
-            calls += call
-            return handler(call)
-        }
-    }
-
-    companion object {
-        private fun defaultBody(call: Call): JsonObject = when (call.cmd) {
-            "getzonelist" -> jsonObjectOf("""{"list":[{"id":"Z","name":"园区"}]}""")
-            "getbuildlist" -> jsonObjectOf("""{"list":[{"id":"B","name":"楼栋"}]}""")
-            "getfloorlist" -> jsonObjectOf("""{"list":[{"id":"F","name":"楼层"}]}""")
-            "getroomnumlist" -> jsonObjectOf("""{"list":[{"id":"R","name":"房间"}]}""")
-            "getbindroom" -> jsonObjectOf("""{"result":"0","existflag":"0"}""")
-            else -> jsonObjectOf("{}")
-        }
-        private fun boundBody(verify: String, room: String = "R", name: String = "宿舍") = jsonObjectOf(
-            """{"result":"0","existflag":"1","roomverify":"$verify","roomfullname":"$name","zoneid":"Z","buildid":"B","floorid":"F","roomnum":"$room"}""",
-        )
     }
 }

@@ -11,6 +11,7 @@ import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ExamsData
 import com.union.campus.domain.SemesterCalc
 import com.union.campus.domain.classifyExams
+import com.union.campus.navigation.Screen
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -32,7 +33,7 @@ class ExamReminderWorker(context: Context, params: WorkerParameters) : Coroutine
                 id = "exam:${reminder.key}".hashCode(),
                 title = "考试提醒",
                 text = reminder.body,
-                deepLink = "exams",
+                deepLink = Screen.Exams.route,
             )
         }
         return Result.success()

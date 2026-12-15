@@ -16,6 +16,30 @@ interface EntityCache {
     fun removeByPrefix(prefix: String)
 }
 
+// 二轮待办（暂不迁 cachedOrFetch）：semesterList 空响应回退、notices 双源吞错、无 TTL 组、Electric balance、Shower areas/devices 空门槛、Xxt snapshot payload 时间。
+/**
+ * 纯 TTL 缓存回源：非强制刷新且缓存条目未过期（now()-updatedAt < ttlMs，严格小于）时
+ * 直接返回缓存；否则执行 [fetch]、写入缓存再返回新值。[fetch] 抛出的异常原样上抛且不写缓存。
+ * 只适用于「命中即返回、未命中即回源」的纯 TTL 场景；空响应回退、双源吞错、空结果不落盘等
+ * 带额外门槛的路径不走这里（见 JwRepository 首轮迁移外的二轮待办注释）。
+ */
+suspend fun <T> EntityCache.cachedOrFetch(
+    key: String,
+    serializer: KSerializer<T>,
+    ttlMs: Long,
+    forceRefresh: Boolean = false,
+    now: () -> Long = { System.currentTimeMillis() },
+    fetch: suspend () -> T,
+): T {
+    if (!forceRefresh) {
+        val cached = read(key, serializer)
+        if (cached != null && now() - cached.updatedAt < ttlMs) return cached.data
+    }
+    val data = fetch()
+    write(key, serializer, data)
+    return data
+}
+
 class EntityStore(private val context: Context) : EntityCache {
 
     private val dir: File by lazy {

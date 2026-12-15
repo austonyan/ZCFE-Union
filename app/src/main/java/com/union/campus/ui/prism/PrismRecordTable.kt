@@ -17,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.Role
@@ -91,19 +90,8 @@ fun PrismRecordRow(
 ) {
     val first = index <= 0
     val last = index >= count - 1
-    val density = LocalDensity.current
-    val outer = PrismShapeRole.GroupOuter * density.density
-    val inner = PrismShapeRole.GroupInner * density.density
-    // 连接角走连续圆角（与整表 PrismGroupedList 同源）；radius=0 为占位，实际由 corners 决定。
-    val shape = PrismShape(
-        0f,
-        corners = floatArrayOf(
-            if (first) outer else inner,
-            if (first) outer else inner,
-            if (last) outer else inner,
-            if (last) outer else inner,
-        ),
-    )
+    // 连接角走连续圆角（与整表 PrismGroupedList 同源），拼角收口在 prismConnectedShape。
+    val shape = prismConnectedShape(first = first, last = last)
     PrismRecordRowContent(
         entry = entry,
         leading = leading,
@@ -224,8 +212,12 @@ private fun PrismRecordRowContent(
         .then(
             if (click != null) {
                 Modifier
-                    .prismPressScale(interaction, target = PrismPressScale.CardRow)
-                    .prismFocusRing(interaction, prismShape(PrismShapeRole.GroupInner))
+                    .prismPressChain(
+                        interaction,
+                        prismShape(PrismShapeRole.GroupInner),
+                        target = PrismPressScale.CardRow,
+                        clipShape = null,
+                    )
                     .selectable(
                         selected = entry.selected,
                         interactionSource = interaction,

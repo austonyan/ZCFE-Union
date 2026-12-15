@@ -6,9 +6,12 @@ import kotlinx.coroutines.withContext
 import okhttp3.CookieJar
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.Response
+import okio.BufferedSink
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 进程级共享的 OkHttp 基础客户端。
@@ -57,6 +60,35 @@ object HttpBase {
         cookieJar?.let { builder.cookieJar(it) }
         followRedirects?.let { builder.followRedirects(it) }
         return builder.build()
+    }
+}
+
+/**
+ * 从已建的读客户端派生「不重放连接失败」的客户端。
+ *
+ * 只改 `retryOnConnectionFailure(false)`；经 `newBuilder()` 派生，超时、CookieJar、
+ * 连接池 / Dispatcher 与源客户端完全一致。写路径若还需禁止跟随重定向，
+ * 调用方在派生结果上继续等价关两种 redirect。
+ */
+fun OkHttpClient.noReplayClient(): OkHttpClient = newBuilder().retryOnConnectionFailure(false).build()
+
+/**
+ * 把 [body] 包成一次性请求体：[isOneShot] 为真，[writeTo] 第二次写入抛 [IOException]，
+ * 阻止 OkHttp 对 408/503/认证等 follow-up 重发同一写请求。
+ * [contentType] / [contentLength] 直接委托、不守护。
+ */
+internal fun oneShotBody(body: RequestBody): RequestBody {
+    val written = AtomicBoolean(false)
+    return object : RequestBody() {
+        override fun contentType() = body.contentType()
+        override fun contentLength() = body.contentLength()
+        override fun isOneShot() = true
+        override fun writeTo(sink: BufferedSink) {
+            if (!written.compareAndSet(false, true)) {
+                throw IOException("one-shot body already written")
+            }
+            body.writeTo(sink)
+        }
     }
 }
 

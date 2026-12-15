@@ -1,11 +1,11 @@
 package com.union.campus.data.remote.update
 
+import com.union.campus.core.textOrNull
 import com.union.campus.data.remote.HttpBase
 import com.union.campus.data.remote.executeText
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -49,17 +49,17 @@ object UpdateChecker {
             if (!response.isSuccessful) error("HTTP ${response.code}")
             val body = response.body.string()
             val root = json.parseToJsonElement(body).jsonObject
-            val tag = root["tag_name"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+            val tag = root.textOrNull("tag_name")?.takeIf { it.isNotBlank() }
                 ?: error("missing tag_name")
             val release = AppRelease(
                 version = normalizeVersion(tag),
-                notes = stripHtmlComments(root["body"]?.jsonPrimitive?.content.orEmpty()),
-                publishedAt = root["published_at"]?.jsonPrimitive?.content.orEmpty(),
+                notes = stripHtmlComments(root.textOrNull("body").orEmpty()),
+                publishedAt = root.textOrNull("published_at").orEmpty(),
                 apkUrl = root["assets"]?.jsonArray
                     ?.mapNotNull { asset ->
                         val objectValue = asset.jsonObject
-                        val name = objectValue["name"]?.jsonPrimitive?.content.orEmpty()
-                        val url = objectValue["browser_download_url"]?.jsonPrimitive?.content
+                        val name = objectValue.textOrNull("name").orEmpty()
+                        val url = objectValue.textOrNull("browser_download_url")
                             ?.takeIf { it.isNotBlank() }
                         (name to url?.takeIf { name.endsWith(".apk", ignoreCase = true) })
                     }
@@ -68,8 +68,8 @@ object UpdateChecker {
                     ?: root["assets"]?.jsonArray
                         ?.firstNotNullOfOrNull { asset ->
                             val objectValue = asset.jsonObject
-                            val name = objectValue["name"]?.jsonPrimitive?.content.orEmpty()
-                            objectValue["browser_download_url"]?.jsonPrimitive?.content
+                            val name = objectValue.textOrNull("name").orEmpty()
+                            objectValue.textOrNull("browser_download_url")
                                 ?.takeIf { name.endsWith(".apk", ignoreCase = true) && it.isNotBlank() }
                         },
             )

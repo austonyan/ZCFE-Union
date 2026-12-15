@@ -11,6 +11,7 @@ import com.union.campus.domain.NowTomorrowResolver
 import com.union.campus.domain.TimedCourse
 import com.union.campus.domain.TodoItem
 import com.union.campus.domain.TimetableScheduleConfig
+import com.union.campus.navigation.Screen
 import com.union.campus.ui.screens.study.displayLocation
 import java.time.Instant
 import java.time.ZoneId
@@ -113,8 +114,8 @@ data class WidgetTodo(
     val title: String,
     val subtitle: String = "",
     val dueText: String = "",
-    /** 点击落点（与今天页待办深链同表）；仓库未给时在构建期回落「today」。 */
-    val deepLink: String = "today",
+    /** 点击落点（与今天页待办深链同表）；仓库未给时在构建期回落今天页路由。 */
+    val deepLink: String = Screen.Today.route,
 )
 
 /** 电费区块。 */
@@ -262,7 +263,7 @@ object WidgetSnapshotBuilder {
             title = title,
             subtitle = item.subtitle.trim(),
             dueText = item.dueText.trim(),
-            deepLink = item.deepLink.trim().ifBlank { DEEP_LINK_TODAY },
+            deepLink = item.deepLink.trim().ifBlank { Screen.Today.route },
         )
     }
 

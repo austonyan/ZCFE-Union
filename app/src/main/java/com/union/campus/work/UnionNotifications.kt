@@ -247,12 +247,7 @@ object UnionNotifications {
         // 三道关卡任一不放行都直接跳过：投递到 IMPORTANCE_NONE 渠道也会被系统丢弃。
         if (!canPost(context)) return false
         ensureChannel(context)
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP
-            if (deepLink != null) putExtra(EXTRA_DEEP_LINK, deepLink)
-        }
+        val intent = DeepLinkIntents.notificationIntent(context, deepLink)
         val pending = PendingIntent.getActivity(
             context,
             id,
@@ -284,4 +279,39 @@ object UnionNotifications {
             true
         }.getOrDefault(false)
     }
+}
+
+/**
+ * 深链 Intent 工厂：系统通知与小组件点击共用 MainActivity 组件与三项 flags，
+ * 但其余差异有意保留、不合并为一个可空参数工厂：
+ * - [notificationIntent] 不设 data——通知 PendingIntent 由 requestCode 区分；
+ *   link != null 时才写 EXTRA_DEEP_LINK（空串也原样写入，与此前 notify 行为一致）。
+ * - [widgetIntent] 必设 union://widget/<link> data——组件侧多个点击动作的
+ *   PendingIntent 靠 data 经 filterEquals 区分，避免互相覆盖；且必写 extra。
+ * 两入口仅共同部分收敛到 [baseIntent]。
+ */
+internal object DeepLinkIntents {
+
+    fun notificationIntent(context: Context, link: String?): Intent =
+        baseIntent(context).apply {
+            if (link != null) putExtra(UnionNotifications.EXTRA_DEEP_LINK, link)
+        }
+
+    fun widgetIntent(context: Context, link: String): Intent =
+        baseIntent(context).apply {
+            putExtra(UnionNotifications.EXTRA_DEEP_LINK, link)
+            // data URI 按 link 区分，避免多个 PendingIntent 因 filterEquals 相同被互相覆盖
+            data = Uri.Builder()
+                .scheme("union")
+                .authority("widget")
+                .appendPath(link)
+                .build()
+        }
+
+    private fun baseIntent(context: Context): Intent =
+        Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
 }

@@ -3,16 +3,19 @@ package com.union.campus.data.remote.shower
 import com.union.campus.core.AppError
 import com.union.campus.core.AppJson
 import com.union.campus.core.crypto.ShowerCrypto
+import com.union.campus.core.intOrNull
+import com.union.campus.core.text
 import com.union.campus.data.remote.HttpBase
 import com.union.campus.data.remote.executeTextString
+import com.union.campus.data.remote.formBody
+import com.union.campus.data.remote.noReplayClient
+import com.union.campus.data.remote.oneShotBody
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
-import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -30,6 +33,12 @@ class ShowerClient {
 
     /** 与其它客户端共用连接池 / 线程池，只保留本模块超时。 */
     private val client: OkHttpClient = HttpBase.derivedClient(connectSec = 15, readSec = 20)
+
+    /** 写客户端：不重放连接失败且不跟随重定向，信封一次不重发。 */
+    internal val writeClient: OkHttpClient = client.noReplayClient().newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
 
     fun updateToken(token: String, serviceHost: String? = null) {
         this.token = token
@@ -62,19 +71,21 @@ class ShowerClient {
 
     /**
      * 统一调用：构建信封 → POST ztechMsg → 解密 → 错误映射。
+     * 写操作（登录 / 发码 / 开关 / 预约 / 排队等）必须传 [write] = true：
+     * 走 [writeClient] 且信封包一次性体，禁止重发；查询类不传。
      * @return `data.data`（列表接口是数组，详情接口是对象；可能为空）
      */
-    suspend fun call(path: String, data: JsonObject? = null, act: String? = null): JsonElement? =
+    suspend fun call(path: String, data: JsonObject? = null, act: String? = null, write: Boolean = false): JsonElement? =
         withContext(Dispatchers.IO) {
             val action = act ?: path.substringAfterLast("/")
             val envelope = ShowerCrypto.buildEnvelope(action, data, token)
-            val form = FormBody.Builder().add("ztechMsg", envelope).build()
+            val form = formBody("ztechMsg" to envelope)
             val req = Request.Builder()
                 .url(baseUrl + path)
                 .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
-                .post(form)
+                .post(if (write) oneShotBody(form) else form)
                 .build()
-            val respBody = client.executeTextString(req)
+            val respBody = (if (write) writeClient else client).executeTextString(req)
             if (respBody.isBlank()) throw AppError.Upstream("$path 空响应（HTTP 层异常）")
             val envelopeJson = try {
                 json.parseToJsonElement(respBody).jsonObject
@@ -93,9 +104,10 @@ class ShowerClient {
     private fun mapShowerError(path: String, inner: JsonObject): JsonElement? {
         val header = inner["header"]?.jsonObject
         val dataObj = inner["data"]?.jsonObject
-        val auth = (header?.get("auth") as? JsonPrimitive)?.content ?: ""
-        val code = (dataObj?.get("code") as? JsonPrimitive)?.content?.toIntOrNull() ?: 0
-        val msg = (dataObj?.get("msg") as? JsonPrimitive)?.content ?: ""
+        // JsonText 对 JsonNull 返 null→空串/0（原 JsonPrimitive.content 为 "null" 字面）属有意修正。
+        val auth = header?.text("auth") ?: ""
+        val code = dataObj?.intOrNull("code") ?: 0
+        val msg = dataObj?.text("msg") ?: ""
 
         if (auth == "00001" || code == 90) throw AppError.AuthExpired(AppError.Module.SHOWER, msg)
         if (code == 102) throw AppError.BadCredentials(AppError.Module.SHOWER, msg)
@@ -123,16 +135,19 @@ class ShowerClient {
             put("mobile", mobile)
             put("pwd", pwd)
         },
+        write = true,
     ) as? JsonObject ?: throw AppError.BadCredentials(AppError.Module.SHOWER, "登录未返回数据")
 
     suspend fun fastLogin(mobile: String, verifyCode: String): JsonObject = call(
         "UserApi/fastLogin",
         data = buildJsonObjectCompat { put("mobile", mobile); put("verifyCode", verifyCode) },
+        write = true,
     ) as? JsonObject ?: throw AppError.BadCredentials(AppError.Module.SHOWER, "验证码登录未返回数据")
 
     suspend fun sendSmsCode(mobile: String, codeType: String = "login") = call(
         "UserApi/sendSMSCode",
         data = buildJsonObjectCompat { put("code_type", codeType); put("mobile", mobile) },
+        write = true,
     )
 
     suspend fun getOrgs(): JsonElement? = call(
@@ -183,11 +198,13 @@ class ShowerClient {
     suspend fun turnOn(uuid: String, deviceType: String = "faucet"): JsonObject? = call(
         "DeviceApi/turnOn",
         data = buildJsonObjectCompat { put("uuid", uuid); put("deviceType", deviceType) },
+        write = true,
     ) as? JsonObject
 
     suspend fun turnOff(uuid: String, deviceType: String = "faucet"): JsonObject? = call(
         "DeviceApi/turnOff",
         data = buildJsonObjectCompat { put("uuid", uuid); put("deviceType", deviceType) },
+        write = true,
     ) as? JsonObject
 
     suspend fun outstandingOrder(): JsonElement? = call(
@@ -258,21 +275,25 @@ class ShowerClient {
     suspend fun reserve(uuid: String): JsonObject? = call(
         "DeviceApi/reserve",
         data = buildJsonObjectCompat { put("uuid", uuid); put("version", "55") },
+        write = true,
     ) as? JsonObject
 
     suspend fun cancelReserve(uuid: String, deviceType: String = "faucet"): JsonObject? = call(
         "DeviceApi/cancelReserve",
         data = buildJsonObjectCompat { put("uuid", uuid); put("deviceType", deviceType) },
+        write = true,
     ) as? JsonObject
 
     suspend fun queueUp(deviceAreaId: String, deviceTypeKey: String = "faucet"): JsonObject? = call(
         "DeviceAreaApi/queueUp",
         data = buildJsonObjectCompat { put("deviceAreaId", deviceAreaId); put("deviceTypeKey", deviceTypeKey) },
+        write = true,
     ) as? JsonObject
 
     suspend fun cancelQueue(deviceAreaId: String, deviceTypeKey: String = "faucet"): JsonObject? = call(
         "DeviceAreaApi/cancelQueue",
         data = buildJsonObjectCompat { put("deviceAreaId", deviceAreaId); put("deviceTypeKey", deviceTypeKey) },
+        write = true,
     ) as? JsonObject
 
     /** 写一个小助手避免每处 import buildJsonObject。 */

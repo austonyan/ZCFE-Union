@@ -2,9 +2,15 @@ package com.union.campus.data.remote.xxt
 
 import com.union.campus.core.AppError
 import com.union.campus.core.AppJson
+import com.union.campus.core.boolOrNull
 import com.union.campus.core.crypto.XxtCrypto
+import com.union.campus.core.text
+import com.union.campus.core.textOrNull
 import com.union.campus.data.remote.HttpBase
 import com.union.campus.data.remote.executeText
+import com.union.campus.data.remote.formBody
+import com.union.campus.data.remote.noReplayClient
+import com.union.campus.data.remote.oneShotBody
 import com.union.campus.data.repo.XxtParse
 import com.union.campus.domain.XxtCourse
 import com.union.campus.domain.XxtNotice
@@ -12,14 +18,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Cookie
 import okhttp3.CookieJar
-import okhttp3.FormBody
 import okhttp3.HttpUrl
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
@@ -111,6 +114,9 @@ class XxtClient(
         followRedirects = true,
     )
 
+    /** 登录写客户端：只关连接失败重试，followRedirects 保持读客户端的 true。 */
+    internal val writeHttp: OkHttpClient = http.noReplayClient()
+
     companion object {
         private const val UA =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) " +
@@ -162,18 +168,19 @@ class XxtClient(
         url: String,
         form: Map<String, String>,
         referer: String,
+        write: Boolean = false,
         block: (Response) -> T,
     ): T {
         throttle()
-        val body = FormBody.Builder().apply { form.forEach { (k, v) -> add(k, v) } }.build()
+        val body = formBody(form)
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", UA)
             .header("Accept-Language", "zh-CN,zh;q=0.9")
             .header("Referer", referer)
-            .post(body)
+            .post(if (write) oneShotBody(body) else body)
             .build()
-        return http.executeText(request, networkError = xxtNetworkError, block)
+        return (if (write) writeHttp else http).executeText(request, networkError = xxtNetworkError, block)
     }
 
     private suspend fun bodyText(url: String, referer: String = "https://i.chaoxing.com/"): String =
@@ -210,14 +217,14 @@ class XxtClient(
                 "doubleFactorLogin" to "0",
                 "independentId" to "0",
             )
-            val text = postForm(endpoints.login, form, "https://passport2.chaoxing.com/login") { resp ->
+            val text = postForm(endpoints.login, form, "https://passport2.chaoxing.com/login", write = true) { resp ->
                 resp.body.string().orEmpty()
             }
             val obj = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
                 ?: throw AppError.Upstream("登录响应不是 JSON：" + XxtParse.stripTags(text).take(80))
-            val status = obj["status"]?.jsonPrimitive?.booleanOrNull
-                ?: obj["status"]?.jsonPrimitive?.content?.equals("true", ignoreCase = true)
-                ?: false
+            // 登录站口径：boolOrNull 优先，字符串保留外层 ignoreCase 的 "true" 回退（与通知站分开）。
+            val status = obj.boolOrNull("status")
+                ?: obj.text("status").equals("true", ignoreCase = true)
             if (!status) {
                 val msg = obj["msg2"]?.jsonPrimitive?.content
                     ?: obj["msg"]?.jsonPrimitive?.content
@@ -350,8 +357,9 @@ class XxtClient(
             ) { it.body.string().orEmpty() }
             val payload = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
                 ?: throw AppError.Upstream("通知接口返回的不是 JSON")
-            val status = (payload["status"] as? JsonPrimitive)?.booleanOrNull
-                ?: ((payload["status"] as? JsonPrimitive)?.contentOrNull == "true")
+            // 通知站口径：精确比较小写 "true"，不做 ignoreCase（与登录站分开保留）。
+            val status = payload.boolOrNull("status")
+                ?: (payload.textOrNull("status") == "true")
             if (status == false) throw AppError.Upstream("通知接口返回失败")
             val page = XxtParse.parseNotices(payload)
             items += page.items

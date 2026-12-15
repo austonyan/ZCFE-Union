@@ -91,8 +91,7 @@ import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.metricSmallStyle
-import com.union.campus.ui.prism.prismFocusRing
-import com.union.campus.ui.prism.prismPressScale
+import com.union.campus.ui.prism.prismPressChain
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
@@ -557,8 +556,11 @@ private fun GradesContent(
                     }
                 },
                 modifier = Modifier
-                    .prismPressScale(interaction)
-                    .prismFocusRing(interaction, prismShape(PrismShapeRole.GroupInner))
+                    .prismPressChain(
+                        interaction,
+                        prismShape(PrismShapeRole.GroupInner),
+                        clipShape = null,
+                    )
                     .clickable(
                         interactionSource = interaction,
                         indication = LocalIndication.current,
@@ -637,8 +639,11 @@ private fun GradeRow(grade: Grade, makeup: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .prismPressScale(interaction)
-            .prismFocusRing(interaction, prismShape(PrismShapeRole.GroupInner))
+            .prismPressChain(
+                interaction,
+                prismShape(PrismShapeRole.GroupInner),
+                clipShape = null,
+            )
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,

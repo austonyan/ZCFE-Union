@@ -39,7 +39,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import java.security.MessageDigest
 import java.time.ZoneId
 import java.util.Locale
@@ -636,9 +635,13 @@ data class ShowerRecordsPage<T>(
 
 typealias ShowerOrdersPage = ShowerRecordsPage<ShowerOrder>
 
-/** 只读标量，防止字段结构变化时把嵌套对象、数组或 null 渲染成账单文字。 */
+/**
+ * 只读标量，防止字段结构变化时把嵌套对象、数组或 null 渲染成账单文字。
+ * 标量取值委托 [Parse.strTrimmed]，但账单口径额外保留大小写不敏感的 "null" 复核：
+ * 逐键复核（而非取首个候选后整体复核），"NULL" 等写法同样跳到下一候选键。
+ */
 private fun JsonObject.billValue(vararg keys: String): String = keys.firstNotNullOfOrNull { key ->
-    (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && !it.equals("null", true) }
+    Parse.strTrimmed(this, key).takeIf { it.isNotEmpty() && !it.equals("null", true) }
 }.orEmpty()
 
 /** 原生总表只列请求参数。按钱包和消费样例兼容具名列表或直接数组，不递归拾取无关数组。 */

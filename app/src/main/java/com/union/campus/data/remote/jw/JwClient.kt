@@ -2,10 +2,14 @@ package com.union.campus.data.remote.jw
 
 import com.union.campus.core.AppError
 import com.union.campus.core.AppJson
+import com.union.campus.core.boolOrNull
 import com.union.campus.core.crypto.JwCrypto
 import com.union.campus.data.remote.HttpBase
 import com.union.campus.data.remote.executeText
 import com.union.campus.data.remote.executeTextString
+import com.union.campus.data.remote.formBody
+import com.union.campus.data.remote.noReplayClient
+import com.union.campus.data.remote.oneShotBody
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
@@ -14,7 +18,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import okhttp3.Cookie
 import okhttp3.CookieJar
-import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -49,6 +52,9 @@ class JwClient(
         cookieJar = cookieJar,
         followRedirects = true,
     )
+
+    /** CAS 登录写客户端：只关连接失败重试，followRedirects 保持读客户端的 true。 */
+    internal val casWriteClient: OkHttpClient = client.noReplayClient()
 
     var studentNo: String = ""
 
@@ -164,27 +170,27 @@ class JwClient(
             throw AppError.Validation("请输入图形验证码后重试")
         }
 
-        val form = FormBody.Builder()
-            .add("username", username)
-            .add("password", JwCrypto.encryptCasPassword(password, salt))
-            .add("captcha", captcha)
-            .add("_eventId", "submit")
-            .add("cllt", "userNameLogin")
-            .add("dllt", "generalLogin")
-            .add("lt", "")
-            .add("execution", execution)
-            .add("rememberMe", "true")
-            .add("rmShown", "1")
-            .build()
+        val form = formBody(
+            "username" to username,
+            "password" to JwCrypto.encryptCasPassword(password, salt),
+            "captcha" to captcha,
+            "_eventId" to "submit",
+            "cllt" to "userNameLogin",
+            "dllt" to "generalLogin",
+            "lt" to "",
+            "execution" to execution,
+            "rememberMe" to "true",
+            "rmShown" to "1",
+        )
         // 必须带 service 参数：CAS 对不带 service 的 POST 直接返回 500
         val postUrl = "$authUrl/login?service=${urlEncode(CAS_SERVICE)}"
         val req = Request.Builder()
             .url(postUrl)
             .header("User-Agent", UA)
             .header("Referer", postUrl)
-            .post(form)
+            .post(oneShotBody(form))
             .build()
-        client.executeText(req, networkError = { it }) { resp ->
+        casWriteClient.executeText(req, networkError = { it }) { resp ->
             if (!resp.isSuccessful) {
                 val snippet = runCatching { resp.body.string().take(120) }.getOrNull().orEmpty()
                 throw AppError.Upstream("登录请求失败 HTTP ${resp.code}${if (snippet.isBlank()) "" else "：$snippet"}")
@@ -242,7 +248,7 @@ class JwClient(
      * 统一 H5 调用：注入通用参数 → 拼接 qs → of_encrypt/getMd5_2 → POST /wap/{name}.action。
      * 已有键不覆盖；响应做会话失效检测。
      */
-    private val singleAttemptClient by lazy {
+    internal val singleAttemptClient by lazy {
         client.newBuilder().retryOnConnectionFailure(false).followRedirects(false).build()
     }
 
@@ -266,17 +272,17 @@ class JwClient(
             }
             val param = JwCrypto.ofEncrypt(qs)
             val param2 = JwCrypto.getMd5_2(qs)
-            val form = FormBody.Builder()
-                .add("action", "jw_apply")
-                .add("param", param)
-                .add("param2", param2)
-                .add("timestamp", System.currentTimeMillis().toString())
-                .build()
+            val form = formBody(
+                "action" to "jw_apply",
+                "param" to param,
+                "param2" to param2,
+                "timestamp" to System.currentTimeMillis().toString(),
+            )
             val req = Request.Builder()
                 .url("$jwUrl/wap/$action.action")
                 .header("User-Agent", UA)
                 .header("Referer", "$jwUrl/h5/index.html")
-                .post(form)
+                .post(if (!allowRetry) oneShotBody(form) else form)
                 .build()
             val body = (if (allowRetry) client else singleAttemptClient).executeText(req) { resp ->
                 if (!allowRetry && !resp.isSuccessful) throw java.io.IOException("HTTP ${resp.code}")
@@ -331,7 +337,7 @@ class JwClient(
 /** 解析 `checkNeedCaptcha.htl` 的 JSON；不是 JSON 时返回 null（交给旧版文本判断）。 */
 internal fun parseCheckNeedCaptcha(body: String): Boolean? = runCatching {
     val obj = kotlinx.serialization.json.Json.parseToJsonElement(body).jsonObject
-    obj["isNeed"]?.toString()?.removeSurrounding("\"")?.toBooleanStrictOrNull()
+    obj.boolOrNull("isNeed")
 }.getOrNull()
 
 /**

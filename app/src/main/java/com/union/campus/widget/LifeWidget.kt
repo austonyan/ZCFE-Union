@@ -6,17 +6,12 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceComposable
-import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
-import androidx.glance.LocalContext
-import androidx.glance.LocalSize
 import androidx.glance.action.clickable
-import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -32,6 +27,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.union.campus.R
+import com.union.campus.navigation.Screen
 
 /**
  * 电费 + 洗浴生活速览小组件（Glance，target 3x2）。
@@ -42,7 +38,7 @@ import com.union.campus.R
  *
  * 数据全部来自只读缓存与洗浴仓库内存态；钱包余额是网络接口，这里刻意不显示、不请求。
  */
-class LifeWidget : GlanceAppWidget() {
+class LifeWidget : UnionGlanceWidget() {
 
     /** 3x2 标准宽卡与收窄尺寸两档；两栏按 weight 均分，窄屏也不破版。 */
     override val sizeMode: SizeMode = SizeMode.Responsive(
@@ -52,44 +48,35 @@ class LifeWidget : GlanceAppWidget() {
         ),
     )
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = WidgetDataLoader.load()
-        provideContent {
-            GlanceTheme(colors = UnionWidgetColors) {
-                LifeRoot(snapshot, LocalSize.current, LocalContext.current)
-            }
+    @GlanceComposable
+    @Composable
+    override fun WidgetContent(snapshot: WidgetSnapshot, size: DpSize, context: Context) {
+        // 窄宽（<170dp）时省掉 9sp 副行文字，保证关键读数不换行、不溢出；常规尺寸显示不变。
+        val compact = size.width < CompactWidth
+        Row(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .background(ImageProvider(R.drawable.widget_root_bg))
+                .padding(8.dp),
+        ) {
+            ElectricCard(
+                electric = snapshot.electric,
+                compact = compact,
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .defaultWeight()
+                    .clickable(deepLinkAction(context, Screen.Electric.route)),
+            )
+            Spacer(modifier = GlanceModifier.width(8.dp))
+            ShowerCard(
+                shower = snapshot.shower,
+                compact = compact,
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .defaultWeight()
+                    .clickable(deepLinkAction(context, Screen.Today.route)),
+            )
         }
-    }
-}
-
-@GlanceComposable
-@Composable
-private fun LifeRoot(snapshot: WidgetSnapshot, size: DpSize, context: Context) {
-    // 窄宽（<170dp）时省掉 9sp 副行文字，保证关键读数不换行、不溢出；常规尺寸显示不变。
-    val compact = size.width < CompactWidth
-    Row(
-        modifier = GlanceModifier
-            .fillMaxSize()
-            .background(ImageProvider(R.drawable.widget_root_bg))
-            .padding(8.dp),
-    ) {
-        ElectricCard(
-            electric = snapshot.electric,
-            compact = compact,
-            modifier = GlanceModifier
-                .fillMaxSize()
-                .defaultWeight()
-                .clickable(deepLinkAction(context, DEEP_LINK_ELECTRIC)),
-        )
-        Spacer(modifier = GlanceModifier.width(8.dp))
-        ShowerCard(
-            shower = snapshot.shower,
-            compact = compact,
-            modifier = GlanceModifier
-                .fillMaxSize()
-                .defaultWeight()
-                .clickable(deepLinkAction(context, DEEP_LINK_TODAY)),
-        )
     }
 }
 

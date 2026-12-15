@@ -1,5 +1,6 @@
 package com.union.campus.domain
 
+import com.union.campus.navigation.Screen
 import kotlinx.serialization.Serializable
 import java.util.Locale
 
@@ -270,7 +271,7 @@ object AcademicProgressCalc {
             type = "progress",
             title = title,
             subtitle = subtitle,
-            deepLink = "academic-progress",
+            deepLink = Screen.Progress.route,
         )
     }
 

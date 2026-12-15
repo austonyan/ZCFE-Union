@@ -10,6 +10,7 @@ import com.union.campus.data.store.CredentialStore
 import com.union.campus.data.store.EntityCache
 import com.union.campus.data.store.EntityStore
 import com.union.campus.data.store.SettingsStore
+import com.union.campus.data.store.cachedOrFetch
 import com.union.campus.domain.AcademicProgressCategory
 import com.union.campus.domain.AcademicProgressData
 import com.union.campus.domain.AdministrativeClassEntry
@@ -415,14 +416,12 @@ class JwRepository constructor(
     suspend fun academicProgress(forceRefresh: Boolean = false): AcademicProgressData {
         // v2 使旧 takenCredits 字段缓存失效，避免把当前应修静默解码成默认 0。
         val cacheKey = "jw.progress.v2"
-        if (!forceRefresh) {
-            val cached = store.read(cacheKey, AcademicProgressData.serializer())
-            if (cached != null && fresh(cached.updatedAt, CacheTtl.STUDENT_RECORD)) return cached.data
-        }
         // 官方「入学以来修读情况」：当前应修/已获/未获，不计算毕业要求。鉴权错误原样上抛。
-        val data = parseAcademicProgressData(client.h5Call("getXqjs"), now())
-        store.write(cacheKey, AcademicProgressData.serializer(), data)
-        return data
+        return store.cachedOrFetch(
+            cacheKey, AcademicProgressData.serializer(), CacheTtl.STUDENT_RECORD, forceRefresh,
+        ) {
+            parseAcademicProgressData(client.h5Call("getXqjs"), now())
+        }
     }
 
     /** 严格只读缓存：即使过期也返回快照，今日待办/小组件不能从这里触发网络。 */
@@ -432,15 +431,12 @@ class JwRepository constructor(
     suspend fun trainingPlan(forceRefresh: Boolean = false): List<TrainingCourse> {
         val cacheKey = "jw.trainingPlan.v2"
         val serializer = ListSerializer(TrainingCourse.serializer())
-        if (!forceRefresh) {
-            val cached = store.read(cacheKey, serializer)
-            if (cached != null && fresh(cached.updatedAt, CacheTtl.STUDENT_RECORD)) return cached.data
+        return store.cachedOrFetch(cacheKey, serializer, CacheTtl.STUDENT_RECORD, forceRefresh) {
+            // 仅 getPyfa 需要 yhzh -> 大小写敏感 userID 映射，仍与通用 userid/userId/yhzh 并存。
+            // loginId 在 fetch 内求值，保持与原实现相同的求值时机（仅回源时读取）。
+            val loginId = credentials.load().jwStudentNo.ifBlank { client.studentNo }
+            parseTrainingPlanCourses(client.h5Call("getPyfa", mapOf("userID" to loginId)))
         }
-        // 仅 getPyfa 需要 yhzh -> 大小写敏感 userID 映射，仍与通用 userid/userId/yhzh 并存。
-        val loginId = credentials.load().jwStudentNo.ifBlank { client.studentNo }
-        val courses = parseTrainingPlanCourses(client.h5Call("getPyfa", mapOf("userID" to loginId)))
-        store.write(cacheKey, serializer, courses)
-        return courses
     }
 
     /** 严格只读 v2 分组方案缓存，不读旧漏参造成的空方案。 */
@@ -571,16 +567,15 @@ class JwRepository constructor(
 
     suspend fun studentRecord(forceRefresh: Boolean = false): StudentRecord {
         val cacheKey = "jw.record"
-        if (!forceRefresh) {
-            val cached = store.read(cacheKey, StudentRecord.serializer())
-            if (cached != null && fresh(cached.updatedAt, CacheTtl.STUDENT_RECORD)) return cached.data
+        return store.cachedOrFetch(
+            cacheKey, StudentRecord.serializer(), CacheTtl.STUDENT_RECORD, forceRefresh,
+        ) {
+            // loginId 在 fetch 内求值，保持与原实现相同的求值时机（仅回源时读取）。
+            val loginId = credentials.load().jwStudentNo.ifBlank { client.studentNo }
+            // 教务要求 loginId；只传 other=1 会返回空 resultSet
+            val element = client.h5Call("MyXjda", mapOf("loginId" to loginId))
+            parseStudentRecordData(element, loginId)
         }
-        val loginId = credentials.load().jwStudentNo.ifBlank { client.studentNo }
-        // 教务要求 loginId；只传 other=1 会返回空 resultSet
-        val element = client.h5Call("MyXjda", mapOf("loginId" to loginId))
-        val record = parseStudentRecordData(element, loginId)
-        store.write(cacheKey, StudentRecord.serializer(), record)
-        return record
     }
 
     // ---------------- 通知 ----------------
@@ -879,9 +874,8 @@ private fun parseAcademicCourse(course: JsonObject): TrainingCourse? {
 }
 
 /** 字段别名只取标量；对象/数组不能经 toString 冒充课名或学期。 */
-private fun academicProgressField(obj: JsonObject, vararg keys: String): String = keys.firstNotNullOfOrNull { key ->
-    (obj[key] as? JsonPrimitive)?.content?.trim()?.takeUnless { it.isBlank() || it == "null" }
-}.orEmpty()
+private fun academicProgressField(obj: JsonObject, vararg keys: String): String =
+    Parse.strTrimmed(obj, *keys)
 
 /** 脏数据统一为 0，不接受千分位、单位后缀、负数、NaN 或 Infinity。 */
 private fun academicProgressCredits(raw: String): Double {
@@ -1010,7 +1004,7 @@ internal fun parseAdministrativeClassEntries(element: JsonElement): List<Adminis
 
 /** 只接收标量；不能把包含个人或无关字段的对象/数组转成展示字符串。 */
 private fun courseSearchField(entry: JsonObject, key: String): String =
-    (entry[key] as? JsonPrimitive)?.content?.trim()?.takeUnless { it == "null" }.orEmpty()
+    Parse.strTrimmed(entry, key)
 
 /**
  * 班级课表只读路径。单独注入查询与 EntityCache 便于纯 JVM 回归，刻意不接收锚点写入能力。

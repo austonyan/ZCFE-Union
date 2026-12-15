@@ -1,5 +1,6 @@
 package com.union.campus.data.repo
 
+import com.union.campus.core.decodeHtmlEntities
 import com.union.campus.domain.XxtCourse
 import com.union.campus.domain.XxtNotice
 import kotlinx.serialization.json.JsonArray
@@ -30,19 +31,9 @@ object XxtParse {
         val score: String = "",
     )
 
-    private val ENTITIES = mapOf(
-        "&nbsp;" to " ", "&amp;" to "&", "&lt;" to "<", "&gt;" to ">",
-        "&quot;" to "\"", "&#39;" to "'", "&apos;" to "'",
-    )
-
-    fun unescapeHtml(text: String): String {
-        var out = text
-        ENTITIES.forEach { (k, v) -> out = out.replace(k, v) }
-        out = Regex("&#(\\d+);").replace(out) { m ->
-            m.groupValues[1].toIntOrNull()?.let { String(Character.toChars(it)) } ?: m.value
-        }
-        return out
-    }
+    // 委托 core 的统一实体解码：多轮解二次转义、支持十六进制与扩容命名实体，
+    // 非法码点（0/代理区/溢出）保留原文；stripTags 仍先去标签后解码，顺序不变。
+    fun unescapeHtml(text: String): String = decodeHtmlEntities(text)
 
     /** 去标签 + 反转义 + 压缩空白（先反转义，避免 &nbsp; 变成 \u00a0 混在文本里）。 */
     fun stripTags(html: String): String {
@@ -196,6 +187,9 @@ object XxtParse {
         val items = mutableListOf<XxtNotice>()
         (data["list"] as? JsonArray).orEmpty().forEach { element ->
             val obj = element as? JsonObject ?: return@forEach
+            // 保留本接口原有口径：字符串 "null" 字面原样返回（trim 后仍是 "null"）。
+            // 不能改用 Parse.strTrimmed/strOrNull——新帮手会把恰为 "null" 的标量当缺失跳过，
+            // 与此处「取不到才为空、取到什么原文就是什么」的通知解析口径不同，故不迁移。
             fun str(key: String): String =
                 (obj[key] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
             val title = str("title").ifBlank { "(无标题)" }

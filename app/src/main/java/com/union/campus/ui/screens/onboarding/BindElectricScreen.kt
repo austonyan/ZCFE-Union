@@ -14,14 +14,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.rounded.Apartment
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,8 +51,6 @@ import com.union.campus.data.remote.electric.electricAccountPrefill
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.BindWizardNode
 import com.union.campus.domain.ElectricRoom
-import com.union.campus.ui.common.UnionScreenScaffold
-import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.rememberDiscardInputGuard
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
@@ -63,11 +59,9 @@ import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismLoadingBlock
 import com.union.campus.ui.prism.PrismMessageTone
-import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSnapSheet
@@ -629,194 +623,172 @@ fun BindElectricScreen(
         }
     }
 
-    UnionScreenScaffold(
+    LoginFormScaffold(
         onBack = guardedBack,
-        actions = {
-            PrismIconButton(
-                icon = Icons.AutoMirrored.Outlined.HelpOutline,
-                contentDescription = "绑定说明",
-                onClick = { helpVisible = true },
-            )
-        },
-    ) { padding ->
-        ScrollablePageColumn(
-            padding = padding,
-            modifier = modifier,
-            ime = true,
-        ) {
-            if (showProgress) {
-                PrismProgressRail(
-                    step = 5,
-                    total = 5,
-                    labels = OnboardingCopy.StepLabels,
-                )
-            }
+        modifier = modifier,
+        showProgress = showProgress,
+        progressStep = 5,
+        helpContentDescription = "绑定说明",
+        onHelp = { helpVisible = true },
+        intro = {
             OnboardingIntro(
                 title = "绑定电费",
                 description = "",
                 icon = Icons.Rounded.MeetingRoom,
                 showTitle = !showProgress,
             )
-
-            PrismTextField(
-                value = account,
-                onValueChange = {
-                    account = it
-                    boundRooms = emptyList()
-                    boundLoading = it.isNotBlank()
-                    accountError = null
-                    zoneError = null
-                    buildError = null
-                    floorError = null
-                    roomError = null
-                    requestError = null
-                },
-                label = "学号",
-                modifier = Modifier.focusRequester(accountFocus),
-                enabled = !loading && pending == null && confirmBind == null,
-                isError = accountError != null,
-                errorText = accountError,
-                leadingIcon = Icons.Rounded.Person,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+        },
+        error = requestError?.takeIf { it != boundFailed && pickLevel == null },
+        submitLabel = "绑定房间",
+        submitIcon = Icons.Rounded.Link,
+        submitLoading = loading,
+        submitEnabled = canEdit && !boundLoading,
+        onSubmit = ::prepareBind,
+        skipLabel = skipLabel,
+        skipEnabled = !loading,
+        onSkip = onNext,
+    ) {
+        PrismTextField(
+            value = account,
+            onValueChange = {
+                account = it
+                boundRooms = emptyList()
+                boundLoading = it.isNotBlank()
+                accountError = null
+                zoneError = null
+                buildError = null
+                floorError = null
+                roomError = null
+                requestError = null
+            },
+            label = "学号",
+            modifier = Modifier.focusRequester(accountFocus),
+            enabled = !loading && pending == null && confirmBind == null,
+            isError = accountError != null,
+            errorText = accountError,
+            leadingIcon = Icons.Rounded.Person,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+        )
+        pending?.let { unresolved ->
+            Text("待核实 · ${unresolved.snapshot.description}", style = subheadlineStyle())
+            PrismButton(onClick = ::recoverBinding, loading = loading, modifier = Modifier.fillMaxWidth()) {
+                Text("核对绑定")
+            }
+        }
+        if (boundLoading) {
+            Text(
+                "查询中…",
+                style = footnoteStyle(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            pending?.let { unresolved ->
-                Text("待核实 · ${unresolved.snapshot.description}", style = subheadlineStyle())
-                PrismButton(onClick = ::recoverBinding, loading = loading, modifier = Modifier.fillMaxWidth()) {
-                    Text("核对绑定")
+        } else if (boundFailed != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                PrismTextButton(onClick = { boundRequest++ }, enabled = !loading) {
+                    Text("重试查询", maxLines = 1)
                 }
             }
-            if (boundLoading) {
-                Text(
-                    "查询中…",
-                    style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        } else if (boundRooms.isNotEmpty()) {
+            PrismCard(
+                containerColor = surfaceColorOf(SurfaceLevel.Card),
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(PrismSpace.Card),
+            ) {
+                // 已绑定房间数随账号变化：等宽数字 + 上滑淡入，避免宽度跳一下。
+                PrismAnimatedText(
+                    text = "已绑定 ${boundRooms.size} 间",
+                    style = headlineStyle(),
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
-            } else if (boundFailed != null) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    PrismTextButton(onClick = { boundRequest++ }, enabled = !loading) {
-                        Text("重试查询", maxLines = 1)
-                    }
-                }
-            } else if (boundRooms.isNotEmpty()) {
-                PrismCard(
-                    containerColor = surfaceColorOf(SurfaceLevel.Card),
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(PrismSpace.Card),
-                ) {
-                    // 已绑定房间数随账号变化：等宽数字 + 上滑淡入，避免宽度跳一下。
-                    PrismAnimatedText(
-                        text = "已绑定 ${boundRooms.size} 间",
-                        style = headlineStyle(),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    boundRooms.forEachIndexed { index, bound ->
-                        if (index > 0) Spacer(Modifier.height(8.dp))
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
+                boundRooms.forEachIndexed { index, bound ->
+                    if (index > 0) Spacer(Modifier.height(8.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                bound.fullName,
+                                style = subheadlineStyle(),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                bound.roomVerify,
+                                style = footnoteStyle(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        PrismTextButton(
+                            onClick = { chooseBoundRoom(bound) },
+                            enabled = canEdit,
                         ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    bound.fullName,
-                                    style = subheadlineStyle(),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    bound.roomVerify,
-                                    style = footnoteStyle(),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            PrismTextButton(
-                                onClick = { chooseBoundRoom(bound) },
-                                enabled = canEdit,
-                            ) {
-                                Text("使用", maxLines = 1)
-                            }
+                            Text("使用", maxLines = 1)
                         }
                     }
                 }
             }
-            OnboardingError(boundFailed)
-            PrismSection(title = "选择房间") {
-                PrismGroupedList {
-                    BindLevelRow(
-                        label = "园区",
-                        value = zone?.name,
-                        state = zoneState,
-                        readyText = "请选择",
-                        loadingText = "园区加载中…",
-                        emptyText = "暂无可选园区",
-                        prerequisiteText = "请填写学号",
-                        errorText = zoneError,
-                        icon = Icons.Rounded.LocationOn,
-                        enabled = canEdit,
-                        onRetry = retryZone,
-                        onClick = { openPicker(BindPick.Zone) },
-                    )
-                    BindLevelRow(
-                        label = "楼栋",
-                        value = build?.name,
-                        state = buildState,
-                        readyText = "请选择",
-                        loadingText = "楼栋加载中…",
-                        emptyText = "暂无可选楼栋",
-                        prerequisiteText = "请先选择园区",
-                        errorText = buildError,
-                        icon = Icons.Rounded.Apartment,
-                        enabled = canEdit,
-                        onRetry = retryBuild,
-                        onClick = { openPicker(BindPick.Build) },
-                    )
-                    BindLevelRow(
-                        label = "楼层",
-                        value = floor?.name,
-                        state = floorState,
-                        readyText = "请选择",
-                        loadingText = "楼层加载中…",
-                        emptyText = "暂无可选楼层",
-                        prerequisiteText = "请先选择楼栋",
-                        errorText = floorError,
-                        icon = Icons.Rounded.Apartment,
-                        enabled = canEdit,
-                        onRetry = retryFloor,
-                        onClick = { openPicker(BindPick.Floor) },
-                    )
-                    BindLevelRow(
-                        label = "房间",
-                        value = room?.name,
-                        state = roomState,
-                        readyText = "请选择",
-                        loadingText = "房间加载中…",
-                        emptyText = "暂无可选房间",
-                        prerequisiteText = "请先选择楼层",
-                        errorText = roomError,
-                        icon = Icons.Rounded.MeetingRoom,
-                        enabled = canEdit,
-                        onRetry = retryRoom,
-                        onClick = { openPicker(BindPick.Room) },
-                    )
-                }
-            }
-
-            Column(Modifier.fillMaxWidth()) {
-                OnboardingError(requestError?.takeIf { it != boundFailed && pickLevel == null })
-                PrismButton(
-                    onClick = ::prepareBind,
-                    loading = loading,
-                    enabled = canEdit && !boundLoading,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Rounded.Link, null)
-                    Text("绑定房间", maxLines = 1)
-                }
-            }
-            PrismTextButton(onClick = onNext, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.Schedule, null)
-                Text(skipLabel, maxLines = 1)
-            }
-
         }
+        OnboardingError(boundFailed)
+        PrismSection(title = "选择房间") {
+            PrismGroupedList {
+                BindLevelRow(
+                    label = "园区",
+                    value = zone?.name,
+                    state = zoneState,
+                    readyText = "请选择",
+                    loadingText = "园区加载中…",
+                    emptyText = "暂无可选园区",
+                    prerequisiteText = "请填写学号",
+                    errorText = zoneError,
+                    icon = Icons.Rounded.LocationOn,
+                    enabled = canEdit,
+                    onRetry = retryZone,
+                    onClick = { openPicker(BindPick.Zone) },
+                )
+                BindLevelRow(
+                    label = "楼栋",
+                    value = build?.name,
+                    state = buildState,
+                    readyText = "请选择",
+                    loadingText = "楼栋加载中…",
+                    emptyText = "暂无可选楼栋",
+                    prerequisiteText = "请先选择园区",
+                    errorText = buildError,
+                    icon = Icons.Rounded.Apartment,
+                    enabled = canEdit,
+                    onRetry = retryBuild,
+                    onClick = { openPicker(BindPick.Build) },
+                )
+                BindLevelRow(
+                    label = "楼层",
+                    value = floor?.name,
+                    state = floorState,
+                    readyText = "请选择",
+                    loadingText = "楼层加载中…",
+                    emptyText = "暂无可选楼层",
+                    prerequisiteText = "请先选择楼栋",
+                    errorText = floorError,
+                    icon = Icons.Rounded.Apartment,
+                    enabled = canEdit,
+                    onRetry = retryFloor,
+                    onClick = { openPicker(BindPick.Floor) },
+                )
+                BindLevelRow(
+                    label = "房间",
+                    value = room?.name,
+                    state = roomState,
+                    readyText = "请选择",
+                    loadingText = "房间加载中…",
+                    emptyText = "暂无可选房间",
+                    prerequisiteText = "请先选择楼层",
+                    errorText = roomError,
+                    icon = Icons.Rounded.MeetingRoom,
+                    enabled = canEdit,
+                    onRetry = retryRoom,
+                    onClick = { openPicker(BindPick.Room) },
+                )
+            }
+        }
+
     }
 }
 

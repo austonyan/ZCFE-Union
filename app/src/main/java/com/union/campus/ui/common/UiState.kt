@@ -64,5 +64,50 @@ suspend fun <T> runListUi(block: suspend () -> List<T>): UiState<List<T>> = try 
     UiState.Failed(e.toAppError().userMessage)
 }
 
+/**
+ * 页面加载失败 → 提示：鉴权失效与普通 [AppError] 用既定说法（不加前缀），
+ * 其它异常加 [genericPrefix] 并只给可读原因，不把类名/堆栈甩给用户。
+ */
+fun Throwable.toPageFailure(genericPrefix: String): UiFailure = when (this) {
+    is AppError.AuthExpired -> UiFailure(userMessage, isAuth = true)
+    is AppError -> UiFailure(userMessage)
+    else -> UiFailure("$genericPrefix：${userFacingMessage()}")
+}
+
+/**
+ * 页面加载统一落点：成功即 Ready(数据, 更新时间)；失败按「已有快照 → 磁盘缓存 → 整页失败」回退。
+ *
+ * 快照/缓存命中仍返回新的 Ready 实例并带上失败横幅信息（failedMessage/failedAuth），
+ * 页面据此保留内容只叠横幅；[toastOnSnapshot] 非空时在回退命中时额外回调一次
+ * （调用方在「瞬时提示」与「持久横幅」间二选一使用，不要双写）。
+ * [block] 与 [loadCache] 的 CancellationException 原样上抛，不进失败映射。
+ */
+suspend fun <T> runPageLoad(
+    genericPrefix: String,
+    snapshot: Pair<T, Long>? = null,
+    loadCache: (suspend () -> Pair<T, Long>?)? = null,
+    toastOnSnapshot: ((UiFailure) -> Unit)? = null,
+    block: suspend () -> Pair<T, Long>,
+): UiState<T> = try {
+    val (data, updatedAt) = block()
+    UiState.Ready(data, updatedAt)
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (e: Exception) {
+    val failure = e.toPageFailure(genericPrefix)
+    val fallback = snapshot ?: loadCache?.invoke()
+    if (fallback != null) {
+        toastOnSnapshot?.invoke(failure)
+        UiState.Ready(
+            fallback.first,
+            fallback.second,
+            failedMessage = failure.message,
+            failedAuth = failure.isAuth,
+        )
+    } else {
+        UiState.Failed(failure.message, isAuth = failure.isAuth)
+    }
+}
+
 /** 时间戳 → "14:30 更新"（时间格式统一走 [TimeText]）。 */
 fun formatUpdatedAt(ms: Long): String = if (ms <= 0) "" else "${TimeText.time(ms)} 更新"

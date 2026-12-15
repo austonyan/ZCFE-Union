@@ -42,11 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
 import com.union.campus.core.htmlToPlainText
 import com.union.campus.core.parseNoticeContent
-import com.union.campus.core.userFacingMessage
 import com.union.campus.data.store.EntityStore
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.JwNotice
@@ -59,6 +57,7 @@ import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.formatUpdatedAt
 import com.union.campus.ui.common.launchUi
+import com.union.campus.ui.common.runPageLoad
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
@@ -179,25 +178,6 @@ fun StudentRecordScreen(
             entities.read(STUDENT_RECORD_CACHE_KEY, StudentRecord.serializer())
         }
 
-    // 失败时：已有内容就保留内容只提示；否则退到上次落盘的学籍（可能已过期），比空白页有用。
-    suspend fun reportFailure(message: String, isAuth: Boolean = false) {
-        val snapshot = screen.data
-        if (snapshot != null) {
-            screen = screen.withPhase(
-                UiState.Ready(snapshot, screen.updatedAt, failedMessage = message, failedAuth = isAuth),
-            )
-            return
-        }
-        val cached = readCacheOffMain()
-        if (cached != null) {
-            screen = screen.withPhase(
-                UiState.Ready(cached.data, cached.updatedAt, failedMessage = message, failedAuth = isAuth),
-            )
-        } else {
-            screen = screen.withPhase(UiState.Failed(message, isAuth = isAuth))
-        }
-    }
-
     fun load(forceRefresh: Boolean = false) {
         if (forceRefresh) {
             if (screen.refreshing) return
@@ -214,18 +194,23 @@ fun StudentRecordScreen(
                     screen = screen.withPhase(UiState.Empty("我的 → 凭证中心"))
                     if (forceRefresh) messenger.info("登录教务后才能查看学籍档案")
                 } else {
-                    // 上游只回数据；时间戳从刚写好的落盘 entry 取，读不到就不显示「更新」。
-                    val record = jw.studentRecord(forceRefresh = forceRefresh)
-                    val updatedAt = readCacheOffMain()?.updatedAt ?: 0L
-                    screen = screen.withPhase(UiState.Ready(record, updatedAt))
-                    if (forceRefresh) messenger.success("已刷新")
+                    // 失败回退：已有内容保留，只叠横幅；没有内容退到上次落盘的学籍（可能已过期），比空白页有用。
+                    val snapshot = screen.data?.let { it to screen.updatedAt }
+                    val result = runPageLoad(
+                        genericPrefix = "学籍档案加载失败",
+                        snapshot = snapshot,
+                        loadCache = { readCacheOffMain()?.let { it.data to it.updatedAt } },
+                    ) {
+                        val record = jw.studentRecord(forceRefresh = forceRefresh)
+                        // 上游只回数据；时间戳从刚写好的落盘 entry 取，读不到就不显示「更新」。
+                        val updatedAt = readCacheOffMain()?.updatedAt ?: 0L
+                        record to updatedAt
+                    }
+                    screen = screen.withPhase(result)
+                    if (forceRefresh && result is UiState.Ready && result.failedMessage == null) {
+                        messenger.success("已刷新")
+                    }
                 }
-            } catch (e: AppError.AuthExpired) {
-                reportFailure(e.userMessage, isAuth = true)
-            } catch (e: AppError) {
-                reportFailure(e.userMessage)
-            } catch (e: Exception) {
-                reportFailure("学籍档案加载失败：${e.userFacingMessage()}")
             } finally {
                 screen = screen.withRefreshing(false)
             }
@@ -343,18 +328,6 @@ fun NoticesScreen(
             entities.read(NOTICES_CACHE_KEY, ListSerializer(JwNotice.serializer()))
         }
 
-    // 已有内容时刷新失败只提示；否则给出带重试的错误态。
-    fun reportFailure(message: String, isAuth: Boolean = false) {
-        val snapshot = screen.data
-        if (snapshot != null) {
-            screen = screen.withPhase(
-                UiState.Ready(snapshot, screen.updatedAt, failedMessage = message, failedAuth = isAuth),
-            )
-        } else {
-            screen = screen.withPhase(UiState.Failed(message, isAuth = isAuth))
-        }
-    }
-
     fun load(forceRefresh: Boolean = false) {
         if (forceRefresh) {
             if (screen.refreshing) return
@@ -372,8 +345,26 @@ fun NoticesScreen(
                     if (forceRefresh) messenger.info("登录教务后才能查看通知")
                     return@launchUi
                 }
-                val fetched = jw.notices(forceRefresh = forceRefresh)
-                if (fetched.isEmpty()) {
+                // 已有内容时刷新失败只保留内容叠横幅，否则整页失败（无磁盘二级）。
+                val snapshot = screen.data?.let { it to screen.updatedAt }
+                val result = runPageLoad(
+                    genericPrefix = "教务通知加载失败",
+                    snapshot = snapshot,
+                ) {
+                    val fetched = jw.notices(forceRefresh = forceRefresh)
+                    // 时间和数据一起取：repo 刚把这一份写进缓存，读回来就是本次拉取时间。
+                    // 空结果不在此读缓存时间：空分支仍按原时机读落盘通知，避免多一次磁盘读。
+                    val updatedAt = if (fetched.isEmpty()) 0L else readCacheOffMain()?.updatedAt ?: 0L
+                    fetched to updatedAt
+                }
+                if (
+                    result is UiState.Ready<List<JwNotice>> &&
+                        result.failedMessage == null && result.data.isNotEmpty()
+                ) {
+                    screen = screen.withPhase(result)
+                    servedFromCache = false
+                    if (forceRefresh) messenger.success("已刷新")
+                } else if (result is UiState.Ready && result.failedMessage == null) {
                     // 两个通知来源都失败时会得到空列表（缓存不会被空结果覆盖），
                     // 这里回退到上次落盘的通知，并保留已显示内容。
                     val previous = screen.data
@@ -412,18 +403,8 @@ fun NoticesScreen(
                         }
                     }
                 } else {
-                    // 时间和数据一起取：repo 刚把这一份写进缓存，读回来就是本次拉取时间。
-                    val updatedAt = readCacheOffMain()?.updatedAt ?: 0L
-                    screen = screen.withPhase(UiState.Ready(fetched, updatedAt))
-                    servedFromCache = false
-                    if (forceRefresh) messenger.success("已刷新")
+                    screen = screen.withPhase(result)
                 }
-            } catch (e: AppError.AuthExpired) {
-                reportFailure(e.userMessage, isAuth = true)
-            } catch (e: AppError) {
-                reportFailure(e.userMessage)
-            } catch (e: Exception) {
-                reportFailure("教务通知加载失败：${e.userFacingMessage()}")
             } finally {
                 screen = screen.withRefreshing(false)
             }
