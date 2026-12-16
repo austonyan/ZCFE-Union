@@ -1035,6 +1035,27 @@ private fun classTimetableGradeYears(semesterDm: String, semesters: List<Semeste
 
 internal enum class ClassPickerSearchScope { Classes, Courses }
 
+/** 最近仅在空搜索出现；按班级浏览仍保留年级列表，同码只在最近区显示一次。 */
+internal data class ClassPickerVisibleRows(
+    val recent: List<RecentClassTimetable>,
+    val classes: List<ClassTimetableEntry>,
+)
+
+internal fun classPickerVisibleRows(
+    recent: List<RecentClassTimetable>,
+    classes: List<ClassTimetableEntry>,
+    query: String,
+): ClassPickerVisibleRows {
+    val keyword = query.trim()
+    val visibleRecent = if (keyword.isEmpty()) recent.distinctBy { it.code } else emptyList()
+    val recentCodes = visibleRecent.mapTo(mutableSetOf()) { it.code }
+    val matching = classes.filter {
+        it.code !in recentCodes &&
+            (it.name.contains(keyword, ignoreCase = true) || it.code.contains(keyword, ignoreCase = true))
+    }.distinctBy { it.code }
+    return ClassPickerVisibleRows(visibleRecent, matching)
+}
+
 /** 只活在抽屉内存中的搜索状态；切范围/重开清空查询，不进入 saved state 或 SettingsStore。 */
 internal data class ClassPickerSearchState(
     val scope: ClassPickerSearchScope = ClassPickerSearchScope.Classes,
@@ -1185,7 +1206,7 @@ private fun ClassTimetablePickerSheet(
         }
     }
 
-    // 与绑定电费远程输入相同的 400ms 防抖；换词、换范围、换学期及关抽屉都会取消旧请求。
+    // 课程远程输入保留 400ms 防抖；换词、换范围、换学期及关抽屉都会取消旧请求。
     // revision 再挡住已返回但尚未交回主线程的旧响应，分页本身不作为 effect key。
     LaunchedEffect(visible, semesterDm, search.revision, courseRequest) {
         val requestRevision = search.revision
@@ -1241,9 +1262,10 @@ private fun ClassTimetablePickerSheet(
     val courseScope = search.scope == ClassPickerSearchScope.Courses
     val coursePage = search.courses
     val needle = query.trim()
-    val matching = remember(classes, needle) {
-        classes.orEmpty().filter { it.name.contains(needle, ignoreCase = true) || it.code.contains(needle, ignoreCase = true) }
+    val visibleRows = remember(classes, recentClasses, needle) {
+        classPickerVisibleRows(recentClasses, classes.orEmpty(), needle)
     }
+    val matching = visibleRows.classes
     val retry: () -> Unit = {
         if (!loading) {
             refreshQuery = key
@@ -1270,8 +1292,9 @@ private fun ClassTimetablePickerSheet(
                 .padding(horizontal = PrismSpace.Page, vertical = 8.dp)
                 .prismRecordGroup(
                     count = if (courseScope) {
-                        coursePage.entries.size + expandedCourseRow?.let { expansions[it]?.classes }.orEmpty().size
-                    } else recentClasses.size + matching.size,
+                        visibleRows.recent.size + coursePage.entries.size +
+                            expandedCourseRow?.let { expansions[it]?.classes }.orEmpty().size
+                    } else visibleRows.recent.size + matching.size,
                     selectable = true,
                 ),
         ) {
@@ -1280,8 +1303,11 @@ private fun ClassTimetablePickerSheet(
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
+                        PrismTextButton(onClick = { focusManager.clearFocus(); onDismiss() }) {
+                            Text("关闭")
+                        }
                         PrismRefreshButton(
                             refreshing = if (courseScope) coursePage.loadingPage != null else loading,
                             enabled = if (courseScope) semesterDm.isNotBlank() && needle.isNotEmpty() else gradeYear.isNotBlank(),
@@ -1299,6 +1325,13 @@ private fun ClassTimetablePickerSheet(
                             stateDescription = if (courseScope) "按课程" else "按班级"
                         },
                     )
+                    if (courseScope) {
+                        Text(
+                            "先选课程，再选行政班",
+                            style = footnoteStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     if (!courseScope) {
                         Text(
                             "年级",
@@ -1329,6 +1362,18 @@ private fun ClassTimetablePickerSheet(
                     )
                 }
             }
+            if (visibleRows.recent.isNotEmpty()) {
+                item(key = "recent-header") { SectionHeader("最近查询") }
+                prismRecordItems(
+                    items = visibleRows.recent,
+                    leading = Icons.Rounded.Groups,
+                    title = { it.name },
+                    detail = { "班级代码 ${it.code}" },
+                    selected = { it.code == selectedCode },
+                    key = { "recent.${it.code}" },
+                    onItemClick = { pick(ClassTimetableEntry(it.code, it.name, it.gradeYear)) },
+                )
+            }
             if (courseScope) {
                 courseTimetableSearchItems(
                     semesterReady = semesterDm.isNotBlank(),
@@ -1348,19 +1393,9 @@ private fun ClassTimetablePickerSheet(
                     onSelect = { pick(coursePickerSelection(it)) },
                 )
             } else {
-                if (recentClasses.isNotEmpty()) {
-                    item(key = "recent-header") { SectionHeader("最近查询") }
-                    prismRecordItems(
-                        items = recentClasses,
-                        leading = Icons.Rounded.Groups,
-                        title = { it.name },
-                        detail = { "班级代码 ${it.code}" },
-                        selected = { it.code == selectedCode },
-                        key = { "recent.${it.code}" },
-                        onItemClick = { pick(ClassTimetableEntry(it.code, it.name, it.gradeYear)) },
-                    )
+                if (classes.isNullOrEmpty() || matching.isNotEmpty() || needle.isNotEmpty()) {
+                    item(key = "classes-header") { SectionHeader(if (gradeYear.isBlank()) "班级列表" else "$gradeYear 级班级") }
                 }
-                item(key = "classes-header") { SectionHeader(if (gradeYear.isBlank()) "班级列表" else "$gradeYear 级班级") }
                 if (failure != null && classes != null) {
                     item(key = "class-list-failure") {
                         UiFailureBanner(failure = failure, onRetry = retry, onLogin = onOpenCredentials)
@@ -1395,7 +1430,7 @@ private fun ClassTimetablePickerSheet(
                             action = { PrismTextButton(onClick = retry) { Text("刷新班级列表") } },
                         )
                     }
-                    matching.isEmpty() -> item(key = "classes-no-match") {
+                    matching.isEmpty() && needle.isNotEmpty() -> item(key = "classes-no-match") {
                         NullStatus(
                             icon = Icons.Rounded.Search,
                             title = "没有匹配的班级",
@@ -1403,6 +1438,7 @@ private fun ClassTimetablePickerSheet(
                             action = { PrismTextButton(onClick = { changeSearchQuery("") }) { Text("清除搜索") } },
                         )
                     }
+                    matching.isEmpty() -> Unit // 当前年级全部已在最近区，无需重复或误报无匹配。
                     else -> prismRecordItems(
                         items = matching,
                         leading = Icons.Rounded.Groups,

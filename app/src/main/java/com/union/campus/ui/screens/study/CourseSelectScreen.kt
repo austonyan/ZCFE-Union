@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.HowToVote
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Search
@@ -16,7 +14,6 @@ import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.union.campus.di.ServiceLocator
 import com.union.campus.ui.common.GoLoginButton
@@ -42,7 +38,6 @@ import com.union.campus.ui.common.runPageLoad
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
-import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
@@ -62,7 +57,7 @@ data class SelectableCourse(
     val time: String,
 )
 
-/** 选课：单选课程后查看预览，再交由官方系统完成选课。 */
+/** 点击课程行查看信息预览；实际选课仍由官方系统完成。 */
 @Composable
 fun CourseSelectScreen(
     onBack: () -> Unit,
@@ -73,8 +68,7 @@ fun CourseSelectScreen(
     val jw = ServiceLocator.jwRepository
     val messenger = LocalPrismMessenger.current
     var state by remember { mutableStateOf<UiState<List<SelectableCourse>>>(UiState.Loading) }
-    var selectedCourseId by rememberSaveable { mutableStateOf<String?>(null) }
-    // 搜索只影响列表可见性，不影响选择与提交。
+    // 关键词随返回栈保存；预览直接使用被点击的课程，不维护隐形选中项。
     var searchQuery by rememberSaveable { mutableStateOf("") }
     // 未绑定才在空态给「去登录」；“已绑定但暂无课程”是正常空态，不给登录入口。
     var bound by remember { mutableStateOf(false) }
@@ -187,9 +181,7 @@ fun CourseSelectScreen(
                 authAction = { GoLoginButton(onClick = onOpenCredentials) },
                 onRetry = { load() },
             ) { list ->
-                // 选中项从完整列表里找：搜索把已选课程过滤掉时，仍然可以查看课程。
-                val selectedCourse = list.firstOrNull { it.id == selectedCourseId }
-                val visibleCourses = filterCourses(list, keyword)
+                val visibleCourses = filterSelectableCourses(list, keyword)
                 Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     // 刷新失败但保留了上次课程时，在内容上方叠加失败横幅，不整页替换。
                     val drift = (state as? UiState.Ready)?.failedMessage
@@ -208,16 +200,6 @@ fun CourseSelectScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    // 已选课程被搜索结果过滤掉时，在计数行下补一行提示：清除搜索即自动消失（纯派生，不新增状态）。
-                    val selectedHidden = selectedCourse != null &&
-                        visibleCourses.none { it.id == selectedCourse.id }
-                    if (selectedHidden) {
-                        Text(
-                            text = "已选：${selectedCourse!!.name}（不在当前搜索结果中）",
-                            style = footnoteStyle(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                     if (visibleCourses.isEmpty()) {
                         // 与“未绑定/未开放”区分开：这里只是搜索没命中。
                         NullStatus(
@@ -230,16 +212,12 @@ fun CourseSelectScreen(
                         )
                         return@Column
                     }
-                    PrismSection(title = "选择课程") {
-                        PrismGroupedList(modifier = Modifier.selectableGroup()) {
+                    PrismSection(title = "可选课程") {
+                        PrismGroupedList {
                             visibleCourses.forEachIndexed { i, c ->
                                 PrismRow(
                                     title = c.name,
-                                    modifier = Modifier.selectable(
-                                        selected = c.id == selectedCourseId,
-                                        role = Role.RadioButton,
-                                        onClick = { selectedCourseId = c.id },
-                                    ),
+                                    onClick = { onConfirm(c) },
                                     subtitle = listOfNotNull(
                                         c.credit.takeIf { it.isNotBlank() }?.let { "$it 学分" },
                                         c.teacher.ifBlank { "—" },
@@ -247,22 +225,11 @@ fun CourseSelectScreen(
                                     ).joinToString(" · "),
                                     leading = { IconBadge(when (i % 3) { 0 -> Icons.Rounded.Storage; 1 -> Icons.Rounded.SmartToy; else -> Icons.Rounded.Movie }) },
                                     trailing = {
-                                        RadioButton(
-                                            selected = c.id == selectedCourseId,
-                                            onClick = null,
-                                        )
+                                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null)
                                     },
                                 )
                             }
                         }
-                    }
-                    PrismButton(
-                        onClick = { onConfirm(selectedCourse ?: return@PrismButton) },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = selectedCourse != null,
-                    ) {
-                        Icon(Icons.Rounded.Check, null)
-                        Text("查看课程")
                     }
                 }
             }
@@ -271,7 +238,7 @@ fun CourseSelectScreen(
     }
 }
 /** 课程名 / 教师 / 课程代码 / 时间做包含匹配（忽略大小写）。 */
-private fun filterCourses(
+internal fun filterSelectableCourses(
     courses: List<SelectableCourse>,
     query: String,
 ): List<SelectableCourse> {

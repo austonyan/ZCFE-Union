@@ -2,12 +2,15 @@ package com.union.campus
 
 import com.union.campus.domain.AdministrativeClassEntry
 import com.union.campus.domain.CourseSearchEntry
+import com.union.campus.domain.ClassTimetableEntry
+import com.union.campus.data.store.RecentClassTimetable
 import com.union.campus.ui.common.UiFailure
 import com.union.campus.ui.screens.study.ClassPickerSearchScope
 import com.union.campus.ui.screens.study.ClassPickerSearchState
 import com.union.campus.ui.screens.study.CoursePickerPageState
 import com.union.campus.ui.screens.study.coursePickerDetail
 import com.union.campus.ui.screens.study.coursePickerSelection
+import com.union.campus.ui.screens.study.classPickerVisibleRows
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -69,6 +72,59 @@ class CoursePickerStateTest {
         val state = searching()
         assertSame(state, state.changeScope(ClassPickerSearchScope.Courses))
         assertSame(state, state.changeQuery(state.query))
+    }
+
+    @Test
+    fun emptySearchShowsRecentAndRemovesSameCodeFromGradeListWithoutMergingNames() {
+        val recent = RecentClassTimetable("ADMIN_A", "同名班级", "2026")
+        val duplicate = ClassTimetableEntry("ADMIN_A", "服务器名称", "2026")
+        val another = ClassTimetableEntry("ADMIN_B", "同名班级", "2025")
+        val rows = classPickerVisibleRows(listOf(recent, recent.copy(name = "旧记录")), listOf(duplicate, another, another), "  ")
+
+        assertEquals(listOf(recent), rows.recent)
+        assertEquals(listOf(another), rows.classes)
+        assertSame(recent, rows.recent.single())
+        assertSame(another, rows.classes.single())
+    }
+
+    @Test
+    fun keywordHidesAllRecentAndMatchesCurrentGradeByNameOrCodeImmediately() {
+        val recent = RecentClassTimetable("ADMIN_A", "最近班级", "2026")
+        val byName = ClassTimetableEntry("ADMIN_A", "计算机一班", "2026")
+        val byCode = ClassTimetableEntry("COMPUTER_B", "二班", "2026")
+        val classes = listOf(byName, byCode)
+
+        val nameRows = classPickerVisibleRows(listOf(recent), classes, " 计算机 ")
+        assertTrue(nameRows.recent.isEmpty())
+        assertEquals(listOf(byName), nameRows.classes)
+        assertSame(byName, nameRows.classes.single())
+        assertEquals(listOf(byCode), classPickerVisibleRows(listOf(recent), classes, "computer").classes)
+        val noMatch = classPickerVisibleRows(listOf(recent), classes, "不存在")
+        assertTrue(noMatch.recent.isEmpty())
+        assertTrue(noMatch.classes.isEmpty())
+        assertEquals(listOf(recent), classPickerVisibleRows(listOf(recent), classes, "").recent)
+    }
+
+    @Test
+    fun clearingForGradeChangeKeepsScopeButInvalidatesResultsAndOldResponses() {
+        val old = searching().let { it.completeCoursePage(it.revision, 1, listOf(entry())) }
+        val cleared = old.changeQuery("")
+
+        assertEquals(ClassPickerSearchScope.Courses, cleared.scope)
+        assertEquals("", cleared.query)
+        assertEquals(CoursePickerPageState(), cleared.courses)
+        assertTrue(cleared.revision > old.revision)
+        assertSame(cleared, cleared.completeCoursePage(old.revision, 2, listOf(entry())))
+        assertSame(cleared, cleared.failCoursePage(old.revision, 2, UiFailure("旧失败")))
+    }
+
+    @Test
+    fun resetAndScopeChangeRejectPreviouslyPendingCourseResults() {
+        val pending = searching()
+        listOf(pending.reset(), pending.changeScope(ClassPickerSearchScope.Classes)).forEach { changed ->
+            assertSame(changed, changed.completeCoursePage(pending.revision, 1, listOf(entry())))
+            assertSame(changed, changed.failCoursePage(pending.revision, 1, UiFailure("旧失败")))
+        }
     }
 
     @Test

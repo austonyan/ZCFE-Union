@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableDates
@@ -149,7 +150,7 @@ fun FreeClassroomsScreen(
     var sectionTimes by remember { mutableStateOf<List<SectionTime>>(emptyList()) }
     var showAllFreeDetails by rememberSaveable { mutableStateOf(false) }
 
-    var sectionSheetOpen by remember { mutableStateOf(false) }
+    val sectionDraft = remember { ClassroomFilterDraft(emptySet<Int>()) }
     var buildingSheetOpen by remember { mutableStateOf(false) }
     var datePickerOpen by remember { mutableStateOf(false) }
 
@@ -293,6 +294,12 @@ fun FreeClassroomsScreen(
         }
     }
 
+    // 草稿归调用方所有，打开事件重置，不依赖 Sheet 退场后卸载。
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = selectedDate.toUtcMillis(),
+        selectableDates = selectableDates,
+    )
+
     UnionScreenScaffold(
         onBack = onBack,
         modifier = modifier,
@@ -335,7 +342,10 @@ fun FreeClassroomsScreen(
                     canGoForward = dayOffset < DateRangeDays,
                     onBack = { dateIso = selectedDate.minusDays(1).toString() },
                     onForward = { dateIso = selectedDate.plusDays(1).toString() },
-                    onClick = { datePickerOpen = true },
+                    onClick = {
+                        datePickerState.resetClassroomDateDraft(selectedDate)
+                        datePickerOpen = true
+                    },
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterPill(
@@ -343,7 +353,7 @@ fun FreeClassroomsScreen(
                             ?.let { sectionLabel(it) }
                             ?: "节次",
                         selected = sectionFilters.isNotEmpty(),
-                        onClick = { sectionSheetOpen = true },
+                        onClick = { sectionDraft.open(sectionFilters.toSet()) },
                         modifier = Modifier.weight(1f),
                         fillWidth = true,
                         onClear = if (sectionFilters.isNotEmpty()) {
@@ -520,6 +530,11 @@ fun FreeClassroomsScreen(
 
                         matchingRooms.isEmpty() -> if (shownRooms.isNotEmpty()) {
                             FilteredEmptyState(onClear = clearClassroomFilters)
+                            Text(
+                                "清除筛选仅清除节次和教学楼，日期不变。",
+                                style = caption2Style(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         } else {
                             NoClassroomsState(allBuildings = buildingId.isBlank())
                         }
@@ -561,10 +576,11 @@ fun FreeClassroomsScreen(
     }
 
     SectionFilterSheet(
-        visible = sectionSheetOpen,
-        selected = sectionFilters,
+        visible = sectionDraft.visible,
+        draft = sectionDraft.value,
+        onDraftChange = { sectionDraft.value = it },
         onApply = { sectionFilters = it },
-        onDismiss = { sectionSheetOpen = false },
+        onDismiss = sectionDraft::close,
     )
 
     BuildingFilterSheet(
@@ -575,18 +591,35 @@ fun FreeClassroomsScreen(
         onDismiss = { buildingSheetOpen = false },
     )
 
-    // 日期与滚轮同属保存模型：面板内只改草稿，「保存」才提交；取消/返回丢弃草稿。
-    // 调用常驻，关闭时只改 visible，让 PrismSnapSheet 完成退场后再卸载草稿。
-    PrismSnapSheet(
+    ClassroomDateFilterSheet(
         visible = datePickerOpen,
+        pickerState = datePickerState,
+        onApply = { dateIso = it.toString() },
         onDismiss = { datePickerOpen = false },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun DatePickerState.resetClassroomDateDraft(selectedDate: LocalDate) {
+    selectedDateMillis = selectedDate.toUtcMillis()
+    displayedMonthMillis = selectedDate.toUtcMillis()
+}
+
+/** 日期与节次一致：应用前只改草稿；关闭不清空退场中的内容。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ClassroomDateFilterSheet(
+    visible: Boolean,
+    pickerState: DatePickerState,
+    onApply: (LocalDate) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    PrismSnapSheet(
+        visible = visible,
+        onDismiss = onDismiss,
         startAt = SnapSheetDefaults.Full,
         paneTitle = "选择日期",
     ) {
-        val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = selectedDate.toUtcMillis(),
-            selectableDates = selectableDates,
-        )
         Column(
             Modifier
                 .fillMaxSize()
@@ -605,17 +638,17 @@ fun FreeClassroomsScreen(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                PrismTextButton(onClick = { datePickerOpen = false }) { Text("取消") }
+                PrismTextButton(onClick = onDismiss) { Text("取消") }
                 PrismButton(
                     enabled = pickerState.selectedDateMillis != null,
                     onClick = {
                         pickerState.selectedDateMillis?.let { millis ->
-                            dateIso = utcMillisToLocalDate(millis).toString()
+                            onApply(utcMillisToLocalDate(millis))
                         }
-                        datePickerOpen = false
+                        onDismiss()
                     },
                 ) {
-                    Text("保存")
+                    Text("应用筛选")
                 }
             }
         }

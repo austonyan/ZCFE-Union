@@ -269,7 +269,7 @@ internal fun FilterPill(
                             interactionSource = clearInteraction,
                             indication = LocalIndication.current,
                             role = Role.Button,
-                            onClickLabel = "清除$label",
+                            onClickLabel = "立即清除$label",
                         ) {
                             haptics.tap()
                             onClear()
@@ -279,7 +279,7 @@ internal fun FilterPill(
                 ) {
                     Icon(
                         Icons.Rounded.Close,
-                        contentDescription = "清除$label",
+                        contentDescription = "立即清除$label",
                         tint = content,
                         modifier = Modifier.size(PrismIconSize.Chevron),
                     )
@@ -291,17 +291,33 @@ internal fun FilterPill(
 
 // ---------------- 筛选面板 ----------------
 
+/** 每次打开显式复制已提交值；关闭仅隐藏，保留退场中的可见内容。 */
+internal class ClassroomFilterDraft<T>(initialValue: T) {
+    var value by mutableStateOf(initialValue)
+    var visible by mutableStateOf(false)
+        private set
+
+    fun open(committedValue: T) {
+        value = committedValue
+        visible = true
+    }
+
+    fun close() {
+        visible = false
+    }
+}
+
 /** 节次是多选草稿：面板内修改草稿，点击「应用筛选」后提交并关闭。 */
 @Composable
 internal fun SectionFilterSheet(
     visible: Boolean,
-    selected: List<Int>,
+    draft: Set<Int>,
+    onDraftChange: (Set<Int>) -> Unit,
     onApply: (List<Int>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     PrismSnapSheet(visible = visible, onDismiss = onDismiss, paneTitle = SectionFilterTitle) {
         val motion = rememberPrismMotion()
-        var draft by remember { mutableStateOf(selected.toSet()) }
         Column(
             Modifier
                 .fillMaxSize()
@@ -316,7 +332,7 @@ internal fun SectionFilterSheet(
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            SectionPresetFilters(draft = draft, onDraftChange = { draft = it })
+            SectionPresetFilters(draft = draft, onDraftChange = onDraftChange)
             listOf(1..5, 6..10).forEach { rowSections ->
                 Row(
                     Modifier.fillMaxWidth(),
@@ -328,7 +344,7 @@ internal fun SectionFilterSheet(
                                 label = section.toString(),
                                 selected = section in draft,
                                 onClick = {
-                                    draft = if (section in draft) draft - section else draft + section
+                                    onDraftChange(if (section in draft) draft - section else draft + section)
                                 },
                                 fillWidth = true,
                                 toggleable = true,
@@ -338,9 +354,15 @@ internal fun SectionFilterSheet(
                     }
                 }
             }
+            Text(
+                "清空仅修改本次选择，应用后生效；取消不更改筛选。",
+                style = footnoteStyle(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                PrismTextButton(onClick = { draft = emptySet() }) { Text("清除") }
+                PrismTextButton(onClick = { onDraftChange(emptySet()) }) { Text("清空") }
                 Spacer(Modifier.weight(1f))
+                PrismTextButton(onClick = onDismiss) { Text("取消") }
                 PrismButton(
                     onClick = {
                         onApply(draft.sorted())

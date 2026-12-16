@@ -100,12 +100,16 @@ class ClassroomPresetFiltersTest(private val windowDp: Int, private val fontScal
         rule.onNodeWithText("上午").performClick().assertIsOff()
         rule.runOnIdle { assertTrue(draft.isEmpty()) }
         rule.onNodeWithText("下午").performClick().assertIsOn()
+        rule.runOnIdle { assertEquals((5..8).toSet(), draft) }
+        rule.onNodeWithText("晚上").performClick().assertIsOn()
+        rule.onNodeWithText("下午").assertIsOff()
+        rule.runOnIdle { assertEquals(setOf(9, 10), draft) }
         rule.onNodeWithText("全天").performClick().assertIsOn()
         rule.onNodeWithText("下午").assertIsOff()
         rule.runOnIdle {
             assertEquals((1..10).toSet(), draft)
             assertEquals(setOf(2, 3), committed)
-            assertEquals(4, changes)
+            assertEquals(5, changes)
         }
     }
 
