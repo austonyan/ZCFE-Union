@@ -7,6 +7,12 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.USE_FINGERPRINT" />
+    <!-- 上课常驻通知精确闹钟：需用户在系统「闹钟和提醒」中手动授权，应用内提供入口；
+         不声明 USE_EXACT_ALARM（仅限闹钟/日历类核心应用）。无授权时调度自动降级非精确触发。 -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Android 16+ 实况通知提升：申请后系统可把常驻通知提升为状态栏实时活动，未授予时按普通常驻显示。 -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <!-- enableOnBackInvokedCallback 在 API 33+ 才生效，低版本会自动忽略该声明；
          这里保留是有意的（预测性返回），因此忽略 UnusedAttribute 提示。 -->
@@ -86,6 +92,23 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/todo_widget_info" />
+        </receiver>
+
+        <!-- 上课常驻通知：边界精确闹钟 + 分钟对账链接收器（显式 Intent 定向投递，非导出）。 -->
+        <receiver
+            android:name=".work.ClassLiveAlarmReceiver"
+            android:exported="false" />
+
+        <!-- 开机/更新/改时区/调时后全部闹钟失效，由此接收器当场重排；BOOT 类广播须导出。 -->
+        <receiver
+            android:name=".work.ClassLiveBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
         </receiver>
     </application>
 

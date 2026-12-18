@@ -56,6 +56,7 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
         val boundDone = booleanPreferencesKey("bind_done")
         val remindEnabled = booleanPreferencesKey("remind_enabled")
         val remindClass = booleanPreferencesKey("remind_class")
+        val remindClassLive = booleanPreferencesKey("remind_class_live")
         val remindClassLead = intPreferencesKey("remind_class_lead")
         val remindExam = booleanPreferencesKey("remind_exam")
         val remindAcademicProgress = booleanPreferencesKey("remind_academic_progress")
@@ -114,6 +115,7 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
     val boundDone: Flow<Boolean> = context.dataStore.data.map { it[K.boundDone] ?: false }
     val remindEnabled: Flow<Boolean> = context.dataStore.data.map { it[K.remindEnabled] ?: true }
     val remindClass: Flow<Boolean> = context.dataStore.data.map { it[K.remindClass] ?: true }
+    val remindClassLive: Flow<Boolean> = context.dataStore.data.map { it[K.remindClassLive] ?: true }
     val remindClassLead: Flow<Int> = context.dataStore.data.map { it[K.remindClassLead] ?: 10 }
     val remindExam: Flow<Boolean> = context.dataStore.data.map { it[K.remindExam] ?: true }
     val remindAcademicProgress: Flow<Boolean> = context.dataStore.data.map { it[K.remindAcademicProgress] ?: true }
@@ -174,6 +176,7 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
     suspend fun setBoundDone(done: Boolean) = context.dataStore.edit { it[K.boundDone] = done }
     suspend fun setRemindEnabled(v: Boolean) = context.dataStore.edit { it[K.remindEnabled] = v }
     suspend fun setRemindClass(v: Boolean) = context.dataStore.edit { it[K.remindClass] = v }
+    suspend fun setRemindClassLive(v: Boolean) = context.dataStore.edit { it[K.remindClassLive] = v }
     suspend fun setRemindClassLead(v: Int) = context.dataStore.edit { it[K.remindClassLead] = v }
     suspend fun setRemindExam(v: Boolean) = context.dataStore.edit { it[K.remindExam] = v }
     suspend fun setRemindAcademicProgress(v: Boolean) = context.dataStore.edit { it[K.remindAcademicProgress] = v }
@@ -194,6 +197,7 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
     suspend fun restoreReminderDefaults() = context.dataStore.edit {
         it[K.remindEnabled] = true
         it[K.remindClass] = true
+        it[K.remindClassLive] = true
         it[K.remindClassLead] = 10
         it[K.remindExam] = true
         it[K.remindAcademicProgress] = true

@@ -71,6 +71,7 @@ import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
+import com.union.campus.work.ClassLiveScheduler
 import com.union.campus.work.UnionNotifications
 
 // ---------------- 凭证中心 ----------------
@@ -102,6 +103,7 @@ fun CredentialsCenterScreen(
     modifier: Modifier = Modifier,
 ) {
     val messenger = LocalPrismMessenger.current
+    val context = LocalContext.current
     val motion = rememberPrismMotion()
     val scope = rememberCoroutineScope()
     val health = rememberAccountHealth()
@@ -127,6 +129,8 @@ fun CredentialsCenterScreen(
                     ServiceLocator.showerRepository.logout()
                     ServiceLocator.electricRepository.clearLocalAccount()
                     ServiceLocator.entities.removeAll()
+                    // 教务课表缓存已清：常驻闹钟与通知一并取消，不留无源常驻。
+                    ClassLiveScheduler.cancelEverything(context)
                     onLogoutAll()
                 }
             },
@@ -156,7 +160,11 @@ fun CredentialsCenterScreen(
                 launchUi {
                     try {
                         when (target) {
-                            AccountPlatform.Jw -> ServiceLocator.jwRepository.logout()
+                            AccountPlatform.Jw -> {
+                                ServiceLocator.jwRepository.logout()
+                                // 退出教务后课表来源失效：常驻立即取消（重新绑定后由启动对账重排）。
+                                ClassLiveScheduler.cancelEverything(context)
+                            }
                             AccountPlatform.Xxt -> ServiceLocator.xxtRepository.logout()
                             AccountPlatform.Shower -> ServiceLocator.showerRepository.logout()
                             AccountPlatform.Electric -> ServiceLocator.electricRepository.clearLocalAccount()
@@ -186,7 +194,6 @@ fun CredentialsCenterScreen(
     // 未走过引导（跳过绑定）的用户原本永远拿不到 Android 13+ 的通知授权，
     // 上课/作业提醒会一条都不发；这里补上。只在新绑定某个平台时触发，
     // 且全局只自动弹一次（被拒后不反复骚扰，提醒中心仍可手动开启）。
-    val context = LocalContext.current
     val remindEnabled by ServiceLocator.settings.remindEnabled.collectAsState(initial = true)
     // 用进程级记录而不是 remember：从本页跳去登录页时，导航会销毁本页的普通
     // remember 状态，返回后重组成新实例。只有存在组件外的快照，才能在补绑返回时

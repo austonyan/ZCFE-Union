@@ -5,32 +5,20 @@ import androidx.core.content.edit
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
-import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkerParameters
-import androidx.work.workDataOf
-import com.union.campus.di.ServiceLocator
-import com.union.campus.domain.BuildingGroup
 import com.union.campus.domain.CourseCell
-import com.union.campus.domain.MorningSlot
 import com.union.campus.domain.SemesterCalc
-import com.union.campus.domain.TimetableData
 import com.union.campus.domain.TimetableSchedule
 import com.union.campus.domain.TimetableScheduleConfig
-import com.union.campus.navigation.Screen
-import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 /**
- * 上课提醒的系统通知链路：读本地课表缓存，为“今天下一节要提醒的课”安排一个一次性任务
- * [ClassReminderFireWorker]，`initialDelay = 上课时间 - 提前分钟 - now`，到点发通知，点击直达课表页。
- *
- * 之所以不再靠 15 分钟周期直接判断窗口：WorkManager 周期任务不保证准时，Doze 会把它顺延，
- * 默认提前 10 分钟的提醒可能被拖到课前 3 分钟才发出。改为按课次精确排一次性任务后，触发时刻由
- * `initialDelay` 决定（仍受系统省电影响，但不再叠加“最多 15 分钟”的周期误差）。
- *
- * 本周期任务只作为兜底：跨天、系统清理、App 启动时补排下一节；同一课次用“日期 + 课次 + 上课时间”
- * 作为唯一工作名，保证只排一次；[ClassReminderFireWorker] 触发后立刻重排下一节。
+ * 上课提醒兜底周期入口：真正准点与常驻三态（课前倒计时 → 已上课 → 课中进度）
+ * 由 [ClassLiveScheduler] 的 AlarmManager 精确边界闹钟 + 分钟对账链负责，
+ * 本周期任务只周期性触发同一份对账，覆盖闹钟被系统清理等极端情况。
+ * 对账幂等、提醒去重共用 [ClassReminderDedup]，重复触发不会双发。
+ * [ClassReminderFireWorker] 仅为吸收旧版本已排的一次性任务而保留，触发时同样只做对账。
  */
 class ClassReminderWorker(context: Context, params: WorkerParameters) :
     CoroutineWorker(context, params) {
@@ -74,129 +62,26 @@ class ClassReminderFireWorker(context: Context, params: WorkerParameters) :
     CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val settings = ServiceLocator.settings
-        // 用户关掉提醒后，残留的一次性任务直接跳过。
-        if (!settings.remindEnabled.first() || !settings.remindClass.first()) return Result.success()
-
-        val key = inputData.getString(KEY_TARGET_KEY) ?: return Result.success()
-        val startAt = inputData.getLong(KEY_START_AT, 0L)
-        val now = System.currentTimeMillis()
-
-        // 只提醒还没开始（或刚开始不久）的课；被系统拖到开课太久则静默跳过，避免下一节前收到上一条。
-        val stillRelevant = startAt > 0L && now <= startAt + GRACE_MS
-        val firstTime = ClassReminderDedup.markFired(applicationContext, key)
-        if (stillRelevant && firstTime) {
-            val minutes = ((startAt - now) / 60_000L).toInt()
-            val title = if (minutes <= 0) "上课提醒" else "距上课 $minutes 分钟"
-            val text = listOfNotNull(
-                inputData.getString(KEY_NAME)?.takeIf { it.isNotBlank() },
-                inputData.getString(KEY_LOCATION)?.takeIf { it.isNotBlank() },
-                inputData.getString(KEY_START_TEXT)?.takeIf { it.isNotBlank() }?.let { "$it 开始" },
-            ).joinToString(" · ")
-            UnionNotifications.notify(
-                context = applicationContext,
-                id = key.hashCode(),
-                title = title,
-                text = text,
-                deepLink = Screen.Timetable.route,
-                urgent = minutes <= 5,
-            )
-        }
-
-        // 触发后重排下一节：严格晚于本节上课时间，避免把同一节再排一遍。
-        ClassReminderScheduler.ensureNext(
-            context = applicationContext,
-            now = System.currentTimeMillis(),
-            afterStartAt = startAt,
-        )
+        // 旧版本已排的一次性任务残留触发：不再直接发通知（会与精确闹钟双发），
+        // 只做一次幂等对账；开关状态由对账内部判断，关提醒时它会全取消。
+        ClassLiveScheduler.reconcile(applicationContext)
         return Result.success()
     }
 
-    companion object {
-        const val KEY_TARGET_KEY = "target_key"
-        const val KEY_START_AT = "start_at"
-        const val KEY_START_TEXT = "start_text"
-        const val KEY_NAME = "name"
-        const val KEY_LOCATION = "location"
-
-        /** 拖到开课后最多再提示 3 分钟（与旧逻辑的容差一致），再晚就跳过。 */
-        private const val GRACE_MS = 3 * 60_000L
-    }
 }
 
 /**
- * 排课逻辑：读设置与本周课表，算出今天要提醒的下一节课，排一个唯一的一次性任务。
- * 与通知/WorkManager 解耦，方便单测。
+ * 兼容入口：周期兜底与启动 Kick 都经这里进入 [ClassLiveScheduler] 统一对账，
+ * 学期定位在对账内部按当前学期取（见 ClassLiveScheduler.loadTodayTargets）。
  */
 internal object ClassReminderScheduler {
 
-    private const val FIRE_PREFIX = "union_class_reminder_fire_"
-
-    /**
-     * 确保“下一节要提醒的课”已排上一次性任务。
-     *
-     * @param now 当前时间（毫秒）。
-     * @param afterStartAt 只要严格晚于该时刻的课次（触发某节后重排下一节时传入该节上课时间）。
-     */
     suspend fun ensureNext(
         context: Context,
-        now: Long = System.currentTimeMillis(),
-        afterStartAt: Long = Long.MIN_VALUE,
+        @Suppress("UNUSED_PARAMETER") now: Long = System.currentTimeMillis(),
+        @Suppress("UNUSED_PARAMETER") afterStartAt: Long = Long.MIN_VALUE,
     ) {
-        val settings = ServiceLocator.settings
-        if (!settings.remindEnabled.first() || !settings.remindClass.first()) return
-
-        val lead = settings.remindClassLead.first().coerceIn(1, 60)
-        val semesterDm = settings.timetableSemesterDm.first()
-            .ifBlank { settings.currentSemesterDm.first() }
-            .ifBlank { SemesterCalc.guessSemesterDm() }
-        val week = SemesterCalc.currentWeek(semesterDm, settings.firstWeekStart.first(), now)
-        val data = ServiceLocator.entities
-            .read("jw.timetable.$semesterDm.w$week", TimetableData.serializer())
-            ?.data
-            ?: return
-
-        val config = TimetableScheduleConfig(
-            j1ToJ6Slot = if (settings.timetableJLate.first()) MorningSlot.Late else MorningSlot.Early,
-            fallbackGroup = if (settings.timetableFallbackGroup.first() == 2) {
-                BuildingGroup.S1ToS6AndJ7
-            } else {
-                BuildingGroup.J1ToJ6
-            },
-        )
-        val cells = data.days.firstOrNull { it.day == SemesterCalc.dayOfWeek(now) }?.cells.orEmpty()
-        val fired = ClassReminderDedup.firedKeys(context)
-        val targets = ClassReminderPlan.targets(cells, config, now, lead, semesterDm, week)
-        val next = ClassReminderPlan.next(targets, now, afterStartAt, fired) ?: return
-
-        enqueue(context, next, now)
-    }
-
-    private fun enqueue(context: Context, target: ClassReminderPlan.Target, now: Long) {
-        val delay = ClassReminderPlan.delayMillis(target, now)
-        // 唯一工作名 = 日期 + 课次：同一课次只会存在一个待执行任务。
-        enqueueOnce<ClassReminderFireWorker>(
-            context,
-            FIRE_PREFIX + target.key,
-            ExistingWorkPolicy.KEEP,
-        ) {
-            setInputData(
-                workDataOf(
-                    ClassReminderFireWorker.KEY_TARGET_KEY to target.key,
-                    ClassReminderFireWorker.KEY_START_AT to target.startAt,
-                    ClassReminderFireWorker.KEY_START_TEXT to target.startText,
-                    ClassReminderFireWorker.KEY_NAME to target.name,
-                    ClassReminderFireWorker.KEY_LOCATION to target.location,
-                ),
-            )
-            if (delay > 0L) {
-                setInitialDelay(delay, TimeUnit.MILLISECONDS)
-            } else {
-                // 已进入该提醒窗口（如 App 启动时补排）：用 expedited 尽量立刻发出，
-                // 超出配额时降级为普通任务。exact alarm 需要特殊权限，这里不用。
-                setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-            }
-        }
+        ClassLiveScheduler.reconcile(context, now)
     }
 }
 

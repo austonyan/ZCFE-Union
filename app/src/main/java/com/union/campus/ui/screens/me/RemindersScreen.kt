@@ -51,6 +51,7 @@ import com.union.campus.ui.prism.PrismInlineActionReveal
 import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
+import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismNumberWheelSheet
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSegmented
@@ -60,9 +61,12 @@ import com.union.campus.ui.prism.PrismToggleRow
 import com.union.campus.ui.prism.PrismValueChip
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.rememberPrismMotion
+import com.union.campus.work.ClassLiveScheduler
 import com.union.campus.work.JwChangeWorker
 import com.union.campus.work.UnionNotifications
 import com.union.campus.work.clearJwChangeBaseline
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 
 // ---------------- 提醒中心 ----------------
 
@@ -85,6 +89,12 @@ fun RemindersCenterScreen(
     // 从系统设置、权限框回来时由 rememberNotificationDelivery 的 ON_RESUME 重新读一次。
     val deliveryState = rememberNotificationDelivery()
 
+    // 精确闹钟授权是另一道系统关卡：从系统授权页回来时在 ON_RESUME 重读，未授权行随之消失。
+    var canExactAlarm by remember { mutableStateOf(ClassLiveScheduler.canScheduleExactAlarms(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        canExactAlarm = ClassLiveScheduler.canScheduleExactAlarms(context)
+    }
+
     /**
      * 主动恢复：先重读状态，再按缺口走不同的路——
      * 运行时未授权先申请权限，系统不再弹框或总开关关闭进应用通知设置，渠道关闭进渠道设置。
@@ -103,6 +113,7 @@ fun RemindersCenterScreen(
     // 首帧不让默认值冒充真实偏好：值未就绪前对应开关禁用，避免用假值误操作。
     val remindEnabled: Boolean? by settings.remindEnabled.collectAsState(initial = null)
     val remindClass: Boolean? by settings.remindClass.collectAsState(initial = null)
+    val remindClassLive: Boolean? by settings.remindClassLive.collectAsState(initial = null)
     val remindExam: Boolean? by settings.remindExam.collectAsState(initial = null)
     val remindAcademicProgress: Boolean? by settings.remindAcademicProgress.collectAsState(initial = null)
     val remindLowElectric: Boolean? by settings.remindLowElectric.collectAsState(initial = null)
@@ -233,6 +244,8 @@ fun RemindersCenterScreen(
                                     jwNotices = remindJwNotice ?: true,
                                     jwGrades = remindGradeUpdate ?: true,
                                 ) { settings.setRemindEnabled(on) }
+                                // 总开关变化同步常驻对账：关闭即取消闹钟与常驻，开启即重排。
+                                ClassLiveScheduler.reconcile(context)
                                 if (on) {
                                     if (deliveryState.status == UnionNotifications.DeliveryStatus.Allowed) {
                                         messenger.success("提醒已开启")
@@ -282,10 +295,43 @@ fun RemindersCenterScreen(
                             }
                         },
                         onCheckedChange = { on ->
-                            set { settings.setRemindClass(on) }
+                            set {
+                                settings.setRemindClass(on)
+                                ClassLiveScheduler.reconcile(context)
+                            }
                             if (on) requestNotifications()
                         },
                     )
+                    PrismToggleRow(
+                        title = "上课常驻通知",
+                        subtitle = "课前倒计时、已上课与课中进度常驻状态栏",
+                        leading = { IconBadge(Icons.Outlined.Schedule) },
+                        checked = remindClassLive ?: true,
+                        enabled = remindEnabled == true && remindClass == true,
+                        onCheckedChange = { on ->
+                            set {
+                                settings.setRemindClassLive(on)
+                                ClassLiveScheduler.reconcile(context)
+                            }
+                            if (on) requestNotifications()
+                        },
+                    )
+                    if (remindClassLive == true && !canExactAlarm) {
+                        PrismRow(
+                            title = "精确闹钟未授权",
+                            subtitle = "未授权时常驻切换可能延迟几分钟",
+                            leading = { IconBadge(Icons.Outlined.Schedule) },
+                            trailing = {
+                                PrismTextButton(
+                                    onClick = {
+                                        if (!ClassLiveScheduler.openExactAlarmSettings(context)) {
+                                            messenger.warning("无法打开授权页。请在手机设置中找到本应用并允许闹钟和提醒。")
+                                        }
+                                    },
+                                ) { Text("去授权") }
+                            },
+                        )
+                    }
                     PrismToggleRow(
                         title = "考试提醒",
                         subtitle = "系统通知和今天待办",
@@ -440,6 +486,7 @@ fun RemindersCenterScreen(
                                 changeReminder(true, jwNotices = true, jwGrades = true) {
                                     settings.restoreReminderDefaults()
                                 }
+                                ClassLiveScheduler.reconcile(context)
                                 messenger.success("已恢复默认提醒设置")
                             } finally {
                                 restoring = false
