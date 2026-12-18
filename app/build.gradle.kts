@@ -145,6 +145,20 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.graphics.shapes)
 
+    // Haze：Compose 毛玻璃效果（核心 + 玻璃质感层 + Material3 预设）
+    implementation(libs.haze)
+    implementation(libs.haze.glass)
+    implementation(libs.haze.glass.material3)
+
+    // MaterialKolor：从种子色生成 Material3 动态配色
+    implementation(libs.materialkolor.material3)
+
+    // Lucide 图标集
+    implementation(libs.lucide)
+
+    // Lottie Compose：JSON 动画
+    implementation(libs.lottie.compose)
+
     implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
