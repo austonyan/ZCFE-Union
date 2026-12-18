@@ -54,6 +54,15 @@ class PrismMessenger {
         private set
 
     /**
+     * 最多 1 条被挂起的普通（无 action）消息。
+     *
+     * 当 [current] 正在展示带 `actionLabel` 的消息时，新到的普通消息不抢占它，先挂在这里；
+     * 等当前 action 消息被点按 action、手动关闭或超时消解后再顶上，保证“撤销”这类入口
+     * 不会在其展示窗口内被普通 info 挤掉。普通消息覆盖普通消息的行为不变。
+     */
+    private var pending by mutableStateOf<PrismMessage?>(null)
+
+    /**
      * 只需要一次触觉、不需要文案的场景（例如轻点切换后的确认感）。
      *
      * 结果类触觉统一由 [PrismSnackbarHost] 按 [PrismMessage.tone] 播放：页面不要再自己调
@@ -68,12 +77,20 @@ class PrismMessenger {
         actionLabel: String? = null,
         onAction: (() -> Unit)? = null,
     ) {
-        current = PrismMessage(
+        val next = PrismMessage(
             text = text,
             tone = tone,
             actionLabel = actionLabel,
             onAction = onAction,
         )
+        val active = current
+        // 当前在展示带 action 的消息、而新消息是普通消息：不抢占，挂起为 pending（单槽，后来的普通消息覆盖前者）。
+        if (active?.actionLabel != null && next.actionLabel == null) {
+            pending = next
+        } else {
+            // 普通覆盖普通（保持原行为）；另一条带 action 的消息直接替换（保留最新操作机会）。
+            current = next
+        }
     }
 
     fun success(text: String) = show(text, PrismMessageTone.Success)
@@ -91,7 +108,11 @@ class PrismMessenger {
     }
 
     fun dismiss(id: Long) {
-        if (current?.id == id) current = null
+        if (current?.id != id) return
+        // 消解当前消息后，若有挂起的普通消息则顶上（超时、点按 action、手动关闭都会走到这里）。
+        val next = pending
+        pending = null
+        current = next
     }
 }
 

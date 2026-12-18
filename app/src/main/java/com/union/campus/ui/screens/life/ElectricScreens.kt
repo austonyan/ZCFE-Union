@@ -695,10 +695,15 @@ fun ElectricScreen(
     var unbindConfirm by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     var topUpVisible by remember { mutableStateOf(false) }
+    // 手动刷新反馈：只记录用户主动刷新，完成且无失败、仍绑定才提示“已刷新”。
+    var manualRefresh by remember { mutableStateOf(false) }
+    var refreshFailed by remember { mutableStateOf(false) }
 
     // 已有内容时刷新失败不回退成整页错误态：保留当前剩余电量，只用页内提示；
     // 只有完全没有任何内容（首屏失败）才交给 PrismErrorState。
     fun reportLoadFailure(message: String, isAuth: Boolean = false) {
+        // 手动刷新过程中任一请求失败：本次刷新结论按失败处理，只留横幅，不额外弹 error。
+        if (manualRefresh) refreshFailed = true
         if (balance != null) {
             staleNote = UiFailure(message = message, isAuth = isAuth)
         } else {
@@ -709,8 +714,19 @@ fun ElectricScreen(
     /** 刷新入口：两条查询的代数一起 +1，房间与余额都强制重取。 */
     fun refresh() {
         if (loading) return
+        manualRefresh = true
+        refreshFailed = false
         roomsTick += 1
         balanceTick += 1
+    }
+
+    // 首屏不提示；用户手动刷新且两条查询都收敛后，全部成功才提示“已刷新”。
+    // 部分/失败交给 stale/error 横幅，避免重复弹 error。
+    LaunchedEffect(loading) {
+        if (!loading && manualRefresh) {
+            manualRefresh = false
+            if (!refreshFailed && bound) messenger.success("已刷新")
+        }
     }
 
     // L06：房间列表查询以「代数」为不可变键。LaunchedEffect 在键变化时取消旧协程，
@@ -982,12 +998,18 @@ fun ElectricScreen(
                         Text(if (session == SessionState.PENDING) "核对绑定" else BIND_ROOM_LABEL)
                     }
                 }
-                phaseState is LifeContentPhase.NoData -> Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
-                    NullStatus(Icons.Rounded.Bolt, "暂无余额")
-                    if (session == SessionState.PENDING) {
-                        PrismButton(onClick = onOpenBind) { Text("核对绑定") }
-                    }
-                }
+                phaseState is LifeContentPhase.NoData -> NullStatus(
+                    Icons.Rounded.Bolt,
+                    "暂无余额",
+                    // 绑定待核实给核对入口；已绑定却没有数据给重试，语义各归其位。
+                    action = {
+                        if (session == SessionState.PENDING) {
+                            PrismButton(onClick = onOpenBind) { Text("核对绑定") }
+                        } else {
+                            PrismButton(onClick = { refresh() }) { Text("重试") }
+                        }
+                    },
+                )
                 else -> {
                     val b = balance
                     if (b != null) {
@@ -1220,6 +1242,7 @@ fun UsageDetailScreen(
     refreshKey: Long = 0L,
 ) {
     val electric = ServiceLocator.electricRepository
+    val messenger = LocalPrismMessenger.current
     val motion = rememberPrismMotion()
     val session by electric.sessionState.collectAsState()
     var identityVerified by remember { mutableStateOf(false) }
@@ -1241,14 +1264,29 @@ fun UsageDetailScreen(
     var error by remember { mutableStateOf<UiFailure?>(null) }
     // 刷新代数：重试时 +1，让查询协程以新键重启并取消旧请求。
     var reloadTick by remember { mutableIntStateOf(0) }
+    // 手动刷新反馈：首屏/切区间不提示，只有用户主动刷新且成功才提示“已刷新”。
+    var manualRefresh by remember { mutableStateOf(false) }
+    var refreshFailed by remember { mutableStateOf(false) }
 
     // 已有内容时刷新失败不清图表：只叠加提示；只有完全没有数据才整页错误。
     fun reportFailure(message: String, isAuth: Boolean = false) {
+        if (manualRefresh) refreshFailed = true
         error = UiFailure(message = message, isAuth = isAuth)
     }
 
     fun refresh() {
-        if (!loading) reloadTick += 1
+        if (loading) return
+        manualRefresh = true
+        refreshFailed = false
+        reloadTick += 1
+    }
+
+    // 手动刷新结束（查询收敛）后统一反馈：全部成功提示“已刷新”；失败交给横幅，不重复弹 error。
+    LaunchedEffect(loading) {
+        if (!loading && manualRefresh) {
+            manualRefresh = false
+            if (!refreshFailed && !unbound) messenger.success("已刷新")
+        }
     }
 
     // L06：查询键 = 房间 + 区间 + 代数。键变化时 LaunchedEffect 取消旧协程，
@@ -1419,7 +1457,12 @@ fun UsageDetailScreen(
                     message = phaseState.message,
                     onRetry = { refresh() },
                 )
-                LifeContentPhase.NoData -> NullStatus(Icons.Rounded.BarChart, "暂无用量数据")
+                LifeContentPhase.NoData -> NullStatus(
+                    Icons.Rounded.BarChart,
+                    "暂无用量数据",
+                    // 本页自带刷新入口，空态给「重新加载」比「返回」更贴合上下文。
+                    action = { PrismButton(onClick = { refresh() }) { Text("重新加载") } },
+                )
                 LifeContentPhase.Ready -> {
                     val u = usage ?: return@AnimatedContent
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {

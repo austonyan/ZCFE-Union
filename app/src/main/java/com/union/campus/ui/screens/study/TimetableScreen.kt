@@ -85,6 +85,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
@@ -503,10 +506,17 @@ fun TimetableScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowTick = System.currentTimeMillis()
-            kotlinx.coroutines.delay(30_000L)
+    // 时钟受生命周期约束：只在 RESUMED 推进，应用进后台不再空转耗电（对齐 TodayScreen）。
+    // 对齐到分钟边界醒来：同一分钟内 nowTick 不变，避免固定轮询在没有变化时也触发整屏网格重组；
+    // 「今天」高亮与课程进度本就按整分钟计算，分钟级更新即可（跨节/跨日仍随分钟推进刷新）。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val now = System.currentTimeMillis()
+                if (now / 60_000L != nowTick / 60_000L) nowTick = now
+                kotlinx.coroutines.delay(60_000L - now % 60_000L)
+            }
         }
     }
 
