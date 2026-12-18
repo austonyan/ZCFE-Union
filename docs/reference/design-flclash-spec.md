@@ -14,6 +14,8 @@ tags:
 > **关键结论（必读）**：FlClash 当前版本的 UI 全部构建在一个自研设计系统包 **`prism_ui`** 上（git 子模块，位于 `plugins/prism_ui/`，`pubspec.yaml:73-74` 声明 path 依赖；`lib/ui/ui.dart:1` 全量导出）。`lib/common/`、`lib/views/`、`lib/ui/` 只是业务层。因此本报告的所有组件规格直接取自 `plugins/prism_ui/lib/`（下文以 `prism_ui/lib/` 缩写），业务层用法取自 `lib/`。所有数值均标注 `文件:行号` 证据。
 >
 > 术语：行号引用形如 `snap_sheet.dart:26` 的，指 `plugins/prism_ui/lib/snap_sheet.dart` 第 26 行；`home.dart:323` 指 `lib/pages/home.dart`。
+>
+> **本工程落地（2026-12）**：本规范已在 `ZCFE-Union` 落地为自研 `ui/prism` 设计层，并做过一轮三档质感升级（Prism 材质 / Haze 玻璃 / 字体·配色·图标·动效）。当前落地现状、阴影预算与 Glass 回退策略见本文 §10，代码位置以 `app/src/main/java/com/union/campus/ui/` 为准。
 
 ---
 
@@ -475,3 +477,39 @@ tags:
 - 设计系统：`D:\Code\Union\UI组件参考项目\FlClash\plugins\prism_ui\lib\{theme_data,color,color_scheme,surface,shape,typography,metrics,context,card,card_surface,press_surface,list_row,list,button,common_button,snap_sheet,sheet,sheet_header,navigation_bar,navigation_dock,text_field,input,switch,slider,checkbox,chip,divider,null_status,loading,scaffold,dialog,page_transition,open_container,animated_entries,animated_visibility,motion,press_sparkle}.dart`
 - App 侧：`D:\Code\Union\UI组件参考项目\FlClash\lib\{application,bootstrap}.dart`、`lib\manager\theme_manager.dart`、`lib\providers\state\theme.dart`、`lib\common\constant.dart`、`lib\pages\home.dart`、`lib\ui\{list_item,setting_text_card}.dart`、`lib\ui\scaffold\scaffold.dart`、`lib\views\dashboard\{dashboard,layout,style}.dart`、`lib\views\dashboard\widgets\card.dart`、`lib\views\proxies\card.dart`
 - 外部依据：Flutter `RoundedSuperellipseBorder`（Flutter 3.32+ 内建连续圆角）：https://api.flutter.dev/flutter/painting/RoundedSuperellipseBorder-class.html
+
+## 10. 本工程当前落地（2026-12 质感升级）
+
+> 本节记录 FlClash 规范在 `ZCFE-Union` 的实际落地现状，是 §2–§7 映射建议的落地说明，不改写 FlClash 原规范。代码位置以 `app/src/main/java/com/union/campus/ui/` 为准。
+
+### 10.1 材质层与依赖
+
+| 能力 | 依赖 / 组件 | 落地要点 |
+| --- | --- | --- |
+| 阴影 / 高光边 | 自研 `prism/PrismShadow.kt`、`prism/PrismEdge.kt` | `PrismElevation` 阴影令牌 + `Modifier.prismShadow` / `prismInset`；`PrismEdge` 改为 1px 渐变高光边 |
+| 有机渐变 | 自研 `prism/PrismMesh.kt` | `MeshGradientPainter`：`PrismMeshBackground` / `PrismMeshSurface`、`rememberPrismMeshPainter`；每屏最多一处主渐变 |
+| 有机形状 | `graphics-shapes` + `prism/PrismOrganicShape.kt` | `MaterialShapes` / `Morph`，用于空态图标底、Dock 指示器、Hero 徽标 |
+| 玻璃 | Haze 2.2.0（`haze` / `haze-glass` / `haze-glass-material3`）+ `prism/PrismHaze.kt` | `LocalPrismHazeState`、`rememberPrismGlassStyle`；Dock / SnapSheet / AlertDialog 用 `hazeGlass` |
+| 配色 | MaterialKolor 6.1.0（`material-kolor-material3`）+ `theme/ThemePresets.kt` | TonalSpot 从 9 个种子生成 18 套亮暗 `ColorScheme` |
+| 图标 | Lucide 2.2.1（`com.composables:icons-lucide-cmp`） | 全量替换为 Lucide `ImageVector`，仓库无 Material Icons 残留 |
+| 字体 | 自托管 MiSans VF（`res/font/misans_vf.ttf`） | wght 400–700 子集，`Type.kt` 统一 MiSans，`PrismType` API 不变 |
+| 动效 | Lottie 6.7.1（`ui/common/PrismLottie.kt`）+ 共享元素 | 欢迎页与空态 JSON 动画；`ui/common/SharedTransition.kt` 共享元素边界动画 |
+
+### 10.2 阴影预算
+
+- 只在承载层级的组件上使用阴影：`PrismCard`、`MetricCard`、`Button`、`Segmented`、`Dock`、`SnapSheet`、`AlertDialog`、`NoticeBanner`，避免逐层叠加。
+- 阴影强度由 `PrismElevation` 令牌分级；透明底 `PrismCard` 叠加 `Mesh` 时会裁掉该卡投影（已知限制，真机复核）。
+- `PrismEdge` 以 1px 渐变高光边代替粗描边，保留连续圆角观感。
+
+### 10.3 Glass 回退策略
+
+- `LocalPrismHazeState` 默认 `null`；无采样源（预览、测试、非 scaffold 场景）时 `rememberPrismGlassStyle` 回退原实色。
+- 模糊不可用（API<31、低端机、关闭模糊）用不透明 `fallbackColor`，不出现半透明脏底。
+- Dock / SnapSheet / AlertDialog 用 `HazeInput.Sources(state)` + `GlassStyle.regular`（shape / backgroundColor / tint / fallbackColor / rimHighlight）；对话框跨窗口用 `Sources` 而非 `Backdrop`，默认档 Balanced。
+
+### 10.4 字体 / 图标 / 配色 / 动效策略
+
+- **字体**：MiSans VF 子集覆盖工程全部中文（0 tofu + GB2312 一级），许可与署名见 [`misans-license.txt`](misans-license.txt)；MiSans 无 `tnum`，等宽数字仍用 `fontFeatureSettings` 兜底。
+- **图标**：统一 Lucide `ImageVector`，导航 tab 两态同图标、靠颜色 / 背景 / 缩放区分；图标补 `contentDescription`。
+- **配色**：MaterialKolor TonalSpot 生成亮暗 18 套完整 `ColorScheme`，稳定 id / 顺序 / 标签与 `ThemePresets.scheme` 签名不变，暗色表面按亮度阶梯修正；`ThemePresetContrastTest` 与 `tools/check-contrast.py` 守对比度。
+- **动效**：Lottie 遵守 `rememberPrismMotion().enabled`，关闭动效时停首帧不循环；共享元素在减少动效或无 scope 时回退，`RemeasureToBounds` 避免文字缩放。课程详情为 Dialog 窗口，不做跨窗口 `sharedBounds`。
