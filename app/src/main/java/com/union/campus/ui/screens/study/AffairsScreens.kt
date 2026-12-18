@@ -538,6 +538,7 @@ private fun NoticesFilterBar(
             query = query,
             onQueryChange = onQueryChange,
             label = "搜索通知",
+            clearContentDescription = "清除通知搜索",
         )
         Row(
             Modifier

@@ -238,7 +238,7 @@ private fun PrismRecordRowContent(
             {
                 Text(
                     amount,
-                    style = bodyEmphasizedStyle(),
+                    style = bodyEmphasizedStyle().copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }

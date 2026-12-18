@@ -1,7 +1,12 @@
 package com.union.campus.ui.screens.study
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -97,9 +102,11 @@ import com.union.campus.ui.prism.SkeletonTextLines
 import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
+import com.union.campus.ui.prism.formatGpa
 import com.union.campus.ui.prism.metricSmallStyle
 import com.union.campus.ui.prism.prismPressChain
 import com.union.campus.ui.prism.prismShape
+import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.withAlpha
@@ -521,6 +528,7 @@ private fun GradesFilterBar(
             query = query,
             onQueryChange = onQueryChange,
             label = "搜索课程、代码或教师",
+            clearContentDescription = "清除成绩搜索",
         )
         Row(
             Modifier
@@ -563,8 +571,11 @@ private fun GradesContent(
         )
     }
     val motion = rememberPrismMotion()
+    val haptics = rememberPrismHaptics()
     // 成绩分段默认全部展开；点标题可收起，高度变化走 animateContentSize。
     var collapsedGroups by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // 分组结果只随可见成绩变化重算，避免每次重组都重新分组排序。
+    val groupedGrades = remember(visibleGrades) { groupGrades(visibleGrades) }
     if (visibleGrades.isEmpty()) {
         // 与“未绑定/本学期无成绩”区分开：这里只是筛选没命中。
         NullStatus(
@@ -577,7 +588,7 @@ private fun GradesContent(
         )
         return
     }
-    groupGrades(visibleGrades).forEach { (title, grades) ->
+    groupedGrades.forEach { (title, grades) ->
         val expanded = title !in collapsedGroups
         val interaction = remember { MutableInteractionSource() }
         val arrowAngle by animateFloatAsState(
@@ -624,11 +635,18 @@ private fun GradesContent(
                         role = Role.Button,
                         onClickLabel = if (expanded) "收起分段" else "展开分段",
                         onClick = {
+                            haptics.tap()
                             collapsedGroups = if (expanded) collapsedGroups + title else collapsedGroups - title
                         },
                     ),
             )
-            if (expanded) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(animationSpec = motion.defaultSpatial()) +
+                    fadeIn(animationSpec = motion.defaultEffects()),
+                exit = shrinkVertically(animationSpec = motion.defaultSpatial()) +
+                    fadeOut(animationSpec = motion.defaultEffects()),
+            ) {
                 PrismGroupedList {
                     grades.forEach { grade ->
                         GradeRow(
@@ -692,6 +710,7 @@ private fun LedgerCell(value: String, label: String, modifier: Modifier = Modifi
 @Composable
 private fun GradeRow(grade: Grade, makeup: Boolean, onClick: () -> Unit) {
     val band = gradeBandOf(grade.score, grade.gpa)
+    val haptics = rememberPrismHaptics()
     val interaction = remember { MutableInteractionSource() }
     Row(
         Modifier
@@ -705,7 +724,7 @@ private fun GradeRow(grade: Grade, makeup: Boolean, onClick: () -> Unit) {
                 interactionSource = interaction,
                 indication = LocalIndication.current,
                 role = Role.Button,
-                onClick = onClick,
+                onClick = { haptics.tap(); onClick() },
             )
             .defaultMinSize(minHeight = 56.dp)
             .padding(horizontal = PrismSpace.RowHorizontal, vertical = 10.dp),
@@ -770,13 +789,15 @@ private fun MakeupBadge() {
 /** 成绩分布：按学分加权的堆叠条 + 图例。 */
 @Composable
 private fun GradeDistribution(grades: List<Grade>) {
-    val entries = DistributionBands
-        .map { band ->
-            band to grades
-                .filter { gradeBandOf(it.score, it.gpa) == band }
-                .sumOf { it.credits.trim().toDoubleOrNull() ?: 0.0 }
-        }
-        .filter { it.second > 0.0 }
+    val entries = remember(grades) {
+        DistributionBands
+            .map { band ->
+                band to grades
+                    .filter { gradeBandOf(it.score, it.gpa) == band }
+                    .sumOf { it.credits.trim().toDoubleOrNull() ?: 0.0 }
+            }
+            .filter { it.second > 0.0 }
+    }
     if (entries.isEmpty()) return
 
     Column(Modifier.fillMaxWidth()) {
@@ -929,7 +950,7 @@ private fun sortScoreOf(grade: Grade): Double =
 /** 元信息：学分 · 绩点 · 等级；空值整段省略。 */
 private fun gradeSubtitle(grade: Grade, band: GradeBand): String = buildList {
     grade.credits.trim().takeIf { it.isNotBlank() }?.let { add("$it 学分") }
-    grade.gpa.trim().takeIf { it.isNotBlank() }?.let { add("$it 绩点") }
+    grade.gpa.trim().takeIf { it.isNotBlank() }?.let { add("${formatGpa(it.toString())} 绩点") }
     if (band == GradeBand.Unknown) {
         grade.score.trim().takeIf { it.isNotBlank() }?.let { add(it) }
     } else {

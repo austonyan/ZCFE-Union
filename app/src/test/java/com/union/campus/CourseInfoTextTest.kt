@@ -17,10 +17,10 @@ class CourseInfoTextTest {
 
     @Test
     fun sectionsPreferStructuredRangeOrSingleSection() {
-        assertEquals("第1–2节", courseInfoSectionsText(cell))
-        assertEquals("第3节", courseInfoSectionsText(cell.copy(startSection = 3, endSection = 3)))
-        assertEquals("第9–10节", courseInfoSectionsText(cell.copy(startSection = 9, endSection = 10)))
-        assertEquals("周三　第1–2节", courseInfoScheduleText(cell))
+        assertEquals("第 1–2 节", courseInfoSectionsText(cell))
+        assertEquals("第 3 节", courseInfoSectionsText(cell.copy(startSection = 3, endSection = 3)))
+        assertEquals("第 9–10 节", courseInfoSectionsText(cell.copy(startSection = 9, endSection = 10)))
+        assertEquals("周三　第 1–2 节", courseInfoScheduleText(cell))
     }
 
     @Test
@@ -36,9 +36,9 @@ class CourseInfoTextTest {
     @Test
     fun weekdayUsesCellDayWithoutAssumingToday() {
         listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日").forEachIndexed { index, day ->
-            assertEquals("$day　第1–2节", courseInfoScheduleText(cell.copy(day = index + 1)))
+            assertEquals("$day　第 1–2 节", courseInfoScheduleText(cell.copy(day = index + 1)))
         }
-        assertEquals("第1–2节", courseInfoScheduleText(cell.copy(day = 0)))
+        assertEquals("第 1–2 节", courseInfoScheduleText(cell.copy(day = 0)))
     }
 
     @Test

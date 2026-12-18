@@ -907,7 +907,7 @@ fun ElectricScreen(
             )
             PrismIconButton(
                 icon = Icons.Outlined.MoreVert,
-                contentDescription = "更多",
+                contentDescription = "电费更多操作",
                 onClick = { menuOpen = true },
             )
             // 登记例外（R6）：顶栏小菜单保留原生 DropdownMenu，不改走 PrismDropdownField。

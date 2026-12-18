@@ -60,6 +60,7 @@ import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismLoadingBlock
 import com.union.campus.ui.prism.PrismMessageTone
@@ -603,7 +604,7 @@ fun BindElectricScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     when (state) {
-                        BindLevelState.Loading -> PrismLoadingBlock(label = "${title.removePrefix("选择")}加载中…")
+                        BindLevelState.Loading -> PrismLoadingBlock(label = "${title.removePrefix("选择")}${PrismCopy.Loading}")
                         BindLevelState.Empty -> BindSheetHint("暂无可选${title.removePrefix("选择")}")
                         BindLevelState.Idle -> BindSheetHint("请先选择上一级")
                         BindLevelState.Failed -> BindSheetFailure("加载失败", onRetry)
@@ -699,7 +700,7 @@ fun BindElectricScreen(
         }
         if (boundLoading) {
             Text(
-                "查询中…",
+                PrismCopy.Loading,
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -757,7 +758,7 @@ fun BindElectricScreen(
                     value = zone?.name,
                     state = zoneState,
                     readyText = "请选择",
-                    loadingText = "园区加载中…",
+                    loadingText = "园区${PrismCopy.Loading}",
                     emptyText = "暂无可选园区",
                     prerequisiteText = "请填写学号",
                     errorText = zoneError,
@@ -771,7 +772,7 @@ fun BindElectricScreen(
                     value = build?.name,
                     state = buildState,
                     readyText = "请选择",
-                    loadingText = "楼栋加载中…",
+                    loadingText = "楼栋${PrismCopy.Loading}",
                     emptyText = "暂无可选楼栋",
                     prerequisiteText = "请先选择园区",
                     errorText = buildError,
@@ -785,7 +786,7 @@ fun BindElectricScreen(
                     value = floor?.name,
                     state = floorState,
                     readyText = "请选择",
-                    loadingText = "楼层加载中…",
+                    loadingText = "楼层${PrismCopy.Loading}",
                     emptyText = "暂无可选楼层",
                     prerequisiteText = "请先选择楼栋",
                     errorText = floorError,
@@ -799,7 +800,7 @@ fun BindElectricScreen(
                     value = room?.name,
                     state = roomState,
                     readyText = "请选择",
-                    loadingText = "房间加载中…",
+                    loadingText = "房间${PrismCopy.Loading}",
                     emptyText = "暂无可选房间",
                     prerequisiteText = "请先选择楼层",
                     errorText = roomError,

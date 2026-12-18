@@ -485,7 +485,7 @@ fun PrismMetricCard(
                         icon,
                         contentDescription = null,
                         tint = accent,
-                        modifier = Modifier.size(if (compact) 17.dp else PrismIconSize.Badge),
+                        modifier = Modifier.size(if (compact) PrismIconSize.Small else PrismIconSize.Badge),
                     )
                 }
             }
@@ -846,7 +846,9 @@ fun NullStatus(
     subtitle: String = "",
     action: (@Composable () -> Unit)? = null,
 ) {
-    var shown by remember { mutableStateOf(false) }
+    val motion = rememberPrismMotion()
+    // 减少动效时首帧即视为已显示，避免空一帧后由 LaunchedEffect 才置真。
+    var shown by remember { mutableStateOf(!motion.enabled) }
     LaunchedEffect(Unit) { shown = true }
     Column(
         modifier = modifier

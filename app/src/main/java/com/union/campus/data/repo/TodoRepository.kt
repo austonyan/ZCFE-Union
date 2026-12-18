@@ -33,12 +33,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.Date
-import java.util.Locale
 
 /**
  * 待办聚合：评教 / 考试倒计时 / 学业进展 / 低电费 / 学习通作业，来源各仓库最近一次落盘结果。
@@ -425,8 +422,7 @@ internal fun homeworkTodo(
         else "学习通作业：${nearest.title}",
         // 倒计时不在仓库里烤死：页面按 deadlineAt 每分钟重算。
         subtitle = nearest.courseName,
-        dueText = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
-            .format(Date(nearest.deadlineAt)),
+        dueText = TimeText.date(nearest.deadlineAt),
         deepLink = Screen.Homework.route,
         deadlineAt = nearest.deadlineAt,
     )
@@ -566,9 +562,9 @@ internal fun isTodoExpired(
 private fun todayOf(ms: Long): LocalDate =
     Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
 
-/** 从文本中提取 yyyy-MM-dd；解析不到返回 null（不误删无日期待办）。 */
+/** 从文本中提取 yyyy-MM-dd / yyyy.MM.dd；解析不到返回 null（不误删无日期待办）。 */
 private fun parseDate(text: String): LocalDate? {
-    val m = Regex("(\\d{4})-(\\d{2})-(\\d{2})").find(text) ?: return null
+    val m = Regex("(\\d{4})[-.](\\d{2})[-.](\\d{2})").find(text) ?: return null
     return runCatching {
         LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
     }.getOrNull()

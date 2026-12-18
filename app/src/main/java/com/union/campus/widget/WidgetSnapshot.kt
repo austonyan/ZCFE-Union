@@ -108,7 +108,7 @@ data class WidgetShower(
  * 一条待办的展示信息（来自 [TodoItem] 纯缓存口径）。
  *
  * 不带相对倒计时文案：组件 30 分钟才刷新，「还有 X 分钟」会过期；
- * 截止日历日走 [dueText] 原文（仓库已格式化为 yyyy-MM-dd）。
+ * 截止日历日走 [dueText] 原文（仓库已格式化为 yyyy.MM.dd）。
  */
 data class WidgetTodo(
     val title: String,

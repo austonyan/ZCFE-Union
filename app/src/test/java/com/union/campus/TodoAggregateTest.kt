@@ -25,13 +25,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.text.SimpleDateFormat
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
-import java.util.Date
-import java.util.Locale
 
 /** [aggregateTodos] / [homeworkTodo] / [lowElectricTodo] 纯聚合回归。 */
 class TodoAggregateTest {
@@ -220,7 +217,7 @@ class TodoAggregateTest {
         assertEquals(nearestDeadline, todo?.deadlineAt ?: -1L)
         assertEquals("homework", todo?.deepLink)
         assertEquals(
-            SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(Date(nearestDeadline)),
+            TimeText.date(nearestDeadline),
             todo?.dueText,
         )
     }

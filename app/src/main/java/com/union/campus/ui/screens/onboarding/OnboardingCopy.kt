@@ -4,6 +4,8 @@ package com.union.campus.ui.screens.onboarding
 internal object OnboardingCopy {
     const val StudentNumberRequired = "请输入学号"
     const val MobileNumberRequired = "请输入手机号"
+    const val JwPasswordRequired = "请输入教务密码"
+    const val ShowerPasswordRequired = "请输入洗浴密码"
     const val SkipBinding = "稍后绑定"
 
     val StepLabels = listOf("欢迎", "教务", "学习通", "洗浴", "电费")

@@ -126,7 +126,7 @@ fun LoginAcademicScreen(
     /** 校验并定位到首个错误字段；原因写到字段自己的 errorText 上。 */
     fun validate(): Boolean {
         studentError = if (studentNo.isBlank()) OnboardingCopy.StudentNumberRequired else null
-        passwordError = if (password.isBlank()) "请输入密码" else null
+        passwordError = if (password.isBlank()) OnboardingCopy.JwPasswordRequired else null
         captchaError = if (needCaptcha && captcha.isBlank()) "请输入图形验证码" else null
         return when {
             studentError != null -> { studentFocus.requestFocus(); false }

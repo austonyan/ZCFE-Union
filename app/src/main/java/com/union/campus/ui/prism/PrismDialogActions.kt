@@ -27,6 +27,7 @@ internal fun PrismDialogActions(
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val style = buttonLabelStyle()
+    val haptics = rememberPrismHaptics()
     val padding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val labelWidth = with(density) { ((maxWidth - 8.dp) / 2 - 24.dp).toPx() }
@@ -42,7 +43,11 @@ internal fun PrismDialogActions(
         }
         val confirm: @Composable (Modifier) -> Unit = { buttonModifier ->
             PrismButton(
-                onClick = onConfirm,
+                onClick = {
+                    // 破坏性确认：在原有轻触之上补一次警告触感；普通确认保持原触感。
+                    if (destructive) haptics.warning()
+                    onConfirm()
+                },
                 modifier = buttonModifier,
                 contentPadding = padding,
                 containerColor = if (destructive) MaterialTheme.colorScheme.errorContainer else null,

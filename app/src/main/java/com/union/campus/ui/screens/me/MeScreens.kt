@@ -61,7 +61,7 @@ import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.footnoteStyle
-import com.union.campus.ui.prism.pageTitleStyle
+import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.Dispatchers
@@ -166,7 +166,7 @@ fun ProfileScreen(
                 }
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("我的账号", style = pageTitleStyle())
+                    Text("我的账号", style = headlineStyle())
                     Text(
                         listOfNotNull(
                             "郑州财经学院",

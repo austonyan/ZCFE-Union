@@ -143,7 +143,7 @@ fun LoginShowerScreen(
         if (loading || sendingSms) return
         mobileError = if (mobile.isBlank()) OnboardingCopy.MobileNumberRequired else null
         secretError = when {
-            !useSms && password.isBlank() -> "请输入密码"
+            !useSms && password.isBlank() -> OnboardingCopy.ShowerPasswordRequired
             useSms && smsCode.isBlank() -> "请输入短信验证码"
             else -> null
         }

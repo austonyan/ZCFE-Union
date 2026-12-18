@@ -39,6 +39,7 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismAlertDialog
+import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
@@ -259,7 +260,7 @@ fun CourseSelectScreen(
                 if (course.time.isNotBlank()) appendLine("上课时间：${course.time}")
                 if (course.id.isNotBlank()) append("课程代码：${course.id}")
             }.trim().ifBlank { "暂无更多课程信息" },
-            confirmText = "知道了",
+            confirmText = PrismCopy.Dismiss,
             onConfirm = {},
             onDismiss = { previewCourse = null },
             dismissText = null,

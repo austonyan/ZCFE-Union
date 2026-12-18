@@ -283,7 +283,7 @@ fun HelpScreen(
                         {
                             PrismIconButton(
                                 icon = Icons.Rounded.Close,
-                                contentDescription = "清除搜索",
+                                contentDescription = "清除问题搜索",
                                 onClick = { query = "" },
                             )
                         }

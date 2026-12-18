@@ -278,8 +278,8 @@ private fun CourseCell.hasValidSectionRange(): Boolean =
 
 internal fun courseInfoSectionsText(cell: CourseCell): String = when {
     !cell.hasValidSectionRange() -> cell.sections.ifBlank { "—" }
-    cell.startSection == cell.endSection -> "第${cell.startSection}节"
-    else -> "第${cell.startSection}–${cell.endSection}节"
+    cell.startSection == cell.endSection -> "第 ${cell.startSection} 节"
+    else -> "第 ${cell.startSection}–${cell.endSection} 节"
 }
 
 internal fun courseInfoScheduleText(cell: CourseCell): String =

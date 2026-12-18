@@ -127,6 +127,9 @@ object PrismIconSize {
     val Dock: Dp = 28.dp
     val Badge: Dp = 24.dp
     val Chevron: Dp = 18.dp
+
+    /** 小号图标（紧凑指标卡内联图标，16dp）。 */
+    val Small: Dp = 16.dp
 }
 
 /** 页面标题（28/34 w700）。尺寸定义在 [PrismType.PageTitle]，此处仅作语义别名。 */

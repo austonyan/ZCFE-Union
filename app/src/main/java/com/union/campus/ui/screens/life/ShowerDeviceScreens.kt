@@ -32,7 +32,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
-import com.union.campus.data.repo.formatShowerEpoch
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ShowerDevice
 import kotlinx.coroutines.flow.first
@@ -58,6 +57,7 @@ import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.common.UiFailure
 import com.union.campus.ui.common.UiFailureBanner
+import com.union.campus.ui.common.formatUpdatedAt
 import androidx.compose.foundation.layout.size
 
 // ---------------- 设备详情 ----------------
@@ -306,7 +306,7 @@ fun DeviceDetailScreen(
                 )
             } else if (refreshedAt > 0) {
                 Text(
-                    "设备状态更新于 ${formatShowerEpoch(refreshedAt.toString())}",
+                    formatUpdatedAt(refreshedAt),
                     style = footnoteStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

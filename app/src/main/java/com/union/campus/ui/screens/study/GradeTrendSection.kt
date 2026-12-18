@@ -14,6 +14,7 @@ import com.union.campus.domain.SemesterGradePoint
 import com.union.campus.domain.formatCredits
 import com.union.campus.ui.prism.GpaRulerBands
 import com.union.campus.ui.prism.NullStatus
+import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismLineChart
 import com.union.campus.ui.prism.PrismLinePoint
 import com.union.campus.ui.prism.PrismSection
@@ -70,7 +71,7 @@ fun GradeTrendSection(
         }
         when {
             loading && points.isEmpty() -> Text(
-                "加载中…",
+                PrismCopy.Loading,
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

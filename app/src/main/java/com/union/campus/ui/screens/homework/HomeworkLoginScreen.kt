@@ -3,6 +3,7 @@ package com.union.campus.ui.screens.homework
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
@@ -21,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -62,6 +65,7 @@ fun HomeworkLoginScreen(
     val repo = ServiceLocator.xxtRepository
     val messenger = LocalPrismMessenger.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
 
     var account by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
@@ -171,7 +175,11 @@ fun HomeworkLoginScreen(
             leadingIcon = Icons.Outlined.Person,
             errorText = accountError,
             isError = accountError != null,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Text,
+                imeAction = ImeAction.Next,
+            ),
+            keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() }),
             enabled = !loading,
         )
         // 错误统一走 errorText（与教务/洗浴登录页一致）；密码框前导 Lock 图标各屏原样保留
@@ -185,7 +193,16 @@ fun HomeworkLoginScreen(
             leadingIcon = Icons.Outlined.Lock,
             errorText = passwordError,
             isError = passwordError != null,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    focusManager.clearFocus()
+                    submit()
+                },
+            ),
             visualTransformation = if (passwordVisible) VisualTransformation.None
             else PasswordVisualTransformation(),
             trailingIcon = {

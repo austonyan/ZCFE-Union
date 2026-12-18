@@ -60,6 +60,7 @@ import com.union.campus.ui.common.runPageLoad
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismCard
+import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismProgressRail
@@ -431,7 +432,7 @@ private fun AcademicProgressContent(data: AcademicProgressData, currentTermIndex
     )
     PrismCard {
         Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
-            Text("入学以来修读情况", style = headlineStyle())
+            Text("入学以来修读情况", style = headlineStyle(), modifier = Modifier.semantics { heading() })
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -539,7 +540,7 @@ private fun AcademicTrainingPlanSection(
         }
         if (courses.isEmpty()) {
             Text(
-                if (loading) "加载中…" else "未获取到课程，请下拉刷新",
+                if (loading) PrismCopy.Loading else "未获取到课程，请下拉刷新",
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

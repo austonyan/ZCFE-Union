@@ -6,4 +6,6 @@ object PrismCopy {
     const val EmptyDefault = "暂无数据"
     const val Cancel = "取消"
     const val Save = "保存"
+    const val Loading = "正在加载…"
+    const val Dismiss = "关闭"
 }

@@ -120,7 +120,9 @@ fun PrismDock(
             .fillMaxWidth()
             .height(80.dp),
         shape = pill,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        // 浅色页面下 surfaceContainer 与页面约 1.06:1 几乎同色；改用卡片/白档
+        // （surfaceColorOf(Card)：亮色为纯白，对 Page 约 1.22:1），像一张浮起的卡片。
+        color = surfaceColorOf(SurfaceLevel.Card),
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
     ) {

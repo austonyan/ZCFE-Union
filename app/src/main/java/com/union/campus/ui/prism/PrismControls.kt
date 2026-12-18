@@ -407,7 +407,8 @@ fun PrismReveal(
 ) {
     val motion = rememberPrismMotion()
     if (!motion.enabled) {
-        if (visible) content()
+        // 减少动效：忽略 visible 的首帧，直接呈现内容，避免首帧空一帧。
+        content()
         return
     }
     AnimatedVisibility(

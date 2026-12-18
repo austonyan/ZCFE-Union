@@ -26,9 +26,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.RateReview
@@ -1841,7 +1841,7 @@ private fun TodayStudyTongRow(
         leading = { IconBadge(Icons.AutoMirrored.Rounded.Assignment) },
         trailing = {
             Icon(
-                Icons.AutoMirrored.Rounded.ArrowForward,
+                Icons.Rounded.ChevronRight,
                 contentDescription = null,
                 tint = prismTextMuted(),
                 modifier = Modifier.size(PrismIconSize.Chevron),
@@ -1875,7 +1875,7 @@ private fun TodayTodoRow(
         trailing = if (onClick != null) {
             {
                 Icon(
-                    Icons.AutoMirrored.Rounded.ArrowForward,
+                    Icons.Rounded.ChevronRight,
                     contentDescription = null,
                     tint = prismTextMuted(),
                     modifier = Modifier.size(PrismIconSize.Chevron),

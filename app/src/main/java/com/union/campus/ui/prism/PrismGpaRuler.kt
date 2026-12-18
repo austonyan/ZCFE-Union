@@ -106,13 +106,13 @@ fun PrismGpaRuler(
     ) {
         Row(Modifier.fillMaxWidth()) {
             Text(
-                text = gpa?.let { formatGpa(it) } ?: "—",
-                style = displayStyle(),
+                text = gpa?.let { formatGpa(it.toString()) } ?: "—",
+                style = metricStyle(),
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.alignByBaseline(),
             )
             Text(
-                text = "加权平均 ${weightedAverage.ifBlank { "—" }}",
+                text = "加权平均 ${formatGpa(weightedAverage.ifBlank { "—" })}",
                 style = subheadlineStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.End,
@@ -201,5 +201,12 @@ private fun RulerLabel(text: String, modifier: Modifier = Modifier) {
         modifier = modifier,
     )
 }
+
+/**
+ * 共享契约：把字符串读数规范成两位小数（能解析才格式化，否则原样返回）。
+ * 供绩点尺大读数与「加权平均」共用；其它组也依赖此 internal 入口。
+ */
+internal fun formatGpa(raw: String): String =
+    raw.trim().toDoubleOrNull()?.let { String.format(java.util.Locale.ROOT, "%.2f", it) } ?: raw
 
 private fun formatGpa(value: Double): String = String.format(Locale.ROOT, "%.2f", value)
