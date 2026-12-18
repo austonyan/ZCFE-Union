@@ -3,8 +3,10 @@ package com.union.campus.ui.prism
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -110,7 +112,8 @@ internal fun rememberPrismSelectedColors(
 /**
  * 筛选芯片：中性未选中、secondaryContainer/onSecondaryContainer 配对选中；
  * 禁用态统一用 onSurface 12% 底色与 38% 内容色，不再叠加第二层选中透明度。
- * 预留勾选位置，切换不会改变宽度；按压沿用统一的 motion / haptics。
+ * 勾选槽仅选中时展开、未选中收起为 0（宽度随内容平滑过渡，无硬跳）；
+ * 按压沿用统一的 motion / haptics。
  * 已知截断登记：标签恒 1 行省略号，2.0 倍字号窄屏下长标签会截断（本轮不改行为）。
  */
 @Composable
@@ -174,17 +177,25 @@ fun PrismChip(
             Row(
                 Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Box(Modifier.size(14.dp)) {
-                    Icon(
-                        Icons.Rounded.Check,
-                        null,
-                        tint = content,
-                        modifier = Modifier
-                            .size(14.dp)
-                            .prismCheckReveal(visible = selected, label = "chip-check"),
-                    )
+                // 勾选槽只在选中时展开（14dp 图标 + 6dp 间距），未选中宽度收起为 0：
+                // 未选芯片两侧留白重新对称、不再整体右偏；宽度走 fastSpatial 缓动并与淡入同步，
+                // 切换时平滑过渡而不产生横向硬跳。
+                AnimatedVisibility(
+                    visible = selected,
+                    enter = fadeIn(motion.fastEffects()) +
+                        expandHorizontally(motion.fastSpatial()),
+                    exit = fadeOut(motion.fastEffects()) +
+                        shrinkHorizontally(motion.fastSpatial()),
+                ) {
+                    Box(Modifier.padding(end = 6.dp)) {
+                        Icon(
+                            Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = content,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
                 }
                 Text(
                     text = label,

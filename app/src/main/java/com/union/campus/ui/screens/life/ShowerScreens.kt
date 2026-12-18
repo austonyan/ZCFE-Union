@@ -30,6 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -938,7 +940,12 @@ fun ShowerScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         IconBadge(Icons.Rounded.Schedule, container = queueBadgeContainer, tint = queueBadgeTint)
-                        Text("排队", style = headlineStyle(), color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            "排队",
+                            style = headlineStyle(),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.semantics { heading() },
+                        )
                     }
                     Spacer(Modifier.height(8.dp))
                     if (myQueueAtArea != null) {

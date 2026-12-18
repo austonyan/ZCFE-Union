@@ -23,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
@@ -257,7 +259,12 @@ fun ShowerSessionScreen(
                     corner = PrismShapeRole.Hero,
                     contentPadding = PaddingValues(PrismSpace.CardHero),
                 ) {
-                    Text("账单摘要", style = headlineStyle(), color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        "账单摘要",
+                        style = headlineStyle(),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() },
+                    )
                     Spacer(Modifier.height(4.dp))
                     val s = summary
                     when {

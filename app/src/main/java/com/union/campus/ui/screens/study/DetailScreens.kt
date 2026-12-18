@@ -1,13 +1,20 @@
 package com.union.campus.ui.screens.study
 
 import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Event
@@ -64,8 +71,10 @@ import com.union.campus.ui.prism.SkeletonCard
 import com.union.campus.ui.prism.SkeletonPage
 import com.union.campus.ui.prism.SkeletonRow
 import com.union.campus.ui.prism.SkeletonTextLines
-import com.union.campus.ui.prism.pageTitleStyle
+import com.union.campus.ui.prism.SurfaceLevel
+import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.subheadlineStyle
+import com.union.campus.ui.prism.surfaceColorOf
 import kotlinx.coroutines.delay
 
 /** 单场考试日历插入的结果。 */
@@ -107,23 +116,38 @@ private fun addExamToCalendar(exam: Exam): ExamCalendarResult {
 }
 
 /**
- * 详情页 Hero 卡（成绩详情/考试列表/考试详情/选课确认共用）：主容器色标题 + 副行说明。
+ * 详情页 Hero 卡（成绩详情/考试列表/考试详情/选课确认共用）：
+ * 中性卡面 + 左侧 3dp primary 竖条作唯一品牌强调，标题 headline + 副行说明。
  */
 @Composable
 internal fun DetailHeroCard(title: String, subtitle: String) {
     PrismCard(
         modifier = Modifier.fillMaxWidth(),
-        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        containerColor = surfaceColorOf(SurfaceLevel.Card),
         corner = PrismShapeRole.Hero,
         contentPadding = PaddingValues(PrismSpace.CardHero),
     ) {
-        Text(title, style = pageTitleStyle(), color = MaterialTheme.colorScheme.onPrimaryContainer)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            subtitle,
-            style = subheadlineStyle(),
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
+        Row(
+            modifier = Modifier.height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item),
+        ) {
+            // 一条 primary 竖条替代整卡高饱和填充，保留品牌感又不压低整屏。
+            Box(
+                Modifier
+                    .width(3.dp)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)),
+            )
+            Column(Modifier.weight(1f)) {
+                Text(title, style = headlineStyle(), color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    subtitle,
+                    style = subheadlineStyle(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

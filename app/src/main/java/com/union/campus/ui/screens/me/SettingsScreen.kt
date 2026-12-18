@@ -160,7 +160,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(PrismSpace.Item))
                         // 来源切换沿用现有短 Crossfade，不新增整页或高度动画。
                         Crossfade(
                             targetState = resolvedTheme.usesWallpaperColor,

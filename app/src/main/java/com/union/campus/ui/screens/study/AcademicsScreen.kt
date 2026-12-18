@@ -63,6 +63,7 @@ import com.union.campus.ui.prism.SkeletonCard
 import com.union.campus.ui.prism.SkeletonGrid
 import com.union.campus.ui.prism.SkeletonPage
 import com.union.campus.ui.prism.SkeletonRow
+import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismGroupedList
@@ -72,10 +73,10 @@ import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
-import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
+import com.union.campus.ui.prism.surfaceColorOf
 import kotlinx.coroutines.flow.first
 
 /** 教务首页：常用功能、学习通与教务事务，最后是最近通知。 */
@@ -208,7 +209,7 @@ fun AcademicsScreen(
         PrismCard(
             modifier = Modifier.fillMaxWidth(),
             onClick = { onOpen("timetable") },
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            containerColor = surfaceColorOf(SurfaceLevel.Card),
             corner = PrismShapeRole.Hero,
             contentPadding = PaddingValues(PrismSpace.CardHero),
         ) {
@@ -218,8 +219,8 @@ fun AcademicsScreen(
             ) {
                 Text(
                     semesterLabel.ifBlank { "当前学期" },
-                    style = pageTitleStyle(),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    style = headlineStyle(),
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 // 48dp Hero 图标盒为登记例外（尺寸大于标准 IconBadge 40dp），图标补 24dp。
@@ -238,21 +239,21 @@ fun AcademicsScreen(
                 Text(
                     "本周课表",
                     style = subheadlineStyle(),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
                     Icons.AutoMirrored.Rounded.ArrowForward,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(PrismIconSize.Chevron),
                 )
             }
         }
 
         PrismSection(title = "常用功能") {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     AcademicAction(
                         title = "成绩",
                         subtitle = "学分与绩点",
@@ -268,7 +269,7 @@ fun AcademicsScreen(
                         onClick = { onOpen("exams") },
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     AcademicAction(
                         title = "选课预览",
                         subtitle = "可选课程",
@@ -418,15 +419,11 @@ private fun AcademicAction(
     PrismCard(
         modifier = modifier.fillMaxWidth(),
         onClick = onClick,
-        corner = PrismShapeRole.GroupOuter,
+        corner = PrismShapeRole.Card,
         contentPadding = PaddingValues(PrismSpace.Card),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            IconBadge(
-                icon,
-                container = MaterialTheme.colorScheme.secondaryContainer,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
+            IconBadge(icon)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = headlineStyle(), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
