@@ -9,38 +9,37 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import com.union.campus.R
 
-// Roboto Flex 可变字体：仅启用 wght 与 opsz 轴，其余取默认值
-private fun flexFont(weight: Int): Font = Font(
-    resId = R.font.roboto_flex,
+// MiSans VF 可变字体（小米 MiSans，免费商用，见 docs/reference/misans-license.txt）。
+// 子集见 app/src/main/res/font/misans_vf.ttf：仅保留 wght 轴（400–700）与工程所需字符，
+// 无 opsz 轴，故只设置 weight；权重档 400/500/600/650/700 与 Prism 字阶一一对应。
+private fun misansFont(weight: Int): Font = Font(
+    resId = R.font.misans_vf,
     weight = FontWeight(weight),
-    variationSettings = FontVariation.Settings(
-        FontVariation.weight(weight),
-        FontVariation.Setting("opsz", 28f),
-    ),
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
 )
 
-private val FlexFamily = FontFamily(
-    flexFont(400),
-    flexFont(500),
-    flexFont(600),
-    flexFont(650),
-    flexFont(700),
+private val MiSansFamily = FontFamily(
+    misansFont(400),
+    misansFont(500),
+    misansFont(600),
+    misansFont(650),
+    misansFont(700),
 )
 
 // M3 Expressive 的 emphasized 样式 ≈ 标题/按钮/标签用更粗字重（600），正文用常规字重
 private fun TextStyle.emphasized(weight: Int = 600) = copy(
-    fontFamily = FlexFamily,
+    fontFamily = MiSansFamily,
     fontWeight = FontWeight(weight),
 )
 
 private fun TextStyle.regular() = copy(
-    fontFamily = FlexFamily,
+    fontFamily = MiSansFamily,
     fontWeight = FontWeight(400),
 )
 
 /** 统一改写尺寸，避免每个样式函数各自 `.copy(fontSize = …)`。 */
 private fun TextStyle.sized(size: Float, lineHeight: Float, weight: Int) = copy(
-    fontFamily = FlexFamily,
+    fontFamily = MiSansFamily,
     fontWeight = FontWeight(weight),
     fontSize = size.sp,
     lineHeight = lineHeight.sp,
@@ -49,7 +48,7 @@ private fun TextStyle.sized(size: Float, lineHeight: Float, weight: Int) = copy(
 private val Defaults = Typography()
 
 /**
- * Prism 字阶（iOS Dynamic Type 档 × Roboto Flex）。
+ * Prism 字阶（iOS Dynamic Type 档 × MiSans VF）。
  *
  * 尺寸全部只在 [PrismType] 定义一次；`PrismTokens` 里的 `pageTitleStyle` 等只是语义别名，
  * 页面层不再出现 `copy(fontSize = …)`，改字号只改这里。

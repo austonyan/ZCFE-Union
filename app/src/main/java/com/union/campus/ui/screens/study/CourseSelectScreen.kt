@@ -5,13 +5,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.HowToVote
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SmartToy
-import androidx.compose.material.icons.rounded.Storage
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Bot
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.Database
+import com.composables.icons.lucide.Film
+import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.Vote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -188,7 +188,7 @@ fun CourseSelectScreen(
             }
             StateContent(
                 state = state,
-                emptyIcon = Icons.Rounded.HowToVote,
+                emptyIcon = Lucide.Vote,
                 emptyTitle = if (bound) "暂无可选课程" else "登录教务后查看可选课程",
                 emptyAction = unboundLoginAction,
                 authAction = { GoLoginButton(onClick = onOpenCredentials) },
@@ -217,7 +217,7 @@ fun CourseSelectScreen(
                     if (visibleCourses.isEmpty()) {
                         // 与“未绑定/未开放”区分开：这里只是搜索没命中。
                         NullStatus(
-                            icon = Icons.Rounded.Search,
+                            icon = Lucide.Search,
                             title = "没有匹配的课程",
                             subtitle = "换个关键词",
                             action = {
@@ -237,9 +237,9 @@ fun CourseSelectScreen(
                                         c.teacher.ifBlank { "—" },
                                         c.time.ifBlank { "时间待定" },
                                     ).joinToString(" · "),
-                                    leading = { IconBadge(when (i % 3) { 0 -> Icons.Rounded.Storage; 1 -> Icons.Rounded.SmartToy; else -> Icons.Rounded.Movie }) },
+                                    leading = { IconBadge(when (i % 3) { 0 -> Lucide.Database; 1 -> Lucide.Bot; else -> Lucide.Film }) },
                                     trailing = {
-                                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null)
+                                        Icon(Lucide.ChevronRight, contentDescription = null)
                                     },
                                 )
                             }

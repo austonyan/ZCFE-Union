@@ -120,6 +120,59 @@ object PrismAlpha {
     const val Focus = 0.12f
 }
 
+/**
+ * 材质阴影令牌（Tier 1 Prism 材质核心）。
+ *
+ * 阴影是"静态材质"而不是逐帧动画：半径/偏移固定，只随亮/暗主题切换透明度。
+ * 亮色用两层落影（大范围环境影 + 贴地紧影）把卡片从页面抬起；
+ * 暗色落影更重，并叠一条内阴影顶边高光，模拟受光边；
+ * [InsetAlpha] 供内嵌/未选中控件做"凹槽"感。
+ *
+ * 具体颜色在 [PrismShadow] 修饰符里从 `MaterialTheme.colorScheme.shadow` 取，
+ * 这样动态取色与暗色预设都能参与，而不是固定黑/白 alpha。
+ */
+object PrismShadow {
+    /** 环境阴影：大范围、低密度，撑起悬浮层次。 */
+    val AmbientRadius = 24.dp
+    val AmbientSpread = 0.dp
+    val AmbientOffsetY = 10.dp
+    const val AmbientAlphaLight = 0.10f
+    const val AmbientAlphaDark = 0.55f
+
+    /** 贴地阴影：小范围、紧贴底面，让卡片"坐"在页面上。 */
+    val GroundedRadius = 6.dp
+    val GroundedSpread = 0.dp
+    val GroundedOffsetY = 2.dp
+    const val GroundedAlphaLight = 0.10f
+    const val GroundedAlphaDark = 0.40f
+
+    /** 暗色顶边高光：内阴影从顶缘向下压，形成受光边。 */
+    val EdgeHighlightRadius = 1.dp
+    val EdgeHighlightSpread = 0.dp
+    val EdgeHighlightOffsetY = 1.dp
+    const val EdgeHighlightAlphaLight = 0.24f
+    const val EdgeHighlightAlphaDark = 0.14f
+
+    /** 内凹阴影：沿内缘压一圈，制造"陷进页面"的凹槽感（未选分段、内嵌控件）。 */
+    val InsetRadius = 8.dp
+    val InsetSpread = 0.dp
+    val InsetOffsetY = 2.dp
+    const val InsetAlphaLight = 0.06f
+    const val InsetAlphaDark = 0.35f
+
+    /** 浮层（Dock / Sheet / Dialog）在基准上额外放大的落影。 */
+    val FloatingAmbientRadius = 32.dp
+    val FloatingAmbientOffsetY = 16.dp
+    const val FloatingExtraAlphaLight = 0.08f
+    const val FloatingExtraAlphaDark = 0.55f
+
+    /** 控制件（按钮/分段）比卡片更小的落影半径与偏移。 */
+    val ControlAmbientRadius = 16.dp
+    val ControlAmbientOffsetY = 6.dp
+    val ControlGroundedRadius = 4.dp
+    val ControlGroundedOffsetY = 1.dp
+}
+
 object PrismIconSize {
     val Toolbar: Dp = 24.dp
     val Row: Dp = 24.dp

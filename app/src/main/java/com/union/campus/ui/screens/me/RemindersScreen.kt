@@ -11,17 +11,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Assignment
-import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.Grade
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.RateReview
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.Shower
-import androidx.compose.material.icons.rounded.Campaign
-import androidx.compose.material.icons.rounded.Grade
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Bell
+import com.composables.icons.lucide.ClipboardList
+import com.composables.icons.lucide.Clock
+import com.composables.icons.lucide.Megaphone
+import com.composables.icons.lucide.MessageSquareText
+import com.composables.icons.lucide.School
+import com.composables.icons.lucide.ShowerHead
+import com.composables.icons.lucide.Star
+import com.composables.icons.lucide.Zap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -232,7 +231,7 @@ fun RemindersCenterScreen(
                     PrismToggleRow(
                         title = "总开关",
                         subtitle = "控制下方各项提醒",
-                        leading = { IconBadge(Icons.Outlined.Notifications) },
+                        leading = { IconBadge(Lucide.Bell) },
                         checked = remindEnabled ?: true,
                         enabled = remindEnabled != null,
                         onCheckedChange = { on ->
@@ -280,7 +279,7 @@ fun RemindersCenterScreen(
                     PrismToggleRow(
                         title = "上课提醒",
                         subtitle = "系统通知和课前横幅",
-                        leading = { IconBadge(Icons.Outlined.Schedule) },
+                        leading = { IconBadge(Lucide.Clock) },
                         checked = remindClass ?: true,
                         enabled = remindEnabled == true,
                         inlineAction = {
@@ -305,7 +304,7 @@ fun RemindersCenterScreen(
                     PrismToggleRow(
                         title = "上课常驻通知",
                         subtitle = "课前倒计时、已上课与课中进度常驻状态栏",
-                        leading = { IconBadge(Icons.Outlined.Schedule) },
+                        leading = { IconBadge(Lucide.Clock) },
                         checked = remindClassLive ?: true,
                         enabled = remindEnabled == true && remindClass == true,
                         onCheckedChange = { on ->
@@ -320,7 +319,7 @@ fun RemindersCenterScreen(
                         PrismRow(
                             title = "精确闹钟未授权",
                             subtitle = "未授权时常驻切换可能延迟几分钟",
-                            leading = { IconBadge(Icons.Outlined.Schedule) },
+                            leading = { IconBadge(Lucide.Clock) },
                             trailing = {
                                 PrismTextButton(
                                     onClick = {
@@ -335,7 +334,7 @@ fun RemindersCenterScreen(
                     PrismToggleRow(
                         title = "考试提醒",
                         subtitle = "系统通知和今天待办",
-                        leading = { IconBadge(Icons.Outlined.Grade) },
+                        leading = { IconBadge(Lucide.Star) },
                         checked = remindExam ?: true,
                         enabled = remindEnabled == true,
                         onCheckedChange = { on ->
@@ -347,7 +346,7 @@ fun RemindersCenterScreen(
                     PrismToggleRow(
                         title = "学业进展",
                         subtitle = "仅今天待办",
-                        leading = { IconBadge(Icons.Outlined.School) },
+                        leading = { IconBadge(Lucide.School) },
                         checked = remindAcademicProgress ?: true,
                         enabled = remindEnabled == true,
                         onCheckedChange = { on -> set { settings.setRemindAcademicProgress(on) } },
@@ -355,7 +354,7 @@ fun RemindersCenterScreen(
                     PrismToggleRow(
                         title = "评教待办",
                         subtitle = "仅今天待办",
-                        leading = { IconBadge(Icons.Outlined.RateReview) },
+                        leading = { IconBadge(Lucide.MessageSquareText) },
                         checked = remindEvaluation ?: true,
                         enabled = remindEnabled == true,
                         onCheckedChange = { on -> set { settings.setRemindEvaluation(on) } },
@@ -363,7 +362,7 @@ fun RemindersCenterScreen(
                     PrismToggleRow(
                         title = "教务通知",
                         subtitle = "系统通知 · 新公告与调课",
-                        leading = { IconBadge(Icons.Rounded.Campaign) },
+                        leading = { IconBadge(Lucide.Megaphone) },
                         checked = remindJwNotice ?: true,
                         enabled = remindEnabled == true,
                         onCheckedChange = { on ->
@@ -385,7 +384,7 @@ fun RemindersCenterScreen(
                     PrismToggleRow(
                         title = "成绩更新",
                         subtitle = "系统通知 · 新增或分数变化",
-                        leading = { IconBadge(Icons.Rounded.Grade) },
+                        leading = { IconBadge(Lucide.Star) },
                         checked = remindGradeUpdate ?: true,
                         enabled = remindEnabled == true,
                         onCheckedChange = { on ->
@@ -412,7 +411,7 @@ fun RemindersCenterScreen(
                         PrismToggleRow(
                             title = "低电量提醒",
                             subtitle = "系统通知和今天待办",
-                            leading = { IconBadge(Icons.Outlined.Bolt) },
+                            leading = { IconBadge(Lucide.Zap) },
                             checked = remindLowElectric ?: true,
                             enabled = remindEnabled == true,
                             onCheckedChange = { on -> set { settings.setRemindLowElectric(on) } },
@@ -448,7 +447,7 @@ fun RemindersCenterScreen(
                     PrismToggleRow(
                         title = "洗浴排队",
                         subtitle = "系统通知和页内到号提示",
-                        leading = { IconBadge(Icons.Outlined.Shower) },
+                        leading = { IconBadge(Lucide.ShowerHead) },
                         checked = remindShowerQueue ?: true,
                         enabled = remindEnabled == true,
                         onCheckedChange = { on -> set { settings.setRemindShowerQueue(on) } },
@@ -461,7 +460,7 @@ fun RemindersCenterScreen(
                     PrismToggleRow(
                         title = "学习通作业",
                         subtitle = "系统通知和今天待办",
-                        leading = { IconBadge(Icons.AutoMirrored.Outlined.Assignment) },
+                        leading = { IconBadge(Lucide.ClipboardList) },
                         checked = remindXxt ?: true,
                         enabled = remindEnabled == true,
                         onCheckedChange = { on -> set { changeReminder(on) { settings.setRemindXxtHomework(on) } } },
@@ -469,7 +468,7 @@ fun RemindersCenterScreen(
                     PrismToggleRow(
                         title = "学习通通知",
                         subtitle = "系统通知 · 新未读消息",
-                        leading = { IconBadge(Icons.Outlined.Notifications) },
+                        leading = { IconBadge(Lucide.Bell) },
                         checked = remindXxtNotice ?: true,
                         enabled = remindEnabled == true,
                         onCheckedChange = { on -> set { changeReminder(on) { settings.setRemindXxtNotice(on) } } },

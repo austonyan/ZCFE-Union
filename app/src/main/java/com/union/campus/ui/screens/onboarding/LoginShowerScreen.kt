@@ -12,10 +12,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Phone
-import androidx.compose.material.icons.rounded.Sms
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Lock
+import com.composables.icons.lucide.MessageSquare
+import com.composables.icons.lucide.Phone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -179,7 +179,7 @@ fun LoginShowerScreen(
             OnboardingIntro(
                 title = "登录洗浴",
                 description = "登录后可查看空闲设备、排队与账单。",
-                icon = Icons.Rounded.Phone,
+                icon = Lucide.Phone,
                 showTitle = !showProgress,
             )
         },
@@ -209,7 +209,7 @@ fun LoginShowerScreen(
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Rounded.Sms, null)
+                Icon(Lucide.MessageSquare, null)
                 Text(if (useSms) "密码登录" else "短信登录")
             }
         },
@@ -240,7 +240,7 @@ fun LoginShowerScreen(
                 enabled = !busy,
                 isError = mobileError != null,
                 errorText = mobileError,
-                leadingIcon = Icons.Rounded.Phone,
+                leadingIcon = Lucide.Phone,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Phone,
                     imeAction = ImeAction.Next,
@@ -260,7 +260,7 @@ fun LoginShowerScreen(
                     enabled = !busy,
                     isError = secretError != null,
                     errorText = secretError,
-                    leadingIcon = Icons.Rounded.Lock,
+                    leadingIcon = Lucide.Lock,
                     visualTransformation = if (passwordVisible) {
                         VisualTransformation.None
                     } else {
@@ -298,7 +298,7 @@ fun LoginShowerScreen(
                     enabled = !busy,
                     isError = secretError != null,
                     errorText = secretError,
-                    leadingIcon = Icons.Rounded.Sms,
+                    leadingIcon = Lucide.MessageSquare,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
                         imeAction = ImeAction.Done,

@@ -23,8 +23,8 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Notifications
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Bell
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -1064,7 +1064,7 @@ private fun NoticeRow(notice: XxtNotice, expanded: Boolean, onToggle: () -> Unit
             // 展开后正文全文由详情区承担，副标题不再重复截断预览。
             notice.content.take(48).takeIf { it.isNotBlank() && !expanded },
         ).joinToString(" · "),
-        leading = { IconBadge(Icons.Rounded.Notifications) },
+        leading = { IconBadge(Lucide.Bell) },
         onClick = onToggle,
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {

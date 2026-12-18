@@ -25,16 +25,16 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.MeetingRoom
-import androidx.compose.material.icons.rounded.Payment
-import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.WarningAmber
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.ChartColumn
+import com.composables.icons.lucide.ChevronDown
+import com.composables.icons.lucide.CreditCard
+import com.composables.icons.lucide.DoorOpen
+import com.composables.icons.lucide.EllipsisVertical
+import com.composables.icons.lucide.Link
+import com.composables.icons.lucide.ReceiptText
+import com.composables.icons.lucide.TriangleAlert
+import com.composables.icons.lucide.Zap
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,6 +54,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -109,6 +110,9 @@ import com.union.campus.ui.prism.PrismRecordEntry
 import com.union.campus.ui.prism.PrismRecordRow
 import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismShapeRole
+import com.union.campus.ui.prism.PrismMesh
+import com.union.campus.ui.prism.PrismMeshBackground
+import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.prismAnimateItem
@@ -291,18 +295,27 @@ fun WalletScreen(
                 else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     val w = wallet
                     // R5：钱包余额改用 PrismMetricCard（非 compact = Hero 档），金额走 metric 字阶。
-                    PrismMetricCard(
-                        label = "余额",
-                        value = formatLifeMoney(w?.balance),
-                        subtitle = "可用 ${formatLifeMoney(w?.availableBalance)} · 押金 ${formatLifeMoney(w?.deposit)}" +
-                            (w?.giftBalance?.takeIf { it.isNotBlank() }?.let { " · 赠送 ${formatLifeMoney(it)}" } ?: ""),
+                    // 低透明 Mesh 氛围：底色仍为卡面，Mesh 只做气韵，文字对比度不变。
+                    PrismMeshBackground(
                         modifier = Modifier.fillMaxWidth(),
-                    )
+                        shape = prismShape(PrismShapeRole.Hero),
+                        alpha = PrismMesh.SurfaceAlpha,
+                        containerColor = surfaceColorOf(SurfaceLevel.Card),
+                    ) {
+                        PrismMetricCard(
+                            label = "余额",
+                            value = formatLifeMoney(w?.balance),
+                            subtitle = "可用 ${formatLifeMoney(w?.availableBalance)} · 押金 ${formatLifeMoney(w?.deposit)}" +
+                                (w?.giftBalance?.takeIf { it.isNotBlank() }?.let { " · 赠送 ${formatLifeMoney(it)}" } ?: ""),
+                            containerColor = Color.Transparent,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     PrismButton(
                         onClick = { topUpVisible = true },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Icon(Icons.Rounded.Payment, null, modifier = Modifier.size(PrismIconSize.Row))
+                        Icon(Lucide.CreditCard, null, modifier = Modifier.size(PrismIconSize.Row))
                         Text("充值")
                     }
                     PrismSection(
@@ -314,7 +327,7 @@ fun WalletScreen(
                         },
                     ) {
                         if (orders.isEmpty()) {
-                            NullStatus(Icons.AutoMirrored.Rounded.ReceiptLong, NO_RECORDS_TITLE)
+                            NullStatus(Lucide.ReceiptText, NO_RECORDS_TITLE)
                         } else {
                             Column(Modifier.prismRecordGroup(orders.size, selectable = false)) {
                                 orders.forEachIndexed { index, order ->
@@ -362,7 +375,7 @@ private fun ShowerOrderRow(
             detail = "${order.deviceName} · ${order.durationText.ifBlank { "时长 —" }}",
             amount = formatLifeMoney(order.amount),
         ),
-        leading = Icons.AutoMirrored.Rounded.ReceiptLong,
+        leading = Lucide.ReceiptText,
         index = index,
         count = count,
         modifier = modifier
@@ -415,7 +428,7 @@ fun ShowerBalanceLogScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     ) { logs ->
         prismRecordItems(
             items = logs,
-            leading = Icons.AutoMirrored.Rounded.ReceiptLong,
+            leading = Lucide.ReceiptText,
             title = { it.handleType.ifBlank { "余额变动" } },
             detail = { log ->
                 listOfNotNull(
@@ -498,7 +511,7 @@ private fun <T> ShowerRecordsScreen(
         StateContent(
             state = pager.state,
             modifier = Modifier.padding(padding).padding(horizontal = PrismSpace.Page),
-            emptyIcon = Icons.AutoMirrored.Rounded.ReceiptLong,
+            emptyIcon = Lucide.ReceiptText,
             emptyTitle = emptyTitle,
             onRetry = ::loadNext,
         ) { records ->
@@ -882,7 +895,7 @@ fun ElectricScreen(
                             key = room.roomVerify,
                         )
                     },
-                    leading = Icons.Rounded.MeetingRoom,
+                    leading = Lucide.DoorOpen,
                     modifier = Modifier.fillMaxWidth(),
                     onEntryClick = { entry ->
                         val room = rooms.firstOrNull { it.roomVerify == entry.key }
@@ -922,7 +935,7 @@ fun ElectricScreen(
                 onClick = { refresh() },
             )
             PrismIconButton(
-                icon = Icons.Outlined.MoreVert,
+                icon = Lucide.EllipsisVertical,
                 contentDescription = "电费更多操作",
                 onClick = { menuOpen = true },
             )
@@ -959,7 +972,7 @@ fun ElectricScreen(
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
                 if (rooms.size > 1) {
-                    Icon(Icons.Rounded.ArrowDropDown, contentDescription = "切换房间", modifier = Modifier.size(PrismIconSize.Row))
+                    Icon(Lucide.ChevronDown, contentDescription = "切换房间", modifier = Modifier.size(PrismIconSize.Row))
                 }
             }
 
@@ -988,18 +1001,18 @@ fun ElectricScreen(
                 )
                 phaseState is LifeContentPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     NullStatus(
-                        Icons.Rounded.Bolt,
+                        Lucide.Zap,
                         if (!bound) "电费未绑定" else if (session == SessionState.PENDING) "绑定待核实" else "暂无绑定房间",
                         subtitle = if (!bound) "请绑定房间"
                             else if (session == SessionState.PENDING) "请核对" else ELECTRIC_UNBOUND_SUBTITLE,
                     )
                     PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Rounded.Link, null, modifier = Modifier.size(PrismIconSize.Row))
+                        Icon(Lucide.Link, null, modifier = Modifier.size(PrismIconSize.Row))
                         Text(if (session == SessionState.PENDING) "核对绑定" else BIND_ROOM_LABEL)
                     }
                 }
                 phaseState is LifeContentPhase.NoData -> NullStatus(
-                    Icons.Rounded.Bolt,
+                    Lucide.Zap,
                     "暂无余额",
                     // 绑定待核实给核对入口；已绑定却没有数据给重试，语义各归其位。
                     action = {
@@ -1046,29 +1059,40 @@ fun ElectricScreen(
                     var metric by rememberSaveable { mutableStateOf("use") }
                     val effectiveMetric = effectiveElectricMetric(metric, price)
 
-                    LifeServiceCard(
-                        title = "剩余电量",
-                        location = b.fullName.ifBlank { currentRoom?.fullName ?: "当前房间" },
-                        value = formatElectricKwh(b.kwh),
-                        detail = buildString {
-                            if (prediction != null) append("预计 ${"%.0f".format(prediction.availableDays)} 天 · ")
-                            append("今日 ${formatElectricKwh(b.todayUse)} · 未结算")
-                            if (price != null) {
-                                append("\n单价 ¥${ElectricStats.formatMoney(price)}/度 · ")
-                                append(remainingValue?.let { "估值 ¥${ElectricStats.formatMoney(it)}" } ?: "估值未知")
-                            } else {
-                                append("\n$NO_ELECTRIC_PRICE")
-                            }
-                        },
-                        icon = Icons.Rounded.Bolt,
-                        container = if (isLow) PrismStatus.warningContainer() else surfaceColorOf(SurfaceLevel.Card),
-                        onContainer = if (isLow) PrismStatus.onWarningContainer() else MaterialTheme.colorScheme.onSurface,
+                    // 电费主 Hero：低透明 Mesh 氛围。底色沿用原 container（低电量时为警告色），
+                    // 文字 onContainer 仍在同色底上，对比度不变；LifeServiceCard 自身改透明让 Mesh 透出。
+                    val heroContainer = if (isLow) PrismStatus.warningContainer() else surfaceColorOf(SurfaceLevel.Card)
+                    val heroOnContainer = if (isLow) PrismStatus.onWarningContainer() else MaterialTheme.colorScheme.onSurface
+                    PrismMeshBackground(
                         modifier = Modifier.fillMaxWidth(),
-                    )
+                        shape = prismShape(PrismShapeRole.Hero),
+                        alpha = PrismMesh.SurfaceAlpha,
+                        containerColor = heroContainer,
+                    ) {
+                        LifeServiceCard(
+                            title = "剩余电量",
+                            location = b.fullName.ifBlank { currentRoom?.fullName ?: "当前房间" },
+                            value = formatElectricKwh(b.kwh),
+                            detail = buildString {
+                                if (prediction != null) append("预计 ${"%.0f".format(prediction.availableDays)} 天 · ")
+                                append("今日 ${formatElectricKwh(b.todayUse)} · 未结算")
+                                if (price != null) {
+                                    append("\n单价 ¥${ElectricStats.formatMoney(price)}/度 · ")
+                                    append(remainingValue?.let { "估值 ¥${ElectricStats.formatMoney(it)}" } ?: "估值未知")
+                                } else {
+                                    append("\n$NO_ELECTRIC_PRICE")
+                                }
+                            },
+                            icon = Lucide.Zap,
+                            container = Color.Transparent,
+                            onContainer = heroOnContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
 
                     PrismActionRow {
                         PrismButton(onClick = { topUpVisible = true }) {
-                            Icon(Icons.Rounded.Payment, null, modifier = Modifier.size(PrismIconSize.Row))
+                            Icon(Lucide.CreditCard, null, modifier = Modifier.size(PrismIconSize.Row))
                             Text("充值", maxLines = 1, softWrap = false)
                         }
                     }
@@ -1099,14 +1123,14 @@ fun ElectricScreen(
                         PrismNoticeBanner(
                             title = "低于 $lowThreshold 度",
                             tone = PrismNoticeTone.Warning,
-                            icon = Icons.Rounded.WarningAmber,
+                            icon = Lucide.TriangleAlert,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
 
                     if (price != null) {
                         PrismCard(modifier = Modifier.fillMaxWidth()) {
-                            CardHeader("费用估算", icon = Icons.Rounded.Payment)
+                            CardHeader("费用估算", icon = Lucide.CreditCard)
                             Spacer(Modifier.height(8.dp))
                             Row(
                                 Modifier.fillMaxWidth(),
@@ -1192,7 +1216,7 @@ fun ElectricScreen(
                     PrismGroupedList {
                         PrismRow(
                             title = "用量明细",
-                            leading = { IconBadge(Icons.Rounded.BarChart) },
+                            leading = { IconBadge(Lucide.ChartColumn) },
                             onClick = onOpenUsage,
                         )
                     }
@@ -1439,13 +1463,13 @@ fun UsageDetailScreen(
                 // 未绑定 / 一间房都没有：给绑定入口，不发空标识的用量请求。
                 LifeContentPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     NullStatus(
-                        Icons.Rounded.Bolt,
+                        Lucide.Zap,
                         if (!identityVerified) "电费未绑定" else if (session == SessionState.PENDING) "绑定待核实" else "暂无绑定房间",
                         subtitle = if (!identityVerified) "请绑定房间" else ELECTRIC_USAGE_UNBOUND_SUBTITLE,
                     )
                     if (onOpenBind != null) {
                         PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Rounded.Link, null, modifier = Modifier.size(PrismIconSize.Row))
+                            Icon(Lucide.Link, null, modifier = Modifier.size(PrismIconSize.Row))
                             Text(if (session == SessionState.PENDING) "核对绑定" else BIND_ROOM_LABEL)
                         }
                     }
@@ -1458,7 +1482,7 @@ fun UsageDetailScreen(
                     onRetry = { refresh() },
                 )
                 LifeContentPhase.NoData -> NullStatus(
-                    Icons.Rounded.BarChart,
+                    Lucide.ChartColumn,
                     "暂无用量数据",
                     // 本页自带刷新入口，空态给「重新加载」比「返回」更贴合上下文。
                     action = { PrismButton(onClick = { refresh() }) { Text("重新加载") } },
@@ -1586,7 +1610,7 @@ fun UsageDetailScreen(
                                     amount = dayCost?.let { "¥${ElectricStats.formatMoney(it)}" },
                                 )
                             },
-                            leading = Icons.Rounded.BarChart,
+                            leading = Lucide.ChartColumn,
                         )
                         }
                     }

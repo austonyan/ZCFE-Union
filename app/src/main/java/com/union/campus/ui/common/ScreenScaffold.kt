@@ -17,13 +17,15 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.rounded.Inbox
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.ArrowLeft
+import com.composables.icons.lucide.Inbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -41,16 +43,21 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.union.campus.R
 import com.union.campus.navigation.LocalScreenTitle
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismIconButton
+import com.union.campus.ui.prism.PrismMesh
+import com.union.campus.ui.prism.PrismMeshBackground
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
+import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
+import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.rememberPrismMotion
@@ -104,7 +111,7 @@ fun UnionScreenScaffold(
                 navigationIcon = {
                     if (onBack != null) {
                         PrismIconButton(
-                            icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                            icon = Lucide.ArrowLeft,
                             contentDescription = "返回",
                             onClick = onBack,
                         )
@@ -290,12 +297,31 @@ fun <T> StateContent(
                     Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    NullStatus(
-                        icon = emptyIcon ?: Icons.Rounded.Inbox,
-                        title = emptyTitle,
-                        subtitle = current.hint,
-                        action = emptyAction,
-                    )
+                    // 低透明 Mesh 氛围 + 轻量 Lottie：只当作空态上方装饰，居中不变、语义（标题/说明/动作）不变。
+                    PrismMeshBackground(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = prismShape(PrismShapeRole.Card),
+                        alpha = PrismMesh.SurfaceAlpha,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            PrismLottie(
+                                resId = R.raw.lottie_empty,
+                                modifier = Modifier.size(88.dp),
+                                contentDescription = null,
+                            )
+                            NullStatus(
+                                icon = emptyIcon ?: Lucide.Inbox,
+                                title = emptyTitle,
+                                subtitle = current.hint,
+                                action = emptyAction,
+                            )
+                        }
+                    }
                 }
                 is UiState.Ready -> ready(current.data)
             }

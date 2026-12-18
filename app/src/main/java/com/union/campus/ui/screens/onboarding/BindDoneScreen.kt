@@ -8,14 +8,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.Assignment
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.Shower
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.ArrowRight
+import com.composables.icons.lucide.Bell
+import com.composables.icons.lucide.CircleCheck
+import com.composables.icons.lucide.ClipboardList
+import com.composables.icons.lucide.School
+import com.composables.icons.lucide.ShowerHead
+import com.composables.icons.lucide.Zap
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -149,7 +149,7 @@ fun BindDoneScreen(
                     },
             ) {
                 // 登记例外：对勾字形块 40dp 暂无对应 PrismIconSize 档位，保持现尺寸。
-                Icon(Icons.Rounded.CheckCircle, null, Modifier.padding(20.dp).size(40.dp))
+                Icon(Lucide.CircleCheck, null, Modifier.padding(20.dp).size(40.dp))
             }
             if (credentialsLoaded) {
                 Text(
@@ -167,22 +167,22 @@ fun BindDoneScreen(
                         StatusRow(
                             title = "教务",
                             subtitle = if (jwBound) "学号 ${maskAccount(credSnapshot?.jwStudentNo.orEmpty())}" else "可在凭证中心登录",
-                            ok = jwBound, icon = Icons.Rounded.School,
+                            ok = jwBound, icon = Lucide.School,
                         )
                         StatusRow(
                             title = "学习通",
                             subtitle = if (xxtBound) "账号 ${maskAccount(credSnapshot?.xxtAccount.orEmpty())}" else "可在凭证中心登录",
-                            ok = xxtBound, icon = Icons.AutoMirrored.Rounded.Assignment,
+                            ok = xxtBound, icon = Lucide.ClipboardList,
                         )
                         StatusRow(
                             title = "洗浴",
                             subtitle = if (showerBound) "手机 ${maskAccount(credSnapshot?.showerMobile.orEmpty())}" else "可在凭证中心登录",
-                            ok = showerBound, icon = Icons.Rounded.Shower,
+                            ok = showerBound, icon = Lucide.ShowerHead,
                         )
                         StatusRow(
                             title = "电费",
                             subtitle = credSnapshot?.electricSetupDescription().orEmpty(),
-                            ok = electricBound, icon = Icons.Rounded.Bolt,
+                            ok = electricBound, icon = Lucide.Zap,
                         )
                     }
                 }
@@ -207,12 +207,12 @@ fun BindDoneScreen(
                                 UnionNotifications.requestPostNotificationPermissionOnce(context)
                             }
                         },
-                        leading = { IconBadge(Icons.Rounded.Notifications) },
+                        leading = { IconBadge(Lucide.Bell) },
                     )
                     PrismRow(
                         title = "系统通知",
                         subtitle = deliverySubtitle,
-                        leading = { IconBadge(Icons.Rounded.Notifications) },
+                        leading = { IconBadge(Lucide.Bell) },
                         trailing = {
                             if (deliveryAction != null) {
                                 PrismTextButton(onClick = { deliveryState.recover(context) }) {
@@ -243,7 +243,7 @@ fun BindDoneScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("进入应用")
-                Icon(Icons.AutoMirrored.Rounded.ArrowForward, null)
+                Icon(Lucide.ArrowRight, null)
             }
 
         }

@@ -5,9 +5,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Person
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Lock
+import com.composables.icons.lucide.User
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -141,7 +141,7 @@ fun HomeworkLoginScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconBadge(
-                        Icons.Outlined.Lock,
+                        Lucide.Lock,
                         container = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer)
                             .withAlpha(PrismAlpha.ContainerTint),
                         tint = prismTextMuted(MaterialTheme.colorScheme.onPrimaryContainer),
@@ -172,7 +172,7 @@ fun HomeworkLoginScreen(
             label = "手机号或学号",
             modifier = Modifier.focusRequester(accountFocus),
             contentType = ContentType.Username,
-            leadingIcon = Icons.Outlined.Person,
+            leadingIcon = Lucide.User,
             errorText = accountError,
             isError = accountError != null,
             keyboardOptions = KeyboardOptions(
@@ -190,7 +190,7 @@ fun HomeworkLoginScreen(
             label = "学习通密码",
             modifier = Modifier.focusRequester(passwordFocus),
             contentType = ContentType.Password,
-            leadingIcon = Icons.Outlined.Lock,
+            leadingIcon = Lucide.Lock,
             errorText = passwordError,
             isError = passwordError != null,
             keyboardOptions = KeyboardOptions(

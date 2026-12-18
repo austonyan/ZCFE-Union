@@ -5,10 +5,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.StopCircle
-import androidx.compose.material.icons.rounded.WaterDrop
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.CircleStop
+import com.composables.icons.lucide.Clock
+import com.composables.icons.lucide.Droplet
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -232,7 +232,7 @@ fun ShowerSessionScreen(
                 (s.time.isNotBlank() && s.time == formatShowerEpoch(session.startedAt.toString()))
         } ?: false
         ShowerLockedScaffold(
-            icon = Icons.Rounded.StopCircle,
+            icon = Lucide.CircleStop,
             title = "结束结果待确认",
             subtitle = "设备可能已停止，请核对后再退出",
             modifier = modifier,
@@ -300,7 +300,7 @@ fun ShowerSessionScreen(
                     loading = verifying,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(PrismIconSize.Row))
+                    Icon(Lucide.Clock, contentDescription = null, modifier = Modifier.size(PrismIconSize.Row))
                     Text("重新核对结束结果")
                 }
                 PrismButton(
@@ -329,7 +329,7 @@ fun ShowerSessionScreen(
     }
 
     ShowerLockedScaffold(
-        icon = Icons.Rounded.WaterDrop,
+        icon = Lucide.Droplet,
         modifier = modifier,
         primaryMetric = {
             LockedMetricCard(
@@ -355,7 +355,7 @@ fun ShowerSessionScreen(
                     },
                     leading = {
                         Icon(
-                            Icons.Rounded.Schedule,
+                            Lucide.Clock,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(PrismIconSize.Chevron),
@@ -371,7 +371,7 @@ fun ShowerSessionScreen(
                 loading = ending,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Rounded.StopCircle, contentDescription = null, modifier = Modifier.size(PrismIconSize.Row))
+                Icon(Lucide.CircleStop, contentDescription = null, modifier = Modifier.size(PrismIconSize.Row))
                 Text("结束洗浴")
             }
         },

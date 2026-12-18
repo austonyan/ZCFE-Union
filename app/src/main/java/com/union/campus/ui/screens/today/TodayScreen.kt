@@ -25,15 +25,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Assignment
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.RateReview
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.WaterDrop
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Bell
+import com.composables.icons.lucide.Calendar
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.ClipboardList
+import com.composables.icons.lucide.Droplet
+import com.composables.icons.lucide.MessageSquareText
+import com.composables.icons.lucide.School
+import com.composables.icons.lucide.Zap
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -104,6 +104,9 @@ import com.union.campus.ui.prism.PrismLoadingBlock
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismPageHeader
+import com.union.campus.ui.prism.PrismMesh
+import com.union.campus.ui.prism.rememberPrismMeshPainter
+import com.union.campus.ui.prism.prismMeshBackground
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismRow
@@ -701,7 +704,7 @@ fun TodayScreen(
                     subtitle = todaySubtitle(today, nowTick),
                     actions = {
                         PrismIconButton(
-                            icon = Icons.Rounded.Notifications,
+                            icon = Lucide.Bell,
                             contentDescription = "提醒中心",
                             onClick = onOpenReminders,
                         )
@@ -728,7 +731,7 @@ fun TodayScreen(
                             displayLocation(cell.location).takeIf { it.isNotBlank() },
                         ).joinToString(" · "),
                         tone = PrismNoticeTone.Info,
-                        icon = Icons.Rounded.Notifications,
+                        icon = Lucide.Bell,
                         modifier = Modifier.animateItem(
                             fadeInSpec = motion.defaultEffects(),
                             placementSpec = motion.defaultSpatial(),
@@ -1050,11 +1053,22 @@ private fun NextClassHero(
     val stacked = LocalDensity.current.fontScale >= HERO_STACK_FONT_SCALE
     // 进度不补间；减少动效时显式按分钟取整，也不再由上层秒级时钟驱动。
     val progressNow = if (motion.enabled) now else now - now % 60_000L
+    // Hero 低透明 Mesh 氛围：底色仍是各状态下原来的 containerColor，Mesh 只在绘制期压在其上做气韵，
+    // 因此前景文字（onContainer）对比度不变；卡片保持 PrismCard 的点击/按压/语义。
+    val heroMeshPainter = rememberPrismMeshPainter(alpha = PrismMesh.SurfaceAlpha)
+    val heroMeshShape = prismShape(PrismShapeRole.Hero)
 
     PrismCard(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .prismMeshBackground(
+                painter = heroMeshPainter,
+                shape = heroMeshShape,
+                containerColor = containerColor,
+            ),
         onClick = cardOnClick,
-        containerColor = containerColor,
+        // 底色改由 Mesh 层绘制（同 containerColor），卡片本身透明，Mesh 才能透出。
+        containerColor = Color.Transparent,
         corner = PrismShapeRole.Hero,
         contentPadding = PaddingValues(PrismSpace.CardHero),
     ) {
@@ -1509,7 +1523,7 @@ private fun TodayLifeSection(
                         .weight(1f)
                         .fillMaxHeight()
                         .semantics { collectionItemInfo = CollectionItemInfo(0, 1, 0, 1) },
-                    icon = Icons.Rounded.Bolt,
+                    icon = Lucide.Zap,
                     label = "电费",
                     accent = if (low) warn else MaterialTheme.colorScheme.onSurfaceVariant,
                     value = balance?.let { "${todayKwhText(it.kwh)} 度" } ?: "—",
@@ -1538,7 +1552,7 @@ private fun TodayLifeSection(
                         .weight(1f)
                         .fillMaxHeight()
                         .semantics { collectionItemInfo = CollectionItemInfo(0, 1, 1, 1) },
-                    icon = Icons.Rounded.WaterDrop,
+                    icon = Lucide.Droplet,
                     label = "洗浴",
                     accent = MaterialTheme.colorScheme.onSurfaceVariant,
                     value = area?.let { "${it.idleNum} 个空闲" } ?: "—",
@@ -1838,10 +1852,10 @@ private fun TodayStudyTongRow(
     PrismRow(
         title = homeworkTodo?.title ?: "学习通",
         subtitle = homeworkTodo?.let { "$subtitle · ${todoSubtitle(it, now)}" } ?: subtitle,
-        leading = { IconBadge(Icons.AutoMirrored.Rounded.Assignment) },
+        leading = { IconBadge(Lucide.ClipboardList) },
         trailing = {
             Icon(
-                Icons.Rounded.ChevronRight,
+                Lucide.ChevronRight,
                 contentDescription = null,
                 tint = prismTextMuted(),
                 modifier = Modifier.size(PrismIconSize.Chevron),
@@ -1861,12 +1875,12 @@ private fun TodayTodoRow(
     modifier: Modifier = Modifier,
 ) {
     val icon = when (todo.type) {
-        "evaluation" -> Icons.Rounded.RateReview
-        "exam" -> Icons.Rounded.Event
-        "progress" -> Icons.Rounded.School
-        "lowElectric" -> Icons.Rounded.Bolt
-        "homework" -> Icons.AutoMirrored.Rounded.Assignment
-        else -> Icons.Rounded.Event
+        "evaluation" -> Lucide.MessageSquareText
+        "exam" -> Lucide.Calendar
+        "progress" -> Lucide.School
+        "lowElectric" -> Lucide.Zap
+        "homework" -> Lucide.ClipboardList
+        else -> Lucide.Calendar
     }
     PrismRow(
         title = todo.title,
@@ -1875,7 +1889,7 @@ private fun TodayTodoRow(
         trailing = if (onClick != null) {
             {
                 Icon(
-                    Icons.Rounded.ChevronRight,
+                    Lucide.ChevronRight,
                     contentDescription = null,
                     tint = prismTextMuted(),
                     modifier = Modifier.size(PrismIconSize.Chevron),

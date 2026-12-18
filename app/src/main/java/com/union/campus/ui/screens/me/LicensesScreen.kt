@@ -4,8 +4,8 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Inbox
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Inbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,7 +54,7 @@ fun LicensesScreen(
     modifier: Modifier = Modifier,
 ) {
     UnionScreenScaffold(
-        subtitle = "第三方库与许可证",
+        subtitle = "第三方库与许可证 · 含 MiSans 字体（© Xiaomi Inc.）",
         onBack = onBack,
         modifier = modifier,
     ) { padding ->
@@ -100,7 +100,7 @@ fun LicensesScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     NullStatus(
-                        icon = Icons.Rounded.Inbox,
+                        icon = Lucide.Inbox,
                         title = "暂无开源许可",
                     )
                 }

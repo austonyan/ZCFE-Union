@@ -16,15 +16,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Shower
-import androidx.compose.material.icons.outlined.Sync
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Bell
+import com.composables.icons.lucide.BookOpen
+import com.composables.icons.lucide.RefreshCw
+import com.composables.icons.lucide.School
+import com.composables.icons.lucide.Settings
+import com.composables.icons.lucide.ShowerHead
+import com.composables.icons.lucide.User
+import com.composables.icons.lucide.Zap
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -162,7 +162,7 @@ fun ProfileScreen(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ) {
-                    Icon(Icons.Outlined.Person, null, Modifier.padding(16.dp).size(28.dp))
+                    Icon(Lucide.User, null, Modifier.padding(16.dp).size(28.dp))
                 }
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
@@ -191,7 +191,7 @@ fun ProfileScreen(
                 PrismRow(
                     title = AccountPlatform.Jw.label,
                     subtitle = maskedAccountOrNull(cred.jwStudentNo),
-                    leading = { IconBadge(Icons.Outlined.School) },
+                    leading = { IconBadge(Lucide.School) },
                     trailing = {
                         AccountStatusPill(
                             bound = bound.getValue(AccountPlatform.Jw),
@@ -208,7 +208,7 @@ fun ProfileScreen(
                     } else {
                         null
                     },
-                    leading = { IconBadge(Icons.AutoMirrored.Outlined.MenuBook) },
+                    leading = { IconBadge(Lucide.BookOpen) },
                     trailing = {
                         AccountStatusPill(
                             bound = bound.getValue(AccountPlatform.Xxt),
@@ -225,7 +225,7 @@ fun ProfileScreen(
                     } else {
                         null
                     },
-                    leading = { IconBadge(Icons.Outlined.Shower) },
+                    leading = { IconBadge(Lucide.ShowerHead) },
                     trailing = {
                         AccountStatusPill(
                             bound = bound.getValue(AccountPlatform.Shower),
@@ -238,7 +238,7 @@ fun ProfileScreen(
                 PrismRow(
                     title = AccountPlatform.Electric.label,
                     subtitle = cred.electricSetupDescription(),
-                    leading = { IconBadge(Icons.Outlined.Bolt) },
+                    leading = { IconBadge(Lucide.Zap) },
                     trailing = {
                         AccountStatusPill(
                             bound = bound.getValue(AccountPlatform.Electric),
@@ -250,7 +250,7 @@ fun ProfileScreen(
                 )
                 PrismRow(
                     title = "检查全部账号",
-                    leading = { IconBadge(Icons.Outlined.Sync) },
+                    leading = { IconBadge(Lucide.RefreshCw) },
                     trailing = {
                         Crossfade(
                             targetState = health.checking,
@@ -274,13 +274,13 @@ fun ProfileScreen(
                 PrismRow(
                     title = "提醒中心",
                     subtitle = "上课、考试、作业与低电量提醒",
-                    leading = { IconBadge(Icons.Outlined.Notifications) },
+                    leading = { IconBadge(Lucide.Bell) },
                     onClick = onOpenReminders,
                 )
                 PrismRow(
                     title = "设置",
                     subtitle = "外观、课表、通知与隐私",
-                    leading = { IconBadge(Icons.Outlined.Settings) },
+                    leading = { IconBadge(Lucide.Settings) },
                     onClick = onOpenSettings,
                 )
             }

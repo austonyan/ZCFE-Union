@@ -14,18 +14,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.Assignment
-import androidx.compose.material.icons.rounded.Badge
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Campaign
-import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material.icons.rounded.Grade
-import androidx.compose.material.icons.rounded.MeetingRoom
-import androidx.compose.material.icons.rounded.RateReview
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.ArrowRight
+import com.composables.icons.lucide.Calendar
+import com.composables.icons.lucide.CalendarDays
+import com.composables.icons.lucide.ClipboardList
+import com.composables.icons.lucide.DoorOpen
+import com.composables.icons.lucide.IdCard
+import com.composables.icons.lucide.Megaphone
+import com.composables.icons.lucide.MessageSquareText
+import com.composables.icons.lucide.School
+import com.composables.icons.lucide.Star
+import com.composables.icons.lucide.TrendingUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -230,7 +230,7 @@ fun AcademicsScreen(
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 ) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.School, contentDescription = null, modifier = Modifier.size(PrismIconSize.Badge))
+                        Icon(Lucide.School, contentDescription = null, modifier = Modifier.size(PrismIconSize.Badge))
                     }
                 }
             }
@@ -243,7 +243,7 @@ fun AcademicsScreen(
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
-                    Icons.AutoMirrored.Rounded.ArrowForward,
+                    Lucide.ArrowRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(PrismIconSize.Chevron),
@@ -257,14 +257,14 @@ fun AcademicsScreen(
                     AcademicAction(
                         title = "成绩",
                         subtitle = "学分与绩点",
-                        icon = Icons.Rounded.Grade,
+                        icon = Lucide.Star,
                         modifier = Modifier.weight(1f),
                         onClick = { onOpen("grades") },
                     )
                     AcademicAction(
                         title = "考试安排",
                         subtitle = "时间与考场",
-                        icon = Icons.Rounded.Event,
+                        icon = Lucide.Calendar,
                         modifier = Modifier.weight(1f),
                         onClick = { onOpen("exams") },
                     )
@@ -273,14 +273,14 @@ fun AcademicsScreen(
                     AcademicAction(
                         title = "选课预览",
                         subtitle = "可选课程",
-                        icon = Icons.AutoMirrored.Rounded.Assignment,
+                        icon = Lucide.ClipboardList,
                         modifier = Modifier.weight(1f),
                         onClick = { onOpen("select") },
                     )
                     AcademicAction(
                         title = "教学评价",
                         subtitle = "待评课程",
-                        icon = Icons.Rounded.RateReview,
+                        icon = Lucide.MessageSquareText,
                         modifier = Modifier.weight(1f),
                         onClick = { onOpen("evaluation") },
                     )
@@ -293,7 +293,7 @@ fun AcademicsScreen(
                 PrismRow(
                     title = "学习通作业",
                     subtitle = homeworkHint,
-                    leading = { IconBadge(Icons.AutoMirrored.Rounded.Assignment) },
+                    leading = { IconBadge(Lucide.ClipboardList) },
                     onClick = { onOpen("homework") },
                 )
             }
@@ -304,31 +304,31 @@ fun AcademicsScreen(
                 PrismRow(
                     title = "学籍档案",
                     subtitle = "姓名、院系、专业与学籍状态",
-                    leading = { IconBadge(Icons.Rounded.Badge) },
+                    leading = { IconBadge(Lucide.IdCard) },
                     onClick = { onOpen("record") },
                 )
                 PrismRow(
                     title = "学业进展",
                     subtitle = "学分进度与未修课程",
-                    leading = { IconBadge(Icons.AutoMirrored.Rounded.TrendingUp) },
+                    leading = { IconBadge(Lucide.TrendingUp) },
                     onClick = { onOpen("progress") },
                 )
                 PrismRow(
                     title = "校历",
                     subtitle = "学期起止与总周数",
-                    leading = { IconBadge(Icons.Rounded.CalendarMonth) },
+                    leading = { IconBadge(Lucide.CalendarDays) },
                     onClick = { onOpen("calendar") },
                 )
                 PrismRow(
                     title = "教务通知",
                     subtitle = "新闻、公告、调课与停课",
-                    leading = { IconBadge(Icons.Rounded.Campaign) },
+                    leading = { IconBadge(Lucide.Megaphone) },
                     onClick = { onOpen("notices") },
                 )
                 PrismRow(
                     title = "空闲教室",
                     subtitle = "查当天各楼栋空教室",
-                    leading = { IconBadge(Icons.Rounded.MeetingRoom) },
+                    leading = { IconBadge(Lucide.DoorOpen) },
                     onClick = onOpenFreeClassrooms,
                 )
             }

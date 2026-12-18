@@ -24,9 +24,9 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AssignmentTurnedIn
-import androidx.compose.material.icons.rounded.Star
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.ClipboardCheck
+import com.composables.icons.lucide.Star
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -338,7 +338,7 @@ fun EvaluationScreen(
                         if (item == null) {
                             StateContent(
                                 state = listState,
-                                emptyIcon = Icons.Rounded.Star,
+                                emptyIcon = Lucide.Star,
                                 emptyTitle = "暂无教学评价课程",
                                 emptyAction = {
                                     PrismButton(
@@ -393,7 +393,7 @@ fun EvaluationScreen(
                                                     PrismRow(
                                                         title = course.courseName,
                                                         subtitle = subtitle,
-                                                        leading = { IconBadge(Icons.Rounded.AssignmentTurnedIn) },
+                                                        leading = { IconBadge(Lucide.ClipboardCheck) },
                                                         trailing = { Text(status, style = subheadlineStyle(), color = MaterialTheme.colorScheme.primary) },
                                                         onClick = {
                                                             form = null
@@ -454,7 +454,7 @@ fun EvaluationScreen(
                                     )
                                     EvaluationFormScreenState.Empty ->
                                         NullStatus(
-                                            Icons.Rounded.Star,
+                                            Lucide.Star,
                                             "暂未获取到教学评价题目",
                                             subtitle = "返回教学评价列表后重新打开问卷",
                                         )

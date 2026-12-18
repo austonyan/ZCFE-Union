@@ -65,14 +65,27 @@ fun PrismSegmented(
             measurer.measure(it, style = labelStyle, maxLines = 1, softWrap = false).size.width > availablePx
         }
         if (vertical) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(
+                modifier = Modifier.prismShadow(
+                    prismShape(PrismShapeRole.GroupOuter),
+                    PrismElevation.Control,
+                ),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 options.forEachIndexed { i, label ->
                     PrismSegment(label, i == index, i == 0, i == options.lastIndex, true, enabled,
                         { onSelect(i) }, Modifier.fillMaxWidth())
                 }
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.prismShadow(
+                    prismShape(PrismShapeRole.GroupOuter),
+                    PrismElevation.Control,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 options.forEachIndexed { i, label ->
                     PrismSegment(label, i == index, i == 0, i == options.lastIndex, false, enabled,
                         { onSelect(i) }, Modifier.weight(1f))
@@ -138,7 +151,10 @@ private fun PrismSegment(
                 shape,
                 target = PrismPressScale.Segmented,
                 enabled = enabled,
-                afterClip = Modifier.background(container),
+                // 未选分段在内缘压一圈凹槽影，读起来像"陷在轨道里"；选中段保持干净。
+                afterClip = Modifier
+                    .background(container)
+                    .then(if (!selected && enabled) Modifier.prismInset(shape) else Modifier),
             )
             .selectable(
                 selected = selected,

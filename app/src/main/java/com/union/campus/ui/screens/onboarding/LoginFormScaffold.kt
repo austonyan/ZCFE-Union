@@ -2,10 +2,10 @@ package com.union.campus.ui.screens.onboarding
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.automirrored.rounded.Login
-import androidx.compose.material.icons.rounded.Schedule
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.CircleQuestionMark
+import com.composables.icons.lucide.Clock
+import com.composables.icons.lucide.LogIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,7 +39,7 @@ internal fun LoginFormScaffold(
     intro: @Composable () -> Unit = {},
     error: String?,
     submitLabel: String,
-    submitIcon: ImageVector = Icons.AutoMirrored.Rounded.Login,
+    submitIcon: ImageVector = Lucide.LogIn,
     submitLoading: Boolean,
     submitEnabled: Boolean = true,
     onSubmit: () -> Unit,
@@ -56,7 +56,7 @@ internal fun LoginFormScaffold(
         actions = {
             if (helpContentDescription != null && onHelp != null) {
                 PrismIconButton(
-                    icon = Icons.AutoMirrored.Outlined.HelpOutline,
+                    icon = Lucide.CircleQuestionMark,
                     contentDescription = helpContentDescription,
                     onClick = onHelp,
                 )
@@ -96,7 +96,7 @@ internal fun LoginFormScaffold(
                     enabled = skipEnabled,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(Icons.Rounded.Schedule, null)
+                    Icon(Lucide.Clock, null)
                     Text(skipLabel, maxLines = 1)
                 }
             }

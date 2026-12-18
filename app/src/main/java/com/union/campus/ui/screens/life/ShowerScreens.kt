@@ -12,10 +12,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Shower
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Clock
+import com.composables.icons.lucide.ShowerHead
+import com.composables.icons.lucide.Wallet
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -73,6 +74,10 @@ import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismShapeRole
+import com.union.campus.ui.prism.PrismMesh
+import com.union.campus.ui.prism.prismMeshBackground
+import com.union.campus.ui.prism.prismShape
+import com.union.campus.ui.prism.rememberPrismMeshPainter
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.metricCompactStyle
 import com.union.campus.work.ShowerQueueWatch
@@ -812,7 +817,7 @@ fun ShowerScreen(
                 )
             }
             PrismIconButton(
-                icon = Icons.Outlined.AccountBalanceWallet,
+                icon = Lucide.Wallet,
                 contentDescription = "查看钱包与账单",
                 onClick = onOpenWallet,
             )
@@ -833,7 +838,7 @@ fun ShowerScreen(
             ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconBadge(
-                            Icons.Rounded.Shower,
+                            Lucide.ShowerHead,
                             container = MaterialTheme.colorScheme.tertiaryContainer,
                             tint = MaterialTheme.colorScheme.onTertiaryContainer,
                         )
@@ -849,11 +854,20 @@ fun ShowerScreen(
             // 未绑定时整张卡隐藏：没有位置可选，也不该显示 0 统计的假卡；
             // 登录入口由下方未绑定态（设备区）承接。
             if (shower.isBound()) {
+                // 洗浴首页主卡：一处低透明 Mesh 氛围（其余卡片保持素色，避免满屏花）。
+                val locationMeshPainter = rememberPrismMeshPainter(alpha = PrismMesh.SurfaceAlpha)
                 PrismCard(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .prismMeshBackground(
+                            painter = locationMeshPainter,
+                            shape = prismShape(PrismShapeRole.Card),
+                            containerColor = surfaceColorOf(SurfaceLevel.Card),
+                        ),
                     onClick = { locationSheet = true },
                     // 登记例外（S4）：位置卡窄长内边距 16x8 保留，压缩为约 1.5 行高。
                     contentPadding = PaddingValues(horizontal = PrismSpace.Card, vertical = 8.dp),
+                    containerColor = Color.Transparent,
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp),
@@ -920,7 +934,7 @@ fun ShowerScreen(
                     title = "已在 ${q.areaName.ifBlank { "其他区域" }} 排队" +
                         if (q.position > 0) " · 第 ${q.position} 位" else "",
                     tone = PrismNoticeTone.Warning,
-                    icon = Icons.Rounded.Schedule,
+                    icon = Lucide.Clock,
                     actionLabel = "取消排队",
                     onAction = { if (!queueBusy) cancelQueueConfirm = true },
                 )
@@ -939,7 +953,7 @@ fun ShowerScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IconBadge(Icons.Rounded.Schedule, container = queueBadgeContainer, tint = queueBadgeTint)
+                        IconBadge(Lucide.Clock, container = queueBadgeContainer, tint = queueBadgeTint)
                         Text(
                             "排队",
                             style = headlineStyle(),

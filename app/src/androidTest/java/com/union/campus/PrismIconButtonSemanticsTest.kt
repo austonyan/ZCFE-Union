@@ -1,7 +1,7 @@
 package com.union.campus
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Settings
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Settings
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -38,7 +38,7 @@ class PrismIconButtonSemanticsTest {
         composeRule.setContent {
             UnionTheme {
                 PrismIconButton(
-                    icon = Icons.Rounded.Settings,
+                    icon = Lucide.Settings,
                     contentDescription = "设置",
                     enabled = false,
                     onClick = { clicks++ },
@@ -63,7 +63,7 @@ class PrismIconButtonSemanticsTest {
         composeRule.setContent {
             UnionTheme {
                 PrismIconButton(
-                    icon = Icons.Rounded.Settings,
+                    icon = Lucide.Settings,
                     contentDescription = "设置",
                     enabled = true,
                     onClick = { clicks++ },

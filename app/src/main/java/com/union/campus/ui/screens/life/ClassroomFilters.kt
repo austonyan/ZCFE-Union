@@ -19,10 +19,10 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.ChevronLeft
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.X
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -106,7 +106,7 @@ internal fun DateFilterControl(
         color = surfaceColorOf(SurfaceLevel.Inset),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            DateArrow(Icons.Rounded.ChevronLeft, "前一天", canGoBack, onBack)
+            DateArrow(Lucide.ChevronLeft, "前一天", canGoBack, onBack)
             // 日期在上、周几在下；只有"今天"用主色高亮，不再写"今天"两个字。
             Column(
                 modifier = Modifier
@@ -139,7 +139,7 @@ internal fun DateFilterControl(
                     softWrap = false,
                 )
             }
-            DateArrow(Icons.Rounded.ChevronRight, "下一天", canGoForward, onForward)
+            DateArrow(Lucide.ChevronRight, "下一天", canGoForward, onForward)
         }
     }
 }
@@ -278,7 +278,7 @@ internal fun FilterPill(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        Icons.Rounded.Close,
+                        Lucide.X,
                         contentDescription = "立即清除$label",
                         tint = content,
                         modifier = Modifier.size(PrismIconSize.Chevron),

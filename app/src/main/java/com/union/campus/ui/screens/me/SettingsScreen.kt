@@ -21,13 +21,13 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.rounded.Check
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Bell
+import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.CircleQuestionMark
+import com.composables.icons.lucide.Clock
+import com.composables.icons.lucide.Info
+import com.composables.icons.lucide.Lock
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -214,7 +214,7 @@ fun SettingsScreen(
                 PrismGroupedList {
                     PrismRow(
                         title = "课表设置",
-                        leading = { IconBadge(Icons.Outlined.Schedule) },
+                        leading = { IconBadge(Lucide.Clock) },
                         onClick = onOpenTimetableSettings,
                     )
                 }
@@ -224,7 +224,7 @@ fun SettingsScreen(
                 PrismGroupedList {
                     PrismRow(
                         title = "提醒中心",
-                        leading = { IconBadge(Icons.Outlined.Notifications) },
+                        leading = { IconBadge(Lucide.Bell) },
                         onClick = onOpenReminders,
                     )
                 }
@@ -234,7 +234,7 @@ fun SettingsScreen(
                 PrismGroupedList {
                     PrismRow(
                         title = "隐私与安全",
-                        leading = { IconBadge(Icons.Outlined.Lock) },
+                        leading = { IconBadge(Lucide.Lock) },
                         onClick = onOpenPrivacy,
                     )
                 }
@@ -244,12 +244,12 @@ fun SettingsScreen(
                 PrismGroupedList {
                     PrismRow(
                         title = "帮助与常见问题",
-                        leading = { IconBadge(Icons.AutoMirrored.Outlined.HelpOutline) },
+                        leading = { IconBadge(Lucide.CircleQuestionMark) },
                         onClick = onOpenHelp,
                     )
                     PrismRow(
                         title = "关于",
-                        leading = { IconBadge(Icons.Outlined.Info) },
+                        leading = { IconBadge(Lucide.Info) },
                         onClick = onOpenAbout,
                     )
                 }
@@ -365,7 +365,7 @@ private fun ThemePresetTile(
                 ) { isSelected ->
                     if (isSelected) {
                         Icon(
-                            Icons.Rounded.Check,
+                            Lucide.Check,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(14.dp),

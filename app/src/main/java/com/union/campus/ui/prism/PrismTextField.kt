@@ -3,9 +3,6 @@ package com.union.campus.ui.prism
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -19,6 +16,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.VisualTransformation
+import com.composables.icons.lucide.Eye
+import com.composables.icons.lucide.EyeOff
+import com.composables.icons.lucide.Lucide
 
 /**
  * 密码可见性尾部切换按钮：[visible] 为当前是否明文显示，图标与读屏文案描述「点下去后的动作」，
@@ -31,7 +31,7 @@ fun PasswordVisibilityTrailingIcon(
     modifier: Modifier = Modifier,
 ) {
     PrismIconButton(
-        icon = if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+        icon = if (visible) Lucide.EyeOff else Lucide.Eye,
         contentDescription = if (visible) "隐藏密码" else "显示密码",
         modifier = modifier,
         onClick = onToggle,

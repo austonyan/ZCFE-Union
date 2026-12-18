@@ -13,13 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apartment
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.MeetingRoom
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Refresh
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Building2
+import com.composables.icons.lucide.DoorOpen
+import com.composables.icons.lucide.Link
+import com.composables.icons.lucide.MapPin
+import com.composables.icons.lucide.RefreshCw
+import com.composables.icons.lucide.User
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -568,9 +568,9 @@ fun BindElectricScreen(
             BindPick.Room -> room?.id
         }.orEmpty()
         val icon = when (level) {
-            BindPick.Zone -> Icons.Rounded.LocationOn
-            BindPick.Build, BindPick.Floor -> Icons.Rounded.Apartment
-            BindPick.Room -> Icons.Rounded.MeetingRoom
+            BindPick.Zone -> Lucide.MapPin
+            BindPick.Build, BindPick.Floor -> Lucide.Building2
+            BindPick.Room -> Lucide.DoorOpen
         }
         val title = when (level) {
             BindPick.Zone -> "选择园区"
@@ -657,13 +657,13 @@ fun BindElectricScreen(
             OnboardingIntro(
                 title = "绑定电费",
                 description = "",
-                icon = Icons.Rounded.MeetingRoom,
+                icon = Lucide.DoorOpen,
                 showTitle = !showProgress,
             )
         },
         error = requestError?.takeIf { it != boundFailed && pickLevel == null },
         submitLabel = "绑定房间",
-        submitIcon = Icons.Rounded.Link,
+        submitIcon = Lucide.Link,
         submitLoading = loading,
         submitEnabled = canEdit && !boundLoading,
         onSubmit = ::prepareBind,
@@ -689,7 +689,7 @@ fun BindElectricScreen(
             enabled = !loading && pending == null && confirmBind == null,
             isError = accountError != null,
             errorText = accountError,
-            leadingIcon = Icons.Rounded.Person,
+            leadingIcon = Lucide.User,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
         )
         pending?.let { unresolved ->
@@ -762,7 +762,7 @@ fun BindElectricScreen(
                     emptyText = "暂无可选园区",
                     prerequisiteText = "请填写学号",
                     errorText = zoneError,
-                    icon = Icons.Rounded.LocationOn,
+                    icon = Lucide.MapPin,
                     enabled = canEdit,
                     onRetry = retryZone,
                     onClick = { openPicker(BindPick.Zone) },
@@ -776,7 +776,7 @@ fun BindElectricScreen(
                     emptyText = "暂无可选楼栋",
                     prerequisiteText = "请先选择园区",
                     errorText = buildError,
-                    icon = Icons.Rounded.Apartment,
+                    icon = Lucide.Building2,
                     enabled = canEdit,
                     onRetry = retryBuild,
                     onClick = { openPicker(BindPick.Build) },
@@ -790,7 +790,7 @@ fun BindElectricScreen(
                     emptyText = "暂无可选楼层",
                     prerequisiteText = "请先选择楼栋",
                     errorText = floorError,
-                    icon = Icons.Rounded.Apartment,
+                    icon = Lucide.Building2,
                     enabled = canEdit,
                     onRetry = retryFloor,
                     onClick = { openPicker(BindPick.Floor) },
@@ -804,7 +804,7 @@ fun BindElectricScreen(
                     emptyText = "暂无可选房间",
                     prerequisiteText = "请先选择楼层",
                     errorText = roomError,
-                    icon = Icons.Rounded.MeetingRoom,
+                    icon = Lucide.DoorOpen,
                     enabled = canEdit,
                     onRetry = retryRoom,
                     onClick = { openPicker(BindPick.Room) },
@@ -902,7 +902,7 @@ private fun BindLevelRow(
     val retryIcon: (@Composable () -> Unit)? = if (retryable) {
         {
             Icon(
-                Icons.Rounded.Refresh,
+                Lucide.RefreshCw,
                 contentDescription = "重试$label",
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(PrismIconSize.Row),

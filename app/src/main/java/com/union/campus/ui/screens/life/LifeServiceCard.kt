@@ -19,9 +19,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.ErrorOutline
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.CircleAlert
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -129,7 +129,7 @@ internal fun LifeServiceCard(
                 Text(title, style = headlineStyle(), color = animatedOnContainer)
                 Text(location, style = subheadlineStyle(), color = prismTextMuted(animatedOnContainer))
             }
-            if (onClick != null) Icon(Icons.Rounded.ChevronRight, null, tint = animatedOnContainer, modifier = Modifier.size(PrismIconSize.Chevron))
+            if (onClick != null) Icon(Lucide.ChevronRight, null, tint = animatedOnContainer, modifier = Modifier.size(PrismIconSize.Chevron))
         }
         if (loading) {
             // 等待占位：形状贴近读数区，加载完成时卡片高度不跳。
@@ -336,7 +336,7 @@ internal fun <T> LifeServiceStateCard(
                 icon = icon,
                 // 失败也可能来自账号状态加载，此时无法断言已绑定。
                 status = failedStatus,
-                statusIcon = Icons.Rounded.ErrorOutline,
+                statusIcon = Lucide.CircleAlert,
                 statusAction = { PrismTextButton(onClick = onRetry) { Text("重试") } },
                 onClick = null,
             )

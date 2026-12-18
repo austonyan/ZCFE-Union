@@ -11,13 +11,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.Assignment
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.Shower
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.ArrowRight
+import com.composables.icons.lucide.ClipboardList
+import com.composables.icons.lucide.Compass
+import com.composables.icons.lucide.School
+import com.composables.icons.lucide.ShowerHead
+import com.composables.icons.lucide.Zap
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,9 +26,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import com.union.campus.R
+import com.union.campus.ui.common.PrismLottie
 import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismIconSize
@@ -38,7 +41,9 @@ import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.buttonLabelStyle
 import com.union.campus.ui.prism.pageTitleStyle
+import com.union.campus.ui.prism.prismMeshBackground
 import com.union.campus.ui.prism.prismShape
+import com.union.campus.ui.prism.rememberPrismMeshPainter
 
 /** 欢迎页：说明 Union 把教务、洗浴、电费合成一个入口。 */
 @Composable
@@ -48,10 +53,13 @@ fun WelcomeScreen(
     modifier: Modifier = Modifier,
 ) {
     // 本页刻意零局部入场，入场由页面转场承担；如后续观感验证决定补 stagger 再改此处（09-M8/Q19）。
+    // 低透明 Mesh 氛围铺在整页绘制层（不遮挡/不改排版），只做一层柔和气韵。
+    val meshPainter = rememberPrismMeshPainter(alpha = 0.10f)
     Column(
         modifier = modifier
             .pageWidth()
             .fillMaxSize()
+            .prismMeshBackground(painter = meshPainter, shape = RectangleShape)
             .verticalScroll(rememberScrollState())
             .padding(start = PrismSpace.Page, end = PrismSpace.Page, top = 24.dp, bottom = PrismSpace.Bottom),
         verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
@@ -62,19 +70,28 @@ fun WelcomeScreen(
             color = MaterialTheme.colorScheme.onSurface,
         )
 
+        // 装饰性微动效：关闭动效时停在首帧，不进读屏导航。
+        PrismLottie(
+            resId = R.raw.lottie_welcome,
+            modifier = Modifier
+                .size(96.dp)
+                .align(Alignment.CenterHorizontally),
+            contentDescription = null,
+        )
+
         PrismProgressRail(step = 1, total = 5, labels = OnboardingCopy.StepLabels)
 
         OnboardingIntro(
             title = "四个平台账号",
             description = "可全部跳过，之后在凭证中心补绑。",
-            icon = Icons.Rounded.School,
+            icon = Lucide.School,
         )
         PlatformBadges(
             listOf(
-                Icons.Rounded.School to "教务",
-                Icons.AutoMirrored.Rounded.Assignment to "学习通",
-                Icons.Rounded.Shower to "洗浴",
-                Icons.Rounded.Bolt to "电费",
+                Lucide.School to "教务",
+                Lucide.ClipboardList to "学习通",
+                Lucide.ShowerHead to "洗浴",
+                Lucide.Zap to "电费",
             ),
         )
 
@@ -83,7 +100,7 @@ fun WelcomeScreen(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text("开始绑定", maxLines = 1)
-            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null)
+            Icon(Lucide.ArrowRight, contentDescription = null)
         }
 
         PrismTextButton(
@@ -91,7 +108,7 @@ fun WelcomeScreen(
             // 大字号下标签会变高：48dp 只作为下限，实际高度由内容决定。
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Icon(Icons.Rounded.Explore, contentDescription = null)
+            Icon(Lucide.Compass, contentDescription = null)
             Text("跳过，进入应用")
         }
     }

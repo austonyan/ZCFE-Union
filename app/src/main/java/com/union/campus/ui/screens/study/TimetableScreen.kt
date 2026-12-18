@@ -31,13 +31,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Search
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.BookOpen
+import com.composables.icons.lucide.ChevronLeft
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.Settings
+import com.composables.icons.lucide.Users
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -773,7 +773,7 @@ fun TimetableScreen(
                 ).joinToString("\n"),
                 actions = {
                     PrismIconButton(
-                        icon = Icons.Outlined.Settings,
+                        icon = Lucide.Settings,
                         contentDescription = "课表设置",
                         onClick = onOpenTimetableSettings,
                     )
@@ -1024,7 +1024,7 @@ private fun ClassTimetableChoosePlaceholder(onChoose: () -> Unit) {
     PrismCard(modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
             NullStatus(
-                icon = Icons.Rounded.Groups,
+                icon = Lucide.Users,
                 title = "选择班级查看课表",
                 action = { PrismTextButton(onClick = onChoose) { Text("选择班级") } },
             )
@@ -1037,7 +1037,7 @@ private fun ClassTimetableEmptyWeek(week: Int, onRefresh: () -> Unit) {
     PrismCard(modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
             NullStatus(
-                icon = Icons.AutoMirrored.Rounded.MenuBook,
+                icon = Lucide.BookOpen,
                 title = "该班级当周无课",
                 subtitle = "${weekLabel(week)} · 可切换周次",
                 action = { PrismTextButton(onClick = onRefresh) { Text("刷新课表") } },
@@ -1388,7 +1388,7 @@ private fun ClassTimetablePickerSheet(
                 item(key = "recent-header") { SectionHeader("最近查询") }
                 prismRecordItems(
                     items = visibleRows.recent,
-                    leading = Icons.Rounded.Groups,
+                    leading = Lucide.Users,
                     title = { it.name },
                     detail = { "班级代码 ${it.code}" },
                     selected = { it.code == selectedCode },
@@ -1426,7 +1426,7 @@ private fun ClassTimetablePickerSheet(
                 when {
                     gradeYears.isEmpty() -> item(key = "classes-no-semester") {
                         NullStatus(
-                            icon = Icons.Rounded.Groups,
+                            icon = Lucide.Users,
                             title = "学期未就绪",
                             subtitle = "请先在课表设置同步学期",
                         )
@@ -1441,7 +1441,7 @@ private fun ClassTimetablePickerSheet(
                     }
                     classes.isEmpty() -> item(key = "classes-empty") {
                         NullStatus(
-                            icon = Icons.Rounded.Groups,
+                            icon = Lucide.Users,
                             title = "该年级暂无班级",
                             subtitle = "$gradeYear 级 · 可切换年级",
                             action = { PrismTextButton(onClick = retry) { Text("刷新班级列表") } },
@@ -1449,7 +1449,7 @@ private fun ClassTimetablePickerSheet(
                     }
                     matching.isEmpty() && needle.isNotEmpty() -> item(key = "classes-no-match") {
                         NullStatus(
-                            icon = Icons.Rounded.Search,
+                            icon = Lucide.Search,
                             title = "没有匹配的班级",
                             subtitle = "更换班级名或代码",
                             action = { PrismTextButton(onClick = { changeSearchQuery("") }) { Text("清除搜索") } },
@@ -1458,7 +1458,7 @@ private fun ClassTimetablePickerSheet(
                     matching.isEmpty() -> Unit // 当前年级全部已在最近区，无需重复或误报无匹配。
                     else -> prismRecordItems(
                         items = matching,
-                        leading = Icons.Rounded.Groups,
+                        leading = Lucide.Users,
                         title = { it.name },
                         detail = { "班级代码 ${it.code}" },
                         selected = { it.code == selectedCode },
@@ -1492,13 +1492,13 @@ private fun LazyListScope.courseTimetableSearchItems(
     when {
         !semesterReady -> item(key = "courses-no-semester") {
             NullStatus(
-                icon = Icons.AutoMirrored.Rounded.MenuBook,
+                icon = Lucide.BookOpen,
                 title = "学期未就绪",
                 subtitle = "请先在课表设置同步学期",
             )
         }
         keyword.isEmpty() -> item(key = "courses-prompt") {
-            NullStatus(icon = Icons.Rounded.Search, title = "输入课程名或教师名查找班级")
+            NullStatus(icon = Lucide.Search, title = "输入课程名或教师名查找班级")
         }
         !page.hasSnapshot && failure != null -> item(key = "courses-error") {
             val loginAction: (@Composable () -> Unit)? =
@@ -1517,7 +1517,7 @@ private fun LazyListScope.courseTimetableSearchItems(
             if (page.entries.isEmpty()) {
                 item(key = "courses-empty") {
                     NullStatus(
-                        icon = Icons.Rounded.Search,
+                        icon = Lucide.Search,
                         title = "没有找到相关课程",
                         action = { PrismTextButton(onClick = onClear) { Text("清除搜索") } },
                     )
@@ -1540,7 +1540,7 @@ private fun LazyListScope.courseTimetableSearchItems(
                         // 覆盖记录行默认的单选语义，避免读屏误称「未选中的行政班」。
                         PrismRecordRow(
                             entry = PrismRecordEntry(title, detail, amount = status),
-                            leading = Icons.AutoMirrored.Rounded.MenuBook,
+                            leading = Lucide.BookOpen,
                             index = row.index - rows.first().index,
                             count = rows.size,
                             onEntryClick = { onToggle(row.index) },
@@ -1593,7 +1593,7 @@ private fun LazyListScope.courseTimetableSearchItems(
                                     contentDescriptionText = "行政班加载中",
                                 )
                                 expansion.classes.isEmpty() -> NullStatus(
-                                    icon = Icons.Rounded.Groups,
+                                    icon = Lucide.Users,
                                     title = "暂无可选行政班",
                                 )
                                 else -> SectionHeader("选择行政班")
@@ -1603,7 +1603,7 @@ private fun LazyListScope.courseTimetableSearchItems(
                     if (!expansion?.classes.isNullOrEmpty()) {
                         prismRecordItems(
                             items = expansion.classes.orEmpty(),
-                            leading = Icons.Rounded.Groups,
+                            leading = Lucide.Users,
                             title = { it.name },
                             detail = { "班级代码 ${it.code}" },
                             selected = { it.code == selectedCode },
@@ -1726,7 +1726,7 @@ private fun TimetableUnbound(onOpenCredentials: () -> Unit, modifier: Modifier =
 @Composable
 private fun TimetableUnboundContent(onOpenCredentials: () -> Unit) {
     NullStatus(
-        icon = Icons.AutoMirrored.Rounded.MenuBook,
+        icon = Lucide.BookOpen,
         title = UNBOUND_MESSAGE,
         subtitle = "到「我的 → 凭证中心」登录教务",
         action = { GoLoginButton(onClick = onOpenCredentials) },
@@ -1894,7 +1894,7 @@ internal fun WeekSwitcher(
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 PrismIconButton(
-                    icon = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                    icon = Lucide.ChevronLeft,
                     contentDescription = "上一周",
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                     onClick = onPrevious,
@@ -1919,7 +1919,7 @@ internal fun WeekSwitcher(
                     )
                 }
                 PrismIconButton(
-                    icon = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    icon = Lucide.ChevronRight,
                     contentDescription = "下一周",
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                     onClick = onNext,

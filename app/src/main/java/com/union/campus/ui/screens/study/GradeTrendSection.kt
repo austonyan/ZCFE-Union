@@ -3,8 +3,8 @@ package com.union.campus.ui.screens.study
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.TrendingUp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -77,7 +77,7 @@ fun GradeTrendSection(
             )
 
             points.isEmpty() -> NullStatus(
-                icon = Icons.AutoMirrored.Rounded.TrendingUp,
+                icon = Lucide.TrendingUp,
                 title = "暂无成绩趋势",
                 subtitle = "出成绩后可查看各学期走势",
             )
@@ -87,7 +87,7 @@ fun GradeTrendSection(
                 // 只提示该指标暂无数据，不误报成网络不可用。
                 val allFailed = points.all { it.failed }
                 NullStatus(
-                    icon = Icons.AutoMirrored.Rounded.TrendingUp,
+                    icon = Lucide.TrendingUp,
                     title = if (allFailed) "成绩趋势暂不可用" else "暂无可展示的成绩",
                     subtitle = if (allFailed) "请检查教务连接后重试" else "该指标暂无可折算成绩",
                     action = if (allFailed) {

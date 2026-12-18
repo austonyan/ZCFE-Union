@@ -11,11 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material.icons.rounded.WarningAmber
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Calendar
+import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.TrendingUp
+import com.composables.icons.lucide.TriangleAlert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -333,7 +333,7 @@ fun AcademicProgressScreen(
             ) {
                 PrismScreenStateContent(
                     state = screen,
-                    emptyIcon = Icons.AutoMirrored.Rounded.TrendingUp,
+                    emptyIcon = Lucide.TrendingUp,
                     emptyTitle = "登录教务后查看学业进展",
                     emptyAction = { GoLoginButton(onClick = onOpenCredentials) },
                     authAction = { GoLoginButton(onClick = onOpenCredentials) },
@@ -351,7 +351,7 @@ fun AcademicProgressScreen(
                         }
                         if (current.categories.isEmpty()) {
                             NullStatus(
-                                icon = Icons.AutoMirrored.Rounded.TrendingUp,
+                                icon = Lucide.TrendingUp,
                                 title = "暂无修读情况",
                                 subtitle = "请稍后刷新",
                             )
@@ -477,7 +477,7 @@ private fun AcademicProgressContent(data: AcademicProgressData, currentTermIndex
     ) {
         if (remaining.isEmpty()) {
             NullStatus(
-                icon = Icons.AutoMirrored.Rounded.TrendingUp,
+                icon = Lucide.TrendingUp,
                 title = if (notObtained > 0.0) "暂无未修明细" else "暂无未修课程",
                 subtitle = if (notObtained > 0.0) {
                     "仍有未获学分，请核对教务"
@@ -582,7 +582,7 @@ private fun AcademicTrainingPlanSection(
             visible = sheetOpen,
             onDismiss = { sheetOpen = false },
             items = termGroups,
-            leading = Icons.Rounded.Event,
+            leading = Lucide.Calendar,
             title = { it.title },
             detail = { group ->
                 val earned = earnedCourseNames
@@ -743,7 +743,7 @@ private fun AcademicCourseRow(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(
-                    Icons.Rounded.Check,
+                    Lucide.Check,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(PrismIconSize.Chevron),
@@ -761,7 +761,7 @@ private fun AcademicCourseRow(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(
-                    Icons.Rounded.WarningAmber,
+                    Lucide.TriangleAlert,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(PrismIconSize.Chevron),

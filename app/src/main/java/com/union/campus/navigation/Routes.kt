@@ -1,16 +1,11 @@
 package com.union.campus.navigation
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.WaterDrop
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.WaterDrop
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.BookOpen
+import com.composables.icons.lucide.Droplet
+import com.composables.icons.lucide.House
+import com.composables.icons.lucide.School
+import com.composables.icons.lucide.User
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.union.campus.domain.HomeworkReminder
@@ -75,14 +70,14 @@ enum class Screen(
     BindDone("bind-done", "账号设置"),
 
     // 学习
-    Today("today", "今天", Icons.Rounded.Home, Icons.Outlined.Home),
+    Today("today", "今天", Lucide.House, Lucide.House),
     Timetable(
         "timetable",
         "课表",
-        Icons.AutoMirrored.Rounded.MenuBook,
-        Icons.AutoMirrored.Outlined.MenuBook,
+        Lucide.BookOpen,
+        Lucide.BookOpen,
     ),
-    Academics("academics", "教务", Icons.Rounded.School, Icons.Outlined.School),
+    Academics("academics", "教务", Lucide.School, Lucide.School),
     TimetableSettings("timetable-settings", "课表设置"),
     Grades("grades", "成绩"),
     GradeDetail("grade-detail", "成绩详情"),
@@ -100,7 +95,7 @@ enum class Screen(
     NoticeDetail("notice-detail", "通知详情"),
 
     // 生活
-    Life("life", "生活", Icons.Rounded.WaterDrop, Icons.Outlined.WaterDrop),
+    Life("life", "生活", Lucide.Droplet, Lucide.Droplet),
     Shower("shower", "洗浴"),
     ShowerSession("shower-session", "洗浴中"),
     DeviceDetail("device-detail", "设备详情"),
@@ -113,7 +108,7 @@ enum class Screen(
     FreeClassrooms("free-classrooms", "空闲教室"),
 
     // 我的
-    Profile("profile", "我的", Icons.Rounded.Person, Icons.Outlined.Person),
+    Profile("profile", "我的", Lucide.User, Lucide.User),
     Credentials("credentials", "凭证中心"),
     Reminders("reminders", "提醒中心"),
     Settings("settings", "设置"),

@@ -2,8 +2,8 @@ package com.union.campus.ui.common
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.HistoryToggleOff
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.History
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,7 +33,7 @@ fun ExpiredDetailScreen(
             contentAlignment = Alignment.Center,
         ) {
             NullStatus(
-                icon = Icons.Outlined.HistoryToggleOff,
+                icon = Lucide.History,
                 title = title,
                 action = {
                     PrismButton(onClick = onBack) { Text("返回") }

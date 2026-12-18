@@ -19,15 +19,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.Shower
-import androidx.compose.material.icons.outlined.Sync
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.BookOpen
+import com.composables.icons.lucide.CircleAlert
+import com.composables.icons.lucide.CircleCheck
+import com.composables.icons.lucide.LogOut
+import com.composables.icons.lucide.RefreshCw
+import com.composables.icons.lucide.School
+import com.composables.icons.lucide.ShowerHead
+import com.composables.icons.lucide.Zap
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -229,7 +229,7 @@ fun CredentialsCenterScreen(
 
             PlatformCard(
                 platform = AccountPlatform.Jw,
-                icon = Icons.Outlined.School,
+                icon = Lucide.School,
                 bound = bound.getValue(AccountPlatform.Jw),
                 accountLine = maskedAccountOrNull(cred.jwStudentNo),
                 purpose = "用于课表、成绩、考试与评教",
@@ -242,7 +242,7 @@ fun CredentialsCenterScreen(
 
             PlatformCard(
                 platform = AccountPlatform.Xxt,
-                icon = Icons.AutoMirrored.Outlined.MenuBook,
+                icon = Lucide.BookOpen,
                 bound = bound.getValue(AccountPlatform.Xxt),
                 accountLine = maskedAccountOrNull(cred.xxtAccount),
                 purpose = "用于同步课程作业与通知，只读不代提交",
@@ -255,7 +255,7 @@ fun CredentialsCenterScreen(
 
             PlatformCard(
                 platform = AccountPlatform.Shower,
-                icon = Icons.Outlined.Shower,
+                icon = Lucide.ShowerHead,
                 bound = bound.getValue(AccountPlatform.Shower),
                 accountLine = maskedAccountOrNull(cred.showerMobile),
                 purpose = "用于洗浴、排队与账单",
@@ -268,7 +268,7 @@ fun CredentialsCenterScreen(
 
             PlatformCard(
                 platform = AccountPlatform.Electric,
-                icon = Icons.Outlined.Bolt,
+                icon = Lucide.Zap,
                 bound = bound.getValue(AccountPlatform.Electric),
                 accountLine = cred.electricSetupDescription(),
                 purpose = "用于查询本人宿舍余额与用量",
@@ -307,7 +307,7 @@ fun CredentialsCenterScreen(
                                         messenger.show(toast.text, toast.tone)
                                     }
                                 }, enabled = !health.checking) {
-                                    Icon(Icons.Outlined.Sync, null)
+                                    Icon(Lucide.RefreshCw, null)
                                     Text("检查", maxLines = 1)
                                 }
                             }
@@ -338,7 +338,7 @@ fun CredentialsCenterScreen(
                 onClick = { confirmLogout = true },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.AutoMirrored.Outlined.Logout, null)
+                Icon(Lucide.LogOut, null)
                 Text("退出全部账号")
             }
         }
@@ -398,7 +398,7 @@ private fun PlatformCard(
             if (bound) {
                 PrismTextButton(onClick = onLogout) {
                     Icon(
-                        Icons.AutoMirrored.Outlined.Logout,
+                        Lucide.LogOut,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(PrismIconSize.Chevron),
@@ -482,14 +482,14 @@ private fun CheckResultTrailing(state: AccountCheckUi, bound: Boolean, detail: S
     }
     val text = accountStatusText(state, detail, AccountStatusStyle.Full)
     when (state) {
-        AccountCheckUi.Ok -> CheckResultIcon(Icons.Outlined.CheckCircle, PrismStatus.success(), text)
+        AccountCheckUi.Ok -> CheckResultIcon(Lucide.CircleCheck, PrismStatus.success(), text)
         AccountCheckUi.Expired -> CheckResultIcon(
-            Icons.Outlined.ErrorOutline,
+            Lucide.CircleAlert,
             MaterialTheme.colorScheme.error,
             text,
         )
         AccountCheckUi.Unavailable -> CheckResultIcon(
-            Icons.Outlined.ErrorOutline,
+            Lucide.CircleAlert,
             PrismStatus.warning(),
             text,
         )

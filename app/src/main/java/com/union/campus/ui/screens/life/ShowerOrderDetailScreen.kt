@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.ReceiptText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,7 +69,7 @@ fun ShowerOrderDetailScreen(
         StateContent(
             state = state,
             modifier = Modifier.padding(padding).padding(horizontal = PrismSpace.Page),
-            emptyIcon = Icons.AutoMirrored.Rounded.ReceiptLong,
+            emptyIcon = Lucide.ReceiptText,
             emptyTitle = "暂无订单详情",
             onRetry = { retry++ },
             loadingContent = { ShowerOrderDetailSkeleton() },

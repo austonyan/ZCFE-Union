@@ -9,10 +9,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import com.union.campus.navigation.LocalScreenTitle
+
+/** 页头 Mesh 氛围透明度：足够低，只做一层气韵，不影响标题/说明的对比度。 */
+private const val PrismPageHeaderMeshAlpha = 0.12f
 
 /**
  * Tab 页统一页头：大标题 + 一行说明，作为首个内容项随页面滚动。
@@ -28,8 +32,12 @@ fun PrismPageHeader(
     subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    // 低透明 Mesh 氛围：只铺在页头这一行的绘制层，不改变排版/对比度（标题仍直接叠在 Page 底色上）。
+    val meshPainter = rememberPrismMeshPainter(alpha = PrismPageHeaderMeshAlpha)
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .prismMeshBackground(painter = meshPainter, shape = RectangleShape),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

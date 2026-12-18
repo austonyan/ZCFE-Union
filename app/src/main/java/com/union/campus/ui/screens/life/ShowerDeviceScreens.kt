@@ -6,11 +6,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.WaterDrop
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Clock
+import com.composables.icons.lucide.Droplet
+import com.composables.icons.lucide.History
+import com.composables.icons.lucide.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -53,6 +54,9 @@ import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismShapeRole
+import com.union.campus.ui.prism.PrismMesh
+import com.union.campus.ui.prism.PrismMeshBackground
+import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.common.UiFailure
@@ -260,32 +264,40 @@ fun DeviceDetailScreen(
         // 预约卡/提示条出现或消失时整页高度平滑让位，避免下方内容被硬顶一下。
         ScrollablePageColumn(padding = PaddingValues(0.dp), animateSize = true) {
             val (deviceContainer, deviceOnContainer, deviceIcon) = deviceStatusColors(deviceState.state, reservedHere)
-            PrismCard(
+            // 设备主 Hero：低透明 Mesh 氛围；底色仍为设备状态色，文字对比度不变。
+            PrismMeshBackground(
                 modifier = Modifier.fillMaxWidth(),
+                shape = prismShape(PrismShapeRole.Hero),
+                alpha = PrismMesh.SurfaceAlpha,
                 containerColor = deviceContainer,
-                corner = PrismShapeRole.Hero,
-                contentPadding = PaddingValues(PrismSpace.CardHero),
             ) {
-                Icon(deviceIcon, null, tint = deviceOnContainer, modifier = Modifier.size(PrismIconSize.Row))
-                Spacer(Modifier.height(12.dp))
-                Text(deviceState.name, style = pageTitleStyle(), color = deviceOnContainer)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "$areaName · " + when {
-                        reservedHere -> "$SHOWER_STATUS_RESERVED · 等待启动"
-                        deviceState.state == 0 -> "$SHOWER_STATUS_IDLE · 可预约"
-                        else -> showerDeviceStatusText(deviceState.state)
-                    },
-                    style = subheadlineStyle(),
-                    color = deviceOnContainer,
-                )
+                PrismCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = Color.Transparent,
+                    corner = PrismShapeRole.Hero,
+                    contentPadding = PaddingValues(PrismSpace.CardHero),
+                ) {
+                    Icon(deviceIcon, null, tint = deviceOnContainer, modifier = Modifier.size(PrismIconSize.Row))
+                    Spacer(Modifier.height(12.dp))
+                    Text(deviceState.name, style = pageTitleStyle(), color = deviceOnContainer)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "$areaName · " + when {
+                            reservedHere -> "$SHOWER_STATUS_RESERVED · 等待启动"
+                            deviceState.state == 0 -> "$SHOWER_STATUS_IDLE · 可预约"
+                            else -> showerDeviceStatusText(deviceState.state)
+                        },
+                        style = subheadlineStyle(),
+                        color = deviceOnContainer,
+                    )
+                }
             }
             if (activeSession != null) {
                 PrismNoticeBanner(
                     title = "洗浴中",
                     message = "返回洗浴页，进入本次洗浴后结束。",
                     tone = PrismNoticeTone.Warning,
-                    icon = Icons.Rounded.WaterDrop,
+                    icon = Lucide.Droplet,
                 )
             }
             val otherReservation = ops.reservation
@@ -294,7 +306,7 @@ fun DeviceDetailScreen(
                     title = "已在 ${otherReservation.deviceName} 预约",
                     message = "请先启动或取消该预约。",
                     tone = PrismNoticeTone.Info,
-                    icon = Icons.Rounded.Schedule,
+                    icon = Lucide.Clock,
                 )
             }
             // 最近一次成功刷新快照的时间；刷新失败时把原因留在页内，不整页替换。
@@ -324,12 +336,12 @@ fun DeviceDetailScreen(
                     reservedHere -> "$SHOWER_STATUS_RESERVED · 请在倒计时内启动"
                     deviceState.state == 0 -> "$SHOWER_STATUS_IDLE · 可预约"
                     else -> showerDeviceStatusText(deviceState.state)
-                }, leading = { IconBadge(Icons.Rounded.WaterDrop) })
+                }, leading = { IconBadge(Lucide.Droplet) })
                 if (remainingLabel != null && deviceState.remainingText.isNotBlank()) {
                     PrismRow(
                         title = remainingLabel,
                         subtitle = deviceState.remainingText,
-                        leading = { IconBadge(Icons.Rounded.Schedule) },
+                        leading = { IconBadge(Lucide.Clock) },
                     )
                 }
                 // 只有服务端给出真正的历史使用记录时才展示“最近使用”。
@@ -337,10 +349,10 @@ fun DeviceDetailScreen(
                     PrismRow(
                         title = "最近使用",
                         subtitle = deviceState.lastUsed,
-                        leading = { IconBadge(Icons.Rounded.History) },
+                        leading = { IconBadge(Lucide.History) },
                     )
                 }
-                PrismRow(title = "故障信息", subtitle = if (deviceState.state !in 0..2) "设备异常，请更换设备或联系管理人员" else "暂无故障码", leading = { IconBadge(Icons.Rounded.Info) })
+                PrismRow(title = "故障信息", subtitle = if (deviceState.state !in 0..2) "设备异常，请更换设备或联系管理人员" else "暂无故障码", leading = { IconBadge(Lucide.Info) })
             }
             }
             when {
@@ -350,7 +362,7 @@ fun DeviceDetailScreen(
                     loading = ops.reserving,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(Icons.Rounded.Schedule, null, modifier = Modifier.size(PrismIconSize.Row))
+                    Icon(Lucide.Clock, null, modifier = Modifier.size(PrismIconSize.Row))
                     Text(
                         when {
                             activeSession != null -> "洗浴中"

@@ -14,11 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,6 +31,11 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.CircleAlert
+import com.composables.icons.lucide.CircleCheck
+import com.composables.icons.lucide.Info
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.TriangleAlert
 import kotlinx.coroutines.delay
 
 enum class PrismMessageTone { Success, Warning, Error, Info }
@@ -186,10 +186,10 @@ fun PrismSnackbarHost(
                 val content = MaterialTheme.colorScheme.inverseOnSurface
                 val actionColor = MaterialTheme.colorScheme.inversePrimary
                 val icon = when (current.tone) {
-                    PrismMessageTone.Success -> Icons.Rounded.CheckCircle
-                    PrismMessageTone.Warning -> Icons.Rounded.WarningAmber
-                    PrismMessageTone.Error -> Icons.Rounded.ErrorOutline
-                    PrismMessageTone.Info -> Icons.Rounded.Info
+                    PrismMessageTone.Success -> Lucide.CircleCheck
+                    PrismMessageTone.Warning -> Lucide.TriangleAlert
+                    PrismMessageTone.Error -> Lucide.CircleAlert
+                    PrismMessageTone.Info -> Lucide.Info
                 }
                 Surface(
                     modifier = Modifier

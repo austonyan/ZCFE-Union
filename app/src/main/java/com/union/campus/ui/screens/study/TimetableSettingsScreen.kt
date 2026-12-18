@@ -14,8 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Event
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Calendar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -212,7 +212,7 @@ fun TimetableSettingsScreen(
                         PrismRow(
                             title = content.title,
                             subtitle = content.subtitle,
-                            leading = { IconBadge(Icons.Rounded.Event) },
+                            leading = { IconBadge(Lucide.Calendar) },
                             onClick = { semesterSheetOpen = true },
                         )
                     }
@@ -317,7 +317,7 @@ fun TimetableSettingsScreen(
             visible = semesterSheetOpen,
             onDismiss = { semesterSheetOpen = false },
             items = semesterEntries,
-            leading = Icons.Rounded.Event,
+            leading = Lucide.Calendar,
             title = { it.title },
             detail = { it.detail },
             selected = { it.selected },

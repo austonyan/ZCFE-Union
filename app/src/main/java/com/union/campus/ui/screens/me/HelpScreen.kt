@@ -6,12 +6,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Chat
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SearchOff
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.ChevronDown
+import com.composables.icons.lucide.MessageCircle
+import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.SearchX
+import com.composables.icons.lucide.X
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -278,11 +278,11 @@ fun HelpScreen(
                     value = query,
                     onValueChange = { query = it },
                     label = "搜索问题或答案",
-                    leadingIcon = Icons.Rounded.Search,
+                    leadingIcon = Lucide.Search,
                     trailingIcon = if (query.isNotEmpty()) {
                         {
                             PrismIconButton(
-                                icon = Icons.Rounded.Close,
+                                icon = Lucide.X,
                                 contentDescription = "清除问题搜索",
                                 onClick = { query = "" },
                             )
@@ -317,7 +317,7 @@ fun HelpScreen(
             ) { noResults ->
                 if (noResults) {
                     NullStatus(
-                        icon = Icons.Rounded.SearchOff,
+                        icon = Lucide.SearchX,
                         title = "没有匹配的问题",
                         subtitle = "换个关键词",
                         action = {
@@ -364,7 +364,7 @@ fun HelpScreen(
                     PrismRow(
                         title = "提交问题或建议",
                         subtitle = "在 GitHub Issues 反馈，附上版本号与复现步骤",
-                        leading = { IconBadge(Icons.AutoMirrored.Outlined.Chat) },
+                        leading = { IconBadge(Lucide.MessageCircle) },
                         onClick = {
                             openExternalLinkOrError(
                                 ExternalLinks.Feedback,
@@ -399,7 +399,7 @@ private fun HelpQaRow(
             ExpandChevron(
                 expanded = expanded,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                icon = Icons.Outlined.ExpandMore,
+                icon = Lucide.ChevronDown,
             )
         },
     )

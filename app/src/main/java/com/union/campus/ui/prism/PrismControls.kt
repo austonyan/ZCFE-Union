@@ -23,17 +23,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SelectableDropdownMenuItem
@@ -41,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -61,6 +60,11 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.ChevronDown
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.CircleAlert
+import com.composables.icons.lucide.Lucide
 
 /** 选中控件的容器色与内容色配对，始终成对缓动、成对替换。 */
 internal data class PrismSelectedColorPair(
@@ -190,7 +194,7 @@ fun PrismChip(
                 ) {
                     Box(Modifier.padding(end = 6.dp)) {
                         Icon(
-                            Icons.Rounded.Check,
+                            Lucide.Check,
                             contentDescription = null,
                             tint = content,
                             modifier = Modifier.size(14.dp),
@@ -291,7 +295,7 @@ fun PrismValueChip(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Icon(
-                    Icons.Rounded.ExpandMore,
+                    Lucide.ChevronDown,
                     contentDescription = null,
                     tint = content,
                     modifier = Modifier.size(16.dp),
@@ -302,21 +306,46 @@ fun PrismValueChip(
 }
 
 /**
- * 状态大图标盒：72dp、Hero 圆角、[containerColor] 底居中。
+ * 状态大图标盒：72dp、[containerColor] 底居中。
  * 仅当 [contentDescription] 非空（非空白）时才挂语义，使盒身可作为状态描述节点被读屏定位。
+ *
+ * 默认用 MaterialShapes 有机形状（Cookie6Sided）替代圆角方块；[morphOnAppear] 时空态
+ * 入场做一次 Cookie6Sided→Cookie9Sided 的轻微形变（关闭动效时直接静态，不占帧）。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PrismStateIconBox(
     containerColor: Color,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
+    organic: Boolean = true,
+    morphOnAppear: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val description = contentDescription?.takeIf { it.isNotBlank() }
+    val motion = rememberPrismMotion()
+    val shape: Shape = if (!organic) {
+        prismShape(PrismShapeRole.Hero)
+    } else if (morphOnAppear && motion.enabled) {
+        var started by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { started = true }
+        val progress by animateFloatAsState(
+            targetValue = if (started) 1f else 0f,
+            animationSpec = motion.slowSpatial(),
+            label = "state-icon-morph",
+        )
+        rememberPrismMorphShape(
+            start = MaterialShapes.Cookie6Sided,
+            end = MaterialShapes.Cookie9Sided,
+            progress = progress,
+        )
+    } else {
+        rememberPrismOrganicShape(MaterialShapes.Cookie6Sided)
+    }
     Box(
         modifier = modifier
             .size(72.dp)
-            .clip(prismShape(PrismShapeRole.Hero))
+            .clip(shape)
             .background(containerColor)
             .then(
                 if (description != null) {
@@ -380,7 +409,7 @@ fun PrismErrorState(
     ) {
         PrismStateIconBox(containerColor = MaterialTheme.colorScheme.errorContainer) {
             Icon(
-                Icons.Rounded.ErrorOutline,
+                Lucide.CircleAlert,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.size(32.dp),
@@ -546,7 +575,7 @@ fun PrismCheckMark(
         label = "check-alpha",
     )
     Icon(
-        Icons.Rounded.Check,
+        Lucide.Check,
         contentDescription = if (checked) "已选择" else null,
         tint = MaterialTheme.colorScheme.primary.withAlpha(alpha),
         modifier = modifier.size(20.dp).scale(scale),
@@ -595,7 +624,7 @@ fun SelectableOptionRow(
         } else {
             {
                 Icon(
-                    Icons.Rounded.ChevronRight,
+                    Lucide.ChevronRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(PrismIconSize.Chevron),

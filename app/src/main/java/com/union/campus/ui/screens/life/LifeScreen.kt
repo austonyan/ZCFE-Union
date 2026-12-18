@@ -6,11 +6,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material.icons.rounded.WaterDrop
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Clock
+import com.composables.icons.lucide.Droplet
+import com.composables.icons.lucide.TriangleAlert
+import com.composables.icons.lucide.Zap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -263,7 +263,7 @@ private fun ElectricServiceCard(
     LifeServiceStateCard(
         state = state,
         title = "电费",
-        icon = Icons.Rounded.Bolt,
+        icon = Lucide.Zap,
         label = "electric-service-state",
         unboundLocation = "未绑定房间",
         unboundDetail = ELECTRIC_UNBOUND_SUBTITLE,
@@ -294,7 +294,7 @@ private fun ElectricServiceCard(
                 ElectricLowState.State.NORMAL -> null
                 ElectricLowState.State.UNKNOWN -> if (ElectricNumbers.parse(b.kwh) == ElectricNumber.Invalid) "余额解析失败，状态未知" else "余额待同步，状态未知"
             },
-            statusIcon = Icons.Rounded.WarningAmber,
+            statusIcon = Lucide.TriangleAlert,
             container = container,
             onContainer = onContainer,
         )
@@ -311,7 +311,7 @@ private fun ShowerServiceCard(
     LifeServiceStateCard(
         state = state,
         title = "洗浴",
-        icon = Icons.Rounded.WaterDrop,
+        icon = Lucide.Droplet,
         label = "shower-service-state",
         // 账号已连接但没有选区域也落到这一态：不能断言「未连接账号」。
         unboundLocation = "未连接账号或未选区域",
@@ -326,7 +326,7 @@ private fun ShowerServiceCard(
             value = "${a.idleNum} 个空闲",
             detail = "共 ${a.totalNum} 个位置 · 排队 ${a.queueNum} 人",
             status = if (queueing) "有人排队 · 查看排队状态" else null,
-            statusIcon = Icons.Rounded.Schedule,
+            statusIcon = Lucide.Clock,
         )
     }
 }

@@ -3,15 +3,15 @@ package com.union.campus.ui.screens.me
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.CleaningServices
-import androidx.compose.material.icons.outlined.DeleteForever
-import androidx.compose.material.icons.outlined.Fingerprint
-import androidx.compose.material.icons.outlined.LockClock
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.ScreenshotMonitor
-import androidx.compose.material.icons.rounded.ChevronRight
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.BrushCleaning
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.CircleCheck
+import com.composables.icons.lucide.FingerprintPattern
+import com.composables.icons.lucide.Lock
+import com.composables.icons.lucide.MonitorOff
+import com.composables.icons.lucide.Shield
+import com.composables.icons.lucide.Trash2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -143,7 +143,7 @@ fun PrivacyScreen(
             PrismGroupedList {
                 PrismToggleRow(
                     title = "生物识别解锁",
-                    leading = { IconBadge(Icons.Outlined.Fingerprint) },
+                    leading = { IconBadge(Lucide.FingerprintPattern) },
                     checked = biometric ?: false,
                     enabled = biometric != null && !biometricBusy,
                     onCheckedChange = { on ->
@@ -169,7 +169,7 @@ fun PrivacyScreen(
                 PrismToggleRow(
                     title = "自动锁定",
                     subtitle = if (biometric == false) "需先开启生物识别解锁" else null,
-                    leading = { IconBadge(Icons.Outlined.LockClock) },
+                    leading = { IconBadge(Lucide.Lock) },
                     checked = autoLock ?: true,
                     enabled = biometric == true,
                     inlineAction = {
@@ -189,7 +189,7 @@ fun PrivacyScreen(
                 )
                 PrismToggleRow(
                     title = "防截屏",
-                    leading = { IconBadge(Icons.Outlined.ScreenshotMonitor) },
+                    leading = { IconBadge(Lucide.MonitorOff) },
                     checked = screenshotBlock ?: false,
                     enabled = screenshotBlock != null,
                     onCheckedChange = { on ->
@@ -199,10 +199,10 @@ fun PrivacyScreen(
                 PrismRow(
                     title = "日志脱敏",
                     subtitle = "已开启",
-                    leading = { IconBadge(Icons.Outlined.Shield) },
+                    leading = { IconBadge(Lucide.Shield) },
                     trailing = {
                         Icon(
-                            Icons.Outlined.CheckCircle,
+                            Lucide.CircleCheck,
                             contentDescription = null,
                             tint = PrismStatus.success(),
                             modifier = Modifier.size(PrismIconSize.Card),
@@ -220,7 +220,7 @@ fun PrivacyScreen(
                 PrismRow(
                     title = "清除缓存",
                     subtitle = "删除课表、成绩、洗浴会话等本机缓存，保留凭证、设置和当天上课提醒记录",
-                    leading = { IconBadge(Icons.Outlined.CleaningServices) },
+                    leading = { IconBadge(Lucide.BrushCleaning) },
                     trailing = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (cacheMeasured) {
@@ -238,7 +238,7 @@ fun PrivacyScreen(
                                 }
                             }
                             Icon(
-                                Icons.Rounded.ChevronRight,
+                                Lucide.ChevronRight,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(PrismIconSize.Chevron),
@@ -249,7 +249,7 @@ fun PrivacyScreen(
                 )
                 PrismRow(
                     title = "清除全部数据", subtitle = "删除凭证、缓存与设置；保留当天上课提醒记录，不影响洗浴设备状态",
-                    leading = { IconBadge(Icons.Outlined.DeleteForever) },
+                    leading = { IconBadge(Lucide.Trash2) },
                     onClick = { confirmWipe = true },
                 )
             }

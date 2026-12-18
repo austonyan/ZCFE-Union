@@ -6,9 +6,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Event
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Calendar
+import com.composables.icons.lucide.CalendarDays
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -206,7 +206,7 @@ fun SchoolCalendarScreen(
                 }
                 PrismScreenStateContent(
                     state = screen,
-                    emptyIcon = Icons.Rounded.CalendarMonth,
+                    emptyIcon = Lucide.CalendarDays,
                     emptyTitle = "登录教务后查看校历",
                     emptyAction = { GoLoginButton(onClick = onOpenCredentials) },
                     authAction = { GoLoginButton(onClick = onOpenCredentials) },
@@ -232,7 +232,7 @@ fun SchoolCalendarScreen(
                         }
                         if (current.isEmpty) {
                             NullStatus(
-                                icon = Icons.Rounded.CalendarMonth,
+                                icon = Lucide.CalendarDays,
                                 title = "暂无校历",
                                 subtitle = "请稍后刷新",
                             )
@@ -251,7 +251,7 @@ fun SchoolCalendarScreen(
             visible = sheetOpen,
             onDismiss = { sheetOpen = false },
             items = semesters,
-            leading = Icons.Rounded.Event,
+            leading = Lucide.Calendar,
             title = { it.name },
             detail = { if (it.isCurrent) "当前学期" else "" },
             selected = { it.dm == selectedDm },

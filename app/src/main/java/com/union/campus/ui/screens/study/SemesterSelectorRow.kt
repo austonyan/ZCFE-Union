@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDropDown
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.ChevronDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -84,7 +84,7 @@ fun SemesterSelectorRow(
             modifier = Modifier.weight(1f, fill = false),
         )
         Icon(
-            Icons.Rounded.ArrowDropDown,
+            Lucide.ChevronDown,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(PrismIconSize.Chevron).rotate(arrowAngle),

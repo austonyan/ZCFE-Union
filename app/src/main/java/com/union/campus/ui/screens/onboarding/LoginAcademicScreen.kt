@@ -12,10 +12,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.VerifiedUser
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Lock
+import com.composables.icons.lucide.ShieldCheck
+import com.composables.icons.lucide.User
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -195,7 +195,7 @@ fun LoginAcademicScreen(
             OnboardingIntro(
                 title = "登录教务",
                 description = "登录后可查看课表、成绩和考试。",
-                icon = Icons.Rounded.Person,
+                icon = Lucide.User,
                 showTitle = !showProgress,
             )
         },
@@ -238,7 +238,7 @@ fun LoginAcademicScreen(
             modifier = Modifier.focusRequester(studentFocus),
             isError = studentError != null,
             errorText = studentError,
-            leadingIcon = Icons.Rounded.Person,
+            leadingIcon = Lucide.User,
             enabled = !loading && !captchaLoading,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Number,
@@ -264,7 +264,7 @@ fun LoginAcademicScreen(
                 enabled = !loading,
                 isError = passwordError != null,
                 errorText = passwordError,
-                leadingIcon = Icons.Rounded.Lock,
+                leadingIcon = Lucide.Lock,
                 visualTransformation = if (passwordVisible) {
                     VisualTransformation.None
                 } else {
@@ -362,7 +362,7 @@ fun LoginAcademicScreen(
                     isError = captchaError != null,
                     errorText = captchaError,
                     supportingText = if (captchaError == null) "按图片输入，看不清可刷新验证码" else null,
-                    leadingIcon = Icons.Rounded.VerifiedUser,
+                    leadingIcon = Lucide.ShieldCheck,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(
                         onDone = {

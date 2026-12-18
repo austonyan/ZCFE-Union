@@ -13,18 +13,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountBalance
-import androidx.compose.material.icons.automirrored.rounded.Assignment
-import androidx.compose.material.icons.rounded.Badge
-import androidx.compose.material.icons.rounded.Campaign
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Tag
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.ArrowLeftRight
+import com.composables.icons.lucide.Calendar
+import com.composables.icons.lucide.CircleCheck
+import com.composables.icons.lucide.ClipboardList
+import com.composables.icons.lucide.IdCard
+import com.composables.icons.lucide.Landmark
+import com.composables.icons.lucide.Lock
+import com.composables.icons.lucide.Megaphone
+import com.composables.icons.lucide.School
+import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.Tag
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -214,7 +214,7 @@ fun StudentRecordScreen(
         ) {
             PrismScreenStateContent(
                 state = screen,
-                emptyIcon = Icons.Rounded.Badge,
+                emptyIcon = Lucide.IdCard,
                 emptyTitle = if (bound) "暂无学籍档案" else "登录教务后查看学籍档案",
                 emptyAction = if (bound) null else ({ GoLoginButton(onClick = onOpenCredentials) }),
                 // 鉴权失效：与空态分开，直接从错误态跳到凭证中心，不让人只剩重试。
@@ -246,11 +246,11 @@ fun StudentRecordScreen(
                         }
                     }
                     PrismGroupedList {
-                        PrismRow(title = "学号", subtitle = r.studentNo.ifBlank { "—" }, leading = { IconBadge(Icons.Rounded.Tag) })
-                        PrismRow(title = "院系", subtitle = r.college.ifBlank { "—" }, leading = { IconBadge(Icons.Rounded.AccountBalance) })
-                        PrismRow(title = "专业", subtitle = r.major.ifBlank { "—" }, leading = { IconBadge(Icons.Rounded.School) })
-                        PrismRow(title = "学籍状态", subtitle = r.status, leading = { IconBadge(Icons.Rounded.CheckCircle) })
-                        PrismRow(title = "身份证", subtitle = r.idCardMasked.ifBlank { "未提供" }, leading = { IconBadge(Icons.Rounded.Lock) })
+                        PrismRow(title = "学号", subtitle = r.studentNo.ifBlank { "—" }, leading = { IconBadge(Lucide.Tag) })
+                        PrismRow(title = "院系", subtitle = r.college.ifBlank { "—" }, leading = { IconBadge(Lucide.Landmark) })
+                        PrismRow(title = "专业", subtitle = r.major.ifBlank { "—" }, leading = { IconBadge(Lucide.School) })
+                        PrismRow(title = "学籍状态", subtitle = r.status, leading = { IconBadge(Lucide.CircleCheck) })
+                        PrismRow(title = "身份证", subtitle = r.idCardMasked.ifBlank { "未提供" }, leading = { IconBadge(Lucide.Lock) })
                     }
                 }
             }
@@ -446,7 +446,7 @@ fun NoticesScreen(
             }
             PrismScreenStateContent(
                 state = screen,
-                emptyIcon = Icons.Rounded.Campaign,
+                emptyIcon = Lucide.Megaphone,
                 emptyTitle = if (bound) "暂无教务通知" else "登录教务后查看通知",
                 emptyAction = unboundLoginAction,
                 // 鉴权失效：会话过期与未绑定不同，错误态也要能一步登录。
@@ -467,7 +467,7 @@ fun NoticesScreen(
                     // 不再复用“暂无教务通知”（那是确实没通知时的文案）。
                     if (visibleNotices.isEmpty()) {
                         NullStatus(
-                            icon = Icons.Rounded.Search,
+                            icon = Lucide.Search,
                             title = "没有匹配的通知",
                             subtitle = "换个关键词",
                             action = {
@@ -574,9 +574,9 @@ private fun noticeKindLabel(kind: String): String = when (kind) {
 
 /** 通知类型图标：与 [noticeKindLabel] 同口径，教务首页最近通知复用同一映射。 */
 internal fun noticeKindIcon(kind: String): ImageVector = when (kind) {
-    "change" -> Icons.Rounded.SwapHoriz
-    "news" -> Icons.Rounded.Campaign
-    else -> Icons.AutoMirrored.Rounded.Assignment
+    "change" -> Lucide.ArrowLeftRight
+    "news" -> Lucide.Megaphone
+    else -> Lucide.ClipboardList
 }
 
 /** 本页真实存在的类型，按新闻 → 调课 → 公告 → 其他排序，避免出现空的筛选胶囊。 */
@@ -647,7 +647,7 @@ fun NoticeDetailScreen(
             ) {
                 if (blocks.isEmpty()) {
                     NullStatus(
-                        icon = Icons.Rounded.Campaign,
+                        icon = Lucide.Megaphone,
                         title = "暂未获取到通知正文",
                     )
                 } else {
@@ -656,7 +656,7 @@ fun NoticeDetailScreen(
             }
             if (title.contains("考试")) {
                 PrismButton(onClick = onOpenExams, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Rounded.Event, null)
+                    Icon(Lucide.Calendar, null)
                     Text("查看考试安排")
                 }
             }

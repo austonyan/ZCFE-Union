@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -57,6 +58,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.glass.ContinuousRoundedCornerShape
+import dev.chrisbanes.haze.glass.hazeGlass
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -261,6 +265,38 @@ fun PrismSnapSheet(
     val handleShape = prismShape(PrismHairlineRadius)
     val sheetSurface = surfaceColorOf(SurfaceLevel.Page)
 
+    // Dialog 窗口内读取主窗口提供的模糊源（CompositionLocal 会继承进 Dialog 内容）；
+    // 缺省为空（预览/测试/无 Scaffold）时面板保持原实色，拖拽/嵌套滚动/语义不变。
+    val hazeState = LocalPrismHazeState.current
+    val sheetDark = LocalPrismDark.current
+    // 玻璃样式：顶部圆角 38dp（与 topShape 同源）+ 半透明 sheet 底色/低透明 tint。
+    val sheetGlassShape = remember(density.density) {
+        ContinuousRoundedCornerShape(
+            topStart = PrismCorner.Sheet.dp,
+            topEnd = PrismCorner.Sheet.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 0.dp,
+            smoothing = PrismSmoothing,
+        )
+    }
+    val panelAlpha = if (sheetDark) 0.62f else 0.72f
+    val sheetGlassStyle = rememberPrismGlassStyle(
+        shape = sheetGlassShape,
+        backgroundColor = sheetSurface.copy(alpha = panelAlpha),
+        tint = sheetSurface.copy(alpha = 0.10f),
+        rimIntensity = if (sheetDark) 0.16f else 0.36f,
+        fallbackColor = sheetSurface,
+    )
+    val sheetGlass = remember(hazeState, sheetGlassStyle) {
+        if (hazeState != null) {
+            Modifier.hazeGlass(input = HazeInput.Sources(hazeState), style = sheetGlassStyle)
+        } else {
+            Modifier
+        }
+    }
+    // 顶部渐隐底色：玻璃态用半透明面板色，避免整条盖住玻璃；实色态沿用原 sheet 色。
+    val fadeBase = if (hazeState != null) sheetSurface.copy(alpha = panelAlpha) else sheetSurface
+
     PrismSheetWindow(visible, onDismiss, modifier) {
         val scrimColor = MaterialTheme.colorScheme.scrim
             .withAlpha(if (LocalPrismDark.current) PrismAlpha.ScrimDark else PrismAlpha.ScrimLight)
@@ -343,8 +379,12 @@ fun PrismSnapSheet(
                         }
                     },
                 )
+                // 面板是浮层：顶缘渐变阴影 + 顶边高光，排在裁剪与背景之前。
+                // 有玻璃源时 hazeGlass 画半透明玻璃面板；无源时实色面板。
+                .prismShadow(topShape, PrismElevation.Floating)
+                .then(sheetGlass)
                 .clip(topShape)
-                .background(sheetSurface)
+                .background(if (hazeState != null) Color.Transparent else sheetSurface)
                 .nestedScroll(scrollConnection),
         ) {
             // 边到边 + 键盘：面板内容随 IME 抬高，避免输入框/选项被键盘遮挡。
@@ -370,7 +410,7 @@ fun PrismSnapSheet(
                             .align(Alignment.TopCenter)
                             .background(
                                 Brush.verticalGradient(
-                                    colors = listOf(sheetSurface, sheetSurface.withAlpha(0f)),
+                                    colors = listOf(fadeBase, fadeBase.withAlpha(0f)),
                                 ),
                             ),
                     )

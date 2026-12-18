@@ -15,10 +15,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material.icons.rounded.Info
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Calendar
+import com.composables.icons.lucide.CalendarDays
+import com.composables.icons.lucide.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -261,7 +261,7 @@ fun ExamsScreen(
                 onOpenCredentials?.let { login -> ({ GoLoginButton(onClick = login) }) }
             StateContent(
                 state = examsState,
-                emptyIcon = Icons.Rounded.Event,
+                emptyIcon = Lucide.Calendar,
                 emptyTitle = "暂无考试安排",
                 // A19：正常空态也暴露刷新入口，加载期间禁用重复触发。
                 emptyAction = {
@@ -353,7 +353,7 @@ private fun ExamSection(title: String, exams: List<Exam>, onOpenExam: (Exam) -> 
                 PrismRow(
                     title = exam.courseName,
                     subtitle = "${TimeText.normalize(exam.time)} · ${exam.location}",
-                    leading = { IconBadge(Icons.Rounded.Event) },
+                    leading = { IconBadge(Lucide.Calendar) },
                     onClick = { onOpenExam(exam) },
                 )
             }
@@ -394,9 +394,9 @@ fun ExamDetailScreen(
             DetailHeroCard(title = exam.courseName, subtitle = examHeroSubtitle(exam))
             PrismSection(title = "考试信息") {
                 PrismGroupedList {
-                    PrismRow(title = "考试地点", subtitle = exam.location, leading = { IconBadge(Icons.Rounded.Info) })
-                    PrismRow(title = "考试性质", subtitle = exam.note.ifBlank { "以教务通知为准" }, leading = { IconBadge(Icons.Rounded.Info) })
-                    PrismRow(title = "座位号", subtitle = exam.seatNo.ifBlank { "—" }, leading = { IconBadge(Icons.Rounded.Info) })
+                    PrismRow(title = "考试地点", subtitle = exam.location, leading = { IconBadge(Lucide.Info) })
+                    PrismRow(title = "考试性质", subtitle = exam.note.ifBlank { "以教务通知为准" }, leading = { IconBadge(Lucide.Info) })
+                    PrismRow(title = "座位号", subtitle = exam.seatNo.ifBlank { "—" }, leading = { IconBadge(Lucide.Info) })
                 }
             }
             PrismCard {
@@ -419,7 +419,7 @@ fun ExamDetailScreen(
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Rounded.CalendarMonth, null)
+                Icon(Lucide.CalendarDays, null)
                 Text("在日历中创建")
             }
         }

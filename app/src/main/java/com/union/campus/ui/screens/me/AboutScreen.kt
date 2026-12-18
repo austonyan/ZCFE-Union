@@ -19,15 +19,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BugReport
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.SystemUpdate
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Bug
+import com.composables.icons.lucide.Code
+import com.composables.icons.lucide.Download
+import com.composables.icons.lucide.FileText
+import com.composables.icons.lucide.Info
+import com.composables.icons.lucide.Lock
+import com.composables.icons.lucide.School
+import com.composables.icons.lucide.Type
+import com.composables.icons.lucide.User
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -378,7 +379,7 @@ fun AboutScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                Icons.Outlined.School,
+                                Lucide.School,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(30.dp),
@@ -407,7 +408,7 @@ fun AboutScreen(
                     Spacer(Modifier.height(16.dp))
                     PrismButton(onClick = ::checkUpdate, loading = checking) {
                         Icon(
-                            Icons.Outlined.SystemUpdate,
+                            Lucide.Download,
                             contentDescription = null,
                             modifier = Modifier.size(PrismIconSize.Card),
                         )
@@ -421,19 +422,19 @@ fun AboutScreen(
                     PrismRow(
                         title = "发布与更新日志",
                         subtitle = "查看发布与更新日志",
-                        leading = { IconBadge(Icons.Outlined.SystemUpdate) },
+                        leading = { IconBadge(Lucide.Download) },
                         onClick = { openUrl(UpdateChecker.ReleasesPage) },
                     )
                     PrismRow(
                         title = "问题反馈",
                         subtitle = "在 GitHub 提交问题反馈",
-                        leading = { IconBadge(Icons.Outlined.BugReport) },
+                        leading = { IconBadge(Lucide.Bug) },
                         onClick = { openUrl(ExternalLinks.Feedback) },
                     )
                     PrismRow(
                         title = "项目主页",
                         subtitle = "github.com/austonyan/ZCFE-Union",
-                        leading = { IconBadge(Icons.Outlined.Code) },
+                        leading = { IconBadge(Lucide.Code) },
                         onClick = { openUrl(UpdateChecker.RepositoryPage) },
                     )
                 }
@@ -444,17 +445,17 @@ fun AboutScreen(
                     PrismRow(
                         title = "版本",
                         subtitle = "v${normalizeVersion(BuildConfig.VERSION_NAME)}（构建 ${BuildConfig.VERSION_CODE}）",
-                        leading = { IconBadge(Icons.Outlined.Info) },
+                        leading = { IconBadge(Lucide.Info) },
                     )
                     PrismRow(
                         title = "作者",
                         subtitle = "Auston · 设计与开发",
-                        leading = { IconBadge(Icons.Outlined.Person) },
+                        leading = { IconBadge(Lucide.User) },
                     )
                     PrismRow(
                         title = "版权",
                         subtitle = "© 2026 Auston，保留所有权利。",
-                        leading = { IconBadge(Icons.Outlined.Lock) },
+                        leading = { IconBadge(Lucide.Lock) },
                     )
                 }
             }
@@ -464,8 +465,16 @@ fun AboutScreen(
                     PrismRow(
                         title = "开源许可",
                         subtitle = "本应用使用的第三方库与许可证",
-                        leading = { IconBadge(Icons.Outlined.Description) },
+                        leading = { IconBadge(Lucide.FileText) },
                         onClick = onOpenLicenses,
+                    )
+                    // MiSans 许可第 2.1 条要求：在软件中特别注明使用了 MiSans 字体。
+                    // 非点击条目，仅作署名；副标题放长文案，放开行数避免大字号下被裁切。
+                    PrismRow(
+                        title = "MiSans 字体",
+                        subtitle = "© Xiaomi Inc. · 依据 MiSans 字体知识产权许可协议免费商用",
+                        leading = { IconBadge(Lucide.Type) },
+                        subtitleMaxLines = Int.MAX_VALUE,
                     )
                 }
             }
@@ -662,7 +671,7 @@ private fun UpdateReleaseSheet(
             loading = downloading,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Icon(Icons.Outlined.SystemUpdate, contentDescription = null, modifier = Modifier.size(PrismIconSize.Card))
+            Icon(Lucide.Download, contentDescription = null, modifier = Modifier.size(PrismIconSize.Card))
             Text(buttonText)
         }
         // 下载中必须留一个取消出口：否则面板被下载状态锁住，用户只能杀进程。

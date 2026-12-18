@@ -33,11 +33,10 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -47,6 +46,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.composables.icons.lucide.Bell
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.Lucide
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -83,6 +85,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.constrainHeight
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.glass.ContinuousRoundedCornerShape
+import dev.chrisbanes.haze.glass.hazeGlass
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -92,7 +97,10 @@ import kotlinx.coroutines.launch
 // ---------------- 卡片 ----------------
 
 /**
- * Prism 卡片：中性 raised surface、语义 Card 圆角、ink 按压、无阴影。
+ * Prism 卡片：中性 raised surface、语义 Card 圆角、ink 按压、材质落影。
+ *
+ * 落影只在"重点容器 + 可点击主卡"上加（[elevated] 默认 true）；列表行与嵌套小卡
+ * 由调用方传 false 关闭，避免阴影堆叠把层级压乱。
  */
 @Composable
 fun PrismCard(
@@ -101,6 +109,7 @@ fun PrismCard(
     containerColor: Color = surfaceColorOf(LocalSurfaceLevel.current.next()),
     corner: Float = PrismShapeRole.Card,
     contentPadding: PaddingValues = PaddingValues(PrismSpace.Card),
+    elevated: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val haptics = rememberPrismHaptics()
@@ -110,6 +119,7 @@ fun PrismCard(
     val shape = remember(corner, density.density) {
         PrismShape(corner * density.density)
     }
+    val elevation = if (elevated) PrismElevation.Card else PrismElevation.None
     val fill by animateColorAsState(
         targetValue = containerColor,
         animationSpec = motion.defaultEffects(),
@@ -124,7 +134,9 @@ fun PrismCard(
                     interaction,
                     shape,
                     target = PrismPressScale.CardRow,
-                    afterPress = Modifier.prismEdge(shape),
+                    // 落影与描边都排在 Surface 背景之前：dropShadow 画在内容外圈，
+                    // innerShadow 顶边高光落在背景之上，二者都裁不到内容文字。
+                    afterPress = Modifier.prismShadow(shape, elevation).prismEdge(shape),
                 )
                 .clickable(
                     interactionSource = interaction,
@@ -141,7 +153,11 @@ fun PrismCard(
             Column(Modifier.padding(contentPadding), content = content)
         }
     } else {
-        Surface(modifier = modifier.prismEdge(shape), color = fill, shape = shape) {
+        Surface(
+            modifier = modifier.prismShadow(shape, elevation).prismEdge(shape),
+            color = fill,
+            shape = shape,
+        ) {
             Column(Modifier.padding(contentPadding), content = content)
         }
     }
@@ -374,7 +390,7 @@ fun PrismRow(
                 trailing()
             } else if (onClick != null) {
                 androidx.compose.material3.Icon(
-                    Icons.Rounded.ChevronRight,
+                    Lucide.ChevronRight,
                     contentDescription = null,
                     // 导航性图标需 ≥3:1：用完整 onSurfaceVariant，仅禁用态才压暗。
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -447,6 +463,7 @@ fun SectionFooter(text: String, modifier: Modifier = Modifier) {
  * 指标卡：图标 + 标签 + 等宽大数字 + 脚注。
  * 统一替代 LifeMetricCard、电费顶部卡与成绩 GPA 卡。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PrismMetricCard(
     label: String,
@@ -467,17 +484,25 @@ fun PrismMetricCard(
         containerColor = containerColor,
         corner = if (compact) PrismShapeRole.Card else PrismShapeRole.Hero,
         contentPadding = PaddingValues(if (compact) PrismSpace.CardCompact else PrismSpace.CardHero),
+        // 紧凑指标卡常嵌在其它容器里：关掉落影，避免小卡叠影把层级压乱。
+        elevated = !compact,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
         ) {
             if (icon != null) {
+                // Hero 徽标用有机形状点缀；紧凑态的 28dp 小图标仍走连续圆角小方块。
+                val badgeShape = if (compact) {
+                    prismShape(PrismCorner.Sm)
+                } else {
+                    rememberPrismOrganicShape(MaterialShapes.Cookie4Sided)
+                }
                 Box(
                     Modifier
                         .size(if (compact) 28.dp else 40.dp)
                         // 内圆角必须小于外圆角（卡 16 / padding 20），否则视觉上"嵌死"。
-                        .clip(prismShape(if (compact) PrismCorner.Sm else PrismIconBadgeRadius))
+                        .clip(badgeShape)
                         .background(accent.withAlpha(PrismAlpha.ContainerTint)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -525,7 +550,7 @@ fun PrismNoticeBanner(
     modifier: Modifier = Modifier,
     message: String? = null,
     tone: PrismNoticeTone = PrismNoticeTone.Info,
-    icon: ImageVector? = Icons.Rounded.Notifications,
+    icon: ImageVector? = Lucide.Bell,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
@@ -859,7 +884,10 @@ fun NullStatus(
     ) {
         StaggerItem(shown, 0) {
             // 空态与加载态共用调和容器，图标使用完整的 onContainer 配对。
-            PrismStateIconBox(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
+            PrismStateIconBox(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                morphOnAppear = true,
+            ) {
                 androidx.compose.material3.Icon(
                     icon, contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -961,6 +989,14 @@ fun PrismButton(
     )
     val buttonModifier = modifier
         .prismPressScale(interaction, target = PrismPressScale.Button, enabled = enabled && !loading)
+        // 实心按钮才加落影：描边按钮是透明底，落影会露出没有填充的阴影块。
+        .then(
+            if (filled && enabled && !loading) {
+                Modifier.prismShadow(pill, PrismElevation.Control)
+            } else {
+                Modifier
+            },
+        )
         .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
         .minimumInteractiveComponentSize()
         .semantics {
@@ -1104,6 +1140,28 @@ fun PrismAlertDialog(
     androidx.compose.ui.window.Dialog(onDismissRequest = { close(onDismiss) }) {
         val density = LocalDensity.current
         val shape = remember(density.density) { PrismShape(PrismCorner.Alert * density.density) }
+        // 取主窗口模糊源（CompositionLocal 继承进 Dialog 内容）；缺省为空时保持原实色。
+        val hazeState = LocalPrismHazeState.current
+        val dark = LocalPrismDark.current
+        val alertSurface = surfaceColorOf(SurfaceLevel.Card)
+        // 玻璃样式：34dp PrismShape 同参数连续圆角 + 半透明卡片底色/低透明 tint。
+        val glassShape = remember(density.density) {
+            ContinuousRoundedCornerShape(PrismCorner.Alert.dp, PrismSmoothing)
+        }
+        val glassStyle = rememberPrismGlassStyle(
+            shape = glassShape,
+            backgroundColor = alertSurface.copy(alpha = if (dark) 0.72f else 0.82f),
+            tint = alertSurface.copy(alpha = 0.10f),
+            rimIntensity = if (dark) 0.15f else 0.30f,
+            fallbackColor = alertSurface,
+        )
+        val glass = remember(hazeState, glassStyle) {
+            if (hazeState != null) {
+                Modifier.hazeGlass(input = HazeInput.Sources(hazeState), style = glassStyle)
+            } else {
+                Modifier
+            }
+        }
         AnimatedVisibility(
             visibleState = visibility,
             modifier = modifier.fillMaxWidth(0.92f).widthIn(max = 348.dp),
@@ -1112,6 +1170,9 @@ fun PrismAlertDialog(
         ) {
             Surface(
                 modifier = Modifier
+                    // 对话框是浮层：落影最重，排在 Surface 背景之前；玻璃画在落影之上。
+                    .prismShadow(shape, PrismElevation.Floating)
+                    .then(glass)
                     .fillMaxWidth()
                     .semantics {
                         this.paneTitle = title
@@ -1122,7 +1183,10 @@ fun PrismAlertDialog(
                         }
                     },
                 shape = shape,
-                color = surfaceColorOf(SurfaceLevel.Card),
+                // 有玻璃源时 Surface 背景透明（卡片底交给 hazeGlass）；否则实色。
+                color = if (hazeState != null) Color.Transparent else alertSurface,
+                // 透明底会让默认 contentColor 失去来源；显式给出与实色卡片底一致的 onSurface。
+                contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
                 Column(Modifier.padding(top = 24.dp, start = 20.dp, end = 20.dp, bottom = 16.dp)) {
                     Text(

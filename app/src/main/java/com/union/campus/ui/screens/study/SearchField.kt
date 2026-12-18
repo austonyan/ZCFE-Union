@@ -2,9 +2,9 @@ package com.union.campus.ui.screens.study
 
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.X
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -31,7 +31,7 @@ fun StudySearchField(
         onValueChange = onQueryChange,
         label = label,
         modifier = modifier,
-        leadingIcon = Icons.Rounded.Search,
+        leadingIcon = Lucide.Search,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = {
             focusManager.clearFocus()
@@ -42,7 +42,7 @@ fun StudySearchField(
         } else {
             {
                 PrismIconButton(
-                    icon = Icons.Rounded.Close,
+                    icon = Lucide.X,
                     contentDescription = clearContentDescription,
                     onClick = { onQueryChange("") },
                 )

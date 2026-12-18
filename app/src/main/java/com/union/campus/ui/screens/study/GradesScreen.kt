@@ -27,10 +27,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Grade
-import androidx.compose.material.icons.rounded.Search
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.ChevronDown
+import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -83,6 +83,8 @@ import com.union.campus.ui.prism.MetaChip
 import com.union.campus.ui.prism.PrismGpaRuler
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismShapeRole
+import com.union.campus.ui.prism.PrismMesh
+import com.union.campus.ui.prism.PrismMeshSurface
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
@@ -109,6 +111,8 @@ import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
+import com.union.campus.ui.prism.surfaceColorOf
+import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.withAlpha
 import kotlinx.coroutines.Job
 
@@ -373,7 +377,7 @@ fun GradesScreen(
 
             StateContent(
                 state = state,
-                emptyIcon = Icons.Rounded.Grade,
+                emptyIcon = Lucide.Star,
                 emptyTitle = "登录教务后查看成绩",
                 // 此页的 Empty 只会在“未绑定且无缓存”时出现，直接引导去登录。
                 emptyAction = { GoLoginButton(onClick = onOpenCredentials) },
@@ -406,7 +410,7 @@ fun GradesScreen(
                             null
                         }
                         NullStatus(
-                            icon = Icons.Rounded.Grade,
+                            icon = Lucide.Star,
                             title = "本学期暂无成绩",
                             subtitle = semesterName,
                             action = revealAction,
@@ -435,7 +439,7 @@ fun GradesScreen(
         visible = sheetOpen,
         onDismiss = { sheetOpen = false },
         items = semesters,
-        leading = Icons.Rounded.Grade,
+        leading = Lucide.Star,
         title = { it.name },
         detail = { sem -> "当前学期".takeIf { sem.isCurrent }.orEmpty() },
         selected = { it.dm == semesterDm },
@@ -562,7 +566,7 @@ private fun GradesContent(
         gpa = summary.gpa.toDoubleOrNull(),
         weightedAverage = summary.weightedAverage,
     )
-    LedgerRow(summary)
+    LedgerMeshCard(summary)
     if (filtering) {
         Text(
             text = "匹配 ${visibleGrades.size} 门 · 共 ${data.grades.size} 门",
@@ -579,7 +583,7 @@ private fun GradesContent(
     if (visibleGrades.isEmpty()) {
         // 与“未绑定/本学期无成绩”区分开：这里只是筛选没命中。
         NullStatus(
-            icon = Icons.Rounded.Search,
+            icon = Lucide.Search,
             title = "没有匹配的课程",
             subtitle = "换个关键词",
             action = {
@@ -614,7 +618,7 @@ private fun GradesContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Icon(
-                            Icons.Rounded.ArrowDropDown,
+                            Lucide.ChevronDown,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
@@ -673,14 +677,31 @@ private fun GradesContent(
 
 /** 学分账本：三列等宽数字 + caption2 标签，不加容器。 */
 @Composable
-private fun LedgerRow(summary: GpaSummary) {
+private fun LedgerRow(summary: GpaSummary, modifier: Modifier = Modifier) {
     Row(
-        Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item),
     ) {
         LedgerCell(formatCredits(summary.credits), "学分", Modifier.weight(1f))
         LedgerCell(summary.courseCount.toString(), "课程（门）", Modifier.weight(1f))
         LedgerCell(summary.excellentCount.toString(), "优秀（门）", Modifier.weight(1f))
+    }
+}
+
+/**
+ * 学分账本指标卡：唯一一处低透明 Mesh 氛围。
+ * 绩点尺（PrismGpaRuler）作为页面主高光保持实色不动；这里让三列指标落在一层柔和渐变面板上，
+ * 既延续视觉层级，又避免整页铺满渐变。
+ */
+@Composable
+private fun LedgerMeshCard(summary: GpaSummary) {
+    PrismMeshSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = prismShape(PrismShapeRole.Card),
+        alpha = PrismMesh.SurfaceAlpha,
+        containerColor = surfaceColorOf(SurfaceLevel.Card),
+    ) {
+        LedgerRow(summary, Modifier.padding(PaddingValues(PrismSpace.Card)))
     }
 }
 

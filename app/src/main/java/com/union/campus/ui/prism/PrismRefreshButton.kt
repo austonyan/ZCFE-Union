@@ -2,8 +2,6 @@ package com.union.campus.ui.prism
 
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -11,6 +9,8 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.RefreshCw
 
 /**
  * 顶栏刷新按钮：刷新进行中时，按钮内的刷新图标自己无限旋转。
@@ -45,7 +45,7 @@ fun PrismRefreshButton(
     }
 
     PrismIconButton(
-        icon = Icons.Rounded.Refresh,
+        icon = Lucide.RefreshCw,
         contentDescription = contentDescription,
         modifier = Modifier
             // State 直到图层阶段才读取，不在 if 表达式里提前解包成每帧重组的 Float。

@@ -3,10 +3,10 @@ package com.union.campus.ui.screens.life
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.WaterDrop
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Clock
+import com.composables.icons.lucide.Droplet
+import com.composables.icons.lucide.Play
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,7 +64,7 @@ fun ShowerReservationScreen(
     val areaText = reservation.areaName.ifBlank { "当前区域" }
 
     ShowerLockedScaffold(
-        icon = Icons.Rounded.Schedule,
+        icon = Lucide.Clock,
         title = "已预约",
         modifier = modifier,
         primaryMetric = {
@@ -96,7 +96,7 @@ fun ShowerReservationScreen(
                 loading = busy,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(PrismIconSize.Row))
+                Icon(Lucide.Play, contentDescription = null, modifier = Modifier.size(PrismIconSize.Row))
                 Text("启动设备")
             }
             PrismButton(
@@ -105,7 +105,7 @@ fun ShowerReservationScreen(
                 filled = false,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Rounded.WaterDrop, contentDescription = null, modifier = Modifier.size(PrismIconSize.Row))
+                Icon(Lucide.Droplet, contentDescription = null, modifier = Modifier.size(PrismIconSize.Row))
                 Text("取消预约")
             }
         },

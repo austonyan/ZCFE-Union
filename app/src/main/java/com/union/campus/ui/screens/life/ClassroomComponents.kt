@@ -22,9 +22,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.MeetingRoom
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.CalendarDays
+import com.composables.icons.lucide.DoorOpen
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -329,7 +329,7 @@ private fun ClassroomRow(
                 .padding(horizontal = PrismSpace.Card, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Rounded.MeetingRoom, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(PrismIconSize.Row))
+            Icon(Lucide.DoorOpen, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(PrismIconSize.Row))
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -575,7 +575,7 @@ internal fun FilteredEmptyState(onClear: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         NullStatus(
-            icon = Icons.Rounded.MeetingRoom,
+            icon = Lucide.DoorOpen,
             title = "暂无符合条件的教室",
             subtitle = ClassroomEmptySubtitle,
         )
@@ -592,7 +592,7 @@ internal fun NoClassroomsState(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         NullStatus(
-            icon = Icons.Rounded.CalendarMonth,
+            icon = Lucide.CalendarDays,
             title = if (allBuildings) "暂无教室数据" else "该教学楼暂无教室数据",
             subtitle = ClassroomEmptySubtitle,
         )

@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
@@ -28,6 +26,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.Lucide
 
 /**
  * 52×32 胶囊开关，状态、尺寸与颜色全部对齐 material3 `Switch`：
@@ -167,7 +167,7 @@ fun PrismSwitch(
             ) {
                 if (thumbIcon) {
                     Icon(
-                        imageVector = Icons.Rounded.Check,
+                        imageVector = Lucide.Check,
                         contentDescription = null,
                         tint = iconColor,
                         modifier = Modifier

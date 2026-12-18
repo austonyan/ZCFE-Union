@@ -2,8 +2,8 @@ package com.union.campus.ui.common
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ExpandMore
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.ChevronDown
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,7 +30,7 @@ fun ExpandChevron(
     expanded: Boolean,
     modifier: Modifier = Modifier,
     tint: Color? = null,
-    icon: ImageVector = Icons.Rounded.ExpandMore,
+    icon: ImageVector = Lucide.ChevronDown,
 ) {
     val motion = rememberPrismMotion()
     val arrowAngle by animateFloatAsState(

@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lock
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Lock
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -345,7 +345,7 @@ private fun LockedScreen(
             verticalArrangement = Arrangement.Center,
         ) {
             NullStatus(
-                icon = Icons.Outlined.Lock,
+                icon = Lucide.Lock,
                 title = "应用已锁定",
                 // 副标题改由本地结构承接：hint 变化时用 Polite 实时播报一次；
                 // 默认副标题不挂 liveRegion，首次出现随页面常规朗读，不重复播报。

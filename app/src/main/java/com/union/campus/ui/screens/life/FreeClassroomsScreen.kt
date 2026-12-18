@@ -12,8 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MeetingRoom
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.DoorOpen
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerState
@@ -498,7 +498,7 @@ fun FreeClassroomsScreen(
 
                     when {
                         !jw.isBound() -> NullStatus(
-                            icon = Icons.Rounded.MeetingRoom,
+                            icon = Lucide.DoorOpen,
                             title = "登录教务后查询空闲教室",
                             subtitle = "到「我的 → 凭证中心」登录教务",
                             action = { GoLoginButton(onClick = onOpenCredentials) },

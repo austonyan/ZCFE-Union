@@ -15,11 +15,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Shower
-import androidx.compose.material.icons.rounded.WaterDrop
-import androidx.compose.material.icons.rounded.WarningAmber
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Clock
+import com.composables.icons.lucide.Droplet
+import com.composables.icons.lucide.ShowerHead
+import com.composables.icons.lucide.TriangleAlert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -295,7 +295,7 @@ private fun LocationOptionList(
 @Composable
 private fun LocationEmpty() {
     NullStatus(
-        Icons.Rounded.Shower,
+        Lucide.ShowerHead,
         "暂无可选项",
         subtitle = "切换位置或稍后重试",
     )
@@ -348,22 +348,22 @@ internal fun deviceStatusColors(state: Int, reservedByMe: Boolean): Triple<Color
     reservedByMe || state == 2 -> Triple(
         MaterialTheme.colorScheme.secondaryContainer,
         MaterialTheme.colorScheme.onSecondaryContainer,
-        Icons.Rounded.Schedule,
+        Lucide.Clock,
     )
     state == 0 -> Triple(
         MaterialTheme.colorScheme.primaryContainer,
         MaterialTheme.colorScheme.onPrimaryContainer,
-        Icons.Rounded.WaterDrop,
+        Lucide.Droplet,
     )
     state == 1 -> Triple(
         MaterialTheme.colorScheme.tertiaryContainer,
         MaterialTheme.colorScheme.onTertiaryContainer,
-        Icons.Rounded.Shower,
+        Lucide.ShowerHead,
     )
     else -> Triple(
         MaterialTheme.colorScheme.errorContainer,
         MaterialTheme.colorScheme.onErrorContainer,
-        Icons.Rounded.WarningAmber,
+        Lucide.TriangleAlert,
     )
 }
 
@@ -524,11 +524,11 @@ internal fun ShowerDevicesPhaseContent(
                 },
             )
             is ShowerDevicesPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
-                NullStatus(Icons.Rounded.Shower, "洗浴未绑定", subtitle = "登录大白U帮后查看空闲设备与排队状态")
+                NullStatus(Lucide.ShowerHead, "洗浴未绑定", subtitle = "登录大白U帮后查看空闲设备与排队状态")
                 LoginBindButton(onOpenBind)
             }
             is ShowerDevicesPhase.Empty -> NullStatus(
-                Icons.Rounded.Shower,
+                Lucide.ShowerHead,
                 dp.title,
                 subtitle = dp.subtitle,
             )
@@ -564,7 +564,7 @@ private fun ShowerDevicesSkeleton(rows: Int = 3) {
 @Composable
 private fun LoginBindButton(onOpenBind: (() -> Unit)?) {
     PrismButton(onClick = { onOpenBind?.invoke() }, modifier = Modifier.fillMaxWidth()) {
-        Icon(Icons.Rounded.Shower, null, modifier = Modifier.size(PrismIconSize.Row))
+        Icon(Lucide.ShowerHead, null, modifier = Modifier.size(PrismIconSize.Row))
         Text("登录大白U帮")
     }
 }
