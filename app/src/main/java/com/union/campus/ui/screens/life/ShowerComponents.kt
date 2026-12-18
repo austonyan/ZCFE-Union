@@ -58,6 +58,7 @@ import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismActionRow
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
+import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconSize
@@ -303,7 +304,7 @@ private fun LocationEmpty() {
 /** 选项列表加载态：小环 + 文案，替代会误导的空态「暂无可选项」。 */
 @Composable
 private fun LocationLoading() {
-    ShowerLoadingRow("正在加载")
+    ShowerLoadingRow(PrismCopy.Loading)
 }
 
 @Composable

@@ -40,6 +40,7 @@ import com.union.campus.ui.common.rememberNotificationDelivery
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.PrismButton
+import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
@@ -160,7 +161,7 @@ fun BindDoneScreen(
 
             PrismSection(title = "账号状态") {
                 if (!credentialsLoaded) {
-                    Text("账号状态加载中…", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(PrismCopy.Loading, style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     PrismGroupedList {
                         StatusRow(
