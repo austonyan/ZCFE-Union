@@ -995,9 +995,6 @@ fun ElectricScreen(
                             Icon(Icons.Rounded.Payment, null, modifier = Modifier.size(PrismIconSize.Row))
                             Text("充值", maxLines = 1, softWrap = false)
                         }
-                        PrismTextButton(onClick = onOpenUsage) {
-                            Text("查看明细", maxLines = 1, softWrap = false)
-                        }
                     }
 
                     // C07：保留内容型失败只走统一横幅，对象说明与更新时间分两行。
@@ -1027,8 +1024,6 @@ fun ElectricScreen(
                             title = "低于 $lowThreshold 度",
                             tone = PrismNoticeTone.Warning,
                             icon = Icons.Rounded.WarningAmber,
-                            actionLabel = "充值",
-                            onAction = { topUpVisible = true },
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }

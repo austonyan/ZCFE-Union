@@ -125,7 +125,6 @@ fun ShowerScreen(
     var startConfirmBuilding by remember { mutableStateOf("") }
     var reserveTarget by remember { mutableStateOf<ShowerDevice?>(null) }
     var queueNotifiedFor by remember { mutableStateOf<String?>(null) }
-    var queueConfirm by remember { mutableStateOf(false) }
     var cancelQueueConfirm by remember { mutableStateOf(false) }
     var queueBusy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
@@ -725,15 +724,6 @@ fun ShowerScreen(
             onDismiss = { startConfirm = null; startConfirmArea = ""; startConfirmBuilding = "" },
         )
     }
-    if (queueConfirm) {
-        PrismAlertDialog(
-            title = "加入排队",
-            body = "当前无空闲设备。开启排队提醒并允许系统通知后，离开本页也能收到到号提醒。后台通知可能延迟，请及时查看排队进度。",
-            confirmText = "加入排队",
-            onConfirm = { queueConfirm = false; joinQueue() },
-            onDismiss = { queueConfirm = false },
-        )
-    }
     if (cancelQueueConfirm) {
         PrismAlertDialog(
             title = "取消排队",
@@ -982,7 +972,7 @@ fun ShowerScreen(
                         )
                         val otherQueue = queueInfo != null && queueInfo!!.areaId.isNotBlank() && queueInfo!!.areaId != areaId
                         PrismButton(
-                            onClick = { queueConfirm = true },
+                            onClick = { joinQueue() },
                             enabled = !queueBusy && !otherQueue && !hasActiveSession,
                             loading = queueBusy,
                             modifier = Modifier.fillMaxWidth(),
@@ -996,6 +986,12 @@ fun ShowerScreen(
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
                         }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "开启排队提醒并允许系统通知后，离开本页也能收到到号提醒；后台通知可能延迟，请及时查看进度",
+                            style = footnoteStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }

@@ -148,7 +148,6 @@ fun FreeClassroomsScreen(
 
     var mySections by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var sectionTimes by remember { mutableStateOf<List<SectionTime>>(emptyList()) }
-    var showAllFreeDetails by rememberSaveable { mutableStateOf(false) }
 
     val sectionDraft = remember { ClassroomFilterDraft(emptySet<Int>()) }
     var buildingSheetOpen by remember { mutableStateOf(false) }
@@ -204,7 +203,6 @@ fun FreeClassroomsScreen(
 
     // 我的冲突：只读本地当周课表缓存；拿不到就不算冲突。
     LaunchedEffect(dateIso) {
-        showAllFreeDetails = false
         mySections = emptySet()
         if (!jw.isBound()) return@LaunchedEffect
         val semesterDm = settings.currentSemesterDm.first().ifBlank { SemesterCalc.guessSemesterDm() }
@@ -442,8 +440,7 @@ fun FreeClassroomsScreen(
                 } else {
                     null
                 }
-                val showAllFree = sectionFilters.isEmpty() &&
-                    !showAllFreeDetails &&
+                val allFree = sectionFilters.isEmpty() &&
                     !awaiting &&
                     matchingRooms.isNotEmpty() &&
                     matchingRooms.all { room -> allClassroomSectionsFree(room.sections) }
@@ -475,7 +472,8 @@ fun FreeClassroomsScreen(
                     }
                     if (matchingRooms.isNotEmpty()) {
                         PrismAnimatedText(
-                            text = "${matchingRooms.size} 间教室 · ${matchingGroups.size} 栋" + if (awaiting) QueryLoadingSuffix else "",
+                            text = if (allFree) "全天空闲 ${matchingRooms.size} 间"
+                                else "${matchingRooms.size} 间教室 · ${matchingGroups.size} 栋" + if (awaiting) QueryLoadingSuffix else "",
                             style = headlineStyle(),
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(vertical = 8.dp),
@@ -538,13 +536,6 @@ fun FreeClassroomsScreen(
                         } else {
                             NoClassroomsState(allBuildings = buildingId.isBlank())
                         }
-
-                        showAllFree -> AllFreeCard(
-                            roomCount = matchingRooms.size,
-                            allBuildings = buildingId.isBlank(),
-                            dateText = TimeText.monthDay(shownDateObj),
-                            onShowDetails = { showAllFreeDetails = true },
-                        )
 
                         else -> {
                             // 有节次筛选时列表不画方块，表头也就没有对齐对象了。

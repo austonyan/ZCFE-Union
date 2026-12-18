@@ -253,11 +253,13 @@ fun ExamsScreen(
                             onLogin = onOpenCredentials,
                         )
                     }
-                    currentExams.nearest?.exam?.let { first ->
+                    val heroExam = currentExams.nearest?.exam
+                    heroExam?.let { first ->
                         DetailHeroCard(title = first.courseName, subtitle = examHeroSubtitle(first))
                     }
                     // 无法确认结束的场次放在备考列表末尾供查阅，不参与最近考试的选择。
-                    ExamSection("备考中", currentExams.preparingRows, onOpenExam)
+                    // Hero 已展示最近一场，列表里排除它，避免同一场考试重复出现。
+                    ExamSection("备考中", currentExams.preparingRows.filter { it != heroExam }, onOpenExam)
                     ExamSection("已结束", currentExams.ended.map { it.exam }, onOpenExam)
                     // A20：批量创建不再连续拉起日历编辑器；日程创建收敛到单场考试详情页。
                 }

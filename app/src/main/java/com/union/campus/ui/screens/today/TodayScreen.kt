@@ -98,6 +98,7 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismCard
+import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismLoadingBlock
 import com.union.campus.ui.prism.PrismNoticeBanner
@@ -695,6 +696,11 @@ fun TodayScreen(
                 PrismPageHeader(
                     subtitle = todaySubtitle(today, nowTick),
                     actions = {
+                        PrismIconButton(
+                            icon = Icons.Rounded.Notifications,
+                            contentDescription = "提醒中心",
+                            onClick = onOpenReminders,
+                        )
                         PrismRefreshButton(
                             refreshing = refreshing,
                             // 只给动作标签；「正在刷新」由按钮自己在忙碌时播报，避免读两遍。
@@ -824,6 +830,27 @@ fun TodayScreen(
                 }
             }
 
+            // 待办排在课程之前：先看待办，再看今天课程；无待办时也保留一块柔和空态。
+            item(key = "todos") {
+                TodayTodoSection(
+                    todos = todos,
+                    visibleTodos = visibleTodos,
+                    xxt = xxtSource,
+                    now = nowTick,
+                    onOpenEvaluation = onOpenEvaluation,
+                    onOpenExams = onOpenExams,
+                    onOpenProgress = onOpenProgress,
+                    onOpenElectric = onOpenElectric,
+                    onOpenHomework = onOpenHomework,
+                    onRetry = { refresh() },
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = motion.defaultEffects(),
+                        placementSpec = motion.defaultSpatial(),
+                        fadeOutSpec = motion.fastEffects(),
+                    ),
+                )
+            }
+
             if (courseGroups.isNotEmpty()) item(key = "todayCourses") {
                 Column(
                     modifier = Modifier
@@ -855,27 +882,6 @@ fun TodayScreen(
                     showerArea = showerArea,
                     onOpenElectric = onOpenElectric,
                     onOpenShower = onOpenShower,
-                    onRetry = { refresh() },
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = motion.defaultEffects(),
-                        placementSpec = motion.defaultSpatial(),
-                        fadeOutSpec = motion.fastEffects(),
-                    ),
-                )
-            }
-
-            // 待办常驻在最后：没有待办时也保留一块柔和空态。
-            item(key = "todos") {
-                TodayTodoSection(
-                    todos = todos,
-                    visibleTodos = visibleTodos,
-                    xxt = xxtSource,
-                    now = nowTick,
-                    onOpenEvaluation = onOpenEvaluation,
-                    onOpenExams = onOpenExams,
-                    onOpenProgress = onOpenProgress,
-                    onOpenElectric = onOpenElectric,
-                    onOpenHomework = onOpenHomework,
                     onRetry = { refresh() },
                     modifier = Modifier.animateItem(
                         fadeInSpec = motion.defaultEffects(),
@@ -1513,7 +1519,12 @@ private fun TodayLifeSection(
                 )
             }
         }
-        // 任一来源失败/未绑定时，就地给一次重试（不用等整页下拉）。
+        // 任一来源失败/未绑定时就地给动作：未绑定去对应服务页「去绑定」，
+        // 只有加载失败才「重试」；未绑定状态下绝不出现「重试」，避免误以为整页刷新就能恢复。
+        val electricUnbound = electricBalance.status == TodaySourceStatus.Unbound
+        val showerUnbound = showerArea.status == TodaySourceStatus.Unbound
+        val electricFailed = electricBalance.status == TodaySourceStatus.Failed
+        val showerFailed = showerArea.status == TodaySourceStatus.Failed
         if (electricNote.isNotEmpty() || showerNote.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -1525,7 +1536,21 @@ private fun TodayLifeSection(
                     color = prismTextMuted(),
                     modifier = Modifier.weight(1f),
                 )
-                PrismTextButton(onClick = onRetry) { Text("重试") }
+                // 两个来源都未绑定时，按钮加平台前缀，避免并排两个「去绑定」指代不清。
+                val bothUnbound = electricUnbound && showerUnbound
+                if (electricUnbound) {
+                    PrismTextButton(onClick = onOpenElectric) {
+                        Text(if (bothUnbound) "电费去绑定" else "去绑定")
+                    }
+                }
+                if (showerUnbound) {
+                    PrismTextButton(onClick = onOpenShower) {
+                        Text(if (bothUnbound) "洗浴去绑定" else "去绑定")
+                    }
+                }
+                if (electricFailed || showerFailed) {
+                    PrismTextButton(onClick = onRetry) { Text("重试") }
+                }
             }
         }
     }

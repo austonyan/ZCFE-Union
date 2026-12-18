@@ -86,7 +86,6 @@ import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.prismEdge
 import com.union.campus.ui.prism.PrismSection
-import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.footnoteStyle
@@ -407,11 +406,6 @@ fun EvaluationScreen(
                                 }
                             }
                         } else {
-                            PrismTextButton(
-                                onClick = ::goBack,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("返回教学评价列表") }
-
                             PrismCard(modifier = Modifier.fillMaxWidth()) {
                                 Text(item.courseName, style = pageTitleStyle())
                                 val metadata = listOfNotNull(

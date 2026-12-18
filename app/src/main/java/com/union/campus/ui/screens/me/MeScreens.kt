@@ -54,7 +54,6 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismLoadingIndicator
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRow
@@ -147,15 +146,9 @@ fun ProfileScreen(
         verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
     ) {
         PrismPageHeader(
-            // 与今天、生活同一套页头结构：大标题 + 一行稳定说明 + 右侧动作。
+            // 与今天、生活同一套页头结构：大标题 + 一行稳定说明。
+            // 设置入口统一放在下方「应用」分区，页头不再重复一个齿轮，避免两处「设置」指向同一动作。
             subtitle = "管理平台账号与应用设置",
-            actions = {
-                PrismIconButton(
-                    icon = Icons.Outlined.Settings,
-                    contentDescription = "设置",
-                    onClick = onOpenSettings,
-                )
-            },
         )
         PrismCard(
             modifier = Modifier.fillMaxWidth(),

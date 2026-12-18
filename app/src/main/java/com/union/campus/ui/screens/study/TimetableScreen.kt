@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -759,6 +760,11 @@ fun TimetableScreen(
                         .takeIf { it.isNotBlank() },
                 ).joinToString("\n"),
                 actions = {
+                    PrismIconButton(
+                        icon = Icons.Outlined.Settings,
+                        contentDescription = "课表设置",
+                        onClick = onOpenTimetableSettings,
+                    )
                     PrismRefreshButton(
                         refreshing = refreshing,
                         contentDescription = "刷新课表",

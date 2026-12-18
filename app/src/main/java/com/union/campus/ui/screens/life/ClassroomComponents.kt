@@ -58,11 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.union.campus.domain.FreeClassroom
 import com.union.campus.domain.TeachingBuilding
-import com.union.campus.ui.prism.CardHeader
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismButton
-import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismSkeleton
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.rememberPrismMotion
@@ -72,7 +70,6 @@ import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.rememberPrismHaptics
-import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.withAlpha
 import com.union.campus.ui.prism.PrismSectionHeaderPadding
 import com.union.campus.ui.prism.PrismShapeRole
@@ -600,29 +597,6 @@ internal fun NoClassroomsState(
 }
 
 private const val ClassroomEmptySubtitle = "更换日期、节次或教学楼"
-
-@Composable
-internal fun AllFreeCard(
-    roomCount: Int,
-    allBuildings: Boolean,
-    dateText: String,
-    onShowDetails: () -> Unit,
-) {
-    PrismCard(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(PrismSpace.Card),
-    ) {
-        CardHeader("全天空闲")
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "$dateText · ${if (allBuildings) "已查询" else "本楼"} $roomCount 间教室",
-            style = subheadlineStyle(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(4.dp))
-        PrismTextButton(onClick = onShowDetails) { Text("查看教室列表") }
-    }
-}
 
 @Composable
 internal fun ClassroomSkeleton() {
