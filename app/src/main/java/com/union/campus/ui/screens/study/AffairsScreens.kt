@@ -46,6 +46,7 @@ import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.JwNotice
 import com.union.campus.domain.StudentRecord
 import com.union.campus.ui.common.GoLoginButton
+import com.union.campus.ui.common.prismSharedBounds
 import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.UiFailure
 import com.union.campus.ui.common.UiFailureBanner
@@ -496,6 +497,8 @@ fun NoticesScreen(
                                         htmlToPlainText(n.source).takeIf { it.isNotBlank() },
                                     ).joinToString(" · "),
                                     leading = { IconBadge(noticeKindIcon(n.kind)) },
+                                    // 与通知详情头部同 key：列表行是共享元素入口一端。
+                                    modifier = Modifier.prismSharedBounds(noticeSharedKey(n)),
                                     onClick = { onOpenNotice(n) },
                                 )
                             }
@@ -612,6 +615,10 @@ private fun filterNotices(
     }
 }
 
+/** 通知行与通知详情的共享元素 key：优先用稳定 id，缺失时退回标题+日期。 */
+private fun noticeSharedKey(notice: JwNotice): String =
+    "notice:" + notice.id.ifBlank { "${notice.title}|${notice.date}" }
+
 /** 通知详情：元信息、结构化正文与相关考试入口。 */
 @Composable
 fun NoticeDetailScreen(
@@ -629,7 +636,11 @@ fun NoticeDetailScreen(
         modifier = modifier,
     ) { padding ->
         ScrollablePageColumn(padding = padding) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                // 与通知列表行同 key：进入/退出时头部边界从列表行生长到详情头部。
+                modifier = Modifier.prismSharedBounds(noticeSharedKey(notice)).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(title, style = pageTitleStyle())
                 Text(
                     text = listOfNotNull(

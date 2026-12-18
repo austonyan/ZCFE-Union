@@ -2,6 +2,8 @@ package com.union.campus.app
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -42,6 +44,8 @@ import com.union.campus.navigation.HomeworkTarget
 import com.union.campus.navigation.LocalScreenTitle
 import com.union.campus.navigation.Screen
 import com.union.campus.ui.common.ExpiredDetailScreen
+import com.union.campus.ui.common.LocalSharedTransitionScope
+import com.union.campus.ui.common.LocalSharedVisibilityScope
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismMotionConfig
@@ -122,6 +126,7 @@ internal fun notificationDeepLinkTarget(link: String): Screen? =
  * 页面转场：详情页走 24dp 短位移 push/pop（[PrismSpec]），
  * 五个 tab 走 fade-through 微缩放；导航按窗口宽度切换 Dock / Rail。
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun UnionApp(modifier: Modifier = Modifier) {
     val navController = rememberNavController()
@@ -250,6 +255,11 @@ fun UnionApp(modifier: Modifier = Modifier) {
             BrandLaunchScreen()
             return@PrismNavigationScaffold
         }
+        // Round 3 共享元素转场：根 SharedTransitionLayout 承接两条详情路由（成绩/通知）的边界动画，
+        // 并把 Scope 经 CompositionLocal 下发给列表行与详情 Hero；路由转场规格仍完全由下方各
+        // composable 的 enter/exit 决定，不改变任何既有语义。
+        SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalSharedTransitionScope provides this) {
         NavHost(
             navController = navController,
             startDestination = startRoute.value,
@@ -757,6 +767,8 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 HelpScreen(onBack = { navController.popBackStack() })
             }
         }
+            }
+        }
     }
 }
 
@@ -845,7 +857,12 @@ private fun NavGraphBuilder.tabRoute(
         popEnterTransition = { if (motion.enabled) PrismSpec.tabEnter(motion) else EnterTransition.None },
         popExitTransition = { if (motion.enabled) PrismSpec.tabExit(motion) else ExitTransition.None },
     ) {
-        CompositionLocalProvider(LocalScreenTitle provides screenTitle) { content() }
+        CompositionLocalProvider(
+            LocalScreenTitle provides screenTitle,
+            // 共享元素需要当前路由的 AnimatedVisibilityScope（导航的 AnimatedContentScope）：
+            // 入口/出口两端各取自己的 scope，才能把列表行与详情 Hero 的边界接起来。
+            LocalSharedVisibilityScope provides this,
+        ) { content() }
     }
 }
 
@@ -866,7 +883,11 @@ private fun NavGraphBuilder.pushRoute(
         popEnterTransition = { if (motion.enabled) PrismSpec.popEnter(motion) else EnterTransition.None },
         popExitTransition = { if (motion.enabled) PrismSpec.popExit(motion) else ExitTransition.None },
     ) { entry ->
-        CompositionLocalProvider(LocalScreenTitle provides screenTitle) { content(entry) }
+        CompositionLocalProvider(
+            LocalScreenTitle provides screenTitle,
+            // 与 tabRoute 同一作用域注入：详情页 Hero 取当前路由的 AnimatedVisibilityScope。
+            LocalSharedVisibilityScope provides this,
+        ) { content(entry) }
     }
 }
 

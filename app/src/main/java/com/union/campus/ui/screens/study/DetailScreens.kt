@@ -46,6 +46,7 @@ import com.union.campus.domain.gradeBandOf
 import com.union.campus.domain.isCancelled
 import com.union.campus.domain.parseExamTimeRange
 import com.union.campus.ui.common.GoLoginButton
+import com.union.campus.ui.common.prismSharedBounds
 import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiFailure
@@ -120,9 +121,9 @@ private fun addExamToCalendar(exam: Exam): ExamCalendarResult {
  * 中性卡面 + 左侧 3dp primary 竖条作唯一品牌强调，标题 headline + 副行说明。
  */
 @Composable
-internal fun DetailHeroCard(title: String, subtitle: String) {
+internal fun DetailHeroCard(title: String, subtitle: String, modifier: Modifier = Modifier) {
     PrismCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         containerColor = surfaceColorOf(SurfaceLevel.Card),
         corner = PrismShapeRole.Hero,
         contentPadding = PaddingValues(PrismSpace.CardHero),
@@ -158,6 +159,13 @@ private fun examHeroSubtitle(exam: Exam): String =
 
 // ---------------- 成绩详情 ----------------
 
+/**
+ * 成绩行与成绩详情 Hero 的共享元素 key：两端都从同一 [Grade] 派生，保证完全一致；
+ * 用 courseCode + 课名 + 分数 + 学分拼出，既避免跨学期同名课串 key，也避免列表复用错位。
+ */
+internal fun gradeSharedKey(grade: Grade): String =
+    "grade:${grade.courseCode}|${grade.courseName}|${grade.score}|${grade.credits}"
+
 /** 成绩详情：单门成绩与绩点解释。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -174,6 +182,8 @@ fun GradeDetailScreen(
             DetailHeroCard(
                 title = grade.courseName,
                 subtitle = "${grade.score} · ${grade.gpa.ifBlank { "—" }} 绩点 · ${grade.credits.ifBlank { "—" }} 学分",
+                // 与成绩列表 GradeRow 同 key：进入/退出时边界从列表行生长到 Hero 卡。
+                modifier = Modifier.prismSharedBounds(gradeSharedKey(grade)),
             )
 
             PrismSection(title = "成绩详情") {

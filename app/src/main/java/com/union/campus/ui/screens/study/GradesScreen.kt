@@ -65,6 +65,7 @@ import com.union.campus.domain.computeGpa
 import com.union.campus.domain.formatCredits
 import com.union.campus.domain.gradeBandOf
 import com.union.campus.ui.common.GoLoginButton
+import com.union.campus.ui.common.prismSharedBounds
 import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiFailure
@@ -736,6 +737,8 @@ private fun GradeRow(grade: Grade, makeup: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
+            // 与成绩详情 DetailHeroCard 同 key：列表行是共享元素的入口一端。
+            .prismSharedBounds(gradeSharedKey(grade))
             .prismPressChain(
                 interaction,
                 prismShape(PrismShapeRole.GroupInner),
