@@ -38,9 +38,11 @@ class CourseSelectDirectPreviewRegressionTest {
     }
 
     @Test
-    fun rowOpensPreviewDirectlyWithoutAnyIntermediateSelection() {
+    fun rowOpensInlineInfoDialogWithoutNavigation() {
         val source = screenSource()
-        assertTrue(source.contains("onClick = { onConfirm(c) }"))
+        assertTrue(source.contains("onClick = { previewCourse = c }"))
+        assertTrue(source.contains("PrismAlertDialog("))
+        assertFalse(source.contains("onClick = { onConfirm(c) }"))
         assertFalse(source.contains("selectedCourseId"))
         assertFalse(source.contains("selectedHidden"))
         assertFalse(source.contains("RadioButton"))

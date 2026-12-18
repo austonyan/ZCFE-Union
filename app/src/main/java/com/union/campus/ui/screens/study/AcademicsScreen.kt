@@ -22,7 +22,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Grade
-import androidx.compose.material.icons.automirrored.rounded.ListAlt
+import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
@@ -80,6 +80,7 @@ import kotlinx.coroutines.flow.first
 fun AcademicsScreen(
     onOpen: (String) -> Unit,
     onOpenNotice: (JwNotice) -> Unit,
+    onOpenFreeClassrooms: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val jw = ServiceLocator.jwRepository
@@ -321,10 +322,10 @@ fun AcademicsScreen(
                     onClick = { onOpen("notices") },
                 )
                 PrismRow(
-                    title = "全部教务事务",
-                    subtitle = "选课、教室与评价",
-                    leading = { IconBadge(Icons.AutoMirrored.Rounded.ListAlt) },
-                    onClick = { onOpen("affairs") },
+                    title = "空闲教室",
+                    subtitle = "查当天各楼栋空教室",
+                    leading = { IconBadge(Icons.Rounded.MeetingRoom) },
+                    onClick = onOpenFreeClassrooms,
                 )
             }
         }

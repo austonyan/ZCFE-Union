@@ -186,9 +186,10 @@ fun DeviceDetailScreen(
     }
     LifeResultDialog(title = "洗浴操作结果", message = result, onDismiss = { result = null })
 
-    // 预约存在时整页切换为全屏锁定页：与洗浴中页共用同一骨架，系统返回也只提示。
-    // 启动以预约数据定位设备，而不是详情页当前的 device。
-    val lockedReservation = ops.reservation
+    // 只有当预约的正是当前详情这台设备时才整页切换为全屏锁定页：
+    // 预约的是别的设备时不再劫持本页，改由下方「已在 X 预约」提示条说明，返回键也能正常退出，
+    // 避免把用户困在错误设备的锁定页里。启动仍以预约数据定位设备，不读当前 device。
+    val lockedReservation = ops.reservation?.takeIf { it.deviceUuid == deviceState.uuid }
     if (lockedReservation != null) {
         // 按 Q19 暂定，锁定页接管时刻意硬切：立即移除可操作的设备详情，观感复核后再统一决定是否淡变。
         ShowerReservationScreen(

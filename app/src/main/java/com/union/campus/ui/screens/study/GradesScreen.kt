@@ -122,8 +122,6 @@ fun GradesScreen(
     var semesterDm by rememberSaveable { mutableStateOf("") }
     var effective by rememberSaveable { mutableStateOf(true) }
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
-    // 用户手动选过学期后，不再自动跳到"最近一个有成绩的学期"。
-    var userPicked by rememberSaveable { mutableStateOf(false) }
     var state by remember { mutableStateOf<UiState<GradesData>>(UiState.Loading) }
     // 补考标记：只读原始成绩缓存里不及格的课程代码，不额外发网络请求。
     var rawFailCodes by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -203,37 +201,43 @@ fun GradesScreen(
         state = UiState.Loading
         // A18：取消上一个还在飞的请求，避免慢响应覆盖当前选择。
         loadJob?.cancel()
+        // 只加载当前所选学期。空学期不再静默换到别的学期，由空态显式提示并给用户主动入口。
+        loadJob = launchUi { loadInner(force, requestKey) }
+    }
+
+    /**
+     * 空学期里用户主动点「查看最近有成绩的学期」：从当前学期往后找最近一个有成绩的学期，
+     * 命中后才把 semesterDm 切过去（由 LaunchedEffect 统一加载），找不到只提示、不改选择。
+     */
+    fun openLatestGradedSemester() {
+        val from = semesters.indexOfFirst { it.dm == semesterDm }.coerceAtLeast(0)
+        val candidates = semesters.drop(from + 1).filter { it.dm != semesterDm }
+        if (candidates.isEmpty()) {
+            messenger.info("其余学期暂无成绩")
+            return
+        }
+        val mode = effective
+        val startDm = semesterDm
+        loadJob?.cancel()
         loadJob = launchUi {
-            loadInner(force, requestKey)
-            if ("$semesterDm/${effective}" != requestKey) return@launchUi
-            // 当前学期还没有成绩时，自动退到最近一个有成绩的学期（只在用户没手动选过时）。
-            if (!userPicked && state.dataOrNull()?.grades.isNullOrEmpty() && semesters.size > 1) {
-                val from = semesters.indexOfFirst { it.dm == semesterDm }.coerceAtLeast(0)
-                var networkTries = 0
-                for (candidate in semesters.drop(from + 1)) {
-                    val key = "jw.grades.${candidate.dm}.${if (effective) 1 else 0}"
-                    val cached = entities.read(key, GradesData.serializer())
-                    if (!cached?.data?.grades.isNullOrEmpty()) {
-                        semesterDm = candidate.dm
-                        state = UiState.Ready(cached.data, cached.updatedAt)
-                        // 走到回退学期时如果是用户触发的，同样走一次上游。
-                        if (force && jw.isBound()) {
-                            runCatching { jw.grades(candidate.dm, effective, forceRefresh = true) }
-                                .getOrNull()?.let { state = UiState.Ready(it, it.fetchedAt) }
-                        }
+            for (candidate in candidates) {
+                // 扫描期间用户已改选学期就停手，别把选择又改回去。
+                if (semesterDm != startDm) return@launchUi
+                val key = "jw.grades.${candidate.dm}.${if (mode) 1 else 0}"
+                val cached = entities.read(key, GradesData.serializer())
+                if (!cached?.data?.grades.isNullOrEmpty()) {
+                    if (semesterDm == startDm) semesterDm = candidate.dm
+                    return@launchUi
+                }
+                if (jw.isBound()) {
+                    val fetched = runCatching { jw.grades(candidate.dm, mode) }.getOrNull()
+                    if (!fetched?.grades.isNullOrEmpty()) {
+                        if (semesterDm == startDm) semesterDm = candidate.dm
                         return@launchUi
-                    }
-                    if (jw.isBound() && networkTries < 2) {
-                        networkTries++
-                        val fetched = runCatching { jw.grades(candidate.dm, effective) }.getOrNull()
-                        if (!fetched?.grades.isNullOrEmpty()) {
-                            semesterDm = candidate.dm
-                            state = UiState.Ready(fetched, fetched.fetchedAt)
-                            return@launchUi
-                        }
                     }
                 }
             }
+            messenger.info("其余学期暂无成绩")
         }
     }
 
@@ -375,9 +379,22 @@ fun GradesScreen(
                         )
                     }
                     if (current.grades.isEmpty()) {
+                        // 当前学期确实没有成绩：停留在该学期，显式空态；不静默换成别的学期。
+                        val canRevealLatest = semesters.any { it.dm != semesterDm }
+                        val revealAction: (@Composable () -> Unit)? = if (canRevealLatest) {
+                            {
+                                PrismTextButton(onClick = { openLatestGradedSemester() }) {
+                                    Text("查看最近有成绩的学期")
+                                }
+                            }
+                        } else {
+                            null
+                        }
                         NullStatus(
                             icon = Icons.Rounded.Grade,
-                            title = "暂无成绩",
+                            title = "本学期暂无成绩",
+                            subtitle = semesterName,
+                            action = revealAction,
                         )
                     } else {
                         GradesContent(
@@ -411,8 +428,7 @@ fun GradesScreen(
         onItemClick = { sem ->
             sheetOpen = false
             if (sem.dm != semesterDm) {
-                userPicked = true
-                // 同上：只改学期状态，由 LaunchedEffect(semesterDm, effective) 统一加载一次。
+                // 只改学期状态，由 LaunchedEffect(semesterDm, effective) 统一加载一次。
                 semesterDm = sem.dm
             }
         },

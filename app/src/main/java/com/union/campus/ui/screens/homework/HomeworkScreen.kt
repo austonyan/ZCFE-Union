@@ -653,6 +653,8 @@ internal class HomeworkContentState(
     val listState: LazyListState,
     val expandedKey: MutableState<String?>,
     val noticesExpanded: MutableState<Boolean>,
+    // 通知区独立的「未读 / 全部」筛选：与作业的「未交 / 全部」chip 解耦，互不牵连。
+    val noticeShowAll: MutableState<Boolean>,
 )
 
 @Composable
@@ -661,8 +663,9 @@ internal fun rememberHomeworkContentState(): HomeworkContentState {
     // 换筛选、转屏、刷新后仍记得展开的是哪一条。
     val expandedKey = rememberSaveable { mutableStateOf<String?>(null) }
     val noticesExpanded = rememberSaveable { mutableStateOf(false) }
-    return remember(listState, expandedKey, noticesExpanded) {
-        HomeworkContentState(listState, expandedKey, noticesExpanded)
+    val noticeShowAll = rememberSaveable { mutableStateOf(false) }
+    return remember(listState, expandedKey, noticesExpanded, noticeShowAll) {
+        HomeworkContentState(listState, expandedKey, noticesExpanded, noticeShowAll)
     }
 }
 
@@ -756,15 +759,20 @@ internal fun HomeworkReadyContent(
         deepLink?.let { homeworkLanding(snapshot, HomeworkTarget.parse(it)) }
     }
     val anchor = remember(deepLink, snapshot) { if (landing != null) HomeworkAnchor() else null }
-    val all = landing?.showAll ?: showAll
+    // 作业筛选（未交/全部）：只由作业 chip 与「作业」深链决定，通知深链不再牵动作业列表。
+    val homeworkShowAllFromLanding = landing?.takeIf { !it.noticeSection }?.showAll
+    val all = homeworkShowAllFromLanding ?: showAll
     val visible = if (all) snapshot.items else snapshot.pending
     val groups = homeworkGroups(visible)
-    // 通知：未读在两种筛选下都要看得到；已读只在「全部」回看，避免「未交」被旧通知占位。
+    // 通知筛选（未读/全部）独立于作业 chip：作业 chip 只动作业列表，通知只看自己的切换。
+    // 通知深链命中一条已读通知时把 contentState.noticeShowAll 临时切到「全部」，保证目标可见。
     val unreadNotices = snapshot.unreadNotices
-    val visibleNotices = if (all) snapshot.notices else unreadNotices
-    // 「全部」下用户已明确要看全部，不再套同一份预览上限；默认视图保留 5 条预览 + 展开入口。
+    val noticeShowAllFromLanding = landing?.takeIf { it.noticeSection }?.showAll
+    val noticeAll = noticeShowAllFromLanding ?: contentState.noticeShowAll.value
+    val visibleNotices = if (noticeAll) snapshot.notices else unreadNotices
+    // 「全部通知」下不再套预览上限；「未读」默认保留 5 条预览 + 展开入口。
     val noticesExpanded = landing?.expandNotices ?: contentState.noticesExpanded.value
-    val renderedNotices = previewNotices(visibleNotices, all, noticesExpanded)
+    val renderedNotices = previewNotices(visibleNotices, noticeAll, noticesExpanded)
     val hiddenNoticeCount = visibleNotices.size - renderedNotices.size
     val motion = rememberPrismMotion()
     // 同页换目标时直接测量最终高度，避免过渡中的预览高度限制滚动范围。
@@ -773,7 +781,12 @@ internal fun HomeworkReadyContent(
     val activeFailure = failure
     LaunchedEffect(deepLink, anchor, activeFailure) {
         if (deepLink == null || landing == null || anchor == null) return@LaunchedEffect
-        onShowAllChange(landing.showAll)
+        // 作业深链才动作业筛选；通知深链只动通知筛选与展开，避免再次把两块筛选绑在一起。
+        if (landing.noticeSection) {
+            contentState.noticeShowAll.value = landing.showAll
+        } else {
+            onShowAllChange(landing.showAll)
+        }
         contentState.expandedKey.value = landing.expandedKey
         contentState.noticesExpanded.value = landing.expandNotices
         // 概览、筛选栏、可选的失败横幅和同步错误各占一个 item。空作业区仍占一项。
@@ -895,9 +908,9 @@ internal fun HomeworkReadyContent(
                 }
             }
         }
-        // 「未交」下始终保留通知区：没有未读也要给出“暂无未读通知”；
-        // 「全部」下只在确有通知时出现，已读随全部列出，避免空页多一块死区。
-        if (!all || snapshot.notices.isNotEmpty()) {
+        // 通知区可见性只由通知自己的筛选决定，不再随作业「全部」chip 消失：
+        // 「未读」下始终保留（没有未读也给「暂无未读通知」），「全部通知」下才在确实没有通知时隐藏。
+        if (!noticeAll || snapshot.notices.isNotEmpty()) {
             item(key = "notices") {
                 PrismSection(
                     title = if (unreadNotices.isEmpty()) {
@@ -911,6 +924,32 @@ internal fun HomeworkReadyContent(
                         else -> Modifier
                     },
                 ) {
+                    // 通知自己的「未读 / 全部」切换：与作业 chip 解耦，切换只影响通知列表。
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PrismChip(
+                            label = "未读通知",
+                            selected = !noticeAll,
+                            onClick = { contentState.noticeShowAll.value = false },
+                        )
+                        PrismChip(
+                            label = "全部通知",
+                            selected = noticeAll,
+                            onClick = { contentState.noticeShowAll.value = true },
+                        )
+                    }
+                    // 未读口径说明：服务端 read 字段只读，App 内展开阅读不会回写清零。
+                    Text(
+                        "未读状态以学习通为准，App 内阅读不会清零。",
+                        style = footnoteStyle(),
+                        color = PrismTextRole.Secondary.color(),
+                        modifier = Modifier.padding(horizontal = PrismSpace.RowHorizontal),
+                    )
                     if (visibleNotices.isEmpty()) {
                         Text(
                             if (snapshot.noticesSyncedAt == 0L) "通知尚未同步" else "暂无未读通知",
@@ -943,7 +982,7 @@ internal fun HomeworkReadyContent(
                             }
                         }
                         // 预览之外还有通知时给出带剩余数量的入口，标题统计和列表可见数量才对得上。
-                        if (!all && (hiddenNoticeCount > 0 || noticesExpanded)) {
+                        if (!noticeAll && (hiddenNoticeCount > 0 || noticesExpanded)) {
                             PrismTextButton(
                                 onClick = {
                                     contentState.noticesExpanded.value = !contentState.noticesExpanded.value

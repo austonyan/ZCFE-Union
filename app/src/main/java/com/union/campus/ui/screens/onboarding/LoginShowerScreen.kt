@@ -192,6 +192,7 @@ fun LoginShowerScreen(
         skipEnabled = !busy,
         onSkip = onSkip ?: onNext,
         afterSubmit = {
+            // 「使用短信 / 密码」切换留在次要位置（提交按钮下方），主操作是发送验证码与登录。
             PrismTextButton(
                 onClick = {
                     if (!useSms) {
@@ -210,29 +211,6 @@ fun LoginShowerScreen(
             ) {
                 Icon(Icons.Rounded.Sms, null)
                 Text(if (useSms) "密码登录" else "短信登录")
-            }
-            if (useSms) {
-                val coolingDown = smsSentToCurrent && resendSeconds > 0
-                AnimatedVisibility(
-                    visible = sendingSms,
-                    enter = expandVertically(motion.defaultSpatial()) + fadeIn(motion.defaultEffects()),
-                    exit = shrinkVertically(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
-                ) {
-                    Text(
-                        "验证码发送中…",
-                        style = footnoteStyle(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                PrismButton(
-                    onClick = { sendSms() },
-                    filled = false,
-                    loading = sendingSms,
-                    enabled = !loading && !coolingDown,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(if (coolingDown) "${resendSeconds} 秒后可发送验证码" else "发送验证码")
-                }
             }
         },
         footnote = "账号凭证仅加密保存在本机。",
@@ -333,6 +311,29 @@ fun LoginShowerScreen(
                     ),
                     supportingText = if (smsSentToCurrent) "验证码已发送至当前手机号" else "发送验证码后再登录",
                 )
+                // 发送验证码紧贴验证码输入框、位于「登录」按钮上方，避免下滑过登录按钮再滑回来填码。
+                // 60s 冷却与「按手机号区分已发送」沿用原有状态，不改变发送逻辑。
+                val coolingDown = smsSentToCurrent && resendSeconds > 0
+                AnimatedVisibility(
+                    visible = sendingSms,
+                    enter = expandVertically(motion.defaultSpatial()) + fadeIn(motion.defaultEffects()),
+                    exit = shrinkVertically(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
+                ) {
+                    Text(
+                        "验证码发送中…",
+                        style = footnoteStyle(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                PrismButton(
+                    onClick = { sendSms() },
+                    filled = false,
+                    loading = sendingSms,
+                    enabled = !loading && !coolingDown,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (coolingDown) "${resendSeconds} 秒后可发送验证码" else "发送验证码")
+                }
             }
         }
     }

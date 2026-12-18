@@ -38,6 +38,7 @@ import com.union.campus.ui.common.runPageLoad
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
+import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
@@ -57,7 +58,11 @@ data class SelectableCourse(
     val time: String,
 )
 
-/** 点击课程行查看信息预览；实际选课仍由官方系统完成。 */
+/**
+ * 点击课程行就地弹出信息卡预览；实际选课仍由官方系统完成。
+ * 入参 [onConfirm] 仅为保持既有调用方签名（UnionApp / 路由）不变，本页不再用它跳转确认页。
+ */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun CourseSelectScreen(
     onBack: () -> Unit,
@@ -74,6 +79,8 @@ fun CourseSelectScreen(
     var bound by remember { mutableStateOf(false) }
     // 已有内容时，刷新只在顶栏图标转圈，不把整页换成骨架屏。
     var refreshing by remember { mutableStateOf(false) }
+    // 点击课程行就地弹出信息卡：只由本页临时状态承载，不跨页、不入返回栈。
+    var previewCourse by remember { mutableStateOf<SelectableCourse?>(null) }
 
     fun load(forceRefresh: Boolean = false) {
         if (forceRefresh) {
@@ -217,7 +224,7 @@ fun CourseSelectScreen(
                             visibleCourses.forEachIndexed { i, c ->
                                 PrismRow(
                                     title = c.name,
-                                    onClick = { onConfirm(c) },
+                                    onClick = { previewCourse = c },
                                     subtitle = listOfNotNull(
                                         c.credit.takeIf { it.isNotBlank() }?.let { "$it 学分" },
                                         c.teacher.ifBlank { "—" },
@@ -235,6 +242,22 @@ fun CourseSelectScreen(
             }
         }
         }
+    }
+    // 点行后就地展示课程信息，不再跳独立「确认」页；不提供伪造的选课提交入口。
+    previewCourse?.let { course ->
+        PrismAlertDialog(
+            title = course.name,
+            body = buildString {
+                if (course.teacher.isNotBlank()) appendLine("教师：${course.teacher}")
+                if (course.credit.isNotBlank()) appendLine("学分：${course.credit}")
+                if (course.time.isNotBlank()) appendLine("上课时间：${course.time}")
+                if (course.id.isNotBlank()) append("课程代码：${course.id}")
+            }.trim().ifBlank { "暂无更多课程信息" },
+            confirmText = "知道了",
+            onConfirm = {},
+            onDismiss = { previewCourse = null },
+            dismissText = null,
+        )
     }
 }
 /** 课程名 / 教师 / 课程代码 / 时间做包含匹配（忽略大小写）。 */

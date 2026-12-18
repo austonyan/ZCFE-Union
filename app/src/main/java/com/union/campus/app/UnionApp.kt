@@ -77,7 +77,6 @@ import com.union.campus.ui.screens.onboarding.LoginAcademicScreen
 import com.union.campus.ui.screens.onboarding.LoginShowerScreen
 import com.union.campus.ui.screens.onboarding.OnboardingCopy
 import com.union.campus.ui.screens.onboarding.WelcomeScreen
-import com.union.campus.ui.screens.study.AcademicAffairsScreen
 import com.union.campus.ui.screens.study.AcademicProgressScreen
 import com.union.campus.ui.screens.study.SchoolCalendarScreen
 import com.union.campus.ui.screens.study.AcademicsScreen
@@ -400,12 +399,14 @@ fun UnionApp(modifier: Modifier = Modifier) {
                             "calendar" -> navController.navigate(Screen.SchoolCalendar.route) { launchSingleTop = true }
                             "notices" -> navController.navigate(Screen.Notices.route) { launchSingleTop = true }
                             "homework" -> navController.navigate(Screen.Homework.route) { launchSingleTop = true }
-                            "affairs" -> navController.navigate(Screen.AcademicAffairs.route) { launchSingleTop = true }
                         }
                     },
                     onOpenNotice = { n ->
                         AppState.selectedNotice = n
                         navController.navigate(Screen.NoticeDetail.route) { launchSingleTop = true }
+                    },
+                    onOpenFreeClassrooms = {
+                        navController.navigate(Screen.FreeClassrooms.route) { launchSingleTop = true }
                     },
                 )
             }
@@ -522,23 +523,6 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 EvaluationScreen(
                     onBack = { navController.popBackStack() },
                     onOpenCredentials = { openCredentials(navController, Screen.Evaluation.route) },
-                )
-            }
-            pushRoute(Screen.AcademicAffairs.route, motion) {
-                AcademicAffairsScreen(
-                    onBack = { navController.popBackStack() },
-                    onOpen = { link ->
-                        when (link) {
-                            "record" -> navController.navigate(Screen.StudentRecord.route) { launchSingleTop = true }
-                            "progress" -> navController.navigate(Screen.Progress.route) { launchSingleTop = true }
-                            "calendar" -> navController.navigate(Screen.SchoolCalendar.route) { launchSingleTop = true }
-                            "select" -> navController.navigate(Screen.CourseSelect.route) { launchSingleTop = true }
-                            "evaluation" -> navController.navigate(Screen.Evaluation.route) { launchSingleTop = true }
-                            "notices" -> navController.navigate(Screen.Notices.route) { launchSingleTop = true }
-                            "freeClassrooms" -> navController.navigate(Screen.FreeClassrooms.route) { launchSingleTop = true }
-                            else -> navController.navigate(Screen.Notices.route) { launchSingleTop = true }
-                        }
-                    },
                 )
             }
             pushRoute(Screen.StudentRecord.route, motion) {
