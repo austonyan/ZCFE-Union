@@ -22,9 +22,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +47,7 @@ import com.union.campus.domain.AcademicProgressCalc
 import com.union.campus.domain.AcademicProgressCategory
 import com.union.campus.domain.AcademicProgressData
 import com.union.campus.domain.RemainingCourse
+import com.union.campus.domain.SemesterGradePoint
 import com.union.campus.domain.formatCredits
 import com.union.campus.domain.TrainingCourse
 import com.union.campus.ui.common.GoLoginButton
@@ -101,6 +104,12 @@ fun AcademicProgressScreen(
     // 已修集合完整性：true 全部学期成功（抽屉可精确计数）；false 部分学期失败（显示「部分学期成绩暂不可用」并加 +）；
     // null 未知/不可用（全失败或尚未取到），沿用既有失败提示语义、不误报精确计数。
     var earnedNamesComplete by remember { mutableStateOf<Boolean?>(null) }
+    // 跨学期成绩趋势：与已修名共用同一次全学期有效成绩取数，不额外发成绩请求。
+    var trendPoints by remember { mutableStateOf<List<SemesterGradePoint>>(emptyList()) }
+    var trendLoading by remember { mutableStateOf(false) }
+    var trendPartialFail by remember { mutableStateOf(false) }
+    // 0=绩点、1=加权均分；跨旋转保留用户选择，默认绩点。
+    var trendMetricIndex by rememberSaveable { mutableIntStateOf(0) }
 
     fun reportFailure(message: String, isAuth: Boolean = false) {
         val snapshot = screen.data
@@ -154,30 +163,59 @@ fun AcademicProgressScreen(
     }
 
     suspend fun loadEarnedNames() {
-        // 先吃完整缓存快照即时打标，再逐学期拉取可用有效成绩增量并入：任一学期成功即打标，
-        // 不再等全字典串行拉完才一次性赋值。失败保留已有并集（可能仍为 null），
-        // 不新增错误横幅，也不把不可用冒充成「全部未修」。
+        // 先吃完整缓存快照即时打标/出图，再逐学期拉取同一批有效成绩增量并入：任一学期成功即打标，
+        // 不再等全字典串行拉完才一次性赋值。趋势点与已修名共用这一次取数，不新增第二次全学期请求。
+        // 失败保留已有并集与已显示趋势（可能仍为 null/空），不新增错误横幅，也不把不可用冒充成「全部未修」。
         val cached = withContext(Dispatchers.IO) { jw.cachedEarnedCourseNames() }
         if (cached != null) {
             earnedCourseNames = cached
             earnedNamesComplete = true // 只读缓存只有全部学期齐全才返回非 null，是完整快照。
         }
+        val cachedTrend = withContext(Dispatchers.IO) { jw.cachedGradeTrend() }
+        if (cachedTrend != null) trendPoints = cachedTrend
+        val hadTrendBeforeFetch = trendPoints.isNotEmpty()
+
+        trendLoading = true
         try {
-            val available = withContext(Dispatchers.IO) {
-                jw.availableEarnedCourseNames { partial ->
-                    // 回调来自后台取数协程：状态一律切回主线程赋值，与同文件其它路径一致。
-                    withContext(Dispatchers.Main) {
-                        earnedCourseNames = earnedCourseNames.orEmpty() + partial
-                    }
-                }
+            val aggregate = withContext(Dispatchers.IO) {
+                jw.progressGradeAggregate(
+                    onSemesterEarnedNames = { partial ->
+                        // 回调来自后台取数协程：状态一律切回主线程赋值，与同文件其它路径一致。
+                        withContext(Dispatchers.Main) {
+                            earnedCourseNames = earnedCourseNames.orEmpty() + partial
+                        }
+                    },
+                    onSemesterGradePoint = { point ->
+                        withContext(Dispatchers.Main) {
+                            trendPoints = trendPoints.withPoint(point)
+                        }
+                    },
+                )
             }
-            earnedCourseNames = earnedCourseNames.orEmpty() + available.names
-            earnedNamesComplete = available.complete
+            aggregate.earned?.let { earned ->
+                earnedCourseNames = earnedCourseNames.orEmpty() + earned.names
+                earnedNamesComplete = earned.complete
+            }
+            // 全部学期失败（earned=null）时不拿全缺口列表覆盖已有缓存/上一次结果；
+            // 没有可显示的点时才落到缺口列表，由趋势区显示「暂不可用」而不是假装有数据。
+            trendPoints = if (aggregate.earned == null && hadTrendBeforeFetch) {
+                trendPoints
+            } else {
+                aggregate.trend
+            }
+            trendPartialFail = when {
+                aggregate.earned != null -> !aggregate.earned.complete
+                else -> aggregate.trend.isNotEmpty()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             // 保留 cached 与已增量并入的部分并集；无可用快照时培养方案照常展示，只是不打 tag。
             // 全失败维持既有静默/失败提示语义，不改写 earnedNamesComplete。
+            // 有可显示趋势时标注部分学期未加载，避免把旧图当成本次刷新结果。
+            trendPartialFail = trendPoints.isNotEmpty()
+        } finally {
+            trendLoading = false
         }
     }
 
@@ -214,6 +252,9 @@ fun AcademicProgressScreen(
                     currentTermIndex = null
                     earnedCourseNames = null
                     earnedNamesComplete = null
+                    trendPoints = emptyList()
+                    trendLoading = false
+                    trendPartialFail = false
                     trainingCourses = emptyList()
                     trainingFailure = null
                     screen = screen.withPhase(UiState.Empty("我的 → 凭证中心"))
@@ -229,7 +270,7 @@ fun AcademicProgressScreen(
                 val ready = screen.phase as? UiState.Ready
                 if (forceRefresh && ready != null && ready.failedMessage == null && trainingFailure == null) {
                     // 部分学期成绩失败时不能只报「已刷新」：改为明确提示部分暂不可用。
-                    if (earnedNamesComplete == false) {
+                    if (earnedNamesComplete == false || trendPartialFail) {
                         messenger.info("部分学期成绩暂不可用")
                     } else {
                         messenger.success("已刷新")
@@ -309,6 +350,17 @@ fun AcademicProgressScreen(
                             )
                         } else {
                             AcademicProgressContent(current, currentTermIndex)
+                        }
+                        // 趋势插在「修读概览」之后、「培养方案」之前；成绩取不到也不影响两侧区块。
+                        GradeTrendSection(
+                            points = trendPoints,
+                            loading = trendLoading,
+                            partialFailure = trendPartialFail,
+                            metricIndex = trendMetricIndex,
+                            onMetricChange = { trendMetricIndex = it },
+                            onRetry = { load(forceRefresh = true) },
+                        )
+                        if (current.categories.isNotEmpty()) {
                             AcademicTrainingPlanSection(
                                 courses = trainingCourses,
                                 earnedCourseNames = earnedCourseNames,
@@ -686,5 +738,9 @@ private fun AcademicCourseRow(
         }
     }
 }
+
+/** 增量趋势点按学期 dm 替换并保持升序；避免回调与最终结果重复同一个学期。 */
+private fun List<SemesterGradePoint>.withPoint(point: SemesterGradePoint): List<SemesterGradePoint> =
+    (filterNot { it.semesterDm == point.semesterDm } + point).sortedBy { it.semesterDm }
 
 private fun obtainedRate(fraction: Float): String = String.format(Locale.ROOT, "%.1f%%", fraction * 100f)

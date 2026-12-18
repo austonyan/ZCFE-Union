@@ -32,11 +32,15 @@ import com.union.campus.domain.SchoolCalendar
 import com.union.campus.domain.SectionTime
 import com.union.campus.domain.Semester
 import com.union.campus.domain.SemesterCalc
+import com.union.campus.domain.SemesterGradeEntry
+import com.union.campus.domain.SemesterGradePoint
 import com.union.campus.domain.StudentRecord
 import com.union.campus.domain.TeachingBuilding
 import com.union.campus.domain.TimetableData
 import com.union.campus.domain.TrainingCourse
+import com.union.campus.domain.buildGradeTrend
 import com.union.campus.domain.gradeBandOf
+import com.union.campus.domain.semesterTrendLabel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -459,32 +463,27 @@ class JwRepository constructor(
     }
 
     /**
-     * 学业进展页「已修」打标用的容忍聚合：逐学期隔离失败，成功学期的及格名即时并入并回报；
-     * 全部学期都失败（含字典为空）才整体抛错，页面保留 null 的零 tag 降级。
-     * 打标是肯定性结论（命中即确实已过），部分集合不会误打任何 tag；抽屉计数与逐行 tag 同源同口径。
-     * 与 [earnedCourseNames] 的严格语义分开，后者仍供待办落后判定使用。
-     * 返回 [EarnedNamesSnapshot]：complete=true 表示全部学期成功（抽屉可精确计数）；
-     * 部分成功 complete=false（界面显示「部分学期成绩暂不可用」并加 + 号）。
+     * 学业进展页的单次全学期聚合：同一次 [fetchEffectiveGrades] 同时产出「已修」快照与逐学期趋势，
+     * 页面不再为趋势发第二次全学期成绩请求。
+     *
+     * 已修逐学期隔离失败，成功学期的及格名即时并入并回报；全部学期失败（含字典为空）时
+     * earned 为 null，页面保留 null 的零 tag 降级。打标是肯定性结论（命中即确实已过），
+     * 部分集合不会误打任何 tag；抽屉计数与逐行 tag 同源同口径。
+     *
+     * 趋势同样逐学期增量回报，失败学期在最终 trend 中保留 failed 缺口点；
+     * 全部失败时 trend 为全缺口列表（不冒充有数据），缓存由调用方自行保留。
      */
-    suspend fun availableEarnedCourseNames(
+    suspend fun progressGradeAggregate(
         onSemesterEarnedNames: suspend (Set<String>) -> Unit = {},
-    ): EarnedNamesSnapshot {
+        onSemesterGradePoint: suspend (SemesterGradePoint) -> Unit = {},
+    ): ProgressGradeAggregate {
         val semesters = earnedSemesters()
-        // 累计集合：每学期只并入自身及格名，回调给当前并集，避免每次回调对已加载全部学期全量重算。
-        val cumulative = linkedSetOf<String>()
-        val results = fetchEffectiveGrades(
-            semesters,
+        return aggregateProgressGrades(
+            semesters = semesters,
             fetch = { dm -> grades(dm, effective = true) },
-            onSemesterLoaded = { data ->
-                val snapshot = synchronized(cumulative) {
-                    cumulative.addAll(academicEarnedCourseNames(listOf(data)))
-                    cumulative.toSet()
-                }
-                onSemesterEarnedNames(snapshot)
-            },
+            onSemesterEarnedNames = onSemesterEarnedNames,
+            onSemesterGradePoint = onSemesterGradePoint,
         )
-        return academicEarnedSnapshotTolerant(results)
-            ?: throw AppError.Upstream(detail = "全部学期有效成绩不可用")
     }
 
     private suspend fun earnedSemesters(): List<Semester> =
@@ -495,6 +494,12 @@ class JwRepository constructor(
      * 不能把不完整快照当空集合，否则培养方案会把已获课误报成落后。旧缓存不因 TTL 触网。
      */
     fun cachedEarnedCourseNames(): Set<String>? = readCachedAcademicEarnedCourseNames(store)
+
+    /**
+     * 严格只读各学期有效成绩缓存并构建趋势。全部学期缓存齐全才返回非 null；
+     * 缺失、原始成绩误存或学期错位都返回 null，不拿部分快照冒充完整趋势。
+     */
+    fun cachedGradeTrend(): List<SemesterGradePoint>? = readCachedGradeTrend(store)
 
     // ---------------- 考试 ----------------
 
@@ -817,6 +822,15 @@ internal fun academicEarnedCourseNamesTolerant(results: List<Result<GradesData>>
 data class EarnedNamesSnapshot(val names: Set<String>, val complete: Boolean)
 
 /**
+ * 学业进展页单次全学期取数的结果：已修快照（全失败为 null）与逐学期趋势（失败学期保留缺口点）。
+ * 两者来自同一次 [fetchEffectiveGrades]，趋势不会触发第二次全学期成绩请求。
+ */
+data class ProgressGradeAggregate(
+    val earned: EarnedNamesSnapshot?,
+    val trend: List<SemesterGradePoint>,
+)
+
+/**
  * 容忍聚合完整性快照：全成功 complete=true；部分成功 complete=false 且只并入成功项；
  * 无一成功（含空字典）返回 null（与 [academicEarnedCourseNamesTolerant] 不可用语义一致）。
  */
@@ -828,6 +842,66 @@ internal fun academicEarnedSnapshotTolerant(results: List<Result<GradesData>>): 
         complete = results.all { it.isSuccess },
     )
 }
+
+/**
+ * 单次全学期聚合：一次 [fetchEffectiveGrades] 同时增量回报已修并集与趋势点，
+ * 结束时用学期字典 + 结果补齐失败缺口。可注入 [fetch] 以便纯 JVM 回归（请求次数、失败隔离）。
+ * 与 [JwRepository.progressGradeAggregate] 的取数语义完全一致，后者只注入真实 grades 请求。
+ */
+internal suspend fun aggregateProgressGrades(
+    semesters: List<Semester>,
+    fetch: suspend (String) -> GradesData,
+    onSemesterEarnedNames: suspend (Set<String>) -> Unit = {},
+    onSemesterGradePoint: suspend (SemesterGradePoint) -> Unit = {},
+): ProgressGradeAggregate {
+    // 累计集合：每学期只并入自身及格名，回调给当前并集，避免每次回调对已加载全部学期全量重算。
+    val cumulative = linkedSetOf<String>()
+    val results = fetchEffectiveGrades(
+        semesters,
+        fetch = fetch,
+        onSemesterLoaded = { data ->
+            val snapshot = synchronized(cumulative) {
+                cumulative.addAll(academicEarnedCourseNames(listOf(data)))
+                cumulative.toSet()
+            }
+            onSemesterEarnedNames(snapshot)
+            gradeTrendPoint(data)?.let { onSemesterGradePoint(it) }
+        },
+    )
+    return ProgressGradeAggregate(
+        earned = academicEarnedSnapshotTolerant(results),
+        trend = progressGradeTrend(semesters, results),
+    )
+}
+
+/** 单学期趋势点：成功但 0 门成绩返回 null（该学期不进入趋势），与 [buildGradeTrend] 同口径。 */
+internal fun gradeTrendPoint(data: GradesData): SemesterGradePoint? =
+    buildGradeTrend(
+        listOf(
+            SemesterGradeEntry(
+                semesterDm = data.semesterDm,
+                label = semesterTrendLabel(data.semesterDm),
+                data = data,
+            ),
+        ),
+    ).firstOrNull()
+
+/**
+ * 最终趋势：按学期字典请求顺序取结果，成功学期数值化、失败学期保留 failed 缺口点；
+ * 结果数不足时同样按缺口处理，不把缺失结果当成已知空学期。
+ */
+internal fun progressGradeTrend(
+    semesters: List<Semester>,
+    results: List<Result<GradesData>>,
+): List<SemesterGradePoint> = buildGradeTrend(
+    semesters.mapIndexed { index, semester ->
+        SemesterGradeEntry(
+            semesterDm = semester.dm,
+            label = semesterTrendLabel(semester.dm),
+            data = results.getOrNull(index)?.getOrNull(),
+        )
+    },
+)
 
 /** 学期字典缓存可用性：空列表不是已知空（多半是异常响应），必须视为未命中以便重拉且不落盘。 */
 internal fun usableSemesterCache(data: List<Semester>?, fresh: Boolean): List<Semester>? =
@@ -849,6 +923,25 @@ internal fun readCachedAcademicEarnedCourseNames(store: EntityCache): Set<String
             ?.takeIf { it.isEffective && it.semesterDm == semester.dm } ?: return null
     }
     return academicEarnedCourseNames(data)
+}
+
+/**
+ * 只读全部学期有效成绩缓存并构建趋势：任一学期缺缓存、误存原始成绩或学期错位都返回 null。
+ * 与 [readCachedAcademicEarnedCourseNames] 同口径，不检查 TTL、不写入、不发网络。
+ */
+internal fun readCachedGradeTrend(store: EntityCache): List<SemesterGradePoint>? {
+    val semesters = store.read("jw.semesters", ListSerializer(Semester.serializer()))?.data
+        ?.filter { it.dm.isNotBlank() }?.distinctBy { it.dm }?.takeIf { it.isNotEmpty() } ?: return null
+    val entries = semesters.map { semester ->
+        val data = store.read("jw.grades.${semester.dm}.1", GradesData.serializer())?.data
+            ?.takeIf { it.isEffective && it.semesterDm == semester.dm } ?: return null
+        SemesterGradeEntry(
+            semesterDm = semester.dm,
+            label = semesterTrendLabel(semester.dm),
+            data = data,
+        )
+    }
+    return buildGradeTrend(entries)
 }
 
 private val academicCourseCodeKeys = arrayOf("kcdm", "kch", "courseCode", "code", "课程代码", "课程编号")
