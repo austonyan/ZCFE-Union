@@ -129,6 +129,7 @@ import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.withAlpha
+import com.union.campus.ui.screens.study.CourseInfoDialog
 import com.union.campus.ui.screens.study.displayLocation
 import com.union.campus.widget.UnionWidgetRefreshWorker
 import com.union.campus.widget.formatWidgetRemainingMinutes
@@ -159,7 +160,6 @@ import kotlinx.coroutines.withContext
 @Composable
 fun TodayScreen(
     onOpenTimetable: () -> Unit,
-    onOpenCourse: (CourseCell) -> Unit,
     onOpenEvaluation: () -> Unit,
     onOpenExams: () -> Unit,
     onOpenElectric: () -> Unit,
@@ -180,6 +180,7 @@ fun TodayScreen(
     val motion = rememberPrismMotion()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    var courseInfo by remember { mutableStateOf<CourseCell?>(null) }
 
     // ---- 每个来源独立的状态：未绑定 / 加载中 / 就绪 / 失败 + 数据 + 最近成功时间 + 原因 ----
     var timetable by remember { mutableStateOf(TodaySource<TimetableData>()) }
@@ -797,7 +798,7 @@ fun TodayScreen(
                         }.orEmpty(),
                         now = heroNow,
                         onClick = onOpenTimetable,
-                        onOpenTomorrowCourse = onOpenCourse,
+                        onOpenCourse = { courseInfo = it },
                         modifier = Modifier.animateItem(
                             fadeInSpec = motion.defaultEffects(),
                             placementSpec = motion.defaultSpatial(),
@@ -841,7 +842,7 @@ fun TodayScreen(
                             scheduleOf = scheduleOf,
                             current = current,
                             nowTick = nowTick,
-                            onOpenCourse = onOpenCourse,
+                            onOpenCourse = { courseInfo = it },
                         )
                     }
                 }
@@ -884,6 +885,10 @@ fun TodayScreen(
                 )
             }
         }
+    }
+
+    courseInfo?.let { cell ->
+        CourseInfoDialog(cell = cell, config = scheduleConfig, onDismiss = { courseInfo = null })
     }
 }
 
@@ -963,7 +968,7 @@ private fun NextClassHero(
     tomorrowInfo: CourseScheduleInfo? = null,
     tomorrowStatus: DayDataStatus? = null,
     tomorrowLabel: String = "",
-    onOpenTomorrowCourse: (CourseCell) -> Unit = {},
+    onOpenCourse: (CourseCell) -> Unit = {},
 ) {
     val motion = rememberPrismMotion()
     val tomorrowCourse = if (showTomorrow && current == null && next == null) tomorrowFirst else null
@@ -993,11 +998,10 @@ private fun NextClassHero(
             else -> null
         },
     )
-    // 明天首课整卡走课程详情（CourseCell 本身不带日期上下文，详情页只读课程字段，对明日课程成立）；
-    // 其余状态仍落课表页，与原行为一致。
-    val tomorrowCellForClick = tomorrowCourse
-    val cardOnClick: () -> Unit = if (tomorrowCellForClick != null) {
-        { onOpenTomorrowCourse(tomorrowCellForClick) }
+    // 当前/下一节/明天首课共用纯信息浮卡；无具体课程时保留打开课表的入口。
+    val courseForClick = content.course
+    val cardOnClick: () -> Unit = if (courseForClick != null) {
+        { onOpenCourse(courseForClick) }
     } else {
         onClick
     }

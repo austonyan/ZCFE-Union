@@ -23,6 +23,7 @@ private val FlexFamily = FontFamily(
     flexFont(400),
     flexFont(500),
     flexFont(600),
+    flexFont(650),
     flexFont(700),
 )
 
@@ -111,6 +112,16 @@ object PrismType {
 
     /** 对话框正文 14/20 w400：对齐 M3 Body Medium。 */
     val DialogBody = Defaults.bodyMedium.sized(14f, 20f, 400)
+
+    /** 课程浮卡标题 20/28 w650：独立于页面标题与确认框标题。 */
+    val CourseInfoTitle = Defaults.titleLarge.sized(20f, 28f, 650)
+
+    /** 课程浮卡时段 14/21 w600，等宽数字。 */
+    val CourseInfoTime = Defaults.labelLarge.sized(14f, 21f, 600)
+        .copy(fontFeatureSettings = "tnum")
+
+    /** 课程浮卡字段标签 12/18 w400，值沿用 Subhead。 */
+    val CourseInfoLabel = Defaults.labelMedium.sized(12f, 18f, 400)
 }
 
 val UnionTypography = Typography(

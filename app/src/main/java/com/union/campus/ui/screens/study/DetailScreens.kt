@@ -4,20 +4,14 @@ import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.MeetingRoom
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,14 +23,12 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.union.campus.UnionApplicationHolder
 import com.union.campus.core.TimeText
-import com.union.campus.domain.CourseCell
 import com.union.campus.domain.Exam
 import com.union.campus.domain.ExamGroups
 import com.union.campus.domain.Grade
@@ -58,7 +50,6 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
-import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
@@ -68,147 +59,9 @@ import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
-import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
-import com.union.campus.ui.prism.prismCourseContainer
-import com.union.campus.ui.prism.prismCourseOnContainer
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.delay
-
-// ---------------- 课程详情 ----------------
-
-/** 课程详情：课程信息、本周安排、课程说明与操作。 */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun CourseDetailScreen(
-    cell: CourseCell,
-    onBack: () -> Unit,
-    onOpenTimetable: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    UnionScreenScaffold(
-        onBack = onBack,
-        modifier = modifier,
-    ) { padding ->
-        val messenger = LocalPrismMessenger.current
-        ScrollablePageColumn(padding = padding, animateSize = true) {
-            PrismCard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = prismCourseContainer(cell.name),
-                corner = PrismShapeRole.Hero,
-                contentPadding = PaddingValues(PrismSpace.CardHero),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item),
-                ) {
-                    Text(
-                        cell.name,
-                        style = pageTitleStyle(),
-                        color = prismCourseOnContainer(cell.name),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        Icons.AutoMirrored.Rounded.MenuBook,
-                        contentDescription = null,
-                        tint = prismCourseOnContainer(cell.name),
-                        modifier = Modifier.size(PrismIconSize.Dock),
-                    )
-                }
-                Spacer(Modifier.height(20.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        Icons.Rounded.CalendarMonth,
-                        contentDescription = null,
-                        tint = prismCourseOnContainer(cell.name),
-                        modifier = Modifier.size(PrismIconSize.Chevron),
-                    )
-                    Text(
-                        cell.weeks.ifBlank { "—" },
-                        style = subheadlineStyle(),
-                        color = prismCourseOnContainer(cell.name),
-                    )
-                }
-            }
-
-            PrismSection(title = "上课安排") {
-                PrismGroupedList {
-                    PrismRow(
-                        title = "上课节次",
-                        subtitle = cell.sections.ifBlank { "—" },
-                        leading = { CourseDetailIcon(Icons.Rounded.CalendarMonth, cell.name) },
-                    )
-                    PrismRow(
-                        title = "上课地点",
-                        subtitle = cell.location.ifBlank { "—" },
-                        leading = { CourseDetailIcon(Icons.Rounded.MeetingRoom, cell.name) },
-                    )
-                    PrismRow(
-                        title = "授课教师",
-                        subtitle = cell.teacher.ifBlank { "—" },
-                        leading = { CourseDetailIcon(Icons.Rounded.Person, cell.name) },
-                    )
-                }
-                Text(
-                    "来自教务课表",
-                    style = footnoteStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            if (cell.note.isNotBlank()) {
-                PrismCard {
-                    CardHeader("课程说明")
-                    Spacer(Modifier.height(8.dp))
-                    Text(cell.note, style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-
-            PrismButton(onClick = onOpenTimetable, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.Group, null)
-                Text("查看课表")
-            }
-            PrismButton(
-                filled = false,
-                onClick = {
-                    if (addToCalendar(cell.name, "${cell.weeks} ${cell.sections} ${cell.location}")) {
-                        messenger.success("已打开日历，确认后保存日程")
-                    } else {
-                        messenger.error("未找到可用的日历应用，无法创建日程")
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Rounded.CalendarMonth, null)
-                Text("在日历中创建")
-            }
-        }
-    }
-}
-
-@Composable
-private fun CourseDetailIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, courseName: String) {
-    IconBadge(
-        icon,
-        container = prismCourseContainer(courseName),
-        tint = prismCourseOnContainer(courseName),
-    )
-}
-
-/** 系统日历插入（无 WRITE_CALENDAR 权限时跳转日历应用）；返回是否成功拉起。 */
-fun addToCalendar(title: String, detail: String): Boolean {
-    val ctx = UnionApplicationHolder.appContext ?: return false
-    val intent = Intent(Intent.ACTION_INSERT).apply {
-        data = android.provider.CalendarContract.Events.CONTENT_URI
-        putExtra(android.provider.CalendarContract.Events.TITLE, title)
-        putExtra(android.provider.CalendarContract.Events.DESCRIPTION, detail)
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    return runCatching { ctx.startActivity(intent) }.isSuccess
-}
 
 /** 单场考试日历插入的结果。 */
 private sealed interface ExamCalendarResult {
@@ -250,7 +103,6 @@ private fun addExamToCalendar(exam: Exam): ExamCalendarResult {
 
 /**
  * 详情页 Hero 卡（成绩详情/考试列表/考试详情/选课确认共用）：主容器色标题 + 副行说明。
- * 课程详情按课名取色、带图标与周次行，不走此卡。
  */
 @Composable
 internal fun DetailHeroCard(title: String, subtitle: String) {

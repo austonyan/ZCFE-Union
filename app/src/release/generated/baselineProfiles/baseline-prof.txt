@@ -16024,7 +16024,6 @@ HSPLcom/union/campus/app/AppState;-><clinit>()V
 HSPLcom/union/campus/app/AppState;-><init>()V
 HSPLcom/union/campus/app/AppState;->getContentReady()Z
 HSPLcom/union/campus/app/AppState;->getDeepLink()Ljava/lang/String;
-HSPLcom/union/campus/app/AppState;->getSelectedCourse()Lcom/union/campus/domain/CourseCell;
 HSPLcom/union/campus/app/AppState;->getSelectedDevice()Lcom/union/campus/domain/ShowerDevice;
 HSPLcom/union/campus/app/AppState;->getSelectedExam()Lcom/union/campus/domain/Exam;
 HSPLcom/union/campus/app/AppState;->getSelectedGrade()Lcom/union/campus/domain/Grade;
@@ -16033,7 +16032,6 @@ HSPLcom/union/campus/app/AppState;->setContentReady(Z)V
 Lcom/union/campus/app/DetailMemory;
 HSPLcom/union/campus/app/DetailMemory;-><clinit>()V
 HSPLcom/union/campus/app/DetailMemory;-><init>()V
-HSPLcom/union/campus/app/DetailMemory;->course()Lcom/union/campus/domain/CourseCell;
 HSPLcom/union/campus/app/DetailMemory;->device()Lcom/union/campus/app/DetailMemory$DeviceSelection;
 HSPLcom/union/campus/app/DetailMemory;->exam()Lcom/union/campus/domain/Exam;
 HSPLcom/union/campus/app/DetailMemory;->grade()Lcom/union/campus/domain/Grade;

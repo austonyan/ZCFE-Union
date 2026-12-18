@@ -2,7 +2,6 @@ package com.union.campus.app
 
 import com.union.campus.data.store.EntityStore
 import com.union.campus.di.ServiceLocator
-import com.union.campus.domain.CourseCell
 import com.union.campus.domain.Exam
 import com.union.campus.domain.Grade
 import com.union.campus.domain.JwNotice
@@ -21,7 +20,6 @@ import kotlinx.serialization.Serializable
  * 只落盘详情页真正需要的单个对象，不把大对象序列化进导航路由。
  */
 object DetailMemory {
-    private const val COURSE = "ui.detail.course"
     private const val GRADE = "ui.detail.grade"
     private const val EXAM = "ui.detail.exam"
     private const val NOTICE = "ui.detail.notice"
@@ -31,14 +29,12 @@ object DetailMemory {
     @Serializable
     data class DeviceSelection(val device: ShowerDevice, val areaName: String = "")
 
-    fun rememberCourse(cell: CourseCell) = write(COURSE, CourseCell.serializer(), cell)
     fun rememberGrade(grade: Grade) = write(GRADE, Grade.serializer(), grade)
     fun rememberExam(exam: Exam) = write(EXAM, Exam.serializer(), exam)
     fun rememberNotice(notice: JwNotice) = write(NOTICE, JwNotice.serializer(), notice)
     fun rememberDevice(device: ShowerDevice, areaName: String) =
         write(DEVICE, DeviceSelection.serializer(), DeviceSelection(device, areaName))
 
-    fun course(): CourseCell? = read(COURSE, CourseCell.serializer())
     fun grade(): Grade? = read(GRADE, Grade.serializer())
     fun exam(): Exam? = read(EXAM, Exam.serializer())
     fun notice(): JwNotice? = read(NOTICE, JwNotice.serializer())
@@ -50,7 +46,6 @@ object DetailMemory {
      * 应在 NavHost 首次组合前调用（IO 线程）。
      */
     fun restoreIntoAppState() {
-        if (AppState.selectedCourse == null) course()?.let { AppState.selectedCourse = it }
         if (AppState.selectedGrade == null) grade()?.let { AppState.selectedGrade = it }
         if (AppState.selectedExam == null) exam()?.let { AppState.selectedExam = it }
         if (AppState.selectedNotice == null) notice()?.let { AppState.selectedNotice = it }

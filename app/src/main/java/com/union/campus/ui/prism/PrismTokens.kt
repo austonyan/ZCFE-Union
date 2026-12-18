@@ -39,6 +39,9 @@ object PrismSpace {
     /** Hero 卡（大容器/主卡）内边距。仅 Hero 大卡使用，标准卡走 [Card]。 */
     val CardHero = 20.dp
 
+    /** 课程信息浮卡纵向内距：经预览确认的 18dp 例外，横向仍走 [Card]。 */
+    val CourseInfoVertical = 18.dp
+
     /** 紧凑卡内边距。仅地基内指标紧凑卡与提示条横边距使用，页面不得使用。 */
     val CardCompact = 14.dp
 
@@ -100,6 +103,10 @@ object PrismAlpha {
     const val ScrimLight = 0.20f
     const val ScrimDark = 0.48f
 
+    /** 课程标题渐隐色带（非文字）：亮/暗分别取课程前景色的 22% / 18%。 */
+    const val CourseTitleBandLight = 0.22f
+    const val CourseTitleBandDark = 0.18f
+
     /** 弹层把手。 */
     const val Grip = 0.60f
 
@@ -137,6 +144,18 @@ fun dialogHeadlineStyle(): TextStyle = PrismType.DialogHeadline
 /** 对话框正文（M3 Body Medium 14/20）。 */
 @Composable
 fun dialogBodyStyle(): TextStyle = PrismType.DialogBody
+
+/** 课程信息浮卡标题（20/28 w650）。 */
+@Composable
+fun courseInfoTitleStyle(): TextStyle = PrismType.CourseInfoTitle
+
+/** 课程信息浮卡时段（14/21 w600，等宽数字）。 */
+@Composable
+fun courseInfoTimeStyle(): TextStyle = PrismType.CourseInfoTime
+
+/** 课程信息浮卡字段标签（12/18 w400）。 */
+@Composable
+fun courseInfoLabelStyle(): TextStyle = PrismType.CourseInfoLabel
 
 /** 列表标题（17/22 w400）。 */
 @Composable

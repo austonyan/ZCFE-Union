@@ -84,7 +84,6 @@ enum class Screen(
     ),
     Academics("academics", "教务", Icons.Rounded.School, Icons.Outlined.School),
     TimetableSettings("timetable-settings", "课表设置"),
-    CourseDetail("course-detail", "课程详情"),
     Grades("grades", "成绩"),
     GradeDetail("grade-detail", "成绩详情"),
     Progress("academic-progress", "学业进展"),

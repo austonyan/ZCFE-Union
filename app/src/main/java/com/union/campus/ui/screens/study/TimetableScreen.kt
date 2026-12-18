@@ -166,7 +166,6 @@ import kotlin.math.abs
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimetableScreen(
-    onOpenCourse: (CourseCell) -> Unit,
     onOpenTimetableSettings: () -> Unit,
     modifier: Modifier = Modifier,
     // 会话失效时的“去登录”：从凭证中心回来仍落回课表，不把用户扔到别的 Tab。
@@ -177,6 +176,7 @@ fun TimetableScreen(
     val settings = ServiceLocator.settings
     val haptics = rememberPrismHaptics()
     val messenger = LocalPrismMessenger.current
+    var courseInfo by remember { mutableStateOf<CourseCell?>(null) }
 
     var semesters by remember { mutableStateOf<List<Semester>>(emptyList()) }
     var classTimetableMode by rememberSaveable { mutableStateOf(false) }
@@ -184,7 +184,7 @@ fun TimetableScreen(
     var selectedClassName by rememberSaveable { mutableStateOf("") }
     var classSheetOpen by remember { mutableStateOf(false) }
     val recentClasses by settings.recentClasses.collectAsState(initial = emptyList())
-    // 学期/周次用 rememberSaveable：进入课程详情再返回时，恢复用户翻到的那一周。
+    // 学期/周次用 rememberSaveable：切换标签页或进入设置后仍恢复用户翻到的那一周。
     var semesterDm by rememberSaveable { mutableStateOf("") }
     var semesterReady by remember { mutableStateOf(false) }
     // 两种模式各留自己的周次与内存页；看班级课表不会挪动我的课表，再切回来原样恢复。
@@ -416,7 +416,7 @@ fun TimetableScreen(
     }
 
     /**
-     * 加载学期课表。keepWeek = true 用于从课程详情返回：沿用 rememberSaveable 里的周次，
+     * 加载学期课表。keepWeek = true 用于页面重建：沿用 rememberSaveable 里的周次，
      * 不把 week 重置成教务返回的当前周；换学期/首次加载仍以 data.week 为准。
      */
     suspend fun loadSemester(dm: String, force: Boolean = false, keepWeek: Boolean = false) {
@@ -488,7 +488,7 @@ fun TimetableScreen(
             val saved = withContext(Dispatchers.IO) { settings.timetableSemesterDm.first() }
             loadSemester(saved.ifBlank { withContext(Dispatchers.IO) { jw.currentSemesterDm() } }, force = true)
         } else {
-            // 从课程详情返回：先用缓存恢复用户翻到的那一周，缓存命中就不再走网络。
+            // 页面重建：先用缓存恢复用户翻到的那一周，缓存命中就不再走网络。
             preloadCachedWeek(myWeekState.intValue)?.let { if (it.maxWeek >= 1) maxWeek = it.maxWeek }
             loadSemester(semesterDm, keepWeek = true)
             semesterReady = true
@@ -925,7 +925,7 @@ fun TimetableScreen(
                                                         config = content.config,
                                                         nowTick = content.nowTick,
                                                         isCurrentWeek = pageWeek == content.currentWeek,
-                                                        onOpenCourse = onOpenCourse,
+                                                        onOpenCourse = { courseInfo = it },
                                                         modifier = Modifier.fillMaxSize(),
                                                     )
                                                 }
@@ -969,6 +969,10 @@ fun TimetableScreen(
             }
         },
     )
+
+    courseInfo?.let { cell ->
+        CourseInfoDialog(cell = cell, config = scheduleConfig, onDismiss = { courseInfo = null })
+    }
 }
 
 /** 班级页内存键与我的课表页完全隔离；班级代码是教务 ID，不能从班级名称反推。 */
@@ -2383,7 +2387,7 @@ private fun BreakBand(label: String, y: Dp, height: Dp) {
     }
 }
 
-private fun dayName(day: Int): String =
+internal fun dayName(day: Int): String =
     listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日").getOrElse(day - 1) { "" }
 
 private fun weekLabel(week: Int): String = "第 $week 周"

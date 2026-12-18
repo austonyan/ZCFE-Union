@@ -82,7 +82,6 @@ import com.union.campus.ui.screens.study.AcademicProgressScreen
 import com.union.campus.ui.screens.study.SchoolCalendarScreen
 import com.union.campus.ui.screens.study.AcademicsScreen
 import com.union.campus.ui.screens.study.ConfirmSelectionScreen
-import com.union.campus.ui.screens.study.CourseDetailScreen
 import com.union.campus.ui.screens.study.CourseSelectScreen
 import com.union.campus.ui.screens.study.EvaluationScreen
 import com.union.campus.ui.screens.study.ExamDetailScreen
@@ -367,10 +366,6 @@ fun UnionApp(modifier: Modifier = Modifier) {
             tabRoute(Screen.Today.route, motion) {
                 TodayScreen(
                     onOpenTimetable = { navigateToTab(navController, Screen.Timetable) },
-                    onOpenCourse = { cell ->
-                        AppState.selectedCourse = cell
-                        navController.navigate(Screen.CourseDetail.route) { launchSingleTop = true }
-                    },
                     onOpenEvaluation = { navController.navigate(Screen.Evaluation.route) { launchSingleTop = true } },
                     onOpenExams = { navController.navigate(Screen.Exams.route) { launchSingleTop = true } },
                     onOpenProgress = { navController.navigate(Screen.Progress.route) { launchSingleTop = true } },
@@ -385,10 +380,6 @@ fun UnionApp(modifier: Modifier = Modifier) {
             // ---------- 学习（tab） ----------
             tabRoute(Screen.Timetable.route, motion) {
                 TimetableRoute(
-                    onOpenCourse = { cell ->
-                        AppState.selectedCourse = cell
-                        navController.navigate(Screen.CourseDetail.route) { launchSingleTop = true }
-                    },
                     onOpenTimetableSettings = { navController.navigate(Screen.TimetableSettings.route) { launchSingleTop = true } },
                     onOpenCredentials = { openCredentials(navController, Screen.Timetable.route) },
                 )
@@ -442,23 +433,6 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     onBack = { navController.popBackStack() },
                     onOpenCredentials = { openCredentials(navController, Screen.TimetableSettings.route) },
                 )
-            }
-            pushRoute(Screen.CourseDetail.route, motion) {
-                RestoredDetail(
-                    selected = AppState.selectedCourse,
-                    load = { DetailMemory.course() },
-                    onRestored = { AppState.selectedCourse = it },
-                    onBack = { navController.popBackStack() },
-                ) { cell ->
-                    LaunchedEffect(cell) {
-                        withContext(Dispatchers.IO) { DetailMemory.rememberCourse(cell) }
-                    }
-                    CourseDetailScreen(
-                        cell = cell,
-                        onBack = { navController.popBackStack() },
-                        onOpenTimetable = { navigateToTab(navController, Screen.Timetable) },
-                    )
-                }
             }
             pushRoute(Screen.Grades.route, motion) {
                 GradesScreen(

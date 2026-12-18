@@ -9,20 +9,17 @@ import androidx.compose.runtime.setValue
 import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
-import com.union.campus.domain.CourseCell
 import com.union.campus.domain.Exam
 import com.union.campus.ui.common.launchUi
 
 /** 课表路由包装（直接复用 TimetableScreen）。 */
 @Composable
 fun TimetableRoute(
-    onOpenCourse: (CourseCell) -> Unit,
     onOpenTimetableSettings: () -> Unit,
     // 课表周页失败且会话失效时的“去登录”：登录回来仍落在课表 Tab。
     onOpenCredentials: () -> Unit = {},
 ) {
     TimetableScreen(
-        onOpenCourse = onOpenCourse,
         onOpenTimetableSettings = onOpenTimetableSettings,
         onOpenCredentials = onOpenCredentials,
     )
