@@ -21,7 +21,10 @@ import com.union.campus.R
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismErrorState
-import com.union.campus.ui.prism.PrismLoadingBlock
+import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.SkeletonPage
+import com.union.campus.ui.prism.SkeletonRow
+import com.union.campus.ui.prism.SkeletonTextLines
 import com.union.campus.ui.prism.rememberPrismMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -83,12 +86,9 @@ fun LicensesScreen(
             label = "licenses-state",
         ) { current ->
             when (current) {
-                LicensesLoadState.Loading -> Box(
-                    Modifier.fillMaxSize().padding(padding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    PrismLoadingBlock(label = "正在读取开源许可")
-                }
+                LicensesLoadState.Loading -> LicensesSkeleton(
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                )
                 LicensesLoadState.Failed -> Box(
                     Modifier.fillMaxSize().padding(padding),
                     contentAlignment = Alignment.Center,
@@ -109,6 +109,26 @@ fun LicensesScreen(
                     modifier = Modifier.fillMaxSize().padding(padding),
                 )
             }
+        }
+    }
+}
+
+/**
+ * 开源许可加载骨架：贴合 [LibrariesContainer] 的分组列表——分组头 + 若干条目行（库名 + 版本 / 许可）。
+ * 外层不含横向边距时由 [SkeletonPage] 补 PrismSpace.Page。
+ */
+@Composable
+private fun LicensesSkeleton(modifier: Modifier = Modifier) {
+    SkeletonPage(modifier = modifier, horizontalPadding = PrismSpace.Page) {
+        // 第一个许可分组头 + 四条库条目。
+        SkeletonTextLines(lines = 1)
+        repeat(4) {
+            SkeletonRow(leading = false, lines = 2)
+        }
+        // 第二个分组头 + 三条库条目。
+        SkeletonTextLines(lines = 1)
+        repeat(3) {
+            SkeletonRow(leading = false, lines = 2)
         }
     }
 }

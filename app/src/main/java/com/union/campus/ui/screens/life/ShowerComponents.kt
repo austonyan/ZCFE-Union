@@ -38,6 +38,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
@@ -60,7 +64,9 @@ import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismLoadingIndicator
 import com.union.campus.ui.prism.PrismMessageTone
 import com.union.campus.ui.prism.PrismMessenger
-import com.union.campus.ui.prism.PrismSkeletonList
+import com.union.campus.ui.prism.SkeletonCard
+import com.union.campus.ui.prism.SkeletonGrid
+import com.union.campus.ui.prism.SkeletonRow
 import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.SelectableOptionRow
 import com.union.campus.ui.prism.PrismSpace
@@ -493,7 +499,7 @@ internal fun ShowerDevicesPhaseContent(
     modifier: Modifier = Modifier,
     onRetry: () -> Unit,
     onOpenBind: (() -> Unit)? = null,
-    loadingRows: Int = 4,
+    loadingRows: Int = 3,
     ready: @Composable () -> Unit,
 ) {
     val motion = rememberPrismMotion()
@@ -505,11 +511,7 @@ internal fun ShowerDevicesPhaseContent(
         label = "shower-devices",
     ) { dp ->
         when (dp) {
-            is ShowerDevicesPhase.Loading -> PrismSkeletonList(
-                Modifier.fillMaxWidth(),
-                rows = loadingRows,
-                showHero = false,
-            )
+            is ShowerDevicesPhase.Loading -> ShowerDevicesSkeleton(loadingRows)
             is ShowerDevicesPhase.Error -> PrismErrorState(
                 message = dp.message,
                 hint = if (dp.message == SHOWER_NO_ORG_MESSAGE) "登录入口：「我的 → 凭证中心」" else null,
@@ -531,6 +533,30 @@ internal fun ShowerDevicesPhaseContent(
             )
             is ShowerDevicesPhase.Ready -> ready()
         }
+    }
+}
+
+/**
+ * 洗浴设备区加载骨架：贴合就绪态「设备」区排版——位置/区域卡 + 四列设备网格 + 状态行。
+ * 每行 4 张设备卡、卡高约 112dp；横向边距由外层页面提供，这里不再另加。
+ */
+@Composable
+private fun ShowerDevicesSkeleton(rows: Int = 3) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                contentDescription = "设备加载中"
+                progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+            },
+        verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
+    ) {
+        // 位置/区域卡。
+        SkeletonCard(height = 88.dp)
+        // 四列设备网格。
+        SkeletonGrid(columns = 4, rows = rows.coerceAtLeast(1), cellHeight = 112.dp)
+        // 状态行（队列/统计摘要）。
+        SkeletonRow(leading = false, lines = 1)
     }
 }
 

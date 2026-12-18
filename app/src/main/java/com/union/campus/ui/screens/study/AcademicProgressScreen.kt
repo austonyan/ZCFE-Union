@@ -70,6 +70,11 @@ import com.union.campus.ui.prism.PrismScreenStateContent
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.SectionFooter
+import com.union.campus.ui.prism.SkeletonCard
+import com.union.campus.ui.prism.SkeletonChartCard
+import com.union.campus.ui.prism.SkeletonPage
+import com.union.campus.ui.prism.SkeletonRow
+import com.union.campus.ui.prism.SkeletonTextLines
 import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
@@ -332,6 +337,7 @@ fun AcademicProgressScreen(
                     emptyAction = { GoLoginButton(onClick = onOpenCredentials) },
                     authAction = { GoLoginButton(onClick = onOpenCredentials) },
                     onRetry = { load(forceRefresh = true) },
+                    loadingContent = { AcademicProgressSkeleton() },
                 ) { current ->
                     Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                         val ready = screen.phase as? UiState.Ready
@@ -376,6 +382,36 @@ fun AcademicProgressScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * 学业进展骨架：贴合 [AcademicProgressContent] 的 Ready 排版。
+ *
+ * 入学以来概览主卡（标题 + 三项指标 + 学分进度条）→「类别修读情况」分组头 +
+ * 两个类别行（名称 / 数字 / 学分轨）→「未修课程」分组头 + 两门课程行 → 成绩趋势图卡。
+ * 横向边距由外层滚动列提供，故传 0。
+ */
+@Composable
+private fun AcademicProgressSkeleton() {
+    SkeletonPage(horizontalPadding = 0.dp, topPadding = 8.dp) {
+        // 概览主卡：三列指标与学分进度轨都收在同一张卡里。
+        SkeletonCard(height = 176.dp)
+
+        // 类别修读情况：分组头 + 两个类别行（三行文字近似名称/数字/进度）。
+        SkeletonTextLines(lines = 1)
+        repeat(2) {
+            SkeletonRow(leading = false, lines = 3)
+        }
+
+        // 未修课程：分组头 + 两门课程（课程名 + 学分/类别，右侧门数）。
+        SkeletonTextLines(lines = 1)
+        repeat(2) {
+            SkeletonRow(leading = false, lines = 2, trailing = true)
+        }
+
+        // 成绩趋势卡（标题线 + 折线柱体）。
+        SkeletonChartCard(height = 160.dp)
     }
 }
 

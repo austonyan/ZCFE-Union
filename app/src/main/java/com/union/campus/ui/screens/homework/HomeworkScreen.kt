@@ -87,11 +87,15 @@ import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismShapeRole
-import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismTextRole
+import com.union.campus.ui.prism.SkeletonCard
+import com.union.campus.ui.prism.SkeletonChipRow
+import com.union.campus.ui.prism.SkeletonPage
+import com.union.campus.ui.prism.SkeletonRow
+import com.union.campus.ui.prism.SkeletonTextLines
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.color
@@ -259,14 +263,7 @@ fun HomeworkScreen(
                                 modifier = Modifier.padding(horizontal = PrismSpace.Page, vertical = 8.dp),
                             )
                         }
-                        // 骨架不再自带横向边距：这里补上与就绪态列表一致的页边距
-                        // （PrismSpace.Page = 16dp），否则加载态会贴住屏幕两侧。
-                        PrismSkeletonList(
-                            modifier = Modifier.padding(horizontal = PrismSpace.Page),
-                            rows = 5,
-                            showHero = true,
-                            showMetricRow = false,
-                        )
+                        HomeworkSkeleton()
                     }
                 },
             ) { snapshot ->
@@ -307,6 +304,34 @@ private fun HomeworkSyncProgress(
         color = color,
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
+}
+
+/**
+ * 学习通加载骨架：贴合就绪态排版——顶部概览卡 → 作业筛选 chip（未交 / 全部）→
+ * 作业分组头 + 三条作业行（左徽标 + 两行 + 右侧截止/状态）→ 通知分组头 + 未读/全部 chip +
+ * 两条通知行（左图标 + 两行 + 尾部动作）。
+ *
+ * 横向边距与就绪态列表一致，由 [SkeletonPage] 默认补 PrismSpace.Page。
+ */
+@Composable
+private fun HomeworkSkeleton(modifier: Modifier = Modifier) {
+    SkeletonPage(modifier = modifier) {
+        // 顶部概览卡（未交数量 + 最紧急一条）。
+        SkeletonCard(height = 108.dp, corner = PrismShapeRole.Hero)
+        // 作业筛选 chip：未交 / 全部。
+        SkeletonChipRow(count = 2, chipWidth = 88.dp)
+        // 作业分组：分组头 + 三条作业行。
+        SkeletonTextLines(lines = 1)
+        repeat(3) {
+            SkeletonRow(leading = true, lines = 2, trailing = true)
+        }
+        // 通知区：分组头 + 未读/全部 chip + 两条通知行。
+        SkeletonTextLines(lines = 1)
+        SkeletonChipRow(count = 2, chipWidth = 88.dp)
+        repeat(2) {
+            SkeletonRow(leading = true, lines = 2, trailing = true)
+        }
+    }
 }
 
 /** 未绑定：一张卡说明用途并给出绑定动作。 */

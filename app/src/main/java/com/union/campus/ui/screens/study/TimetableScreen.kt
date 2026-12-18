@@ -127,8 +127,10 @@ import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismSkeleton
-import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.SkeletonChipRow
+import com.union.campus.ui.prism.SkeletonGrid
+import com.union.campus.ui.prism.SkeletonRow
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.buttonLabelStyle
@@ -885,8 +887,8 @@ fun TimetableScreen(
                         when {
                             content.classTimetableMode && !content.classSelected ->
                                 ClassTimetableChoosePlaceholder(onChoose = { classSheetOpen = true })
-                            // 绑定状态还在 IO 预读：先给骨架，别闪一下“登录后查看课表”。
-                            content.bound == null -> TimetablePagePlaceholder()
+                            // 绑定状态还在 IO 预读：先给整页课表骨架，别闪一下“登录后查看课表”。
+                            content.bound == null -> TimetableSkeleton()
                             // 有缓存仍显示；缺的那一周才给登录引导。
                             content.bound == false && content.pages[content.week].readyData == null ->
                                 TimetableUnbound(onOpenCredentials = onOpenCredentials)
@@ -1425,12 +1427,7 @@ private fun ClassTimetablePickerSheet(
                         PrismErrorState(message = failure.message, onRetry = retry, action = loginAction)
                     }
                     classes == null -> item(key = "classes-loading") {
-                        PrismSkeletonList(
-                            rows = 4,
-                            showHero = false,
-                            showMetricRow = false,
-                            modifier = Modifier.semantics { contentDescription = "班级列表加载中" },
-                        )
+                        TimetableRecordSkeleton(rows = 4, contentDescriptionText = "班级列表加载中")
                     }
                     classes.isEmpty() -> item(key = "classes-empty") {
                         NullStatus(
@@ -1499,15 +1496,7 @@ private fun LazyListScope.courseTimetableSearchItems(
             PrismErrorState(message = failure.message, onRetry = onRetry, action = loginAction)
         }
         !page.hasSnapshot -> item(key = "courses-loading") {
-            PrismSkeletonList(
-                rows = 4,
-                showHero = false,
-                showMetricRow = false,
-                modifier = Modifier.semantics {
-                    contentDescription = "课程搜索中"
-                    progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
-                },
-            )
+            TimetableRecordSkeleton(rows = 4, contentDescriptionText = "课程搜索中")
         }
         else -> {
             if (failure != null) {
@@ -1589,14 +1578,9 @@ private fun LazyListScope.courseTimetableSearchItems(
                                         action = loginAction,
                                     )
                                 }
-                                expansion?.classes == null -> PrismSkeletonList(
+                                expansion?.classes == null -> TimetableRecordSkeleton(
                                     rows = 2,
-                                    showHero = false,
-                                    showMetricRow = false,
-                                    modifier = Modifier.semantics {
-                                        contentDescription = "行政班加载中"
-                                        progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
-                                    },
+                                    contentDescriptionText = "行政班加载中",
                                 )
                                 expansion.classes.isEmpty() -> NullStatus(
                                     icon = Icons.Rounded.Groups,
@@ -1791,6 +1775,56 @@ private fun TimetableFailureContent(
     )
 }
 
+/** 班级 / 课程选择列表的加载骨架：行高与就绪态 PrismRow 一致（图标 + 两行文字）。 */
+@Composable
+private fun TimetableRecordSkeleton(
+    rows: Int,
+    contentDescriptionText: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                contentDescription = contentDescriptionText
+                progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+            },
+        verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
+    ) {
+        repeat(rows.coerceAtLeast(1)) {
+            SkeletonRow(leading = true, lines = 2)
+        }
+    }
+}
+
+/** 整页课表加载骨架：周次切换条 + 星期表头 + 课表格子，贴合真实排版。 */
+@Composable
+private fun TimetableSkeleton(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .semantics(mergeDescendants = true) {
+                contentDescription = "课表加载中"
+                progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+            },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // 顶部周次切换（上一周 / 本周 / 下一周）。
+        SkeletonChipRow(count = 3, chipWidth = 88.dp, height = 36.dp)
+        // 星期表头（一…五）。
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            repeat(5) {
+                PrismSkeleton(Modifier.weight(1f).height(18.dp), corner = PrismCorner.Sm)
+            }
+        }
+        // 课表格子（近似行高）。
+        SkeletonGrid(columns = 5, rows = 7, cellHeight = 48.dp)
+    }
+}
+
 /** 邻周数据未就位时的占位：按课表区域形状给一块轻骨架，不显示不属于这一周的课。 */
 @Composable
 private fun TimetablePagePlaceholder(modifier: Modifier = Modifier) {
@@ -1798,7 +1832,6 @@ private fun TimetablePagePlaceholder(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(8.dp),
     ) {
-        // 骨架小圆角登记例外：4f 无对应 Role 保留，8f 用 PrismCorner.Sm。
         Column(
             Modifier
                 .fillMaxSize()
@@ -1808,38 +1841,17 @@ private fun TimetablePagePlaceholder(modifier: Modifier = Modifier) {
                 },
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // 星期表头（一…五）。
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                PrismSkeleton(Modifier.width(36.dp).height(18.dp), corner = 4f)
                 repeat(5) {
-                    PrismSkeleton(Modifier.weight(1f).height(18.dp), corner = 4f)
+                    PrismSkeleton(Modifier.weight(1f).height(18.dp), corner = PrismCorner.Sm)
                 }
             }
-            Row(
-                Modifier.weight(1f).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Column(
-                    Modifier.width(36.dp).fillMaxHeight(),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    repeat(5) {
-                        PrismSkeleton(Modifier.fillMaxWidth().height(14.dp), corner = 4f)
-                    }
-                }
-                repeat(5) {
-                    Column(
-                        Modifier.weight(1f).fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        repeat(3) {
-                            PrismSkeleton(Modifier.weight(1f).fillMaxWidth(), corner = PrismCorner.Sm)
-                        }
-                    }
-                }
-            }
+            // 课表格子（近似行高）。
+            SkeletonGrid(columns = 5, rows = 7, cellHeight = 48.dp)
         }
     }
 }

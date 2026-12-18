@@ -51,6 +51,7 @@ import com.union.campus.data.remote.electric.electricAccountPrefill
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.BindWizardNode
 import com.union.campus.domain.ElectricRoom
+import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.rememberDiscardInputGuard
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
@@ -68,6 +69,9 @@ import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismTextField
+import com.union.campus.ui.prism.SkeletonCard
+import com.union.campus.ui.prism.SkeletonPage
+import com.union.campus.ui.prism.SkeletonRow
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
@@ -145,6 +149,8 @@ fun BindElectricScreen(
     var roomError by rememberSaveable { mutableStateOf<String?>(null) }
     var helpVisible by rememberSaveable { mutableStateOf(false) }
     var confirmBind by remember { mutableStateOf<ElectricBindSnapshot?>(null) }
+    // 首帧本地凭证 / 待核实绑定读取期间显示表单骨架，避免先闪一个空学号框。
+    var initializing by remember { mutableStateOf(true) }
 
     // 四级选择：只保存 ID/名称，进程重建后路径仍在，再按父子顺序重取校验。
     var zone by rememberSaveable(stateSaver = bindNodeSaver) { mutableStateOf<BindWizardNode?>(null) }
@@ -213,17 +219,22 @@ fun BindElectricScreen(
     val retryRoom: () -> Unit = { roomRequest++ }
 
     LaunchedEffect(Unit) {
-        val (credentials, unresolved) = withContext(Dispatchers.IO) {
-            ServiceLocator.credentials.load() to electric.pendingBinding()
-        }
-        if (account.isBlank()) {
-            // 有待核实写入时优先恢复其学号；普通带入沿用父版的教务 → 电费顺序。
-            val filled = unresolved?.snapshot?.context?.account ?: credentials.electricAccountPrefill()
-            account = filled
-            prefilledAccount = filled
-        }
-        if (unresolved?.snapshot?.context?.account == account.trim()) {
-            pending = unresolved
+        try {
+            val (credentials, unresolved) = withContext(Dispatchers.IO) {
+                ServiceLocator.credentials.load() to electric.pendingBinding()
+            }
+            if (account.isBlank()) {
+                // 有待核实写入时优先恢复其学号；普通带入沿用父版的教务 → 电费顺序。
+                val filled = unresolved?.snapshot?.context?.account ?: credentials.electricAccountPrefill()
+                account = filled
+                prefilledAccount = filled
+            }
+            if (unresolved?.snapshot?.context?.account == account.trim()) {
+                pending = unresolved
+            }
+        } finally {
+            // 无论读取是否成功都要结束骨架，避免异常时整页卡在加载态。
+            initializing = false
         }
     }
 
@@ -623,6 +634,17 @@ fun BindElectricScreen(
         }
     }
 
+    // 首帧读取本地凭证 / 待核实绑定期间：整页用贴合表单的骨架占位（保留返回手势）。
+    if (initializing) {
+        UnionScreenScaffold(
+            onBack = guardedBack,
+            modifier = modifier,
+        ) { padding ->
+            BindElectricSkeleton(modifier = Modifier.padding(padding))
+        }
+        return
+    }
+
     LoginFormScaffold(
         onBack = guardedBack,
         modifier = modifier,
@@ -789,6 +811,28 @@ fun BindElectricScreen(
             }
         }
 
+    }
+}
+
+/**
+ * 绑定电费加载骨架：贴合表单排版——说明卡 → 学号输入 → 园区 / 楼栋 / 楼层 / 房间四级选择行
+ * → 主按钮。仅在首帧读取本地凭证时短暂出现，避免先闪一个空学号框。
+ *
+ * 外层 [UnionScreenScaffold] 只给安全边距，横向页边距由 [SkeletonPage] 补 PrismSpace.Page。
+ */
+@Composable
+private fun BindElectricSkeleton(modifier: Modifier = Modifier) {
+    SkeletonPage(modifier = modifier, horizontalPadding = PrismSpace.Page) {
+        // 说明卡。
+        SkeletonCard(height = 72.dp)
+        // 学号输入框。
+        SkeletonCard(height = 56.dp)
+        // 四级选择行：园区 / 楼栋 / 楼层 / 房间（左图标 + 两行 + 右侧箭头）。
+        repeat(4) {
+            SkeletonRow(leading = true, lines = 2, trailing = true)
+        }
+        // 主按钮。
+        SkeletonCard(height = 48.dp)
     }
 }
 

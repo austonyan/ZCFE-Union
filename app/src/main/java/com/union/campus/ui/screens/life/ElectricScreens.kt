@@ -121,7 +121,12 @@ import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.CardHeader
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismSpec
-import com.union.campus.ui.prism.PrismSkeletonList
+import com.union.campus.ui.prism.SkeletonCard
+import com.union.campus.ui.prism.SkeletonChartCard
+import com.union.campus.ui.prism.SkeletonPage
+import com.union.campus.ui.prism.SkeletonRow
+import com.union.campus.ui.prism.SkeletonStatRow
+import com.union.campus.ui.prism.SkeletonTextLines
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
@@ -277,7 +282,7 @@ fun WalletScreen(
                 label = "wallet-state",
             ) { phaseState ->
             when (phaseState) {
-                LifeContentPhase.Loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4)
+                LifeContentPhase.Loading -> WalletSkeleton()
                 is LifeContentPhase.Error -> PrismErrorState(
                     message = phaseState.message,
                     hint = if (walletAuth) "请登录大白U帮" else null,
@@ -562,6 +567,55 @@ private sealed interface LifeContentPhase {
     data object Unbound : LifeContentPhase
     data object NoData : LifeContentPhase
     data object Ready : LifeContentPhase
+}
+
+/** 洗浴钱包加载骨架：余额指标卡 + 充值按钮 + 最近消费记录行。 */
+@Composable
+private fun WalletSkeleton() {
+    SkeletonPage(horizontalPadding = 0.dp, topPadding = 8.dp) {
+        // 余额指标卡（PrismMetricCard 非 compact）。
+        SkeletonCard(height = 120.dp)
+        // 充值按钮。
+        SkeletonCard(height = 48.dp, corner = PrismShapeRole.GroupInner)
+        // “最近消费”分组标题。
+        SkeletonTextLines(lines = 1)
+        // 消费记录行：图标 + 时间/设备 + 金额。
+        repeat(3) {
+            SkeletonRow(leading = true, lines = 2)
+        }
+    }
+}
+
+/** 电费首页加载骨架：剩余电量主卡 + 动作行 + 费用估算三格 + 用量趋势图 + 脚注行。 */
+@Composable
+private fun ElectricSkeleton() {
+    SkeletonPage(horizontalPadding = 0.dp, topPadding = 8.dp) {
+        // 剩余电量 Hero 主卡。
+        SkeletonCard(height = 132.dp)
+        // 动作行（充值等两枚等宽块）。
+        SkeletonStatRow(count = 2, height = 44.dp)
+        // 费用估算：今日 / 本周 / 预计 30 天 三格。
+        SkeletonStatRow(count = 3, height = 52.dp)
+        // 用量趋势图卡。
+        SkeletonChartCard(height = 160.dp)
+        // 覆盖说明 / 明细脚注行。
+        SkeletonRow(leading = false, lines = 2)
+    }
+}
+
+/** 用量明细加载骨架：汇总指标卡 + 用量柱状图 + 明细行。 */
+@Composable
+private fun UsageDetailSkeleton() {
+    SkeletonPage(horizontalPadding = 0.dp, topPadding = 8.dp) {
+        // 用量汇总指标卡（PrismMetricCard compact）。
+        SkeletonCard(height = 96.dp)
+        // 用量柱状图。
+        SkeletonChartCard(height = 180.dp)
+        // 逐日明细行。
+        repeat(3) {
+            SkeletonRow(leading = false, lines = 2)
+        }
+    }
 }
 
 /**
@@ -911,7 +965,7 @@ fun ElectricScreen(
                 label = "electric-state",
             ) { phaseState ->
             when {
-                phaseState is LifeContentPhase.Loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4)
+                phaseState is LifeContentPhase.Loading -> ElectricSkeleton()
                 phaseState is LifeContentPhase.Error -> PrismErrorState(
                     message = phaseState.message,
                     onRetry = { refresh() },
@@ -1360,7 +1414,7 @@ fun UsageDetailScreen(
                 }
                 // L13：首屏或换区间（还没有该区间的数据）才铺骨架；
                 // 同区间刷新保持 Ready，图表、指标切换与「展开全部」状态都不会被卸载。
-                LifeContentPhase.Loading -> PrismSkeletonList(Modifier.fillMaxWidth(), rows = 4)
+                LifeContentPhase.Loading -> UsageDetailSkeleton()
                 is LifeContentPhase.Error -> PrismErrorState(
                     message = phaseState.message,
                     onRetry = { refresh() },

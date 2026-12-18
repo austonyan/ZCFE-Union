@@ -55,10 +55,15 @@ import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
+import com.union.campus.ui.prism.PrismPillRadius
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.SkeletonCard
+import com.union.campus.ui.prism.SkeletonPage
+import com.union.campus.ui.prism.SkeletonRow
+import com.union.campus.ui.prism.SkeletonTextLines
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.delay
@@ -244,6 +249,7 @@ fun ExamsScreen(
                 },
                 authAction = loginAction,
                 onRetry = onRetry,
+                loadingContent = { ExamsSkeleton() },
             ) { currentExams ->
                 Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     if (currentError != null) {
@@ -265,6 +271,32 @@ fun ExamsScreen(
                 }
             }
         }
+        }
+    }
+}
+
+/**
+ * 考试页骨架：贴合 [ExamsScreen] 的 Ready 排版。
+ *
+ * 最近一场考试 Hero（课程名 + 时间/地点两行）→「备考中」分组头 + 两场考试 →
+ * 「已结束」分组头 + 两场考试。横向边距由外层 [ScrollablePageColumn] 提供，故传 0。
+ */
+@Composable
+private fun ExamsSkeleton() {
+    SkeletonPage(horizontalPadding = 0.dp, topPadding = 8.dp) {
+        // 最近考试 Hero 卡（DetailHeroCard）。
+        SkeletonCard(height = 112.dp, corner = PrismShapeRole.Hero)
+
+        // 备考中：分组头 + 两行考试（图标 + 课程名 + 时间地点）。
+        SkeletonTextLines(lines = 1)
+        repeat(2) {
+            SkeletonRow(leading = true, lines = 2)
+        }
+
+        // 已结束：分组头 + 两行考试。
+        SkeletonTextLines(lines = 1)
+        repeat(2) {
+            SkeletonRow(leading = true, lines = 2)
         }
     }
 }
@@ -367,5 +399,33 @@ fun ExamDetailScreen(
                 Text("在日历中创建")
             }
         }
+    }
+}
+
+/**
+ * 考试详情骨架：贴合 [ExamDetailScreen] 的 Ready 排版。
+ *
+ * Hero（课程名 + 时间/地点）→「考试信息」分组头 + 三条字段行 →
+ * 「考试待办」说明卡 → 整宽「在日历中创建」按钮。
+ *
+ * 本页由路由直接传入已就绪的 [Exam]，页面自身没有 Loading 分支；
+ * 骨架先按页内结构备好，待页面/路由接入加载态时直接换上即可。
+ */
+@Composable
+private fun ExamDetailSkeleton() {
+    SkeletonPage(horizontalPadding = 0.dp, topPadding = 8.dp) {
+        SkeletonCard(height = 112.dp, corner = PrismShapeRole.Hero)
+
+        // 考试信息：分组头 + 地点 / 性质 / 座位号三行。
+        SkeletonTextLines(lines = 1)
+        repeat(3) {
+            SkeletonRow(leading = true, lines = 2)
+        }
+
+        // 考试待办说明卡。
+        SkeletonCard(height = 88.dp, corner = PrismShapeRole.Card)
+
+        // 整宽日历按钮（胶囊形）。
+        SkeletonCard(height = 48.dp, corner = PrismPillRadius)
     }
 }

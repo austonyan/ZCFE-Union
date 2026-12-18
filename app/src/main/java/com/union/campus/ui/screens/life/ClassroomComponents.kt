@@ -63,6 +63,7 @@ import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismSkeleton
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.SkeletonChipRow
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.SectionHeader
@@ -607,10 +608,24 @@ internal fun ClassroomSkeleton() {
                 contentDescription = "教室列表正在加载"
                 progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
             },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // 汇总行（“N 间教室 · M 栋”）。
+        PrismSkeleton(
+            Modifier.fillMaxWidth(0.4f).height(20.dp),
+            corner = PrismShapeRole.GroupInner,
+        )
+        // 图例（空闲 / 有课 / 我的课 / 未知）。
+        SkeletonChipRow(count = 4, chipWidth = 56.dp, height = 14.dp)
         SectionNumbersHeader()
+        // 教学楼分组头。
+        PrismSkeleton(
+            Modifier.fillMaxWidth(0.3f).height(14.dp),
+            corner = PrismShapeRole.GroupInner,
+        )
+        // 教室行：名称/座位 + 10 节方块。
         // 登记例外：骨架条 4f 微圆角与节次方块 2dp 同步，属数据格镜像尺寸，不走卡片圆角档。
-        repeat(3) {
+        repeat(4) {
             Row(
                 Modifier
                     .fillMaxWidth()

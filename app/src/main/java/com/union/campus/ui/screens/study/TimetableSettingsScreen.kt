@@ -51,11 +51,10 @@ import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismRecordEntry
 import com.union.campus.ui.prism.PrismRow
-import com.union.campus.ui.prism.PrismSkeleton
 import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.PrismSection
-import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.SkeletonRow
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.withAlpha
 import com.union.campus.ui.theme.PrismFontScale
@@ -180,17 +179,15 @@ fun TimetableSettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = PrismSpace.Card, vertical = PrismSpace.Item),
                     ) {
-                        // 两行文本骨架为登记例外（S23）：4f 小圆角无对应 Role 保留，6f 用 GroupInner。
-                        Column(
-                            Modifier.semantics(mergeDescendants = true) {
+                        // 加载态贴合就绪态 PrismRow：左侧学期图标 + 标题/副标题两行。
+                        SkeletonRow(
+                            leading = true,
+                            lines = 2,
+                            modifier = Modifier.semantics(mergeDescendants = true) {
                                 contentDescription = "正在加载学期列表"
                                 progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
                             },
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            PrismSkeleton(Modifier.fillMaxWidth(0.62f).height(16.dp), corner = PrismShapeRole.GroupInner)
-                            PrismSkeleton(Modifier.fillMaxWidth(0.38f).height(12.dp), corner = 4f)
-                        }
+                        )
                     }
                     is SemesterCardContent.Empty -> PrismCard(
                         modifier = Modifier.fillMaxWidth(),

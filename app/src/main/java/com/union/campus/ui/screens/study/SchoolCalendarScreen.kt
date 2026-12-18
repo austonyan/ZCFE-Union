@@ -18,6 +18,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.union.campus.core.TimeText
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.SchoolCalendar
@@ -39,6 +40,8 @@ import com.union.campus.ui.prism.PrismScreenState
 import com.union.campus.ui.prism.PrismScreenStateContent
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.SectionFooter
+import com.union.campus.ui.prism.SkeletonPage
+import com.union.campus.ui.prism.SkeletonRow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -214,6 +217,9 @@ fun SchoolCalendarScreen(
                             load(selectedDm, forceRefresh = true)
                         }
                     },
+                    // 学期选择行在 StateContent 外层常驻：只在它尚未出现时补进骨架，
+                    // 避免加载态出现两条学期选择。
+                    loadingContent = { SchoolCalendarSkeleton(includeSelector = !showSelector) },
                 ) { current ->
                     Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                         val ready = screen.phase as? UiState.Ready
@@ -258,6 +264,26 @@ fun SchoolCalendarScreen(
                 }
             },
         )
+    }
+}
+
+/**
+ * 校历骨架：贴合 [SchoolCalendarScreen] 的 Ready 排版。
+ *
+ * 学期选择行（外层未显示时补位）→ 校历字段列表（上课起止 / 假期起止 / 总周数 / 备注），
+ * 每行都是「标签 + 值」两行、无左侧图标。横向边距由外层滚动列提供。
+ */
+@Composable
+private fun SchoolCalendarSkeleton(includeSelector: Boolean) {
+    SkeletonPage(horizontalPadding = 0.dp, topPadding = 8.dp) {
+        if (includeSelector) {
+            // SemesterSelectorRow：学期名 + 下拉箭头。
+            SkeletonRow(leading = false, lines = 1, trailing = true)
+        }
+        // 上课/假期起止、总周数、备注等标签-值行。
+        repeat(5) {
+            SkeletonRow(leading = false, lines = 2)
+        }
     }
 }
 

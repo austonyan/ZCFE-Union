@@ -64,10 +64,16 @@ import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismRow
+import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismScreenState
 import com.union.campus.ui.prism.PrismScreenStateContent
 import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.SkeletonCard
+import com.union.campus.ui.prism.SkeletonChipRow
+import com.union.campus.ui.prism.SkeletonPage
+import com.union.campus.ui.prism.SkeletonRow
+import com.union.campus.ui.prism.SkeletonTextLines
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.subheadlineStyle
@@ -214,6 +220,7 @@ fun StudentRecordScreen(
                 // 鉴权失效：与空态分开，直接从错误态跳到凭证中心，不让人只剩重试。
                 authAction = { GoLoginButton(onClick = onOpenCredentials) },
                 onRetry = { load() },
+                loadingContent = { StudentRecordSkeleton() },
             ) { r ->
                 Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     val ready = screen.phase as? UiState.Ready
@@ -247,6 +254,23 @@ fun StudentRecordScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * 学籍档案骨架：贴合 [StudentRecordScreen] 的 Ready 排版。
+ *
+ * 顶部署名卡（姓名 + 年级/专业/班级一行）→ 五条学籍字段行
+ * （学号 / 院系 / 专业 / 学籍状态 / 身份证，均为图标 + 标签 + 值）。
+ * 横向边距由 [AffairRefreshColumn] 的滚动列提供，故传 0。
+ */
+@Composable
+private fun StudentRecordSkeleton() {
+    SkeletonPage(horizontalPadding = 0.dp, topPadding = 8.dp) {
+        SkeletonCard(height = 88.dp)
+        repeat(5) {
+            SkeletonRow(leading = true, lines = 2)
         }
     }
 }
@@ -428,6 +452,7 @@ fun NoticesScreen(
                 // 鉴权失效：会话过期与未绑定不同，错误态也要能一步登录。
                 authAction = { GoLoginButton(onClick = onOpenCredentials) },
                 onRetry = { load() },
+                loadingContent = { NoticesSkeleton() },
             ) { notices ->
                 Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     val ready = screen.phase as? UiState.Ready
@@ -478,6 +503,23 @@ fun NoticesScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * 教务通知骨架：贴合 [NoticesScreen] 的 Ready 排版。
+ *
+ * 关键词搜索框 + 类型筛选 chip 行（有通知时出现）→ 四条通知行
+ * （左侧类型图标 + 标题 / 日期·来源两行）。横向边距由滚动列提供。
+ */
+@Composable
+private fun NoticesSkeleton() {
+    SkeletonPage(horizontalPadding = 0.dp, topPadding = 8.dp) {
+        SkeletonCard(height = 52.dp, corner = PrismShapeRole.Field)
+        SkeletonChipRow(count = 3)
+        repeat(4) {
+            SkeletonRow(leading = true, lines = 2)
         }
     }
 }
@@ -618,5 +660,22 @@ fun NoticeDetailScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * 通知详情骨架：贴合 [NoticeDetailScreen] 的 Ready 排版。
+ *
+ * 标题一行 → 类型/日期/来源元信息一行 → 卡片内正文多行。
+ *
+ * 本页由路由直接传入已就绪的 [JwNotice]，页面自身没有 Loading 分支；
+ * 骨架先按页内结构备好，待页面/路由接入加载态时直接换上即可。
+ */
+@Composable
+private fun NoticeDetailSkeleton() {
+    SkeletonPage(horizontalPadding = 0.dp, topPadding = 8.dp) {
+        SkeletonTextLines(lines = 1)
+        SkeletonTextLines(lines = 1)
+        SkeletonTextLines(lines = 6)
     }
 }

@@ -58,8 +58,11 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismShapeRole
-import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.SkeletonCard
+import com.union.campus.ui.prism.SkeletonGrid
+import com.union.campus.ui.prism.SkeletonPage
+import com.union.campus.ui.prism.SkeletonRow
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismGroupedList
@@ -200,7 +203,7 @@ fun AcademicsScreen(
             )
 
         if (!loaded) {
-            PrismSkeletonList()
+            AcademicsSkeleton()
         } else {
         PrismCard(
             modifier = Modifier.fillMaxWidth(),
@@ -357,6 +360,27 @@ fun AcademicsScreen(
 }
 
 private const val HOMEWORK_UNBOUND_SUMMARY = "登录学习通后同步作业与通知"
+
+/**
+ * 教务首页加载骨架：贴合 [AcademicsScreen] 真实排版。
+ *
+ * 结构自上而下对应——学期 Hero 主卡（学期名 + 图标 + 本周课表入口）→
+ * 常用功能 2×2 快捷格（成绩 / 考试 / 选课预览 / 教学评价）→ 学习通 / 教务事务 / 最近通知的分组行。
+ * 横向边距由外层 Column 的 [PrismSpace.Page] 统一提供，故此处传 0，避免双层叠加。
+ */
+@Composable
+private fun AcademicsSkeleton() {
+    SkeletonPage(horizontalPadding = 0.dp, topPadding = 8.dp) {
+        // 学期主卡：PrismCard + Hero 圆角。
+        SkeletonCard(height = 120.dp, corner = PrismShapeRole.Hero)
+        // 常用功能：四个入口排成 2×2。
+        SkeletonGrid(columns = 2, rows = 2, cellHeight = 104.dp)
+        // 学习通 / 教务事务 / 最近通知：图标 + 标题 + 副标题行。
+        repeat(5) {
+            SkeletonRow(leading = true, lines = 2)
+        }
+    }
+}
 
 /**
  * 学习通入口的副标题：只读本地缓存快照，不发任何请求。

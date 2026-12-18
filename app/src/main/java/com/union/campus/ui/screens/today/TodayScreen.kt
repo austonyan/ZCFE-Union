@@ -108,11 +108,15 @@ import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismShapeRole
-import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.SkeletonCard
+import com.union.campus.ui.prism.SkeletonPage
+import com.union.campus.ui.prism.SkeletonRow
+import com.union.campus.ui.prism.SkeletonStatRow
+import com.union.campus.ui.prism.SkeletonTextLines
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.footnoteStyle
@@ -773,15 +777,12 @@ fun TodayScreen(
             if (timetableLoading) {
                 // 只有课表主区还没就绪时才显示骨架；电费/洗浴/待办各自补齐，不拖住课表。
                 item(key = "timetableSkeleton") {
-                    PrismSkeletonList(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .animateItem(
-                                fadeInSpec = motion.defaultEffects(),
-                                placementSpec = motion.defaultSpatial(),
-                                fadeOutSpec = motion.fastEffects(),
-                            ),
-                        rows = 4,
+                    TodaySkeleton(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = motion.defaultEffects(),
+                            placementSpec = motion.defaultSpatial(),
+                            fadeOutSpec = motion.fastEffects(),
+                        ),
                     )
                 }
             } else if (timetable.status != TodaySourceStatus.Unbound && !staleWeek) {
@@ -830,6 +831,9 @@ fun TodayScreen(
                 }
             }
 
+            // 整页首屏（课表主区尚未就绪）时用贴合骨架统一占位；真实分区块等课表落定后再各自呈现，
+            // 避免「骨架 + 真实 loading 块」同屏重复。
+            if (!timetableLoading) {
             // 待办排在课程之前：先看待办，再看今天课程；无待办时也保留一块柔和空态。
             item(key = "todos") {
                 TodayTodoSection(
@@ -890,11 +894,41 @@ fun TodayScreen(
                     ),
                 )
             }
+            }
         }
     }
 
     courseInfo?.let { cell ->
         CourseInfoDialog(cell = cell, config = scheduleConfig, onDismiss = { courseInfo = null })
+    }
+}
+
+// ---------------- 加载骨架 ----------------
+
+/**
+ * 今天页加载骨架：贴合真实首屏排版——下一节课 Hero 卡 → 今日待办（小标题 + 三条带图标待办行）
+ * → 今日课程（分组小标题 + 两条课程行）→ 生活速览（小标题 + 电费 / 洗浴两格）。
+ *
+ * 位于 LazyColumn item 内，横向边距由列表 contentPadding（PrismSpace.Page）统一提供，故此处传 0。
+ */
+@Composable
+private fun TodaySkeleton(modifier: Modifier = Modifier) {
+    SkeletonPage(modifier = modifier, horizontalPadding = 0.dp) {
+        // 下一节课 Hero 卡：真实有课态最小高度 150dp。
+        SkeletonCard(height = 150.dp, corner = PrismShapeRole.Hero)
+        // 今日待办：小胶囊标题 + 三条待办行（左图标 + 两行文案 + 尾部箭头）。
+        SkeletonTextLines(lines = 1)
+        repeat(3) {
+            SkeletonRow(leading = true, lines = 2, trailing = true)
+        }
+        // 今日课程：分组小标题 + 两条课程行（课名 + 细节两行，右侧时段）。
+        SkeletonTextLines(lines = 1)
+        repeat(2) {
+            SkeletonRow(leading = false, lines = 2, trailing = true)
+        }
+        // 生活速览：小胶囊标题 + 电费 / 洗浴两格。
+        SkeletonTextLines(lines = 1)
+        SkeletonStatRow(count = 2, height = 88.dp)
     }
 }
 

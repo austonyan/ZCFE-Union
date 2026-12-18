@@ -85,8 +85,15 @@ import com.union.campus.ui.prism.PrismSegmented
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.PrismPillRadius
 import com.union.campus.ui.prism.SectionFooter
 import com.union.campus.ui.prism.SectionHeader
+import com.union.campus.ui.prism.SkeletonCard
+import com.union.campus.ui.prism.SkeletonChipRow
+import com.union.campus.ui.prism.SkeletonPage
+import com.union.campus.ui.prism.SkeletonRow
+import com.union.campus.ui.prism.SkeletonStatRow
+import com.union.campus.ui.prism.SkeletonTextLines
 import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
@@ -365,6 +372,7 @@ fun GradesScreen(
                 emptyAction = { GoLoginButton(onClick = onOpenCredentials) },
                 authAction = { GoLoginButton(onClick = onOpenCredentials) },
                 onRetry = { load() },
+                loadingContent = { GradesSkeleton() },
             ) { current ->
                 Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     // C23：刷新失败但保留了上次成绩时，在内容上方叠加失败横幅，不整页替换。
@@ -433,6 +441,39 @@ fun GradesScreen(
             }
         },
     )
+}
+
+/**
+ * 成绩页加载骨架：贴合 [GradesContent] 真实排版。
+ *
+ * 结构自上而下对应——筛选 chip（全部/及格/不及格）→ 绩点尺主卡 → 学分账本三列 →
+ * 成绩分段（分组头 + 课程行，取两组示范）→ 成绩分布条。
+ * 横向边距由外层 [ScrollablePageColumn] 统一提供（PrismSpace.Page），故此处传 0，避免双层叠加。
+ */
+@Composable
+private fun GradesSkeleton() {
+    SkeletonPage(horizontalPadding = 0.dp, topPadding = 8.dp) {
+        // 顶部搜索/筛选区：成绩档位三枚 chip（全部 / 及格 / 不及格）。
+        SkeletonChipRow(count = 3)
+
+        // 绩点尺主卡（PrismGpaRuler 是 PrismCard）：大读数 + 三段色带。
+        SkeletonCard(height = 140.dp, corner = PrismShapeRole.Card)
+
+        // 学分账本：学分 / 课程（门）/ 优秀（门）三列数字。
+        SkeletonStatRow(count = 3, height = 52.dp)
+
+        // 成绩分段：两个类别分组，每组一个分组头 + 两门课程行。
+        repeat(2) {
+            SkeletonTextLines(lines = 1)
+            repeat(2) {
+                SkeletonRow(leading = false, lines = 2, trailing = true)
+            }
+        }
+
+        // 成绩分布：8dp 堆叠条 + 图例。
+        SkeletonTextLines(lines = 1)
+        SkeletonCard(height = 8.dp, corner = PrismPillRadius)
+    }
 }
 
 /** 学期选择与成绩口径分开，始终展示两个互斥选项。 */

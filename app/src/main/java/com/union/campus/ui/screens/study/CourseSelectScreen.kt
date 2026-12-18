@@ -43,9 +43,14 @@ import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismRow
+import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.SkeletonCard
+import com.union.campus.ui.prism.SkeletonPage
+import com.union.campus.ui.prism.SkeletonRow
+import com.union.campus.ui.prism.SkeletonTextLines
 import com.union.campus.ui.prism.footnoteStyle
 
 // ---------------- 选课 ----------------
@@ -187,6 +192,7 @@ fun CourseSelectScreen(
                 emptyAction = unboundLoginAction,
                 authAction = { GoLoginButton(onClick = onOpenCredentials) },
                 onRetry = { load() },
+                loadingContent = { CourseSelectSkeleton() },
             ) { list ->
                 val visibleCourses = filterSelectableCourses(list, keyword)
                 Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
@@ -260,6 +266,28 @@ fun CourseSelectScreen(
         )
     }
 }
+
+/**
+ * 选课页骨架：贴合 [CourseSelectScreen] 的 Ready 排版。
+ *
+ * 顶部搜索框（有课程后才出现）→「可选课程」分组头 → 四行课程
+ * （左侧课程图标 + 课程名 / 学分·教师·时间两行；右侧箭头留空）。
+ * 页面没有筛选 chip，本骨架按真实结构只用搜索框，横向边距由外层提供。
+ */
+@Composable
+private fun CourseSelectSkeleton() {
+    SkeletonPage(horizontalPadding = 0.dp, topPadding = 8.dp) {
+        // StudySearchField 的真实高度按单行输入框计。
+        SkeletonCard(height = 52.dp, corner = PrismShapeRole.Field)
+
+        // 分组头 + 课程行。
+        SkeletonTextLines(lines = 1)
+        repeat(4) {
+            SkeletonRow(leading = true, lines = 2)
+        }
+    }
+}
+
 /** 课程名 / 教师 / 课程代码 / 时间做包含匹配（忽略大小写）。 */
 internal fun filterSelectableCourses(
     courses: List<SelectableCourse>,

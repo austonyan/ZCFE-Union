@@ -77,7 +77,6 @@ import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGroupedList
-import com.union.campus.ui.prism.PrismLoadingBlock
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismRow
@@ -87,6 +86,9 @@ import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.prismEdge
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismTextField
+import com.union.campus.ui.prism.SkeletonPage
+import com.union.campus.ui.prism.SkeletonRow
+import com.union.campus.ui.prism.SkeletonTextLines
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.pageTitleStyle
@@ -350,6 +352,7 @@ fun EvaluationScreen(
                                 } else null,
                                 retryText = "重试",
                                 onRetry = ::refreshCourses,
+                                loadingContent = { EvaluationListSkeleton() },
                             ) { displayedCourses ->
                                 Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                                     // A23/C24：失败保留已有列表，仅无内容时才整页报错。
@@ -437,9 +440,8 @@ fun EvaluationScreen(
                                 label = "evaluation-form-state",
                             ) { state ->
                                 when (state) {
-                                    // 表单内嵌加载块登记例外（S23）：问卷区为页内子区域，不走整页骨架。
-                                    EvaluationFormScreenState.Loading ->
-                                        PrismLoadingBlock(label = "教学评价问卷加载中")
+                                    // 问卷区是页内子区域：用贴合题卡的内嵌骨架，不铺整页骨架。
+                                    EvaluationFormScreenState.Loading -> EvaluationFormSkeleton()
                                     is EvaluationFormScreenState.Failed -> PrismErrorState(
                                         message = state.message,
                                         retryText = "重试",
@@ -530,6 +532,49 @@ private sealed interface EvaluationFormScreenState {
     data object Empty : EvaluationFormScreenState
     data class Failed(val message: String) : EvaluationFormScreenState
     data class Ready(val form: EvaluationForm) : EvaluationFormScreenState
+}
+
+/**
+ * 待评课程列表骨架：贴合 [EvaluationScreen] 列表态的 Ready 排版。
+ *
+ * 顶部「待评 N 门 · 共 M 门」摘要 → 两轮评价（轮次分组头 + 两行课程）。
+ * 课程行左侧为评价图标，右侧显示「评价 / 查看」状态；横向边距由外层提供。
+ */
+@Composable
+private fun EvaluationListSkeleton() {
+    SkeletonPage(horizontalPadding = 0.dp, topPadding = 8.dp) {
+        SkeletonTextLines(lines = 1)
+
+        repeat(2) {
+            // 学期/轮次分组头。
+            SkeletonTextLines(lines = 1)
+            repeat(2) {
+                SkeletonRow(leading = true, lines = 2, trailing = true)
+            }
+        }
+    }
+}
+
+/**
+ * 问卷骨架：贴合 [EvaluationQuestionEditor] 的分区头 + 题卡结构。
+ *
+ * 每个评价项目：区段标题 → 题干一行 → 三道选项行（左圆形控件位 + 选项文字）。
+ * 问卷区在页面内嵌，横向边距由外层滚动列提供，故 horizontalPadding 传 0。
+ */
+@Composable
+private fun EvaluationFormSkeleton() {
+    SkeletonPage(horizontalPadding = 0.dp, topPadding = 0.dp) {
+        SkeletonTextLines(lines = 1)
+
+        repeat(2) {
+            // 题干。
+            SkeletonTextLines(lines = 1)
+            // 单选/多选选项行。
+            repeat(3) {
+                SkeletonRow(leading = true, lines = 1)
+            }
+        }
+    }
 }
 
 @Composable

@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ShowerOrderDetail
 import com.union.campus.ui.common.StateContent
@@ -24,6 +25,8 @@ import com.union.campus.ui.common.runListUi
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.SkeletonPage
+import com.union.campus.ui.prism.SkeletonRow
 
 /** 先判断字段是否存在，再走钱包金额格式化，避免缺失值被格式化为占位符。 */
 internal fun ShowerOrderDetail.displayRows(): List<Pair<String, String>> = buildList {
@@ -69,6 +72,7 @@ fun ShowerOrderDetailScreen(
             emptyIcon = Icons.AutoMirrored.Rounded.ReceiptLong,
             emptyTitle = "暂无订单详情",
             onRetry = { retry++ },
+            loadingContent = { ShowerOrderDetailSkeleton() },
         ) { rows ->
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = PrismSpace.Bottom)) {
                 PrismGroupedList {
@@ -77,6 +81,19 @@ fun ShowerOrderDetailScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * 订单详情加载骨架：贴合 PrismGroupedList 的字段行排版（标签 + 值两行）。
+ * 横向边距由 [StateContent] 的页面 padding 提供，故这里传 0，避免双层叠加。
+ */
+@Composable
+private fun ShowerOrderDetailSkeleton() {
+    SkeletonPage(horizontalPadding = 0.dp, topPadding = 8.dp) {
+        repeat(6) {
+            SkeletonRow(leading = false, lines = 2)
         }
     }
 }
