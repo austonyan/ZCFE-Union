@@ -15,7 +15,7 @@ tags:
 >
 > 术语：行号引用形如 `snap_sheet.dart:26` 的，指 `plugins/prism_ui/lib/snap_sheet.dart` 第 26 行；`home.dart:323` 指 `lib/pages/home.dart`。
 >
-> **本工程落地（2026-12）**：本规范已在 `ZCFE-Union` 落地为自研 `ui/prism` 设计层，并做过一轮三档质感升级（Prism 材质 / Haze 玻璃 / 字体·配色·图标·动效）。当前落地现状、阴影预算与 Glass 回退策略见本文 §10，代码位置以 `app/src/main/java/com/union/campus/ui/` 为准。
+> **本工程落地（2026-12）**：本规范已在 `ZCFE-Union` 落地为自研 `ui/prism` 设计层，并做过一轮三档质感升级（Prism 材质 / 静态玻璃 / 字体·配色·图标·动效）。2026-12-19 依真机反馈再次修复：阴影改原生硬件投影、标题栏改径向 / 垂直渐变、Mesh 改轻量渐变 Painter、**移除 Haze 实时模糊**改静态玻璃。当前落地现状、阴影预算与静态玻璃说明见本文 §10，代码位置以 `app/src/main/java/com/union/campus/ui/` 为准。
 
 ---
 
@@ -481,15 +481,17 @@ tags:
 ## 10. 本工程当前落地（2026-12 质感升级）
 
 > 本节记录 FlClash 规范在 `ZCFE-Union` 的实际落地现状，是 §2–§7 映射建议的落地说明，不改写 FlClash 原规范。代码位置以 `app/src/main/java/com/union/campus/ui/` 为准。
+>
+> **2026-12-19 真机反馈修复**：以下为当前落地；Haze 实时模糊、`PrismHaze.kt`、软件 `dropShadow` / `innerShadow` 均已移除或替换，详见 10.1–10.3。
 
 ### 10.1 材质层与依赖
 
 | 能力 | 依赖 / 组件 | 落地要点 |
 | --- | --- | --- |
-| 阴影 / 高光边 | 自研 `prism/PrismShadow.kt`、`prism/PrismEdge.kt` | `PrismElevation` 阴影令牌 + `Modifier.prismShadow` / `prismInset`；`PrismEdge` 改为 1px 渐变高光边 |
-| 有机渐变 | 自研 `prism/PrismMesh.kt` | `MeshGradientPainter`：`PrismMeshBackground` / `PrismMeshSurface`、`rememberPrismMeshPainter`；每屏最多一处主渐变 |
+| 阴影 / 高光边 | 自研 `prism/PrismShadow.kt`、`prism/PrismEdge.kt` | 原生 `Modifier.shadow(elevation, shape, clip = false, ambientColor, spotColor)`（Control 1dp / Card 3dp / Floating 10dp，RenderNode 硬件阴影）+ `PrismEdge` 1px 渐变高光边；`prismInset` 为 `drawWithContent` 1px 内缘 hairline；已删除软件 `dropShadow` / `innerShadow` |
+| 有机渐变 | 自研 `prism/PrismMesh.kt` | 轻量 `PrismGradientPainter`（按 size 缓存 LinearGradient + 半透明 RadialGradient，onDraw 只两次 `drawRect`）：`PrismMeshBackground` / `PrismMeshSurface`、`rememberPrismMeshPainter`；`prismMeshBackground` 改用 `drawWithCache` 仅对 mesh `clipPath`（不裁子树）；每屏最多一处主渐变 |
 | 有机形状 | `graphics-shapes` + `prism/PrismOrganicShape.kt` | `MaterialShapes` / `Morph`，用于空态图标底、Dock 指示器、Hero 徽标 |
-| 玻璃 | Haze 2.2.0（`haze` / `haze-glass` / `haze-glass-material3`）+ `prism/PrismHaze.kt` | `LocalPrismHazeState`、`rememberPrismGlassStyle`；Dock / SnapSheet / AlertDialog 用 `hazeGlass` |
+| 静态玻璃 | 无第三方模糊库（已移除 Haze） | Dock / SnapSheet / AlertDialog 改不透明 `surface` 底 + `prismShadow(Floating)` + `PrismEdge` 高光边；不再跨窗口采样，滚动 / 拖拽不触发模糊重绘 |
 | 配色 | MaterialKolor 6.1.0（`material-kolor-material3`）+ `theme/ThemePresets.kt` | TonalSpot 从 9 个种子生成 18 套亮暗 `ColorScheme` |
 | 图标 | Lucide 2.2.1（`com.composables:icons-lucide-cmp`） | 全量替换为 Lucide `ImageVector`，仓库无 Material Icons 残留 |
 | 字体 | 自托管 MiSans VF（`res/font/misans_vf.ttf`） | wght 400–700 子集，`Type.kt` 统一 MiSans，`PrismType` API 不变 |
@@ -498,16 +500,23 @@ tags:
 ### 10.2 阴影预算
 
 - 只在承载层级的组件上使用阴影：`PrismCard`、`MetricCard`、`Button`、`Segmented`、`Dock`、`SnapSheet`、`AlertDialog`、`NoticeBanner`，避免逐层叠加。
-- 阴影强度由 `PrismElevation` 令牌分级；透明底 `PrismCard` 叠加 `Mesh` 时会裁掉该卡投影（已知限制，真机复核）。
-- `PrismEdge` 以 1px 渐变高光边代替粗描边，保留连续圆角观感。
+- 阴影走原生硬件投影，强度由 `PrismElevation` 令牌分级：Control 1dp / Card 3dp / Floating 10dp；alpha 按亮暗与层级取值（Control 亮 0.14 / 暗 0.40，Card 亮 0.18 / 暗 0.48，Floating 亮 0.24 / 暗 0.60），颜色由 `MaterialTheme.colorScheme.scrim` 派生。
+- 带 `Mesh` 的卡片（`PrismCard` / `PrismMetricCard` / `LifeServiceCard` 新增 `meshPainter` 参数）Surface 始终用不透明 `containerColor`，Mesh 只叠在 Surface 内部内容 Column 上，阴影只落在卡外圈——修复旧实现「透明底 + 外层 `clip` 排在阴影之前」造成的整块灰色 / 阴影被裁进卡内。
+- `PrismEdge` 以 1px 渐变高光边代替粗描边，保留连续圆角观感；顶边高光不再由内阴影承担，避免双重描边。
 
-### 10.3 Glass 回退策略
+### 10.3 静态玻璃（已移除 Haze 实时模糊）
 
-- `LocalPrismHazeState` 默认 `null`；无采样源（预览、测试、非 scaffold 场景）时 `rememberPrismGlassStyle` 回退原实色。
-- 模糊不可用（API<31、低端机、关闭模糊）用不透明 `fallbackColor`，不出现半透明脏底。
-- Dock / SnapSheet / AlertDialog 用 `HazeInput.Sources(state)` + `GlassStyle.regular`（shape / backgroundColor / tint / fallbackColor / rimHighlight）；对话框跨窗口用 `Sources` 而非 `Backdrop`，默认档 Balanced。
+- 2026-12-19 删除 `PrismHaze.kt` 与 `dev.chrisbanes.haze` / `haze-glass` / `haze-glass-material3` 依赖；Dock / SnapSheet / AlertDialog 不再有运行时模糊或跨窗口采样。
+- Dock：静态 `Surface(dockSurface, pill)` + `prismShadow(Floating)` + `prismEdge(pill)`；SnapSheet：不透明 `sheetSurface` + `prismShadow(Floating)` + `clip(topShape)` + `background(sheetSurface)`，保留双档位拖拽 / 进出场 / IME / 语义；AlertDialog：实色 `alertSurface` + `prismShadow(Floating)` + `prismEdge(shape)`。
+- 原因：Haze 跨窗口 `Sources` 实时模糊使 SnapSheet 满屏模糊掉帧、底层设备网格透出成粉色斑块；移除后绘制降为普通静态填充，滚动 / 拖拽不再触发模糊重绘。
 
-### 10.4 字体 / 图标 / 配色 / 动效策略
+### 10.4 标题栏与 Mesh 现状
+
+- **页头（`PrismPageHeader`）**：移除 `RectangleShape` Mesh 硬边矩形，改为顶部中心径向光晕（`primary` 低 alpha，亮 0.10 / 暗 0.16，半径 = 半行宽，四周渐隐到透明），避免真机上页头出现粉色方块硬边。
+- **顶栏（`UnionScreenScaffold` 的 `TopAppBar`）**：叠全宽垂直渐变（`primary` 低 alpha，亮 0.08 / 暗 0.14 → 透明），`containerColor` 仍透明。
+- **Mesh 绘制**：由 `MeshGradientPainter`（Android 每次 draw 都 CPU 细分 + `drawVertices`）改为轻量 `PrismGradientPainter`（缓存 shader，两次 `drawRect`）；公共 API 与落点不变。
+
+### 10.5 字体 / 图标 / 配色 / 动效策略
 
 - **字体**：MiSans VF 子集覆盖工程全部中文（0 tofu + GB2312 一级），许可与署名见 [`misans-license.txt`](misans-license.txt)；MiSans 无 `tnum`，等宽数字仍用 `fontFeatureSettings` 兜底。
 - **图标**：统一 Lucide `ImageVector`，导航 tab 两态同图标、靠颜色 / 背景 / 缩放区分；图标补 `contentDescription`。

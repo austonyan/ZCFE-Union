@@ -4,6 +4,21 @@
 > 每次发版前，在下面加一段 `## vX.Y.Z`（标题里必须带 tag 名），Release 流水线会按 tag 抓取该段作为正文。
 > 段落从 `## vX.Y.Z` 开始，到下一个 `## ` 标题为止。
 
+## 未发布
+
+### 修复
+- 阴影真机方块 / 硬边修复：`PrismShadow.kt` 删除 `Modifier.dropShadow` / `innerShadow`（软件 Alpha8 阴影位图在真机会产生方块、硬边），改用原生 `Modifier.shadow(elevation, shape, clip = false, ambientColor, spotColor)`（Control 1dp / Card 3dp / Floating 10dp，走 RenderNode 硬件阴影）；`prismInset` 改为 `drawWithContent` 1px 内缘 hairline，顶边高光统一交给 `PrismEdge`
+- Hero 灰块根因修复：带 Mesh 的卡片旧写法把 `.prismMeshBackground`（含 clip）放在 `prismShadow` 之前且 Surface 用 `Color.Transparent`，导致阴影被裁进卡内并透过透明卡面显示成整块灰色；现 `PrismCard` / `PrismMetricCard` / `LifeServiceCard` 新增 `meshPainter` 参数，Surface 始终用不透明 `containerColor`，Mesh 只在 Surface 内部内容 Column 叠低 alpha 氛围，阴影只落在卡外圈；已改今天 Hero、洗浴位置卡、洗浴设备 Hero、电费钱包卡与电费卡
+- 沉浸式标题栏：`PrismPageHeader` 移除 `RectangleShape` Mesh 硬边矩形，改为顶部中心径向光晕（primary 低 alpha，亮 0.10 / 暗 0.16，半径 = 半行宽，四周渐隐到透明）；`UnionScreenScaffold` 的 `TopAppBar` 加全宽垂直渐变（primary 低 alpha，亮 0.08 / 暗 0.14 → 透明），`containerColor` 仍保持透明
+- Mesh 性能：`PrismMesh.kt` 移除 `MeshGradientPainter`（Android 端每次 draw 都 CPU 细分 + `drawVertices`），改为轻量 `PrismGradientPainter`（按 size 缓存 LinearGradient + 一层 alpha 减半的 RadialGradient shader，onDraw 只做两次 `drawRect`）；`prismMeshBackground` 从 `.clip(shape)` 改为 `drawWithCache` + 仅对 mesh 绘制 `clipPath`（不裁子树），公共 API 不变
+
+### 体验 / 工程
+- 移除 Haze 实时模糊：删除 `PrismHaze.kt` 及全部 `dev.chrisbanes.haze` 引用；`PrismNavigationScaffold` 删除 `rememberHazeState` / `CompositionLocalProvider` / `hazeSource`；`PrismDock` 改静态 `Surface(dockSurface, pill)` + `prismShadow(Floating)` + `prismEdge(pill)`；`PrismSnapSheet` 改不透明 `sheetSurface` + `prismShadow(Floating)` + `clip(topShape)` + `background(sheetSurface)`，保留拖拽 / 双档位 / 进出场 / IME / 语义；`PrismAlertDialog` 改实色 `alertSurface` + `prismShadow(Floating)` + `prismEdge(shape)`；`gradle/libs.versions.toml` 与 `app/build.gradle.kts` 删除 `haze` / `haze-glass` / `haze-glass-material3` 依赖。原因：Haze 跨窗口 `Sources` 实时模糊导致 SnapSheet 满屏模糊掉帧、底层设备网格透出成粉色斑块；移除后滚动 / 拖拽不再触发模糊重绘，绘制降为普通静态填充
+
+### 校验
+- 本地 `:app:compileDebugKotlin` 通过；最终门禁 `assembleDebug` / `testDebugUnitTest` / `lintDebug` / `compileDebugAndroidTestKotlin` 全部通过（`BUILD SUCCESSFUL`，单元测试 655 项全过、lint `No issues found.`）；`tools/check-contrast.py` PASS；未连接真机，真机观感 / 帧率待复核
+- 已知限制：原生阴影强度与观感、径向 / 垂直渐变标题栏、静态玻璃（不再有实时模糊）的真机观感待验
+
 ## v0.7.0
 
 ### 新增

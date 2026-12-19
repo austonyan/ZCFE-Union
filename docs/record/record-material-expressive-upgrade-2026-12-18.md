@@ -11,6 +11,7 @@ tags:
 - 日期：2026-12-18
 - 范围：在既有 `prism` 设计层上完成三档质感升级——Tier 1 Prism 材质（阴影 / 渐变高光边 / MeshGradient / 有机形状）、Tier 2 Haze 玻璃（Dock / SnapSheet / AlertDialog 与回退）、Tier 3 字体 / 配色 / 图标 / 动效 / 共享元素（MiSans、MaterialKolor、Lucide、Lottie、SharedTransition）。同时升级工具链与依赖。不改业务语义、不 bump 版本号。
 - 状态：**已完成**（校验记录见 §4，未做项见 §5）
+- 后续（2026-12-19）：依真机反馈修复阴影 / 标题栏 / Mesh 性能，并移除 Haze 实时模糊改静态玻璃，详见 §7。本记录 §3.2 的 Haze / `PrismHaze` 描述与 §3.1 的 `dropShadow` / `innerShadow` 描述已于当日移除或替换。
 
 ## 1. 方案总览
 
@@ -41,14 +42,16 @@ Tier 3 图标动效   Lucide 全量替换 + ui/common/PrismLottie.kt + ui/common
 
 ### 3.1 Tier 1 · Prism 材质
 
-- 新增 `ui/prism/PrismShadow.kt`：`PrismElevation` 阴影令牌 + `Modifier.prismShadow` / `prismInset`。
-- 新增 `ui/prism/PrismMesh.kt`：`MeshGradientPainter` API——`PrismMeshBackground` / `PrismMeshSurface` / `prismMeshBackground` / `rememberPrismMeshPainter` / `prismMeshColors`。
+- 新增 `ui/prism/PrismShadow.kt`：`PrismElevation` 阴影令牌 + `Modifier.prismShadow` / `prismInset`。（2026-12-19 修复：删除软件 `dropShadow` / `innerShadow`，改原生 `Modifier.shadow` 硬件阴影，`prismInset` 改 `drawWithContent` hairline，见 §7）
+- 新增 `ui/prism/PrismMesh.kt`：`MeshGradientPainter` API——`PrismMeshBackground` / `PrismMeshSurface` / `prismMeshBackground` / `rememberPrismMeshPainter` / `prismMeshColors`。（2026-12-19 修复：`MeshGradientPainter` 改为轻量 `PrismGradientPainter`，公共 API 不变，见 §7）
 - 新增 `ui/prism/PrismOrganicShape.kt`：`MaterialShapes` / `Morph` 有机形状。
 - `PrismTokens` 增阴影令牌；`PrismEdge` 改为 1px 渐变高光边。
 - `PrismCard` / `MetricCard` / `Button` / `Segmented` / `Dock` / `SnapSheet` / `AlertDialog` / `NoticeBanner` 接入阴影；空态图标底 / Dock 指示器 / Hero 徽标改用有机形状。
 - Mesh 落点：Today Hero、Welcome 背景、空态 / 错误态、成绩账本卡、电费钱包 / 剩余电量 Hero、设备详情 Hero、洗浴位置主卡、`PrismPageHeader` 标题行（alpha 0.10–0.16，每屏最多一处主渐变）。
 
-### 3.2 Tier 2 · Haze 玻璃
+### 3.2 Tier 2 · Haze 玻璃（2026-12-19 已移除，改静态玻璃，见 §7）
+
+> **2026-12-19 更新**：Haze 实时模糊因真机掉帧与粉色斑块已整体移除，`PrismHaze.kt` 删除，Dock / SnapSheet / AlertDialog 改静态玻璃。以下为 2026-12-18 当时实现，仅作历史记录。
 
 - 新增 `ui/prism/PrismHaze.kt`：`LocalPrismHazeState` 默认 `null`、`rememberPrismGlassStyle`。
 - `PrismNavigationScaffold` 创建 `rememberHazeState` 并用 `hazeSource` 包内容。
@@ -81,7 +84,7 @@ Tier 3 图标动效   Lucide 全量替换 + ui/common/PrismLottie.kt + ui/common
 
 ## 5. 未做项
 
-- 未连接设备，无真机截图 / 动画 / 帧率 / 低端机走查：Haze 跨窗口采样与 API<31 / 低端机 fallback 观感、共享元素真机时序与叠影均待真机验收。
+- 未连接设备，无真机截图 / 动画 / 帧率 / 低端机走查：Haze 跨窗口采样与 API<31 / 低端机 fallback 观感、共享元素真机时序与叠影均待真机验收。（Haze 已于 2026-12-19 移除，见 §7；真机阴影 / 标题栏 / 静态玻璃观感另见 §7 未验证边界）
 - `assembleRelease` 未在本机全绿：本机缺 `app/union-release.keystore`，构建仅到 `:app:validateSigningRelease` 即失败；正式 APK 由 Release 流水线用 CI Secret 构建与校验，本机不做。
 - MiSans 无 `tnum`，等宽数字仍靠 `fontFeatureSettings` 兜底；字体子集约 1.6MB，略超 1.2MB 目标。
 - 透明底 `PrismCard` 叠加 `Mesh` 时会裁掉该卡投影，需真机复核观感。
@@ -93,13 +96,63 @@ Tier 3 图标动效   Lucide 全量替换 + ui/common/PrismLottie.kt + ui/common
 | 文件 | 变更 |
 | --- | --- |
 | `gradle/libs.versions.toml`、`app/build.gradle.kts` | 工具链升级 Gradle 9.9.3 / AGP 9.5.3 / Kotlin 2.4.21；新增 Haze 2.2.0、MaterialKolor 6.1.0、Lucide 2.2.1、Lottie 6.7.1；移除 `material-icons-extended` |
-| `app/src/main/java/com/union/campus/ui/prism/PrismShadow.kt` | 新增：阴影令牌 + `prismShadow` / `prismInset` |
-| `app/src/main/java/com/union/campus/ui/prism/PrismMesh.kt` | 新增：MeshGradientPainter API 与落点组件 |
+| `app/src/main/java/com/union/campus/ui/prism/PrismShadow.kt` | 新增：阴影令牌 + `prismShadow` / `prismInset`（2026-12-19 改原生硬件阴影，见 §7） |
+| `app/src/main/java/com/union/campus/ui/prism/PrismMesh.kt` | 新增：MeshGradientPainter API 与落点组件（2026-12-19 改轻量 PrismGradientPainter，见 §7） |
 | `app/src/main/java/com/union/campus/ui/prism/PrismOrganicShape.kt` | 新增：MaterialShapes / Morph 有机形状 |
 | `app/src/main/java/com/union/campus/ui/prism/PrismEdge.kt`、`PrismTokens.kt` | 1px 渐变高光边；补阴影令牌 |
 | `app/src/main/java/com/union/campus/ui/prism/PrismComponents.kt`、`PrismDock.kt`、`PrismSnapSheet.kt` 等 | 阴影 / 玻璃 / 有机形状接入 |
-| `app/src/main/java/com/union/campus/ui/prism/PrismHaze.kt` | 新增：`LocalPrismHazeState` + `rememberPrismGlassStyle` |
+| `app/src/main/java/com/union/campus/ui/prism/PrismHaze.kt` | 新增：`LocalPrismHazeState` + `rememberPrismGlassStyle`（2026-12-19 已删除，见 §7） |
 | `app/src/main/res/font/misans_vf.ttf`、`docs/reference/misans-license.txt` | MiSans VF 子集与许可署名 |
 | `app/src/main/java/com/union/campus/ui/theme/ThemePresets.kt`、`app/src/test/java/com/union/campus/ThemePresetContrastTest.kt` | MaterialKolor 18 套配色 + 对比度测试 |
 | `app/src/main/java/com/union/campus/ui/common/PrismLottie.kt`、`app/src/main/res/raw/lottie_welcome.json`、`lottie_empty.json` | Lottie 动效与资源 |
 | `app/src/main/java/com/union/campus/ui/common/SharedTransition.kt`、`app/src/main/java/com/union/campus/app/UnionApp.kt` | 共享元素转场接线 |
+
+## 7. 2026-12-19 真机反馈修复
+
+> 本节记录 2026-12-18 三档质感升级在真机走查后暴露的问题与修复。不改业务语义、不 bump 版本号；HEAD 仍为 v0.7.0 发布提交，本次修复尚未发版。
+
+### 7.1 根因与修复
+
+#### 7.1.1 阴影方块 / 硬边
+
+- 根因：旧 `PrismShadow.kt` 用 `Modifier.dropShadow`（软件绘制落影）+ 内阴影，会为每张卡生成 Alpha8 阴影位图，真机上画成方块、硬边，且首绘成本高、缓存多。
+- 修复：删除 `dropShadow` / `innerShadow`，改原生 `Modifier.shadow(elevation, shape, clip = false, ambientColor, spotColor)`，走 RenderNode 硬件阴影；档位 Control 1dp / Card 3dp / Floating 10dp，alpha 由 `scrim` 按亮暗分级（Control 亮 0.14 / 暗 0.40，Card 亮 0.18 / 暗 0.48，Floating 亮 0.24 / 暗 0.60）；`prismInset` 改 `drawWithContent` 1px 内缘 hairline；顶边高光统一交给 `PrismEdge`，避免双重描边。
+
+#### 7.1.2 Hero 整块灰底
+
+- 根因：带 Mesh 的卡片旧写法把 `.prismMeshBackground`（含 `clip(shape)`）放在 `prismShadow` 之前，且 Surface 用 `Color.Transparent`；结果阴影先被 clip 裁进卡内、再透过透明卡面显示成整块灰色。
+- 修复：`PrismCard` / `PrismMetricCard` / `LifeServiceCard` 新增 `meshPainter: Painter?` 参数；Surface 始终用不透明 `containerColor`，Mesh 只在 Surface 内部内容 Column 上叠低 alpha 氛围（`fillMaxWidth().prismMeshBackground(...)`），阴影只落在卡外圈。已改：今天 Hero（`TodayScreen`）、洗浴位置卡（`ShowerScreens`）、洗浴设备 Hero（`ShowerDeviceScreens`）、电费钱包卡与电费卡（`ElectricScreens`）。
+
+#### 7.1.3 沉浸式标题栏
+
+- 根因：`PrismPageHeader` 用 `RectangleShape` 的 Mesh 做页头底色，真机上在页头左右 / 底部留下粉色方块硬边。
+- 修复：改为顶部中心径向光晕（`Brush.radialGradient`，`primary` 低 alpha，亮 0.10 / 暗 0.16，半径 = 半行宽，四周渐隐到透明）；`UnionScreenScaffold` 的 `TopAppBar` 用 `drawWithCache` 叠全宽垂直渐变（`primary` 低 alpha，亮 0.08 / 暗 0.14 → 透明），`containerColor` 仍透明。
+
+#### 7.1.4 Mesh 性能
+
+- 根因：`MeshGradientPainter` 在 Android 端每次 draw 都 CPU 细分顶点 + `drawVertices`，滚动 / 大卡片开销大。
+- 修复：改为轻量 `PrismGradientPainter`——按 size 缓存一个 `LinearGradient` + 一层 alpha 减半的 `RadialGradient` shader，`onDraw` 只做两次 `drawRect`；`prismMeshBackground` 从 `.clip(shape)` 改为 `drawWithCache` + 只对 mesh 绘制 `clipPath`（不裁剪子树），避免裁掉子卡片阴影；公共 API 不变。
+
+#### 7.1.5 移除 Haze 实时模糊
+
+- 根因：Haze 跨窗口 `Sources` 实时模糊使 SnapSheet 满屏模糊掉帧，底层设备网格透出成粉色斑块。
+- 修复：删除 `PrismHaze.kt` 及全部 `dev.chrisbanes.haze` 引用；`PrismNavigationScaffold` 删除 `rememberHazeState` / `CompositionLocalProvider` / `hazeSource`；`PrismDock` 改静态 `Surface(dockSurface, pill)` + `prismShadow(Floating)` + `prismEdge(pill)`；`PrismSnapSheet` 改不透明 `sheetSurface` + `prismShadow(Floating)` + `clip(topShape)` + `background(sheetSurface)`，保留拖拽 / 双档位 / 进出场 / IME / 语义；`PrismAlertDialog` 改实色 `alertSurface` + `prismShadow(Floating)` + `prismEdge(shape)`；`gradle/libs.versions.toml` 与 `app/build.gradle.kts` 删除 `haze` / `haze-glass` / `haze-glass-material3` 依赖。移除后滚动 / 拖拽不再触发模糊重绘，绘制降为普通静态填充。
+
+### 7.2 改动文件
+
+- `ui/prism/PrismShadow.kt`、`PrismMesh.kt`、`PrismPageHeader.kt`、`PrismDock.kt`、`PrismSnapSheet.kt`，以及 `PrismCard` / `PrismMetricCard` / `PrismAlertDialog` 所在组件文件（新增 `meshPainter`、改静态对话框）
+- `ui/prism/PrismHaze.kt`（删除）
+- `ui/common/ScreenScaffold.kt`（`UnionScreenScaffold` 顶栏渐变）
+- `ui/screens/today/TodayScreen.kt`、`ui/screens/life/ShowerScreens.kt`、`ShowerDeviceScreens.kt`、`ElectricScreens.kt`、`LifeServiceCard.kt`
+- `gradle/libs.versions.toml`、`app/build.gradle.kts`（移除 Haze 依赖）
+
+### 7.3 验证
+
+- 本地 `:app:compileDebugKotlin` 通过。
+- 最终门禁 `assembleDebug` / `testDebugUnitTest` / `lintDebug` / `compileDebugAndroidTestKotlin` 全部通过（`BUILD SUCCESSFUL`；单元测试 655 项全过、0 失败 / 错误 / 跳过；lint `No issues found.`；androidTest 仅编译，产生若干 Compose test API 弃用告警，不影响通过）。
+- `tools/check-contrast.py` PASS。
+- 未连接真机。
+
+### 7.4 未验证边界
+
+- 原生阴影强度与观感、径向 / 垂直渐变标题栏、静态玻璃（不再有实时模糊）的真机观感与帧率待复核；设备端测试仅编译、未运行。

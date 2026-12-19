@@ -61,8 +61,9 @@
 
 **prism 材质升级（三档）**：
 
-- **Prism 材质**：阴影令牌 + 1px 渐变高光边 + `MeshGradient` 有机渐变底 + `MaterialShapes` 有机形状，仅用于每屏最多一处主渐变（Today Hero、Welcome、空/错误态、成绩/电费/洗浴/设备详情等）
-- **Haze 玻璃**：Dock、SnapSheet、AlertDialog 使用 `hazeGlass` 高斯模糊与玻璃质感；无采样源、预览或测试场景自动回退实色，模糊不可用用不透明 `fallbackColor`，对话框跨窗口用 `Sources`
+- **Prism 材质**：原生 `Modifier.shadow` 硬件阴影（Control 1dp / Card 3dp / Floating 10dp，RenderNode 绘制投影）+ `PrismEdge` 1px 渐变高光边 + 轻量渐变 `Mesh` 氛围底（按尺寸缓存 LinearGradient + 半透明 RadialGradient，绘制仅两次 `drawRect`）+ `MaterialShapes` 有机形状，仅用于每屏最多一处主渐变（Today Hero、Welcome、空/错误态、成绩/电费/洗浴/设备详情等）；Mesh 只叠在不透明卡面内部，阴影只落在卡片外圈
+- **静态玻璃 / 高光边（已移除 Haze 实时模糊）**：Dock、SnapSheet、AlertDialog 改为不透明 `surface` 底 + `prismShadow(Floating)` + `PrismEdge` 高光边；不再跨窗口采样、滚动/拖拽不会触发模糊重绘，绘制降为普通静态填充
+- **沉浸式标题栏**：页头以顶部中心径向光晕（primary 低 alpha，亮 0.10 / 暗 0.16，半径≈半行宽，四周渐隐到透明）取代旧矩形 Mesh；顶部 `TopAppBar` 叠全宽垂直渐变（亮 0.08 / 暗 0.14 → 透明），`containerColor` 保持透明
 - **字体与配色**：自托管 **MiSans** 可变字体统一中文字形，**MaterialKolor** 从 9 个种子生成 18 套亮暗 `ColorScheme`，**Lucide** 统一图标语言，**Lottie** 承载欢迎页与空态动画
 - **共享元素转场**：成绩行↔成绩详情、通知行↔通知详情经 `SharedTransitionLayout` 边界动画衔接，减少动效时回退
 
@@ -127,7 +128,7 @@ app/src/main/java/com/union/campus/
 | --- | --- |
 | 语言 / UI | Kotlin 2.4、Jetpack Compose（BOM 2026.09）、Material 3 `1.5.0` Expressive |
 | 构建 | AGP 9.5.3（内置 Kotlin）、Gradle 9.9.3、JDK 17 |
-| 视觉 / 动效 | Haze 2.2.0（玻璃）、MaterialKolor 6.1.0（配色）、Lucide 2.2.1（图标）、Lottie 6.7.1（JSON 动画）、MiSans 可变字体 |
+| 视觉 / 动效 | 原生 RenderNode 阴影 + 轻量渐变 Mesh、MaterialKolor 6.1.0（配色）、Lucide 2.2.1（图标）、Lottie 6.7.1（JSON 动画）、MiSans 可变字体 |
 | 设备 | `minSdk 26` / `targetSdk 37` / `compileSdk 37`，竖屏 |
 | 架构 | 单 Activity + 类型安全路由枚举、ServiceLocator、Repository |
 | 网络 | OkHttp 5.5.1（五个客户端共享连接池）、kotlinx.serialization |
