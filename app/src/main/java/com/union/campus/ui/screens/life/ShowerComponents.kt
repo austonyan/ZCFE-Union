@@ -79,7 +79,6 @@ import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.subheadlineStyle
-import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.surfaceColorOf
@@ -374,7 +373,6 @@ internal fun DeviceCard(
     onClick: () -> Unit,
     reservedByMe: Boolean = false,
 ) {
-    val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
     val (targetBadgeBg, targetBadgeTint, statusIcon) = deviceStatusColors(device.state, reservedByMe)
     // 卡片与详情共用四词设备状态；计时与剩余时间等细节留在设备详情页。
@@ -390,10 +388,8 @@ internal fun DeviceCard(
         label = "device-content",
     )
     PrismCard(
-        onClick = {
-            haptics.tap()
-            onClick()
-        },
+        // PrismCard 可点击时已在内部触发一次 tap 触感，这里不再重复包裹（避免双触感）。
+        onClick = onClick,
         containerColor = surfaceColorOf(SurfaceLevel.Card),
         // Q3：同网格同排圆角统一 Card 档，状态差异只走底色（reservedByMe 底色逻辑不变）。
         corner = PrismShapeRole.Card,

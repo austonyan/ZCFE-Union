@@ -116,3 +116,53 @@ internal fun compareVersions(a: String, b: String): Int {
     }
     return 0
 }
+
+/** 自动检查更新的合法间隔（小时）：6 / 12 / 24（每天）/ 72（每 3 天）。 */
+internal val AllowedUpdateCheckIntervals = setOf(6, 12, 24, 72)
+
+/** 默认间隔：每天一次。 */
+internal const val DefaultUpdateCheckIntervalHours = 24
+
+/**
+ * 把任意间隔值归一到白名单：合法值原样返回，其余（含越界、0、负数）一律落到默认 24 小时。
+ * 读取与写入两处都走这里，历史脏数据与调用点误传都不会落成非法周期。
+ */
+internal fun normalizeUpdateIntervalHours(raw: Int): Int =
+    if (raw in AllowedUpdateCheckIntervals) raw else DefaultUpdateCheckIntervalHours
+
+/**
+ * 是否应为这个新版本发通知：同一版本不重复提醒；空版本（解析失败/缺失）绝不通知，
+ * 避免把一次异常结果当成「有新版本」打扰用户。
+ */
+internal fun shouldNotifyUpdateVersion(version: String, lastNotifiedVersion: String): Boolean =
+    version.isNotBlank() && version != lastNotifiedVersion
+
+/**
+ * doWork 的核心判定：把一次检查结果与「上次已通知版本」收敛为一个可测动作，
+ * 与 WorkManager / 通知投递解耦，便于纯 JVM 单测覆盖。
+ */
+internal sealed interface UpdateCheckDecision {
+    /** 已是最新：仅记录检查时间。 */
+    data object UpToDate : UpdateCheckDecision
+
+    /** 有新版本且未通知过：需要发通知。 */
+    data class Notify(val version: String) : UpdateCheckDecision
+
+    /** 有新版本但同一版本已通知过：仅记录检查时间，不重复打扰。 */
+    data class AlreadyNotified(val version: String) : UpdateCheckDecision
+}
+
+internal fun decideUpdateCheck(
+    result: UpdateCheckResult,
+    lastNotifiedVersion: String,
+): UpdateCheckDecision = when (result) {
+    is UpdateCheckResult.UpToDate -> UpdateCheckDecision.UpToDate
+    is UpdateCheckResult.NewerAvailable -> {
+        val version = result.release.version
+        if (shouldNotifyUpdateVersion(version, lastNotifiedVersion)) {
+            UpdateCheckDecision.Notify(version)
+        } else {
+            UpdateCheckDecision.AlreadyNotified(version)
+        }
+    }
+}

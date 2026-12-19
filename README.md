@@ -44,7 +44,7 @@
 | 📚 **学习通** | 只读同步课程与未交作业；24 / 6 / 1 小时分档提醒；通知中心；作业行内展开详情 |
 | 🚿 **洗浴** | 楼栋 / 区域 / 设备四级选择；空闲状态、排队进度、预约倒计时；本月洗澡账本；「再来一次上次设备」 |
 | ⚡ **电费** | 余额、今日 / 近 7 天 / 本月用量；低余额提醒（低于 20 度时每日 20:00） |
-| 👤 **我的** | 教务 / 学习通 / 洗浴 / 电费四套账号独立绑定与体检；凭证中心；提醒中心；设置、帮助、检查更新 |
+| 👤 **我的** | 教务 / 学习通 / 洗浴 / 电费四套账号独立绑定与体检；凭证中心；提醒中心；设置、帮助、检查更新（自动检查更新默认每 24 小时，关于页可调 6 / 12 / 24 / 72 小时或关闭） |
 | 🧩 **桌面组件** | 今天课表、电费余额、今日待办；只读缓存渲染，点击深链直达对应页面 |
 
 五个 Tab：**今天 · 课表 · 教务 · 生活 · 我的**，共 42 个页面。
@@ -68,6 +68,7 @@
 - **沉浸式标题栏**：页头以顶部中心径向光晕（primary 低 alpha，亮 0.10 / 暗 0.16，半径≈半行宽，四周渐隐到透明）取代旧矩形 Mesh；顶部 `TopAppBar` 叠全宽垂直渐变（亮 0.08 / 暗 0.14 → 透明），`containerColor` 保持透明
 - **字体与配色**：自托管 **MiSans** 可变字体统一中文字形，**MaterialKolor** 从 9 个种子生成 18 套亮暗 `ColorScheme`，**Lucide** 统一图标语言，**Lottie** 承载欢迎页与空态动画
 - **共享元素转场**：成绩行↔成绩详情、通知行↔通知详情经 `SharedTransitionLayout` 边界动画衔接，减少动效时回退
+- **四轮质感打磨与性能优化**：核心绘制缓存（`PrismEdge` / `prismInset`、`PrismMesh`、`PressNode`、`rememberPrismMorphShape` 复用 Outline / Brush / Paint / Shader / Morph）、材质一致性（SnapSheet 顶边高光、Haze 仅 Dock）、无障碍细节（heading / `stateDescription` / 触感 / 整行 `mergeDescendants` 语义），以及页面高频重组减负（长文本与统计 `remember` 缓存）
 
 设计逐条证据见 [`docs/reference/design-flclash-spec.md`](docs/reference/design-flclash-spec.md)。
 
@@ -149,7 +150,7 @@ cd ZCFE-Union
 
 ./gradlew.bat :app:assembleDebug        # 调试包，可与正式版共存
 ./gradlew.bat :app:assembleRelease      # 签名 release 包
-./gradlew.bat :app:testDebugUnitTest    # 单元测试（655 项）
+./gradlew.bat :app:testDebugUnitTest    # 单元测试（669 项）
 ./gradlew.bat :app:lintDebug            # 静态检查（warning 即 error）
 ```
 
@@ -162,7 +163,7 @@ macOS / Linux 把 `gradlew.bat` 换成 `./gradlew`。
 
 ## 质量与工程化
 
-- **655 项单元测试**，含加密算法基准对照、页面解析 fixture、完整学习通链路 mock（真实 OkHttp）、配色对比度校验
+- **669 项单元测试**，含加密算法基准对照、页面解析 fixture、完整学习通链路 mock（真实 OkHttp）、配色对比度校验、自动检查更新策略
 - **28 个设备端测试文件**，覆盖布局验收、通知到达、可访问性语义
 - **CI**：每次 push / PR 到 `master` 并行跑 `assembleDebug + testDebugUnitTest` 与 `lintDebug`；lint 告警已清零并设为 error
 - **Release 流水线**：推送 `v*` tag 后先 verify（单测 + lint + 发版说明校验），再签名打包并发布 GitHub Release

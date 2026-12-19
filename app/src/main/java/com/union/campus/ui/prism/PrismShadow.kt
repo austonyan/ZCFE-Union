@@ -3,7 +3,7 @@ package com.union.campus.ui.prism
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -71,7 +71,7 @@ fun Modifier.prismShadow(
  * 内凹观感：沿形状内缘压一条极细低透明边，用于未选分段、内嵌容器等"陷进去"的位置。
  *
  * 旧实现用内阴影（软件位图 + 多层模糊），成本高且真机有硬边。这里改为轻量的
- * [drawWithContent]：内容画完后按 [shape] 轮廓描一条 1 物理像素的低透明边，只表达边界，
+ * [drawWithCache]：内容画完后按 [shape] 轮廓描一条 1 物理像素的低透明边，只表达边界，
  * 不做模糊/位图。必须排在 background 之后调用。
  * [insetAlpha] 为空时按亮/暗自动取 [PrismShadow.InsetAlphaLight] / [PrismShadow.InsetAlphaDark]。
  */
@@ -83,11 +83,15 @@ fun Modifier.prismInset(
     val dark = LocalPrismDark.current
     val shadowColor = MaterialTheme.colorScheme.scrim
     val resolved = insetAlpha ?: if (dark) PrismShadow.InsetAlphaDark else PrismShadow.InsetAlphaLight
-    return drawWithContent {
-        drawContent()
-        val outline = shape.createOutline(size, layoutDirection, this)
+    val color = shadowColor.copy(alpha = resolved.coerceIn(0f, 1f))
+    // 轮廓与线宽只随尺寸变化：drawWithCache 复用，避免每个重绘帧重建 Outline/Stroke。
+    return drawWithCache {
         val stroke = Stroke(width = Dp.Hairline.toPx())
-        drawOutlineHairline(outline, shadowColor.copy(alpha = resolved.coerceIn(0f, 1f)), stroke)
+        val outline = shape.createOutline(size, layoutDirection, this)
+        onDrawWithContent {
+            drawContent()
+            drawOutlineHairline(outline, color, stroke)
+        }
     }
 }
 

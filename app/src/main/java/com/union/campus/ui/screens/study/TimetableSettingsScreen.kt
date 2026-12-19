@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.CircleShape
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Calendar
@@ -360,6 +362,11 @@ private fun BreakLine(text: String) {
             text,
             style = footnoteStyle(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // 限宽并单行省略：标签过长时不再把两侧分隔线挤成 0、也不会换行破坏单行时间带。
+            modifier = Modifier.weight(1f, fill = false),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.width(8.dp))
         Box(

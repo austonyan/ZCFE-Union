@@ -644,6 +644,9 @@ private fun DeadlineBadge(item: XxtHomework) {
         else -> prismTextMuted(MaterialTheme.colorScheme.onSecondaryContainer)
     }
     val label = deadlineBadgeLabel(item.deadlineAt, remain, item.done)
+    // 读屏文案与可见标签逐字一致时不再重复播报（可见 Text + stateDescription 会读两遍）；
+    // 只有「未知 → 截止时间未知」这类补充说明才额外挂 stateDescription。
+    val spoken = deadlineBadgeSpoken(item.deadlineAt, remain, item.done)
     // 徽标形态登记（P22/D7）：倒计时方角徽标用 PressedControl 半径，与账号胶囊、MetaChip 并存三档。
     Surface(
         shape = prismShape(PrismShapeRole.PressedControl),
@@ -652,7 +655,7 @@ private fun DeadlineBadge(item: XxtHomework) {
         modifier = Modifier
             .widthIn(min = 44.dp)
             .heightIn(min = 44.dp)
-            .semantics { stateDescription = deadlineBadgeSpoken(item.deadlineAt, remain, item.done) },
+            .semantics { if (spoken != label) stateDescription = spoken },
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
@@ -787,17 +790,20 @@ internal fun HomeworkReadyContent(
     // 作业筛选（未交/全部）：只由作业 chip 与「作业」深链决定，通知深链不再牵动作业列表。
     val homeworkShowAllFromLanding = landing?.takeIf { !it.noticeSection }?.showAll
     val all = homeworkShowAllFromLanding ?: showAll
-    val visible = if (all) snapshot.items else snapshot.pending
-    val groups = homeworkGroups(visible)
+    // 同步进度（progress）高频刷新的重组不应重算整表：仅当快照或筛选变化时重新分组/排序。
+    val visible = remember(snapshot, all) { if (all) snapshot.items else snapshot.pending }
+    val groups = remember(visible) { homeworkGroups(visible) }
     // 通知筛选（未读/全部）独立于作业 chip：作业 chip 只动作业列表，通知只看自己的切换。
     // 通知深链命中一条已读通知时把 contentState.noticeShowAll 临时切到「全部」，保证目标可见。
-    val unreadNotices = snapshot.unreadNotices
+    val unreadNotices = remember(snapshot) { snapshot.unreadNotices }
     val noticeShowAllFromLanding = landing?.takeIf { it.noticeSection }?.showAll
     val noticeAll = noticeShowAllFromLanding ?: contentState.noticeShowAll.value
     val visibleNotices = if (noticeAll) snapshot.notices else unreadNotices
     // 「全部通知」下不再套预览上限；「未读」默认保留 5 条预览 + 展开入口。
     val noticesExpanded = landing?.expandNotices ?: contentState.noticesExpanded.value
-    val renderedNotices = previewNotices(visibleNotices, noticeAll, noticesExpanded)
+    val renderedNotices = remember(visibleNotices, noticeAll, noticesExpanded) {
+        previewNotices(visibleNotices, noticeAll, noticesExpanded)
+    }
     val hiddenNoticeCount = visibleNotices.size - renderedNotices.size
     val motion = rememberPrismMotion()
     // 同页换目标时直接测量最终高度，避免过渡中的预览高度限制滚动范围。

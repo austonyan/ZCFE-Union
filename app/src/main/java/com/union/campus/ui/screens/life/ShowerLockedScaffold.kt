@@ -32,6 +32,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
@@ -96,7 +98,7 @@ internal fun ShowerLockedScaffold(
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
                 Column(Modifier.weight(1f)) {
-                    Text(title, style = headlineStyle(), color = MaterialTheme.colorScheme.onSurface)
+                    Text(title, style = headlineStyle(), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.semantics { heading() })
                     if (!subtitle.isNullOrBlank()) {
                         Text(
                             subtitle,

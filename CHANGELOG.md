@@ -4,7 +4,12 @@
 > 每次发版前，在下面加一段 `## vX.Y.Z`（标题里必须带 tag 名），Release 流水线会按 tag 抓取该段作为正文。
 > 段落从 `## vX.Y.Z` 开始，到下一个 `## ` 标题为止。
 
-## 未发布
+## v0.7.1
+
+### 新增
+- 自动检查更新（可选周期 + 独立通知渠道）：`SettingsStore` 持久化 `autoUpdateCheckEnabled`（默认 true）、`autoUpdateCheckIntervalHours`（默认 24，允许 6 / 12 / 24 / 72，即每 6 小时 / 每 12 小时 / 每天 / 每 3 天，非法归一 24）、`lastUpdateCheckAt`、`lastNotifiedUpdateVersion`（同版本不重复通知）；新增 `UpdateCheckWorker`（CoroutineWorker，唯一周期名 `union_update_check`），应用启动 `ensureScheduled`（KEEP，关闭取消），设置变更 `reschedule`（UPDATE，关闭取消），重新开启 `requestRun` 立即一次性检查；关闭时不联网，已最新仅记检查时间，发现新版本且版本未通知过才发通知，送达成功后才记已通知版本，未授权静默跳过不崩溃，异常静默、取消重抛；复用现有 `WorkSchedules`
+- 新增独立通知渠道「应用更新」（`union_updates`，IMPORTANCE_DEFAULT，可单独静音），`UnionNotifications.notifyUpdate` 检查 Android 13 通知权限 / 通知总开关 / 渠道未被关，固定 id 2010，点击深链 `Screen.About.route`；`UnionApplication` 创建渠道，`UnionApp` 通知深链白名单加 `Screen.About`
+- 关于页新增「应用更新」区：自动检查开关（首帧 null 未就绪禁用）、间隔分段「每 6 小时 / 每 12 小时 / 每天 / 每 3 天」（关闭时隐藏）、通知未授权仍静默运行的说明；保留原手动「检查更新」/ 下载安装 / 版本信息 / 链接，开关 / 间隔变更调用 setter + `UpdateCheckWorker.reschedule`，开启时 `requestRun`；新增 `UpdateCheckPolicyTest`（10 项：间隔合法 / 非法 / 默认，通知去重（同版本 / 新版本 / 空版本），`decideUpdateCheck` 三种决策）
 
 ### 修复
 - 阴影真机方块 / 硬边修复：`PrismShadow.kt` 删除 `Modifier.dropShadow` / `innerShadow`（软件 Alpha8 阴影位图在真机会产生方块、硬边），改用原生 `Modifier.shadow(elevation, shape, clip = false, ambientColor, spotColor)`（Control 1dp / Card 3dp / Floating 10dp，走 RenderNode 硬件阴影）；`prismInset` 改为 `drawWithContent` 1px 内缘 hairline，顶边高光统一交给 `PrismEdge`
@@ -17,11 +22,14 @@
 - Dock 清透玻璃（更正上一轮“完全移除 Haze”）：仅在底部 Dock 恢复 Haze 2.2.0 清透毛玻璃（清透来自 `GlassStyle.clear` + 更低底色 alpha + 白色低 alpha tint + 上下缘高光），并在 `gradle/libs.versions.toml` / `app/build.gradle.kts` 重新加回 `haze` / `haze-glass` / `haze-glass-material3` 2.2.0；新增 `ui/prism/PrismHaze.kt`：`LocalPrismHazeState` 默认 `null`（Preview / 测试 / 无源实色回退），`rememberPrismGlassStyle` 基于 `GlassStyle.clear` + `shape` / `backgroundColor` / `tint` / `fallbackColor` / `rimHighlight`
 - Dock 玻璃性能边界：只在 compact（`!useRail`）且 Dock 可见（`current in tabs`）时由 `PrismNavigationScaffold` 用 `rememberHazeState` + `hazeSource` 包内容；详情页（`showNavigation=false`）与宽屏 Rail 不注册模糊源；SnapSheet / AlertDialog 仍保持静态表面，此前的全屏模糊掉帧与粉色斑块不会回来。Dock 用 `hazeGlass(HazeInput.Sources(state), style, HazePerformanceMode.Balanced)`；无 `hazeState` 回退不透明 `dockSurface` + `prismEdge`。玻璃参数：`backgroundColor` alpha 亮 0.49 / 暗 0.44；`tint` 白色亮 0.05 / 暗 0.10；`rimHighlight` 强度亮 0.42 / 暗 0.18、宽 1dp；`shape = ContinuousRoundedCornerShape(50, PrismSmoothing)`；`fallbackColor = surfaceColorOf(Card)`
 - Dock 长按滑动选择（scrub-select，不是排序，不改 tabs 顺序、不持久化、不改路由 / 设置存储）：在 Dock Row 上 `detectDragGesturesAfterLongPress`，长按后胶囊指示器跟手在 5 个 Tab 间滑动（`scrubActive` 时 `snap()` 跟手，静止 / 松手走 `motion.fastSpatial` 弹簧），手指下的候选 Tab 高亮（`onSecondaryContainer`、图标填充实心、scale 1.18，静止选中 1.12，关闭动效只禁用缩放动画），松手切到候选 Tab（仅 `target != current` 时 `onSelect`）并带触感（长按 / 换候选 tap / 松手 select）；`onDragCancel` 复位不选中；用 `SystemClock` 350ms 抑制抬起后 `selectable` 的 `onClick` 误触；`selectable` 语义 / `selected` 仍按真实 `current`，`testTag` 不变。文件：`PrismDock.kt`、`PrismHaze.kt`、`build` 文件
+- 质感现代化第 1 轮（核心性能）：`PrismEdge` / `prismInset` 改 `drawWithCache` 缓存 Outline / Brush / Stroke；`PrismMesh` painter 构造期预算 palette / ARGB、`prismMeshColors` remember、按 size 缓存 shader；`PressNode` 复用 `android.graphics.Paint`；`rememberPrismMorphShape` 缓存 `Morph`；新增 `PrismMeshColorsTest`（4 项）
+- 质感现代化第 2 轮（核心材质一致性）：`PrismSnapSheet` 补 `prismEdge` 顶边高光；核查所有 Prism 组件阴影 / 描边 / 按压 / 禁用态 / heading / reduced-motion 一致性；Dock 玻璃源仍仅 compact & showNavigation；PageHeader / Scaffold 渐变保持低调；确认 Haze 仅 Dock 使用
+- 质感现代化第 3 轮（页面交互 / 无障碍 / 状态细节）：TodayCourseRow / TodayLifeCell 补整行 `mergeDescendants` 语义；DeadlineBadge 仅在读屏文案≠可见标签时挂 `stateDescription` 去重复播报；SemesterSelectorRow、ClassroomFilters 日期选择、EvaluationQuestionEditor 单选 / 多选补触感；EvaluationQuestionEditor 课程评教标题、ShowerLockedScaffold / NoticeDetailScreen / DetailHeroCard 主标题补 heading；Shower DeviceCard 去掉与 `PrismCard` 重复的外层 tap 触感；ClassroomFilters `FilterPill` 清除按钮合并读屏节点去重复播报
+- 质感现代化第 4 轮（覆盖边角 / 收尾 / 代码卫生）：TimetableSettings `BreakLine` 标签限宽单行省略防挤坍分隔线；NoticeBody 长文本 `AnnotatedString` 改 remember 缓存；HomeworkScreen 同步进度高频重组时 `visible` / `groups` / `unreadNotices` / `renderedNotices` 改 remember；SettingsScreen `ThemePresetTile` 的 `ColorScheme` 改 remember；ElectricScreens 三处 `ElectricStats` 统计按输入 remember 并删未用 import；ShowerDeviceScreens / ShowerScreens 删未用 import；widget 与多数页面审查判定干净未改动
 
 ### 校验
-- 本地 `:app:compileDebugKotlin` 通过；最终门禁 `assembleDebug` / `testDebugUnitTest` / `lintDebug` / `compileDebugAndroidTestKotlin` 全部通过（`BUILD SUCCESSFUL`，单元测试 655 项全过、lint `No issues found.`）；`tools/check-contrast.py` PASS；未连接真机，真机观感 / 帧率待复核
-- Dock 玻璃与滑动选择本轮校验：`:app:compileDebugKotlin` 与 `:app:testDebugUnitTest` 通过；全量门禁 `assembleDebug` / `testDebugUnitTest` / `lintDebug` / `compileDebugAndroidTestKotlin` 通过；`tools/check-contrast.py` 未变（仍 PASS）；未连接真机，Dock 玻璃观感 / 帧率与长按滑动手感待真机复核
-- 已知限制：原生阴影强度与观感、径向 / 垂直渐变标题栏、SnapSheet / AlertDialog 静态玻璃的真机观感待验；Dock 清透玻璃的真机 GPU 模糊性能（尤其低端机）、玻璃在快速滚动内容上的可读性、长按阈值与触感、首尾槽边界滑动、关闭动效路径均待真机复核
+- 单元测试 669 项全过（87 套件，0 失败 / 错误 / 跳过）；lint 0 问题（`No issues found.`）；全量门禁 `assembleDebug` / `testDebugUnitTest` / `lintDebug` / `compileDebugAndroidTestKotlin` 通过（`BUILD SUCCESSFUL`，3 分 16 秒），`tools/check-contrast.py` PASS；debug APK versionCode 93 / versionName 0.7.1-debug；正式 APK 由 Release 流水线构建并校验 v2 签名 CN=Zhengcai Union
+- 已知限制（真机待复核）：自动检查更新在厂商省电策略下的延后 / 不准时、Android 13 通知权限 / 渠道静音的实际投递、通知点击深链到关于页端到端跳转；Dock 清透玻璃低端机 GPU 模糊性能与快速滚动可读性、长按阈值 / 触感 / 首尾槽边界；原生阴影强度、渐变标题栏、SnapSheet 静态表面、大字号 / 9 套预设 / TalkBack 观感；本地缺 release keystore 无法本机验签
 
 ## v0.7.0
 

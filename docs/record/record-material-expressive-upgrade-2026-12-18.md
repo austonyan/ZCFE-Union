@@ -87,7 +87,7 @@ Tier 3 图标动效   Lucide 全量替换 + ui/common/PrismLottie.kt + ui/common
 - 未连接设备，无真机截图 / 动画 / 帧率 / 低端机走查：Haze 跨窗口采样与 API<31 / 低端机 fallback 观感、共享元素真机时序与叠影均待真机验收。（Haze 跨窗口实时模糊已于 2026-12-19 除 Dock 外移除；Dock 清透玻璃见 §8；真机阴影 / 标题栏 / 静态玻璃观感另见 §7 未验证边界）
 - `assembleRelease` 未在本机全绿：本机缺 `app/union-release.keystore`，构建仅到 `:app:validateSigningRelease` 即失败；正式 APK 由 Release 流水线用 CI Secret 构建与校验，本机不做。
 - MiSans 无 `tnum`，等宽数字仍靠 `fontFeatureSettings` 兜底；字体子集约 1.6MB，略超 1.2MB 目标。
-- 透明底 `PrismCard` 叠加 `Mesh` 时会裁掉该卡投影，需真机复核观感。
+- 透明底 `PrismCard` 叠加 `Mesh` 时会裁掉该卡投影的问题（2026-12-19 已由 `meshPainter` + 不透明 `containerColor` 修复，见 §7.1.2）；真机观感仍待复核。
 - 课程详情为 Dialog 独立窗口，未做跨窗口 `sharedBounds`（本轮边界内不处理）。
 - 设备端测试仅编译未运行，TalkBack 与动效实走待补。
 
@@ -188,3 +188,40 @@ Tier 3 图标动效   Lucide 全量替换 + ui/common/PrismLottie.kt + ui/common
 - Dock 玻璃在真机的 GPU 模糊性能（尤其低端机）与帧率待复核。
 - 玻璃在快速滚动内容上的可读性（文字 / 图标在移动背景上的对比）待真机确认。
 - 长按阈值与触感、首尾槽（第一个 / 最后一个 Tab）边界滑动、关闭动效路径均待真机复核；设备端测试仅编译、未运行。
+
+## 9. 2026-12-19/20 · v0.7.1：四轮打磨与自动检查更新
+
+> 本节记录在 §7 真机反馈修复、§8 Dock 改动之后，面向 v0.7.1 的两块收尾工作：四轮质感打磨与性能优化、自动检查更新；并同步本记录中与现状不符处。本次发版 **bump 到 v0.7.1（versionCode 93 / versionName 0.7.1）**。§3.2 / §5 关于「Haze 除 Dock 外移除」「透明底 Mesh 裁投影」等描述以 §7 / §8 / 本节为准。
+
+### 9.1 四轮质感打磨与性能优化
+
+均为纯内部质量改动，不改业务语义与视觉规格。逐轮清单：
+
+- **第 1 轮 · 核心性能缓存**：`PrismEdge` / `prismInset` 改 `drawWithCache`，缓存 `Outline` / `Brush` / `Stroke`，避免逐帧创建；`PrismMesh` painter 在构造期预算 palette / ARGB，`prismMeshColors` 用 `remember`，shader 按 `size` 缓存；`PressNode` 复用 `android.graphics.Paint`；`rememberPrismMorphShape` 缓存 `Morph` 有机形状；新增 `PrismMeshColorsTest`（4 项）守配色展开。
+- **第 2 轮 · 核心材质一致性**：`PrismSnapSheet` 补 `prismEdge` 顶边高光；逐一核查 Prism 组件的阴影 / 描边 / 按压 / 禁用态 / heading / reduced-motion 一致性；Dock 玻璃源仍仅 compact（`!useRail`）且 `showNavigation`；PageHeader / Scaffold 渐变保持低调；确认 Haze 仅 Dock 使用。
+- **第 3 轮 · 页面交互 / 无障碍 / 状态细节**：TodayCourseRow / TodayLifeCell 补整行 `mergeDescendants` 语义；DeadlineBadge 仅在读屏文案≠可见标签时挂 `stateDescription` 去重复播报；SemesterSelectorRow、ClassroomFilters 日期选择、EvaluationQuestionEditor 单选 / 多选补触感；EvaluationQuestionEditor 课程评教标题、ShowerLockedScaffold / NoticeDetailScreen / DetailHeroCard 主标题补 heading；Shower DeviceCard 去掉与 `PrismCard` 重复的外层 tap 触感；ClassroomFilters `FilterPill` 清除按钮合并读屏节点去重复播报。
+- **第 4 轮 · 覆盖边角 / 收尾 / 代码卫生**：TimetableSettings `BreakLine` 标签限宽单行省略防挤坍分隔线；NoticeBody 长文本 `AnnotatedString` 改 `remember` 缓存；HomeworkScreen 同步进度高频重组时 `visible` / `groups` / `unreadNotices` / `renderedNotices` 改 `remember`；SettingsScreen `ThemePresetTile` 的 `ColorScheme` 改 `remember`；ElectricScreens 三处 `ElectricStats` 统计按输入 `remember` 并删未用 import；ShowerDeviceScreens / ShowerScreens 删未用 import；widget 与多数页面审查判定干净未改动。
+
+### 9.2 自动检查更新设计
+
+- **策略层**：`SettingsStore` 持久化 `autoUpdateCheckEnabled`（默认 true）、`autoUpdateCheckIntervalHours`（默认 24，允许 6 / 12 / 24 / 72，即每 6 小时 / 每 12 小时 / 每天 / 每 3 天，非法归一 24）、`lastUpdateCheckAt`、`lastNotifiedUpdateVersion`（同版本不重复通知）；新增 `UpdateCheckPolicyTest`（10 项：间隔合法 / 非法 / 默认，通知去重（同版本 / 新版本 / 空版本），`decideUpdateCheck` 三种决策）。
+- **调度层**：新增 `UpdateCheckWorker`（CoroutineWorker，唯一周期名 `union_update_check`），`UnionApplication` 启动时 `ensureScheduled`（KEEP，关闭取消），设置变更 `reschedule`（UPDATE，关闭取消），重新开启 `requestRun` 立即一次性检查；关闭时不联网，已最新仅记检查时间，发现新版本且版本未通知过才发通知，送达成功后才记已通知版本，未授权静默跳过不崩溃，异常静默、取消重抛；复用现有 `WorkSchedules`。
+- **通知层**：`UnionNotifications` 新增独立渠道「应用更新」（`union_updates`，IMPORTANCE_DEFAULT，可单独静音），`notifyUpdate` 检查 Android 13 通知权限 / 通知总开关 / 渠道未被关，固定 id 2010，点击深链 `Screen.About.route`；`UnionApplication` 创建渠道，`UnionApp` 通知深链白名单加 `Screen.About`。
+- **界面层**：`AboutScreen` 新增「应用更新」区——自动检查开关（首帧 null 未就绪禁用）、间隔分段「每 6 小时 / 每 12 小时 / 每天 / 每 3 天」（关闭时隐藏）、通知未授权仍静默运行的说明；保留原手动「检查更新」/ 下载安装 / 版本信息 / 链接，开关 / 间隔变更调用 setter + `UpdateCheckWorker.reschedule`，开启时 `requestRun`。
+
+### 9.3 验证结果（v0.7.1 最终门禁）
+
+| 命令 / 检查 | 结果 |
+| --- | --- |
+| `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:compileDebugAndroidTestKotlin --console=plain` | ✅ BUILD SUCCESSFUL（3 分 16 秒） |
+| 单元测试 | ✅ **669 项全过**（87 套件，0 失败 / 错误 / 跳过；含 `UpdateCheckPolicyTest` 10 项、`PrismMeshColorsTest` 4 项） |
+| `lintDebug` | ✅ `No issues found.` |
+| `python3 tools/check-contrast.py` | ✅ PASS |
+| debug APK | ✅ versionCode 93 / versionName 0.7.1-debug |
+| 正式 APK | 由 Release 流水线用 CI Secret 构建并校验 v2 签名 CN=Zhengcai Union（本地缺 release keystore 无法验签） |
+
+### 9.4 未验证边界
+
+- 未连接真机：自动检查更新在厂商省电策略下的延后 / 不准时、Android 13 通知权限 / 渠道静音的实际投递、通知点击深链到关于页的端到端跳转。
+- Dock Haze 清透玻璃低端机帧率与快速滚动可读性、长按滑动手感；原生阴影强度、渐变标题栏、SnapSheet / AlertDialog 静态表面、大字号 / 9 套预设 / TalkBack 实际观感均待真机复核。
+- 设备端测试仅编译、未运行；本地缺 release keystore，正式 APK 由 CI 完成签名与验签。

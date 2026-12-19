@@ -17,6 +17,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
@@ -139,8 +140,10 @@ private fun NoticeQuoteLine(block: NoticeBlock.Quote) {
 @Composable
 private fun List<NoticeSpan>.toNoticeAnnotatedString(): AnnotatedString {
     val linkColor = MaterialTheme.colorScheme.primary
-    return buildAnnotatedString {
-        this@toNoticeAnnotatedString.forEach { span ->
+    // 长通知重排时避免每次重组都重建整段带样式文本：按片段列表与链接色缓存。
+    return remember(this, linkColor) {
+        buildAnnotatedString {
+            this@toNoticeAnnotatedString.forEach { span ->
             withStyle(
                 SpanStyle(
                     fontWeight = if (span.bold) FontWeight.SemiBold else null,
@@ -156,6 +159,7 @@ private fun List<NoticeSpan>.toNoticeAnnotatedString(): AnnotatedString {
                     append(span.text)
                 }
             }
+        }
         }
     }
 }

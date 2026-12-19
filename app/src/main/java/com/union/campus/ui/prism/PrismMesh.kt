@@ -47,14 +47,32 @@ object PrismMesh {
 @Composable
 fun prismMeshColors(count: Int, alpha: Float = PrismMesh.DefaultAlpha): List<Color> {
     val scheme = MaterialTheme.colorScheme
-    val seeds = listOf(
-        scheme.primary,
-        scheme.tertiary,
-        scheme.secondary,
-        scheme.primaryContainer,
-        scheme.secondaryContainer,
-        scheme.tertiaryContainer,
-    )
+    // 顶点色列表是纯派生值：按配色方案 / 数量 / alpha 缓存，避免调用方（默认参数）每次重组
+    // 都重新分配一份 List<Color>；remember 的相等键保证主题切换时正确重建。
+    return remember(scheme, count, alpha) {
+        prismMeshColorList(
+            seeds = listOf(
+                scheme.primary,
+                scheme.tertiary,
+                scheme.secondary,
+                scheme.primaryContainer,
+                scheme.secondaryContainer,
+                scheme.tertiaryContainer,
+            ),
+            count = count,
+            alpha = alpha,
+        )
+    }
+}
+
+/**
+ * 纯函数：把 [seeds] 循环取色、压到 [alpha]，得到 [count] 个顶点色。
+ *
+ * 抽出来便于 JVM 单测覆盖取模循环 / 数量下限 / 空种子边界，而无需构建 Composition。
+ * [count] ≤ 0 时至少产出 1 个色；[seeds] 为空时返回空列表。
+ */
+internal fun prismMeshColorList(seeds: List<Color>, count: Int, alpha: Float): List<Color> {
+    if (seeds.isEmpty()) return emptyList()
     return List(count.coerceAtLeast(1)) { seeds[it % seeds.size].withAlpha(alpha) }
 }
 
@@ -67,8 +85,13 @@ fun prismMeshColors(count: Int, alpha: Float = PrismMesh.DefaultAlpha): List<Col
  * 顶点色仍来自 [prismMeshColors]，氛围与亮度接近，但绘制成本几乎为零。
  */
 private class PrismGradientPainter(
-    private val colors: List<Color>,
+    colors: List<Color>,
 ) : Painter() {
+    // 顶点色与 ARGB 在构造期定死（颜色随 remember 键变化才重建）：
+    // 绘制期不再复制/映射颜色列表，只按 size 建一次 shader。
+    private val palette: List<Color> = colors.ifEmpty { listOf(Color.Transparent) }
+    private val argb: IntArray = palette.map { it.toArgb() }.toIntArray()
+
     private var cachedSize: Size = Size.Unspecified
     private var linear: android.graphics.Shader? = null
     private var radial: android.graphics.Shader? = null
@@ -79,10 +102,8 @@ private class PrismGradientPainter(
     override fun DrawScope.onDraw() {
         val w = size.width
         val h = size.height
-        val palette = colors.ifEmpty { listOf(Color.Transparent) }
         if (w <= 0f || h <= 0f) return
         if (cachedSize != size || linear == null) {
-            val argb = palette.map { it.toArgb() }.toIntArray()
             // 对角线性渐变：多顶点色自然过渡成一层柔和的斜向气韵。
             linear = android.graphics.LinearGradient(
                 0f, 0f, w, h,

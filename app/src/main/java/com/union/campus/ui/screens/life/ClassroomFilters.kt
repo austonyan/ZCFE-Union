@@ -100,6 +100,7 @@ internal fun DateFilterControl(
     val shape = remember { PrismShape(Float.MAX_VALUE) }
     val accent = MaterialTheme.colorScheme.primary
     val dateInteraction = remember { MutableInteractionSource() }
+    val haptics = rememberPrismHaptics()
     Surface(
         modifier = modifier.minimumInteractiveComponentSize(),
         shape = shape,
@@ -117,7 +118,10 @@ internal fun DateFilterControl(
                         indication = LocalIndication.current,
                         role = Role.Button,
                         onClickLabel = "选择日期",
-                        onClick = onClick,
+                        onClick = {
+                            haptics.tap()
+                            onClick()
+                        },
                     )
                     .prismPressScale(dateInteraction)
                     .heightIn(min = 48.dp)
@@ -265,11 +269,11 @@ internal fun FilterPill(
                     Modifier
                         .size(48.dp)
                         .clip(CircleShape)
+                        .semantics(mergeDescendants = true) {}
                         .clickable(
                             interactionSource = clearInteraction,
                             indication = LocalIndication.current,
                             role = Role.Button,
-                            onClickLabel = "立即清除$label",
                         ) {
                             haptics.tap()
                             onClear()

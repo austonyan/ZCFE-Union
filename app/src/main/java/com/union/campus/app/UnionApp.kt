@@ -116,6 +116,8 @@ private val notificationDeepLinkScreens: Set<Screen> = setOf(
     // 生活小组件洗浴卡发的 today：之前没有映射，清空后静默忽略，应用停在原页。
     Screen.Today,
     Screen.Shower,
+    // 自动检查更新的系统通知点击进入关于页（查看更新说明/手动下载安装）。
+    Screen.About,
 )
 
 /** 系统通知深链到页面的映射：经 [notificationDeepLinkScreens] 白名单过滤，未收录返回 null。 */

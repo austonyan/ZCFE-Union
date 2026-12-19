@@ -1322,6 +1322,9 @@ private fun TodayCourseRow(
     Column(
         modifier
             .fillMaxWidth()
+            // 整行是一个读屏节点：课程名、时间、地点/老师与状态一起播报，
+            // 否则可点击行会被拆成多段分别聚焦（与 PrismRow 同一约定）。
+            .semantics(mergeDescendants = true) {}
             .prismPressChain(
                 interaction,
                 prismShape(PrismShapeRole.GroupInner),
@@ -1629,6 +1632,8 @@ private fun TodayLifeCell(
     }
     Column(
         modifier
+            // 整格合并为一个读屏节点（图标 → 标签 → 数值 → 说明），可点击时不拆成多段聚焦。
+            .semantics(mergeDescendants = true) {}
             .then(pressModifier)
             .defaultMinSize(minHeight = 56.dp)
             .padding(horizontal = PrismSpace.RowHorizontal, vertical = 10.dp),

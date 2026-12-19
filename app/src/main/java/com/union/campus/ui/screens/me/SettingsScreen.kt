@@ -307,7 +307,7 @@ private fun ThemePresetTile(
     val interaction = remember(option.id) { MutableInteractionSource() }
     val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
-    val scheme = ThemePresets.scheme(option.id, dark)
+    val scheme = remember(option.id, dark) { ThemePresets.scheme(option.id, dark) }
     val shape = prismShape(PrismShapeRole.Field)
     val borderColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,

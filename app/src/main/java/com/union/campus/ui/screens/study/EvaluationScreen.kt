@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -88,6 +89,7 @@ import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismTextField
 import com.union.campus.ui.prism.SkeletonPage
 import com.union.campus.ui.prism.SkeletonRow
+import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.SkeletonTextLines
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.footnoteStyle
@@ -410,7 +412,7 @@ fun EvaluationScreen(
                             }
                         } else {
                             PrismCard(modifier = Modifier.fillMaxWidth()) {
-                                Text(item.courseName, style = pageTitleStyle())
+                                Text(item.courseName, style = pageTitleStyle(), modifier = Modifier.semantics { heading() })
                                 val metadata = listOfNotNull(
                                     item.credits.takeIf(String::isNotBlank)?.let { "$it 学分" },
                                     item.evaluationType.takeIf(String::isNotBlank),
@@ -655,6 +657,7 @@ internal fun EvaluationQuestionEditor(
     onAnswer: (String) -> Unit,
 ) {
     PrismCard(modifier = Modifier.fillMaxWidth()) {
+        val haptics = rememberPrismHaptics()
         Text(if (position != null) "$position、${question.title}" else question.title, style = subheadlineStyle())
         Spacer(Modifier.height(8.dp))
         when (question.typeCode) {
@@ -670,7 +673,10 @@ internal fun EvaluationQuestionEditor(
                                     selected = answer == option.code,
                                     enabled = enabled,
                                     role = Role.RadioButton,
-                                    onClick = { onAnswer(option.code) },
+                                    onClick = {
+                                        haptics.select()
+                                        onAnswer(option.code)
+                                    },
                                 )
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -715,6 +721,7 @@ internal fun EvaluationQuestionEditor(
                                     enabled = enabled,
                                     role = Role.Checkbox,
                                     onValueChange = { next ->
+                                        haptics.select()
                                         val values = if (next) selected + option.code else selected - option.code
                                         onAnswer(encodeEvaluationMultiAnswer(question.options.map { it.code }.filter { it in values }))
                                     },

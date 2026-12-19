@@ -27,6 +27,7 @@ import com.union.campus.R
 object UnionNotifications {
 
     const val CHANNEL_ID = "union_reminders"
+    const val CHANNEL_ID_UPDATES = "union_updates"
     const val EXTRA_DEEP_LINK = "deepLink"
 
     fun ensureChannel(context: Context) {
@@ -39,6 +40,24 @@ object UnionNotifications {
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
                 description = "上课、学习通作业与通知、低电量提醒"
+            },
+        )
+    }
+
+    /**
+     * 「应用更新」独立渠道：与校园提醒分开，用户可单独静音更新提示而不影响课程/作业提醒。
+     * 与 [ensureChannel] 一样，已存在则不重建（重建会覆盖用户对该渠道的静音设置）。
+     */
+    fun ensureUpdateChannel(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(CHANNEL_ID_UPDATES) != null) return
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID_UPDATES,
+                "应用更新",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = "发现新版本提醒"
             },
         )
     }
@@ -274,6 +293,56 @@ object UnionNotifications {
         ) {
             return false
         }
+        return runCatching {
+            NotificationManagerCompat.from(context).notify(id, notification)
+            true
+        }.getOrDefault(false)
+    }
+
+    /**
+     * 应用更新通知：走独立的 [CHANNEL_ID_UPDATES]，点击进入关于页。
+     *
+     * 投递前单独检查三道关卡（Android 13 POST_NOTIFICATIONS / 通知总开关 / 更新渠道未被关闭）；
+     * 任一不放行就返回 false、不抛异常——自动检查在通知未授权时仍会静默运行。
+     *
+     * @return 是否真正投递成功（供 Worker 决定是否记录「已通知版本」）
+     */
+    fun notifyUpdate(
+        context: Context,
+        id: Int,
+        title: String,
+        text: String,
+        deepLink: String?,
+    ): Boolean {
+        ensureUpdateChannel(context)
+        // Android 13+ 运行时权限：未授予时直接跳过，不崩溃。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val channel = manager?.getNotificationChannel(CHANNEL_ID_UPDATES)
+        if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) return false
+
+        val intent = DeepLinkIntents.notificationIntent(context, deepLink)
+        val pending = PendingIntent.getActivity(
+            context,
+            id,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID_UPDATES)
+            .setSmallIcon(R.drawable.ic_stat_union)
+            .setContentTitle(title)
+            .setContentText(text.replace("\n", " · "))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .build()
         return runCatching {
             NotificationManagerCompat.from(context).notify(id, notification)
             true

@@ -69,6 +69,10 @@ private class PressNode(private val interactionSource: InteractionSource) :
     private val hover = Animatable(0f)
     private val focus = Animatable(0f)
 
+    // 亮色 Tint 按压要走 saveLayer 压整体透明度；Paint 在每个按压帧都会用到，
+    // 常驻复用一份，避免每帧新建 android.graphics.Paint（逐帧分配）。
+    private val layerPaint = android.graphics.Paint()
+
     private suspend fun updateState(state: Animatable<Float, *>, target: Float, duration: Int) {
         // §4.4 按压/悬停/聚焦例外：保留交互三路具名时序，不入离散格。
         // 与控件共用根部下发的那份动效配置：关闭动效时 tween 退化为 snap，直接落位。
@@ -143,8 +147,8 @@ private class PressNode(private val interactionSource: InteractionSource) :
             content()
         } else {
             val canvas = drawContext.canvas.nativeCanvas
-            val paint = android.graphics.Paint().apply { this.alpha = (255 * alpha).toInt() }
-            val save = canvas.saveLayer(0f, 0f, size.width, size.height, paint)
+            layerPaint.alpha = (255 * alpha).toInt()
+            val save = canvas.saveLayer(0f, 0f, size.width, size.height, layerPaint)
             content()
             canvas.restoreToCount(save)
         }

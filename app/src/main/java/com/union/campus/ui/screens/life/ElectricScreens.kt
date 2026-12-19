@@ -54,7 +54,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -111,7 +110,6 @@ import com.union.campus.ui.prism.PrismRecordRow
 import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismMesh
-import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.rememberPrismMeshPainter
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
@@ -1038,10 +1036,12 @@ fun ElectricScreen(
                     val prediction = ElectricStats.prediction(b)
                     val today = ElectricDates.today()
                     val weekRange = ElectricDateRange(today.minusDays(today.dayOfWeek.value.toLong() - 1), today)
-                    val weekStats = ElectricStats.summarize(
-                        b.weekUseList.map { ElectricUsageDay(it.date, it.use) }, weekRange,
-                        shortDateAnchor = today,
-                    )
+                    val weekStats = remember(b, today) {
+                        ElectricStats.summarize(
+                            b.weekUseList.map { ElectricUsageDay(it.date, it.use) }, weekRange,
+                            shortDateAnchor = today,
+                        )
+                    }
                     val weekDays = weekStats.validRecords
                     val weekTotal = weekStats.total
                     val todayUseValue = ElectricStats.useValue(b.todayUse)
@@ -1180,7 +1180,7 @@ fun ElectricScreen(
                         }
                     }
 
-                    val monthStats = ElectricStats.months(b.monthUseList)
+                    val monthStats = remember(b.monthUseList) { ElectricStats.months(b.monthUseList) }
                     val months = monthStats.records.takeLast(6)
                     if (b.monthUseList.isNotEmpty()) {
                         PrismSection(title = "近 6 个月") {
@@ -1479,7 +1479,7 @@ fun UsageDetailScreen(
                     val u = usage ?: return@AnimatedContent
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     val effectiveMetric = effectiveElectricMetric(metric, price)
-                    val stats = ElectricStats.summarize(u)
+                    val stats = remember(u) { ElectricStats.summarize(u) }
                     val validDays = stats.validRecords
                     val totalUse = stats.total
                     val avg = stats.average

@@ -3,7 +3,7 @@ package com.union.campus.ui.prism
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -35,16 +35,21 @@ fun Modifier.prismEdge(shape: Shape, dark: Boolean = LocalPrismDark.current): Mo
     val faint = if (dark) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant
     val brightAlpha = if (dark) 0.30f else 0.55f
     val faintAlpha = if (dark) 0.12f else PrismAlpha.BorderStrong
-    return drawWithContent {
-        drawContent()
-        val outline = shape.createOutline(size, layoutDirection, this)
+    // Outline / 渐变 Brush / Stroke 都是只随尺寸与主题变化的纯几何。放进 drawWithCache：
+    // 尺寸与主题不变时（滚动、拖动、按压缩放等每帧重绘）复用同一份，只在真正变化时重建。
+    // 此前在 drawWithContent 里每帧 createOutline + 新建渐变 Shader，是卡片边缘的绘制热点。
+    return drawWithCache {
         val stroke = Stroke(width = Dp.Hairline.toPx())
         val brush = Brush.linearGradient(
             colors = listOf(bright.withAlpha(brightAlpha), faint.withAlpha(faintAlpha)),
             start = Offset.Zero,
             end = Offset(size.width, size.height),
         )
-        drawOutlineStroke(outline, brush, stroke)
+        val outline = shape.createOutline(size, layoutDirection, this)
+        onDrawWithContent {
+            drawContent()
+            drawOutlineStroke(outline, brush, stroke)
+        }
     }
 }
 

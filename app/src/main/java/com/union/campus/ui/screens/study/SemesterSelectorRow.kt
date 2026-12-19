@@ -36,6 +36,7 @@ import com.union.campus.ui.prism.prismRecordItems
 import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.prismPressChain
 import com.union.campus.ui.prism.prismShape
+import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.rememberPrismMotion
 
 /**
@@ -50,6 +51,7 @@ fun SemesterSelectorRow(
     modifier: Modifier = Modifier,
 ) {
     val motion = rememberPrismMotion()
+    val haptics = rememberPrismHaptics()
     val arrowAngle by animateFloatAsState(
         targetValue = if (pickerOpen) 180f else 0f,
         animationSpec = motion.defaultSpatial(),
@@ -69,7 +71,10 @@ fun SemesterSelectorRow(
                 indication = LocalIndication.current,
                 role = Role.Button,
                 onClickLabel = "选择学期",
-                onClick = onClick,
+                onClick = {
+                    haptics.tap()
+                    onClick()
+                },
             )
             .defaultMinSize(minHeight = 48.dp)
             .padding(vertical = 12.dp),

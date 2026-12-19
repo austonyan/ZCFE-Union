@@ -482,7 +482,7 @@ tags:
 
 > 本节记录 FlClash 规范在 `ZCFE-Union` 的实际落地现状，是 §2–§7 映射建议的落地说明，不改写 FlClash 原规范。代码位置以 `app/src/main/java/com/union/campus/ui/` 为准。
 >
-> **2026-12-19 真机反馈修复**：以下为当前落地；软件 `dropShadow` / `innerShadow` 已替换为原生硬件阴影；Haze 实时模糊**除底部 Dock 外**已移除（Dock 仅保留 Haze 2.2.0 清透玻璃，`PrismHaze.kt` 重新新增），SnapSheet / AlertDialog 保持静态玻璃，详见 10.1–10.3；Dock 长按滑动选择见 10.6。
+> **2026-12-19 真机反馈修复**：以下为当前落地；软件 `dropShadow` / `innerShadow` 已替换为原生硬件阴影；Haze 实时模糊**除底部 Dock 外**已移除（Dock 仅保留 Haze 2.2.0 清透玻璃，`PrismHaze.kt` 重新新增），SnapSheet / AlertDialog 保持静态玻璃，详见 10.1–10.3；Dock 长按滑动选择见 10.6；2026-12-19/20 四轮质感打磨与性能优化见 10.7，自动检查更新见 10.8。
 
 ### 10.1 材质层与依赖
 
@@ -531,3 +531,21 @@ tags:
 - Dock Row 用 `detectDragGesturesAfterLongPress`：长按后胶囊指示器跟手在 5 个 Tab 间滑动（`scrubActive` 时 `snap()` 直接跟手，静止 / 松手走 `motion.fastSpatial` 弹簧），手指下的候选 Tab 高亮（`onSecondaryContainer` 前景、图标填充实心、scale 1.18；静止选中 1.12；关闭动效只禁用缩放动画）。
 - 松手切到候选 Tab（仅 `target != current` 时 `onSelect`），带触感（长按 / 换候选 tap / 松手 select）；`onDragCancel` 复位不选中；用 `SystemClock` 350ms 抑制抬起后 `selectable` 的 `onClick` 误触。
 - `selectable` 语义与 `selected` 恒按真实 `current`、`testTag`（`dock-indicator` / `compact-navigation`）不变。**这是选择而非排序：不改变 tabs 顺序、不持久化、不改路由 / 设置存储。**
+
+### 10.7 四轮质感打磨与性能优化（2026-12-19/20）
+
+> 在 §7 真机反馈修复与 §8 Dock 改动之后，围绕性能、材质一致性、无障碍与代码卫生做的四轮纯内部质量打磨；不改业务语义与视觉规格，Dock 清透玻璃与 SnapSheet / AlertDialog 静态玻璃描述（10.3）不变。
+
+- **第 1 轮 · 核心性能缓存**：`PrismEdge` / `prismInset` 改 `drawWithCache`，缓存 `Outline` / `Brush` / `Stroke`，避免逐帧创建；`PrismMesh` painter 在构造期预算 palette / ARGB，`prismMeshColors` 用 `remember`，shader 按 `size` 缓存；`PressNode` 复用 `android.graphics.Paint`；`rememberPrismMorphShape` 缓存 `Morph` 有机形状；新增 `PrismMeshColorsTest`（4 项）守配色展开。
+- **第 2 轮 · 核心材质一致性**：`PrismSnapSheet` 补 `prismEdge` 顶边高光；逐一核查 Prism 组件的阴影 / 描边 / 按压 / 禁用态 / heading / reduced-motion 一致性；Dock 玻璃源仍仅 compact（`!useRail`）且 `showNavigation`；PageHeader / Scaffold 渐变保持低调；确认 Haze 仅 Dock 使用。
+- **第 3 轮 · 页面交互 / 无障碍 / 状态细节**：TodayCourseRow / TodayLifeCell 补整行 `mergeDescendants` 语义；DeadlineBadge 仅在读屏文案≠可见标签时挂 `stateDescription` 去重复播报；SemesterSelectorRow、ClassroomFilters 日期选择、EvaluationQuestionEditor 单选 / 多选补触感；EvaluationQuestionEditor 课程评教标题、ShowerLockedScaffold / NoticeDetailScreen / DetailHeroCard 主标题补 heading；Shower DeviceCard 去掉与 `PrismCard` 重复的外层 tap 触感；ClassroomFilters `FilterPill` 清除按钮合并读屏节点去重复播报。
+- **第 4 轮 · 覆盖边角 / 收尾 / 代码卫生**：TimetableSettings `BreakLine` 标签限宽单行省略防挤坍分隔线；NoticeBody 长文本 `AnnotatedString` 改 `remember` 缓存；HomeworkScreen 同步进度高频重组时 `visible` / `groups` / `unreadNotices` / `renderedNotices` 改 `remember`；SettingsScreen `ThemePresetTile` 的 `ColorScheme` 改 `remember`；ElectricScreens 三处 `ElectricStats` 统计按输入 `remember` 并删未用 import；ShowerDeviceScreens / ShowerScreens 删未用 import；widget 与多数页面审查判定干净未改动。
+
+### 10.8 自动检查更新（关于页）
+
+> 自动检查更新是功能而非视觉规范，此处仅记录其与设计层相关的呈现（关于页「应用更新」区）与策略要点，供文档对照。
+
+- **策略层**：`SettingsStore` 持久化 `autoUpdateCheckEnabled`（默认 true）、`autoUpdateCheckIntervalHours`（默认 24，允许 6 / 12 / 24 / 72，即每 6 小时 / 每 12 小时 / 每天 / 每 3 天，非法归一 24）、`lastUpdateCheckAt`、`lastNotifiedUpdateVersion`（同版本不重复通知）；`UpdateCheckPolicyTest`（10 项）覆盖间隔合法 / 非法 / 默认、通知去重与 `decideUpdateCheck` 三种决策。
+- **调度层**：`UpdateCheckWorker`（CoroutineWorker，唯一周期名 `union_update_check`）由 `UnionApplication` 启动时 `ensureScheduled`、设置变更 `reschedule`、重新开启 `requestRun` 立即检查一次；关闭不联网，已最新仅记检查时间，发现新版本且版本未通知过才发通知，送达成功后才记已通知版本。
+- **通知层**：独立渠道「应用更新」（`union_updates`，IMPORTANCE_DEFAULT，可单独静音），`notifyUpdate` 校验 Android 13 通知权限 / 通知总开关 / 渠道未被关，固定 id 2010，点击深链 `Screen.About.route`。
+- **界面层**：关于页「应用更新」区提供自动检查开关与间隔分段（关闭时隐藏间隔、首帧未就绪时开关禁用），保留原手动检查 / 下载安装 / 版本信息 / 链接。

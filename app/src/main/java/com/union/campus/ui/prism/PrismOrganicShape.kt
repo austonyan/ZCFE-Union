@@ -82,6 +82,9 @@ fun rememberPrismMorphShape(
     end: RoundedPolygon,
     progress: Float,
     startAngle: Int = 0,
-): Shape = remember(start, end, progress, startAngle) {
-    PrismMorphShape(Morph(start, end), progress, startAngle)
+): Shape {
+    // Morph 只在两端多边形变化时重建；progress 逐帧变化只换轻量 Shape 包装，
+    // 不再每帧重新插值构建 Morph（此前 progress 也是 key，整段形变动画每帧建一次 Morph）。
+    val morph = remember(start, end) { Morph(start, end) }
+    return remember(morph, progress, startAngle) { PrismMorphShape(morph, progress, startAngle) }
 }

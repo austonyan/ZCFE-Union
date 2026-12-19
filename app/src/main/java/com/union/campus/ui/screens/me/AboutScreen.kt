@@ -3,6 +3,7 @@ package com.union.campus.ui.screens.me
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,7 @@ import com.composables.icons.lucide.Download
 import com.composables.icons.lucide.FileText
 import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Lock
+import com.composables.icons.lucide.RefreshCw
 import com.composables.icons.lucide.School
 import com.composables.icons.lucide.Type
 import com.composables.icons.lucide.User
@@ -34,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import com.union.campus.BuildConfig
 import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
+import com.union.campus.di.ServiceLocator
 import com.union.campus.data.remote.update.AppUpdateInstaller
 import com.union.campus.data.remote.update.AppRelease
 import com.union.campus.data.remote.update.stripHtmlComments
@@ -75,12 +79,14 @@ import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
+import com.union.campus.ui.prism.PrismSegmented
 import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.SnapSheetDefaults
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.PrismToggleRow
 import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
@@ -90,6 +96,7 @@ import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.withAlpha
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
+import com.union.campus.work.UpdateCheckWorker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -147,6 +154,18 @@ fun AboutScreen(
     var downloadJob by remember { mutableStateOf<Job?>(null) }
     // 保存底层 Call：取消下载时据此 call.cancel()，让阻塞的 execute/读流立即返回。
     var downloadCall by remember { mutableStateOf<Call?>(null) }
+
+    // 自动检查更新：首帧用 null 表示未就绪，避免用默认值冒充真实偏好造成误操作。
+    // 间隔由 SettingsStore 读取时已归一，这里只做「小时 → 分段序号」映射。
+    val settings = ServiceLocator.settings
+    val autoUpdateEnabled: Boolean? by settings.autoUpdateCheckEnabled.collectAsState(initial = null)
+    val autoUpdateIntervalHours: Int? by settings.autoUpdateCheckIntervalHours.collectAsState(initial = null)
+    val autoUpdateIntervalIndex = when (autoUpdateIntervalHours) {
+        6 -> 0
+        12 -> 1
+        72 -> 3
+        else -> 2 // 24 / 未就绪都落到「每天」
+    }
 
     // 品牌卡外圈扫光：主题色沿 conic 渐变绕卡旋转；卡内保持纯色。
     // 默认 Teal 主题的 primary/secondary/tertiary 色相与明度都太接近，整圈扫光会读成
@@ -413,6 +432,62 @@ fun AboutScreen(
                             modifier = Modifier.size(PrismIconSize.Card),
                         )
                         Text("检查更新")
+                    }
+                }
+            }
+
+            PrismSection("应用更新") {
+                PrismGroupedList {
+                    Column(Modifier.animateContentSize(motion.defaultSpatial())) {
+                        PrismToggleRow(
+                            title = "自动检查更新",
+                            subtitle = "默认每 24 小时检查一次；发现新版本会通知，点击可查看更新内容",
+                            leading = { IconBadge(Lucide.RefreshCw) },
+                            checked = autoUpdateEnabled ?: true,
+                            enabled = autoUpdateEnabled != null,
+                            onCheckedChange = { on ->
+                                scope.launch {
+                                    settings.setAutoUpdateCheckEnabled(on)
+                                    UpdateCheckWorker.reschedule(context)
+                                    // 重新开启时立即检查一次，不必等下一个周期。
+                                    if (on) UpdateCheckWorker.requestRun(context)
+                                }
+                            },
+                        )
+                        if (autoUpdateEnabled == true) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = PrismSpace.RowHorizontal)
+                                    .padding(bottom = PrismSpace.Item),
+                            ) {
+                                Text(
+                                    "检查间隔",
+                                    style = subheadlineStyle(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                PrismSegmented(
+                                    options = listOf("每 6 小时", "每 12 小时", "每天", "每 3 天"),
+                                    selectedIndex = autoUpdateIntervalIndex,
+                                    onSelect = { index ->
+                                        val hours = listOf(6, 12, 24, 72)[index]
+                                        scope.launch {
+                                            settings.setAutoUpdateCheckIntervalHours(hours)
+                                            UpdateCheckWorker.reschedule(context)
+                                        }
+                                    },
+                                    enabled = autoUpdateIntervalHours != null,
+                                    groupLabel = "自动检查更新间隔",
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "若系统通知未授权，自动检查仍会静默运行，但不会弹出更新提醒；可在「提醒中心」或系统设置中开启通知。",
+                                    style = footnoteStyle(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
             }

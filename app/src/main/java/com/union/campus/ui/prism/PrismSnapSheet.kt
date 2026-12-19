@@ -349,6 +349,9 @@ fun PrismSnapSheet(
                 // 面板是浮层：顶缘渐变阴影 + 顶边高光，排在不透明背景之前。
                 // 静态玻璃：不透明 sheet 底色，避免未模糊的半透明透底出现杂乱斑块。
                 .prismShadow(topShape, PrismElevation.Floating)
+                // 顶边高光：与卡片/对话框同源的 1px 渐变描边，排在 clip/背景之前（同卡片链序），
+                // 不会被裁成半像素；此前注释承诺但缺实现，这里补齐。
+                .prismEdge(topShape)
                 .clip(topShape)
                 .background(sheetSurface)
                 .nestedScroll(scrollConnection),

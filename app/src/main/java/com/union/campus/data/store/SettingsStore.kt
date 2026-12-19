@@ -100,6 +100,10 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
         val themeColorPreset = stringPreferencesKey("theme_color_preset") // teal/blue/...
         val timetableSemesterDm = stringPreferencesKey("timetable_semester_dm")
         val recentClasses = stringPreferencesKey("recent_classes")
+        val autoUpdateCheckEnabled = booleanPreferencesKey("auto_update_check_enabled")
+        val autoUpdateCheckIntervalHours = intPreferencesKey("auto_update_check_interval_hours")
+        val lastUpdateCheckAt = longPreferencesKey("last_update_check_at")
+        val lastNotifiedUpdateVersion = stringPreferencesKey("last_notified_update_version")
     }
 
     companion object {
@@ -170,6 +174,16 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
     val timetableSemesterDm: Flow<String> = context.dataStore.data.map { it[K.timetableSemesterDm] ?: "" }
     val recentClasses: Flow<List<RecentClassTimetable>> = context.dataStore.data.map {
         decodeRecentClasses(it[K.recentClasses])
+    }
+
+    // 自动检查更新：默认开启、每 24 小时一次；间隔只允许 6/12/24/72，非法值在读取时归一为 24。
+    val autoUpdateCheckEnabled: Flow<Boolean> = context.dataStore.data.map { it[K.autoUpdateCheckEnabled] ?: true }
+    val autoUpdateCheckIntervalHours: Flow<Int> = context.dataStore.data.map {
+        com.union.campus.data.remote.update.normalizeUpdateIntervalHours(it[K.autoUpdateCheckIntervalHours] ?: 24)
+    }
+    val lastUpdateCheckAt: Flow<Long> = context.dataStore.data.map { it[K.lastUpdateCheckAt] ?: 0L }
+    val lastNotifiedUpdateVersion: Flow<String> = context.dataStore.data.map {
+        it[K.lastNotifiedUpdateVersion] ?: ""
     }
 
     suspend fun setOnboardingDone() = context.dataStore.edit { it[K.onboardingDone] = true }
@@ -263,6 +277,17 @@ class SettingsStore(private val context: Context) : ElectricRoomSettings {
         it[K.themeColorPreset] = ThemePreferences.normalizePresetWrite(v)
     }
     suspend fun setTimetableSemesterDm(v: String) = context.dataStore.edit { it[K.timetableSemesterDm] = v }
+
+    suspend fun setAutoUpdateCheckEnabled(v: Boolean) = context.dataStore.edit { it[K.autoUpdateCheckEnabled] = v }
+
+    /** 写前按白名单归一：界面/调用点传非法值时也只会落成 24 小时。 */
+    suspend fun setAutoUpdateCheckIntervalHours(v: Int) = context.dataStore.edit {
+        it[K.autoUpdateCheckIntervalHours] = com.union.campus.data.remote.update.normalizeUpdateIntervalHours(v)
+    }
+    suspend fun setLastUpdateCheckAt(ms: Long) = context.dataStore.edit { it[K.lastUpdateCheckAt] = ms }
+    suspend fun setLastNotifiedUpdateVersion(version: String) = context.dataStore.edit {
+        it[K.lastNotifiedUpdateVersion] = version
+    }
 
     /** 读取、合并和写回在同一次事务内完成，避免并发查询覆盖历史。 */
     suspend fun addRecentClass(entry: RecentClassTimetable) {
