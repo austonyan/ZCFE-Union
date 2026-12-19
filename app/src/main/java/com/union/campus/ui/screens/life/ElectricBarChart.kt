@@ -2,7 +2,6 @@ package com.union.campus.ui.screens.life
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,15 +32,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.CollectionInfo
-import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.collectionInfo
-import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,7 +45,6 @@ import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.PrismShape
-import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.prismTextFaint
 import com.union.campus.ui.prism.prismTextMuted
 import com.union.campus.ui.prism.caption2Style
@@ -64,7 +54,6 @@ import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.withAlpha
 import com.union.campus.ui.prism.caption1Style
 import androidx.compose.ui.unit.Constraints
-import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** 柱状图上的一个数据点。 */
@@ -86,7 +75,7 @@ fun ElectricBarChart(
 ) {
     if (bars.isEmpty()) {
         Text(
-            "暂无有效记录（缺日或异常不补零）",
+            "暂无用量记录",
             style = footnoteStyle(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = modifier,
@@ -94,7 +83,7 @@ fun ElectricBarChart(
         return
     }
 
-    // L17：真实峰值与绘图分母分开。actualMax 只用于文案/读屏/数据表（全零区间就是 0），
+    // L17：真实峰值与绘图分母分开。actualMax 只用于文案/读屏汇总（全零区间就是 0），
     // scaleMax 仅用于柱高归一化（全零时回退 1.0，避免除零，也不再让标题凭空显示「峰值 1」）。
     val (actualMax, scaleMax) = electricChartScale(bars)
     val gridColor = MaterialTheme.colorScheme.outlineVariant.withAlpha(PrismAlpha.Hint)
@@ -123,16 +112,13 @@ fun ElectricBarChart(
         )
     }
     var selected by remember(bars) { mutableStateOf<Int?>(null) }
-    // 数据表替代视图：展开后逐条朗读，不依赖柱子的视觉高度。
-    var tableExpanded by remember(bars) { mutableStateOf(false) }
     val activeIndex = selected ?: highlightIndex
     val activeBar = activeIndex?.let { bars.getOrNull(it) }
-    val chartSummary = electricChartSummary(bars, valueSuffix, valueFormat, activeIndex) +
-        if (tableExpanded) "，数据表已展开" else "，下方可展开数据表"
+    val chartSummary = electricChartSummary(bars, valueSuffix, valueFormat, activeIndex)
 
-    Column(modifier.fillMaxWidth().animateContentSize(motion.defaultSpatial())) {
+    Column(modifier.fillMaxWidth()) {
         // 视觉部分（柱高、轴标签、数值标签）对读屏只报一句汇总：
-        // 逐条数据交给下面的数据表，避免 30 根柱子各念一遍。
+        // 逐条数据不逐个朗读，避免 30 根柱子各念一遍。
         Column(
             Modifier
                 .fillMaxWidth()
@@ -153,12 +139,6 @@ fun ElectricBarChart(
                     )
                 }
             }
-            // S7：图表支持点按/横向拖动查看某天，给一句常驻脚注提示（不挤占上方峰值行）。
-            Text(
-                "点按或拖动柱子查看某天",
-                style = footnoteStyle(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             Spacer(Modifier.height(6.dp))
             Box(Modifier.fillMaxWidth().height(180.dp)) {
                 Canvas(Modifier.fillMaxSize()) {
@@ -279,57 +259,15 @@ fun ElectricBarChart(
                 )
             }
         }
-        // 数据表替代视图：读屏逐条朗读同一份数据，视觉仍是一行一条的明细。
-        PrismTextButton(
-            onClick = { tableExpanded = !tableExpanded },
-            modifier = Modifier
-                .align(Alignment.End)
-                .testTag("electric-chart-table-toggle")
-                .semantics { stateDescription = if (tableExpanded) "已展开" else "已收起" },
-        ) {
-            Text(if (tableExpanded) "收起数据表" else "展开数据表", maxLines = 1)
-        }
-        if (tableExpanded) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 4.dp)
-                    .semantics { collectionInfo = CollectionInfo(bars.size, 1) },
-            ) {
-                bars.forEachIndexed { index, bar ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .semantics(mergeDescendants = true) {
-                                collectionItemInfo = CollectionItemInfo(index, 1, 0, 1)
-                            }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            bar.label,
-                            style = footnoteStyle(),
-                            color = labelColor,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            electricChartValue(bar.value, valueSuffix, valueFormat),
-                            style = caption1Style(),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
 /**
  * 图表的两个量：真实峰值与绘图分母。
  *
- * [Pair.first] 是数据里的真实最大值（负值按 0 处理），标题、读屏汇总和数据表都用它；
+ * [Pair.first] 是数据里的真实最大值（负值按 0 处理），标题与读屏汇总都用它；
  * [Pair.second] 只用于柱高归一化，全零区间回退 1.0——否则「峰值 1 度/1.00 元」
- * 会和数据表、读屏里的 0 自相矛盾。
+ * 会和读屏里的 0 自相矛盾。
  */
 internal fun electricChartScale(bars: List<ElectricBar>): Pair<Double, Double> {
     val actualMax = bars.maxOfOrNull { it.value }?.coerceAtLeast(0.0) ?: 0.0
@@ -362,7 +300,7 @@ internal fun electricChartSummary(
     return text.toString()
 }
 
-/** 可见标签、数据表与读屏共用格式：度数空格分隔，费用改用币符前缀。 */
+/** 可见数值标签与读屏共用格式：度数空格分隔，费用改用币符前缀。 */
 private fun electricChartValue(value: Double, suffix: String, valueFormat: (Double) -> String): String =
     if (suffix == "元") "¥${valueFormat(value)}" else "${valueFormat(value)} $suffix".trimEnd()
 
@@ -373,28 +311,6 @@ private fun indexAt(x: Float, width: Int, count: Int): Int {
 
 /** 横轴最多显示几个刻度：再多就只标整数周/整数天，避免密到读不出。 */
 internal const val MAX_AXIS_LABELS = 8
-
-/**
- * 每隔几根柱子标一个日期：先保证文字不重叠，再限制总量不超过 [MAX_AXIS_LABELS]。
- * 7 天时步长是 1（每天都标），30 天在手机宽度上会抽到 8 个左右。
- */
-internal fun axisLabelStep(count: Int, widthPx: Int, widestLabelPx: Int, gapPx: Int): Int {
-    if (count <= 0 || widthPx <= 0) return 1
-    val slot = widthPx.toFloat() / count
-    val byWidth = ceil((widestLabelPx + gapPx) / slot).toInt().coerceAtLeast(1)
-    val byCount = ceil(count.toFloat() / MAX_AXIS_LABELS).toInt().coerceAtLeast(1)
-    return maxOf(byWidth, byCount)
-}
-
-/**
- * 要画标签的下标：从最后一天往前数，保证最新日期一定有一个。
- * 保留给单测/兼容；界面改用 [axisTickIndicesEven] 以获得首尾覆盖的对称轴。
- */
-internal fun axisTickIndices(count: Int, step: Int): List<Int> {
-    if (count <= 0) return emptyList()
-    val last = count - 1
-    return (0 until count).filter { it == last || (last - it) % step == 0 }
-}
 
 /**
  * 在 `[0, count-1]` 上均匀取 [labels] 个下标，且一定包含首尾。

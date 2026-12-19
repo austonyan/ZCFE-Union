@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -57,5 +58,31 @@ class ElectricParsingTest {
         assertEquals("239.51", (mod!!["odd"] as? JsonPrimitive)?.content)
         assertEquals("0.56", (mod["price"] as? JsonPrimitive)?.content)
         assertEquals("49.6", (mod["monthuselist"]!!.jsonArray[0].jsonObject["monthuse"] as? JsonPrimitive)?.content)
+    }
+
+    @Test
+    fun noElectricModuleWhenOnlyColdOrHotWaterPresent() {
+        // businesstype=1（冷水）/2（热水）不是电费模块。旧实现会回退到首条并把它当电费，
+        // 从而读到错误的余额/用量；修复后无电费模块应返回 null，交给无余额分支。
+        val body = Json.parseToJsonElement(
+            """{"result":"0","modlist":[
+                {"businesstype":1,"odd":12.3,"devicename":"冷水表"},
+                {"businesstype":2,"odd":45.6,"devicename":"热水表"}
+            ]}""",
+        ).jsonObject
+
+        assertNull(selectElectricMod(body))
+    }
+
+    @Test
+    fun untypedSingleModuleStillMatches() {
+        // 单模块且无类型字段时，空串命中电费分支，不因去掉回退而失效。
+        val body = Json.parseToJsonElement(
+            """{"result":"0","modlist":[{"odd":239.51,"devicename":"DDH1351多用户电表"}]}""",
+        ).jsonObject
+
+        val mod = selectElectricMod(body)
+        assertNotNull(mod)
+        assertEquals("239.51", (mod!!["odd"] as? JsonPrimitive)?.content)
     }
 }

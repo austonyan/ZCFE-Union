@@ -497,32 +497,16 @@ class ShowerRepository constructor(
      * 原生 `consumptionLog` 的 `page` 从 0 开始，`page=1` 会跳过最新一页；
      * 旧实现正好请求 page=1，所以账单总是从第 11 条开始，看起来停在某个较早日期。
      * 服务端按时间倒序返回，拿到 [limit] 条即可停；最后再按时间倒序兜底一次。
+     *
+     * [maxPages] <= 0 时按 [limit] 动态计算页数预算（服务端每页固定约 10 条），
+     * 并保留硬上限防止 `ifLast` 缺失时空转；钱包 limit=10 仍只取第一页。
      */
     suspend fun recentOrders(
         limit: Int = 100,
         pageSize: Int = 100,
-        maxPages: Int = 5,
-    ): List<ShowerOrder> {
-        val all = mutableListOf<ShowerOrder>()
-        val seen = mutableSetOf<String>()
-        var page = 0
-        while (page < maxPages) {
-            val result = try {
-                ordersPage(page, pageSize)
-            } catch (e: AppError.AuthExpired) {
-                throw e
-            } catch (e: AppError) {
-                // 首页失败就报错；后续页失败时保留已取到的记录，避免整页空白
-                if (all.isEmpty()) throw e
-                break
-            }
-            val fresh = result.items.filter { seen.add(it.dedupeKey()) }
-            if (fresh.isEmpty()) break
-            all += fresh
-            if (result.isLast == true || all.size >= limit) break
-            page++
-        }
-        return all.sortedByDescending { it.time }.take(limit)
+        maxPages: Int = 0,
+    ): List<ShowerOrder> = collectRecentOrders(limit, maxPages) { page ->
+        ordersPage(page, pageSize)
     }
 
     suspend fun myQueueInfo(): JsonElement? = client.myQueueInfo()
@@ -644,6 +628,11 @@ private fun JsonObject.billValue(vararg keys: String): String = keys.firstNotNul
     Parse.strTrimmed(this, key).takeIf { it.isNotEmpty() && !it.equals("null", true) }
 }.orEmpty()
 
+/** 同 [billValue]，但缺失/空/字面 null 时返回 null，用于保留「无此字段」与「空值」的区别。 */
+private fun JsonObject.billValueOrNull(vararg keys: String): String? = keys.firstNotNullOfOrNull { key ->
+    Parse.strTrimmed(this, key).takeIf { it.isNotEmpty() && !it.equals("null", true) }
+}
+
 /** 原生总表只列请求参数。按钱包和消费样例兼容具名列表或直接数组，不递归拾取无关数组。 */
 internal fun parseShowerBalanceLogPage(data: JsonElement?): ShowerRecordsPage<ShowerBalanceLog> {
     val root = data as? JsonObject
@@ -708,21 +697,32 @@ internal fun parseShowerOrdersIfLast(obj: JsonObject?): Boolean? {
  * 解析消费记录。日期字段按顺序取第一个有效值：
  * `start_time` 为 0 / 缺失时继续尝试 `create_time`，不再直接显示空白。
  */
-internal fun parseShowerOrder(o: JsonObject): ShowerOrder = ShowerOrder(
-    orderSn = o.billValue("order_sn", "orderSn"),
-    orderItemId = o.billValue("order_item_id", "orderItemId"),
-    deviceName = Parse.str(o, "device_name", "device_number", "device_num", "name")
-        .ifBlank { "洗浴设备" },
-    durationText = formatShowerDuration(Parse.str(o, "total_used_time", "duration", "use_time")),
-    amount = Parse.str(o, "cash_amount", "order_amount", "amount", "money"),
-    time = formatShowerEpoch(
-        firstPositiveTimestamp(
-            o,
-            "start_time", "startTime", "end_time", "endTime",
-            "create_time", "createTime", "time", "created_at",
+internal fun parseShowerOrder(o: JsonObject): ShowerOrder {
+    val rawDuration = Parse.str(o, "total_used_time", "totalUsedTime", "duration", "use_time")
+    return ShowerOrder(
+        orderSn = o.billValue("order_sn", "orderSn"),
+        orderItemId = o.billValue("order_item_id", "orderItemId"),
+        deviceName = Parse.str(o, "device_name", "device_number", "device_num", "name")
+            .ifBlank { "洗浴设备" },
+        durationText = formatShowerDuration(rawDuration),
+        amount = Parse.str(o, "cash_amount", "order_amount", "amount", "money"),
+        time = formatShowerEpoch(
+            firstPositiveTimestamp(
+                o,
+                "start_time", "startTime", "end_time", "endTime",
+                "create_time", "createTime", "time", "created_at",
+            ),
         ),
-    ),
-)
+        // device_type_key：账单里可能同时有 faucet / hotwater，缺失时保留 null。
+        deviceTypeKey = o.billValueOrNull("device_type_key", "deviceTypeKey", "device_type"),
+        // 原始状态/退款码：保留上游值，不翻译、不换算。
+        orderState = o.billValueOrNull("order_state", "orderState", "order_status"),
+        refundAmount = o.billValueOrNull("refund_amount", "refundAmount"),
+        refundState = o.billValueOrNull("refund_state", "refundState"),
+        // 精确秒数：直接取 total_used_time，不再从展示文本反解析。
+        durationSeconds = rawDuration.toLongOrNull()?.takeIf { it > 0 },
+    )
+}
 
 private fun firstPositiveTimestamp(o: JsonObject, vararg keys: String): String {
     for (k in keys) {
@@ -758,6 +758,52 @@ internal fun formatShowerEpoch(raw: String): String {
 
 internal fun ShowerOrder.dedupeKey(): String =
     if (orderSn.isNotBlank()) "$orderSn|$orderItemId|$time" else "$orderItemId|$time|$deviceName|$amount|$durationText"
+
+/** 服务端 consumptionLog 每页固定返回约 10 条（见 ShowerClient.consumptionLog）。 */
+private const val SHOWER_ORDERS_PER_PAGE_HINT = 10
+/** 动态页数预算的缓冲页，覆盖去重与页面波动。 */
+private const val SHOWER_ORDER_PAGE_BUFFER = 2
+/** 硬上限，防止 ifLast 缺失或异常时无限翻页。 */
+private const val SHOWER_ORDER_MAX_PAGES = 50
+
+/** 计算分页预算：显式 maxPages>0 优先，否则按 limit 动态推算并夹在 [1, 硬上限]。 */
+internal fun recentOrderPageBudget(limit: Int, maxPages: Int): Int {
+    if (maxPages > 0) return maxPages
+    val pages = (limit.coerceAtLeast(0) + SHOWER_ORDERS_PER_PAGE_HINT - 1) / SHOWER_ORDERS_PER_PAGE_HINT
+    return (pages + SHOWER_ORDER_PAGE_BUFFER).coerceIn(1, SHOWER_ORDER_MAX_PAGES)
+}
+
+/**
+ * 按 ifLast 翻页收集消费明细：[fetch] 返回第 [page] 页（已含 pageSize），
+ * 拿到 [limit] 条或到最后一页即停；后续页失败时保留已取到的记录。
+ */
+internal suspend fun collectRecentOrders(
+    limit: Int,
+    maxPages: Int,
+    fetch: suspend (page: Int) -> ShowerRecordsPage<ShowerOrder>,
+): List<ShowerOrder> {
+    val all = mutableListOf<ShowerOrder>()
+    val seen = mutableSetOf<String>()
+    val budget = recentOrderPageBudget(limit, maxPages)
+    var page = 0
+    while (page < budget) {
+        val result = try {
+            fetch(page)
+        } catch (e: AppError.AuthExpired) {
+            throw e
+        } catch (e: AppError) {
+            // 首页失败就报错；后续页失败时保留已取到的记录，避免整页空白
+            if (all.isEmpty()) throw e
+            break
+        }
+        val fresh = result.items.filter { seen.add(it.dedupeKey()) }
+        if (fresh.isEmpty()) break
+        all += fresh
+        if (result.isLast == true || all.size >= limit) break
+        page++
+    }
+    return all.sortedByDescending { it.time }.take(limit)
+}
 
 /**
  * 解析设备项。

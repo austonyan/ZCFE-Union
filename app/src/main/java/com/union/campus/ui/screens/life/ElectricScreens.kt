@@ -4,15 +4,17 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,11 +42,13 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +60,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.union.campus.core.AppError
@@ -97,7 +103,6 @@ import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismActionRow
 import com.union.campus.ui.prism.PrismCard
-import com.union.campus.ui.prism.PrismChip
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismIconButton
@@ -132,6 +137,7 @@ import com.union.campus.ui.prism.SkeletonTextLines
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
+import com.union.campus.ui.prism.metricCompactStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.rememberPrismHaptics
 import com.union.campus.ui.prism.subheadlineStyle
@@ -146,6 +152,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 // ---------------- 钱包与账单 ----------------
 
@@ -165,14 +172,9 @@ internal fun formatElectricKwh(raw: String?): String {
         ?: if (ElectricNumbers.parse(raw) == ElectricNumber.Invalid) "解析失败" else "暂无记录"
 }
 
-internal fun formatElectricUnitPrice(raw: String?): String {
-    return ElectricStats.parseUnitPrice(raw)?.let { "¥${ElectricStats.formatMoney(it)}/度" } ?: "暂无电价"
-}
-
 private const val BIND_ROOM_LABEL = "绑定房间"
 private const val NO_ELECTRIC_PRICE = "暂无电价"
 internal const val ELECTRIC_UNBOUND_SUBTITLE = "请绑定房间"
-private const val ELECTRIC_USAGE_UNBOUND_SUBTITLE = "请绑定房间"
 // 消费记录空态：钱包最近记录与消费记录页共用，两处不能各说各话。
 private const val NO_RECORDS_TITLE = "暂无消费记录"
 
@@ -953,20 +955,28 @@ fun ElectricScreen(
             modifier = Modifier.padding(padding),
         ) {
         ScrollablePageColumn(padding = PaddingValues(0.dp)) {
-            PrismTextButton(
-                onClick = { roomMenu = true },
-                enabled = rooms.size > 1,
-            ) {
+            // D3：只有一间房时没有可切换的对象，用纯文本展示房间名，
+            // 不再给一个禁用却仍像可点按钮的控件（去掉失效按钮语义）。
+            val roomNameText = currentRoom?.fullName ?: "未选择房间"
+            if (rooms.size > 1) {
+                PrismTextButton(onClick = { roomMenu = true }) {
+                    Text(
+                        roomNameText,
+                        style = subheadlineStyle(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                    Icon(Lucide.ChevronDown, contentDescription = "切换房间", modifier = Modifier.size(PrismIconSize.Row))
+                }
+            } else {
                 Text(
-                    currentRoom?.fullName ?: "未选择房间",
+                    roomNameText,
                     style = subheadlineStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
-                if (rooms.size > 1) {
-                    Icon(Lucide.ChevronDown, contentDescription = "切换房间", modifier = Modifier.size(PrismIconSize.Row))
-                }
             }
 
             val phase: LifeContentPhase = when {
@@ -996,7 +1006,7 @@ fun ElectricScreen(
                     NullStatus(
                         Lucide.Zap,
                         if (!bound) "电费未绑定" else if (session == SessionState.PENDING) "绑定待核实" else "暂无绑定房间",
-                        subtitle = if (!bound) "请绑定房间"
+                        subtitle = if (!bound) ELECTRIC_UNBOUND_SUBTITLE
                             else if (session == SessionState.PENDING) "请核对" else ELECTRIC_UNBOUND_SUBTITLE,
                     )
                     PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
@@ -1121,30 +1131,23 @@ fun ElectricScreen(
                         PrismCard(modifier = Modifier.fillMaxWidth()) {
                             CardHeader("费用估算", icon = Lucide.CreditCard)
                             Spacer(Modifier.height(8.dp))
+                            // 三张指标卡等高：行高锁定为最高一张的内容高度，卡片统一 fillMaxHeight，
+                            // 标签固定两行、数值自适应缩字号，避免「今日未结算」换行把其中一张撑高。
                             Row(
-                                Modifier.fillMaxWidth(),
+                                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                CostCell("今日未结算", todayCost, Modifier.weight(1f))
-                                CostCell("本周", weekCost, Modifier.weight(1f))
-                                if (projectedCost != null) CostCell("预计 30 天", projectedCost, Modifier.weight(1f))
+                                CostCell("今日未结算", todayCost, Modifier.weight(1f).fillMaxHeight())
+                                CostCell("本周", weekCost, Modifier.weight(1f).fillMaxHeight())
+                                CostCell("预计 30 天", projectedCost, Modifier.weight(1f).fillMaxHeight())
                             }
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "单价 ¥${ElectricStats.formatMoney(price)}/度" +
-                                    (prediction?.let {
-                                        " · 样本 ${TimeText.range(it.range.start.toString(), it.range.end.toString())}"
-                                    } ?: " · 暂无预测"),
-                                style = footnoteStyle(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                     }
 
                     PrismSection(title = "用量趋势") {
                         PrismCard(modifier = Modifier.fillMaxWidth()) {
                             Text(
-                                if (effectiveMetric == "cost") "本周费用" else "本周用量",
+                                "本周用量",
                                 style = headlineStyle(),
                             )
                             if (price != null) {
@@ -1152,12 +1155,12 @@ fun ElectricScreen(
                                 ElectricUsageMetricSelector(
                                     selectedIndex = if (effectiveMetric == "cost") 1 else 0,
                                     onSelect = { index -> metric = if (index == 0) "use" else "cost" },
-                                    groupLabel = if (effectiveMetric == "cost") "本周费用" else "本周用量",
+                                    groupLabel = "本周用量",
                                 )
                             }
                             Spacer(Modifier.height(8.dp))
                             if (weekDays.isEmpty()) {
-                                Text("暂无有效记录", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("暂无用量记录", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             } else {
                                 ElectricMetricBarChart(
                                     items = weekDays,
@@ -1168,12 +1171,12 @@ fun ElectricScreen(
                                     value = { it.value!! },
                                 )
                             }
-                            Text(weekStats.compactCoverageText(), style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(TimeText.range(weekRange.start.toString(), weekRange.end.toString()), style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (weekTotal != null && weekCost != null) {
+                            if (weekTotal != null) {
                                 Spacer(Modifier.height(4.dp))
+                                // A1：只保留用量合计；本周费用已在「费用估算·本周」给出，不再重复。
                                 Text(
-                                    "有效合计 ${ElectricStats.formatKwh(weekTotal)} 度 · 估算 ¥${ElectricStats.formatMoney(weekCost)}",
+                                    "有效合计 ${ElectricStats.formatKwh(weekTotal)} 度",
                                     style = footnoteStyle(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1234,13 +1237,37 @@ private fun CostCell(
     value: Double?,
     modifier: Modifier = Modifier,
 ) {
-    // R5：费用格改用 PrismMetricCard compact 档，金额数字收敛到 metric 字阶（不再用 headline 冒充数值）。
-    PrismMetricCard(
-        label = label,
-        value = if (value != null) "¥${ElectricStats.formatMoney(value)}" else "—",
+    // 费用格统一结构：固定两行标签 + 单行自适应数值，三张卡无论数值长短都等高、数值区对齐。
+    // 标签定两行，避免「今日未结算」等较长标签比「本周」多占一行把卡片撑高；
+    // 数值用 BasicText 自动缩字号，长金额（如 ¥1234.56）也能完整显示、不被省略截断。
+    PrismCard(
         modifier = modifier,
-        compact = true,
-    )
+        contentPadding = PaddingValues(PrismSpace.CardCompact),
+        elevated = false,
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(
+                text = label,
+                style = footnoteStyle(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(8.dp))
+            BasicText(
+                text = if (value != null) "¥${ElectricStats.formatMoney(value)}" else "—",
+                style = metricCompactStyle().copy(color = MaterialTheme.colorScheme.onSurface),
+                maxLines = 1,
+                softWrap = false,
+                autoSize = TextAutoSize.StepBased(
+                    minFontSize = 12.sp,
+                    maxFontSize = 24.sp,
+                    stepSize = 1.sp,
+                ),
+            )
+        }
+    }
 }
 
 /** 用量明细：首尾包含的近 N 个自然日、有效明细合计与有效记录日均（非本月汇总）。 */
@@ -1260,14 +1287,25 @@ fun UsageDetailScreen(
     val session by electric.sessionState.collectAsState()
     var identityVerified by remember { mutableStateOf(false) }
     var loadedIdentity by remember { mutableStateOf<String?>(null) }
-    var range by rememberSaveable { mutableIntStateOf(7) } // 7 / 30 / 84
+    // 可用数据区间 = 截至今天的最近 MaxDays 天（产品查询上限）。双滑块两端映射到这个区间。
+    val today = remember { ElectricDates.today() }
+    val maxWindowDays = ElectricDates.MaxDays
+    // 滑块位置 0..maxWindowDays-1：0 = 区间最旧端，maxWindowDays-1 = 今天。
+    val sliderPositionOf = { daysAgo: Int -> (maxWindowDays - 1 - daysAgo).toFloat() }
+    val daysAgoOf = { pos: Float -> (maxWindowDays - 1 - pos.roundToInt()).coerceIn(0, maxWindowDays - 1) }
+    // 已提交区间用「距今天数」保存（左端=更旧的 startDaysAgo，右端=更新的 endDaysAgo）；
+    // 拖动过程只更新滑块位置，松手（onValueChangeFinished）才提交并触发查询。
+    var rangeStartDaysAgo by rememberSaveable { mutableIntStateOf(6) } // 默认近 7 天
+    var rangeEndDaysAgo by rememberSaveable { mutableIntStateOf(0) }
+    var sliderStartPos by rememberSaveable { mutableFloatStateOf(sliderPositionOf(6)) }
+    var sliderEndPos by rememberSaveable { mutableFloatStateOf(sliderPositionOf(0)) }
     var metric by rememberSaveable { mutableStateOf("use") }
     var showAll by rememberSaveable { mutableStateOf(false) }
     var usage by remember { mutableStateOf<ElectricUsage?>(null) }
     // 已提交结果对应的区间：只有区间匹配的完整结果才写进 usage/price，
     // 旧区间的慢响应一律丢弃（L06）。换区间时也知道「还没有这个区间的数据」。
-    var loadedRange by remember { mutableIntStateOf(0) }
-    var loadedWindow by remember { mutableStateOf<ElectricDateRange?>(null) }
+    var loadedStartDaysAgo by remember { mutableIntStateOf(-1) }
+    var loadedEndDaysAgo by remember { mutableIntStateOf(-1) }
     var currentRoom by remember { mutableStateOf<ElectricRoom?>(null) }
     // 未绑定或没有任何绑定房间：不再发用量请求，改给绑定/选择入口（L07）。
     var unbound by remember { mutableStateOf(false) }
@@ -1302,10 +1340,11 @@ fun UsageDetailScreen(
         }
     }
 
-    // L06：查询键 = 房间 + 区间 + 代数。键变化时 LaunchedEffect 取消旧协程，
+    // L06：查询键 = 房间 + 区间（起止距今天数）+ 代数。键变化时 LaunchedEffect 取消旧协程，
     // 返回后再核对一次键，只有仍匹配当前查询的完整结果才提交。
-    LaunchedEffect(roomVerify, range, reloadTick, refreshKey) {
-        val rangeKey = range
+    LaunchedEffect(roomVerify, rangeStartDaysAgo, rangeEndDaysAgo, reloadTick, refreshKey) {
+        val startKey = rangeStartDaysAgo
+        val endKey = rangeEndDaysAgo
         val tickKey = reloadTick
         loading = true
         error = null
@@ -1315,7 +1354,8 @@ fun UsageDetailScreen(
                 currentRoom = null
                 usage = null
                 price = null
-                loadedRange = 0
+                loadedStartDaysAgo = -1
+                loadedEndDaysAgo = -1
                 loadedIdentity = identity
             }
             identityVerified = identity != null
@@ -1339,11 +1379,15 @@ fun UsageDetailScreen(
             if (selected.roomVerify != currentRoom?.roomVerify) {
                 usage = null
                 price = null
-                loadedRange = 0
+                loadedStartDaysAgo = -1
+                loadedEndDaysAgo = -1
                 currentRoom = selected
             }
-            // LocalDate 的 1..84 校验拒绝超限，不能按毫秒减 N 天或静默截断。
-            val window = ElectricDates.recent(rangeKey)
+            // 起止都落在最近 MaxDays 天可用区间内，dayCount 天然在 1..84，交给 ElectricDateRange 校验。
+            val window = ElectricDateRange(
+                today.minusDays(startKey.toLong()),
+                today.minusDays(endKey.toLong()),
+            )
             val loaded = electric.usageRange(selected.roomVerify, window)
             val unitPrice = try {
                 ElectricStats.unitPrice(electric.balance(selected.roomVerify, forceRefresh = tickKey > 0))
@@ -1353,31 +1397,31 @@ fun UsageDetailScreen(
                 null
             }
             // 键校验：等待期间换了区间或点了刷新，这份结果已经过期，整份丢弃。
-            if (rangeKey != range || tickKey != reloadTick) return@LaunchedEffect
-            if (rangeKey != loadedRange) showAll = false
+            if (startKey != rangeStartDaysAgo || endKey != rangeEndDaysAgo || tickKey != reloadTick) return@LaunchedEffect
+            if (startKey != loadedStartDaysAgo || endKey != loadedEndDaysAgo) showAll = false
             unbound = false
             currentRoom = selected
             usage = loaded
-            loadedRange = rangeKey
-            loadedWindow = window
+            loadedStartDaysAgo = startKey
+            loadedEndDaysAgo = endKey
             price = unitPrice
             updatedAt = System.currentTimeMillis()
         } catch (e: CancellationException) {
             throw e
         } catch (e: AppError) {
-            if (rangeKey == range && tickKey == reloadTick) {
+            if (startKey == rangeStartDaysAgo && endKey == rangeEndDaysAgo && tickKey == reloadTick) {
                 reportFailure("用量加载失败：${e.userFacingMessage()}", isAuth = e is AppError.AuthExpired)
             }
         } catch (e: Exception) {
-            if (rangeKey == range && tickKey == reloadTick) {
+            if (startKey == rangeStartDaysAgo && endKey == rangeEndDaysAgo && tickKey == reloadTick) {
                 reportFailure("用量加载失败：${e.userFacingMessage()}")
             }
         } finally {
-            if (rangeKey == range && tickKey == reloadTick) loading = false
+            if (startKey == rangeStartDaysAgo && endKey == rangeEndDaysAgo && tickKey == reloadTick) loading = false
         }
     }
 
-    val hasRangeData = usage != null && loadedRange == range
+    val hasRangeData = usage != null && loadedStartDaysAgo == rangeStartDaysAgo && loadedEndDaysAgo == rangeEndDaysAgo
     UnionScreenScaffold(
         onBack = onBack,
         modifier = modifier,
@@ -1414,26 +1458,32 @@ fun UsageDetailScreen(
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
             }
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                    // chip 是单选组：补分组语义，读屏会播报「第 N 项，共 M 项」。
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(7, 30, 84).forEach { r ->
-                    PrismChip(
-                        label = "近 $r 天",
-                        selected = range == r,
-                        onClick = { range = r },
-                    )
-                }
-            }
-            loadedWindow?.takeIf { loadedRange == range }?.let { window ->
-                Text(
-                    "${TimeText.range(window.start.toString(), window.end.toString())} · ${window.dayCount} 天 · 今日未结算",
-                    style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            // 数据范围选择：双滑块映射到最近 MaxDays 天的可用区间，两端拖动调整起止日期，
+            // 松开后才提交查询（避免拖动过程中反复重新加载）。数据加载与汇总口径不变。
+            val startDate = today.minusDays(rangeStartDaysAgo.toLong())
+            val endDate = today.minusDays(rangeEndDaysAgo.toLong())
+            Text(
+                "${TimeText.range(startDate.toString(), endDate.toString())} · ${rangeStartDaysAgo - rangeEndDaysAgo + 1} 天",
+                style = footnoteStyle(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            RangeSlider(
+                value = sliderStartPos..sliderEndPos,
+                onValueChange = { values ->
+                    sliderStartPos = values.start
+                    sliderEndPos = values.endInclusive
+                },
+                onValueChangeFinished = {
+                    val older = daysAgoOf(sliderStartPos)
+                    val newer = daysAgoOf(sliderEndPos)
+                    // 左端更旧、右端更新；即使两端拖到同一位置也至少保留 1 天。
+                    rangeStartDaysAgo = maxOf(older, newer)
+                    rangeEndDaysAgo = minOf(older, newer)
+                },
+                valueRange = 0f..(maxWindowDays - 1).toFloat(),
+                steps = maxWindowDays - 2,
+                modifier = Modifier.fillMaxWidth(),
+            )
             val phase: LifeContentPhase = when {
                 loading && !hasRangeData -> LifeContentPhase.Loading
                 unbound -> LifeContentPhase.Unbound
@@ -1454,7 +1504,7 @@ fun UsageDetailScreen(
                     NullStatus(
                         Lucide.Zap,
                         if (!identityVerified) "电费未绑定" else if (session == SessionState.PENDING) "绑定待核实" else "暂无绑定房间",
-                        subtitle = if (!identityVerified) "请绑定房间" else ELECTRIC_USAGE_UNBOUND_SUBTITLE,
+                        subtitle = ELECTRIC_UNBOUND_SUBTITLE,
                     )
                     if (onOpenBind != null) {
                         PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
@@ -1485,7 +1535,6 @@ fun UsageDetailScreen(
                     val totalUse = stats.total
                     val avg = stats.average
                     val totalCost = ElectricStats.cost(totalUse, price)
-                    val avgCost = ElectricStats.cost(avg, price)
                     val maxDay = validDays.maxByOrNull { it.value!! }
 
                     // C07：标题由通用横幅生成，用量失败原因与成功更新时间分两行。
@@ -1513,18 +1562,35 @@ fun UsageDetailScreen(
                             modifier = Modifier.fillMaxWidth(),
                             compact = true,
                         )
+                        // B1：常态只给「有效 X 天 · 估算 ¥Y」；有异常时追加「数据异常（N 项）」，
+                        // 明细点开再看，避免把诊断字段平铺成一长串。
+                        val anomalyCount = stats.coverageAnomalyCount
+                        var showCoverageDetail by remember(stats) { mutableStateOf(false) }
                         Text(
                             buildString {
-                                append(stats.compactCoverageText())
-                                if (totalCost != null && avgCost != null) {
-                                    append("\n估算 ¥${ElectricStats.formatMoney(totalCost)} · 日均 ¥${ElectricStats.formatMoney(avgCost)}")
+                                append("有效 ${stats.validDayCount} 天")
+                                if (totalCost != null) {
+                                    append(" · 估算 ¥${ElectricStats.formatMoney(totalCost)}")
                                 } else if (price == null) {
-                                    append("\n$NO_ELECTRIC_PRICE")
+                                    append(" · $NO_ELECTRIC_PRICE")
                                 }
+                                if (anomalyCount > 0) append(" · 数据异常（${anomalyCount} 项）")
                             },
                             style = footnoteStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = if (anomalyCount > 0) {
+                                Modifier.clickable { showCoverageDetail = !showCoverageDetail }
+                            } else {
+                                Modifier
+                            },
                         )
+                        if (anomalyCount > 0 && showCoverageDetail) {
+                            Text(
+                                stats.compactCoverageText(),
+                                style = footnoteStyle(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         if (maxDay != null) {
                             Text(
                                 "最高 ${monthDayLabel(maxDay.date.toString())} · ${ElectricStats.formatKwh(maxDay.value!!)} 度",
@@ -1545,7 +1611,7 @@ fun UsageDetailScreen(
                         // S7a：固定两个短标签独占整行；ButtonGroup 试点不影响其他 PrismSegmented。
                         // 320dp / 2x 字号及按压压缩的完整标签、48dp 目标由专项契约覆盖。
                         Text(
-                            if (effectiveMetric == "cost") "每日费用" else "每日用量",
+                            "每日用量",
                             style = headlineStyle(),
                         )
                         if (price != null) {

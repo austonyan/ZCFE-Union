@@ -293,18 +293,17 @@ private fun ElectricServiceCard(
         val container = if (low) PrismStatus.warningContainer() else surfaceColorOf(SurfaceLevel.Card)
         val onContainer = if (low) PrismStatus.onWarningContainer() else MaterialTheme.colorScheme.onSurface
         val roomName = b.fullName.takeIf { it.isNotBlank() } ?: "当前房间"
-        val days = estimateDays(b)
-        val todayCost = ElectricStats.cost(ElectricStats.useValue(b.todayUse), ElectricStats.unitPrice(b))
+        val todayText = ElectricStats.useValue(b.todayUse)
+            ?.let { "今日 ${ElectricStats.formatKwh(it)} 度" } ?: "今日 -- 度"
+        // 单价缺失时按现有「未知/--」约定显示 --，不再拼一长串估算说明。
+        val priceText = ElectricStats.unitPrice(b)
+            ?.let { "单价 ¥${ElectricStats.formatMoney(it)}/度" } ?: "单价 --"
+        // D4：主数值回落为「—」，解析失败/待同步只在下方状态行说明一次，避免主值与状态行重复。
+        val kwhValue = ElectricNumbers.value(b.kwh)?.let { "${ElectricStats.formatKwh(it)} 度" } ?: "—"
         LifeServiceReadyContent(
             location = roomName,
-            value = formatElectricKwh(b.kwh),
-            detail = buildString {
-                if (days != "—") append("预计可用 $days 天（近7个完整日） · ")
-                append("今日 ${formatElectricKwh(b.todayUse)}")
-                append("（未结算）")
-                if (todayCost != null) append(" · 按当前单价估算 ¥${ElectricStats.formatMoney(todayCost)}")
-                if (ElectricStats.unitPrice(b) != null) append(" · 单价 ${formatElectricUnitPrice(b.price)}")
-            },
+            value = kwhValue,
+            detail = "$todayText　$priceText",
             status = when (state) {
                 ElectricLowState.State.LOW -> "剩余电量低于 $lowThreshold 度"
                 ElectricLowState.State.NORMAL -> null
@@ -371,9 +370,4 @@ private class RefreshOutcome {
             if (firstError == null) firstError = error
         }
     }
-}
-
-/** 与首页同一预测门槛：截至昨日的七个完整自然日，不兜底本周或今日值。 */
-fun estimateDays(balance: ElectricBalance): String {
-    return ElectricStats.prediction(balance)?.availableDays?.let { "%.0f".format(it) } ?: "—"
 }

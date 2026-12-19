@@ -82,10 +82,9 @@ class ElectricStatsTest {
         assertEquals(1, stats.invalidValueCount)
         assertEquals(1, stats.invalidDateCount)
         assertEquals(1, stats.outsideRangeCount)
-        assertTrue(stats.coverageText().contains("3天有有效记录"))
-        assertTrue(stats.coverageText().contains("今日未结算"))
+        // 覆盖异常总数 = 缺失 3 + 解析失败 1 + 无效日期 1 + 区间外 1 = 6（上游合计缺失不计异常）。
+        assertEquals(6, stats.coverageAnomalyCount)
         assertNull(ElectricStats.totalUse(emptyList()))
-        assertNull(ElectricStats.dailyAverage(listOf(day("2026-01-01", "broken"))))
         assertEquals(0.0, ElectricStats.totalUse(listOf(day("2026-01-01", "0")))!!, 0.0)
     }
 
@@ -100,7 +99,8 @@ class ElectricStatsTest {
         assertEquals(2, stats.validDayCount)
         assertEquals(2.0, stats.total!!, 0.0)
         assertEquals(1.0, stats.average!!, 0.0)
-        assertTrue(stats.coverageText().contains("冲突异常"))
+        // 冲突 2 天 + 重复 1 条。
+        assertEquals(3, stats.coverageAnomalyCount)
     }
 
     @Test fun sumuseMismatchIsExplicitAndValidDetailsRemainTheDisplayAuthority() {
@@ -108,7 +108,8 @@ class ElectricStatsTest {
         val stats = ElectricStats.summarize(days, reportedTotal = "100")
         assertEquals(ElectricTotalCheck.DIFFERS, stats.totalCheck)
         assertEquals(6.0, stats.total!!, 0.0)
-        assertTrue(stats.coverageText().contains("与上游合计不一致"))
+        // 上游合计与明细不一致记 1 项异常。
+        assertEquals(1, stats.coverageAnomalyCount)
         assertEquals(ElectricTotalCheck.MATCHES, ElectricStats.summarize(days, reportedTotal = "6.0").totalCheck)
         assertEquals(ElectricTotalCheck.INVALID, ElectricStats.summarize(days, reportedTotal = "NaN").totalCheck)
         val noDetails = ElectricStats.summarize(emptyList(), reportedTotal = "6")

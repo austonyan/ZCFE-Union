@@ -694,7 +694,9 @@ internal fun pickElectricRoom(rooms: List<ElectricRoom>, lastVerify: String?): E
 
 /**
  * 从 `h5_getstuindexpage` 的 `modlist` 里选电费模块。
- * 上游拼写不稳定：`businesstype` / `bussnesstype` 都出现过；没有类型字段时取第一条。
+ * 上游拼写不稳定：`businesstype` / `bussnesstype` 都出现过；没有类型字段视为电费（空串命中）。
+ * 无 `businesstype` 为 0/空 的模块时返回 null，**不能**回退到首条：首条可能是
+ * `businesstype=1`（冷水）/`2`（热水），当作电费会读到错误的余额与用量。
  */
 internal fun selectElectricMod(body: JsonObject): JsonObject? {
     val mods = Parse.objects(
@@ -702,7 +704,7 @@ internal fun selectElectricMod(body: JsonObject): JsonObject? {
     )
     return mods.firstOrNull {
         Parse.str(it, "businesstype", "bussnesstype", "businessType") in listOf("", "0")
-    } ?: mods.firstOrNull()
+    }
 }
 
 /**

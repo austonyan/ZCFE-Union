@@ -56,6 +56,44 @@ class ShowerOrderParseTest {
     }
 
     @Test
+    fun parsesDeviceTypeStateRefundAndExactSeconds() {
+        val page = parseShowerOrdersPage(
+            jsonObjectOf(
+                """
+                {
+                  "consumptionList": [
+                    {"order_sn": "x", "total_used_time": "3661", "device_type_key": "hotwater",
+                     "order_state": "S-91", "refund_amount": "1.50", "refund_state": "0"}
+                  ],
+                  "ifLast": 1
+                }
+                """.trimIndent(),
+            ),
+        )
+        val o = page.items.single()
+        assertEquals("hotwater", o.deviceTypeKey)
+        assertEquals("S-91", o.orderState)
+        assertEquals("1.50", o.refundAmount)
+        assertEquals("0", o.refundState)
+        // ≥1 小时：精确秒数来自 total_used_time，展示格式保持原样。
+        assertEquals(3661L, o.durationSeconds)
+        assertEquals("1小时1分", o.durationText)
+    }
+
+    @Test
+    fun missingOptionalOrderFieldsAreNull() {
+        val page = parseShowerOrdersPage(
+            jsonObjectOf("""{"consumptionList":[{"order_sn":"y","total_used_time":"0"}],"ifLast":1}"""),
+        )
+        val o = page.items.single()
+        assertNull(o.deviceTypeKey)
+        assertNull(o.orderState)
+        assertNull(o.refundAmount)
+        assertNull(o.refundState)
+        assertNull(o.durationSeconds) // total_used_time=0 视为无有效秒数
+    }
+
+    @Test
     fun epochIsFormattedInChinaStandardTime() {
         assertEquals("2026.10.22 23:30", formatShowerEpoch("1792683000"))
         assertEquals("2026.10.22 23:30", formatShowerEpoch("1792683000000"))

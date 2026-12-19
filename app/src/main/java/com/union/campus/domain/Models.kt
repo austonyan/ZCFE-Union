@@ -331,6 +331,14 @@ data class ShowerOrder(
     val amount: String,
     val time: String,
     val orderItemId: String = "", // 与订单号分开，服务端返回的 0 也是有效值
+    // 服务端 device_type_key（faucet / hotwater 等），用于区分设备类型；缺失为 null，不改变现有展示。
+    val deviceTypeKey: String? = null,
+    // 原始状态与退款字段，保留服务端原始码，不翻译、不换算；缺失为 null。
+    val orderState: String? = null,
+    val refundAmount: String? = null,
+    val refundState: String? = null,
+    // total_used_time 的精确秒数，避免展示文本二次反解析；缺失/无效为 null。
+    val durationSeconds: Long? = null,
 )
 
 /** 订单详情只包含本次查询返回的字段，不用列表摘要补全。 */

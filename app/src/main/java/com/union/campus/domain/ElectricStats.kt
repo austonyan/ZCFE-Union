@@ -43,22 +43,20 @@ data class ElectricUsageSummary(
     }
     val includesUnsettledToday: Boolean get() = range?.let { today in it } ?: records.any { it.date == today }
 
-    fun coverageText(): String = buildList {
-        add("${validDayCount}天有有效记录" + (range?.let { " / ${it.dayCount}个自然日" } ?: ""))
-        if (missingDayCount > 0) add("${missingDayCount}天暂无记录（不补零）")
-        if (invalidValueCount > 0) add("${invalidValueCount}天解析失败")
-        if (conflictCount > 0) add("${conflictCount}天数值冲突异常，未计入")
-        if (invalidDateCount > 0) add("${invalidDateCount}条日期无效，未计入")
-        if (outsideRangeCount > 0) add("${outsideRangeCount}条区间外记录，未计入")
-        if (duplicateCount > 0) add("${duplicateCount}条重复已去重")
-        when (totalCheck) {
-            ElectricTotalCheck.DIFFERS -> add("与上游合计不一致，展示有效明细求和，覆盖可能不完整")
-            ElectricTotalCheck.INVALID -> add("上游合计解析失败，展示有效明细求和")
-            ElectricTotalCheck.DETAILS_UNAVAILABLE -> add("仅有上游合计，无有效明细，暂不汇总")
-            else -> Unit
-        }
-        if (includesUnsettledToday) add("今日未结算，非完整日")
-    }.joinToString(" · ")
+    /**
+     * 覆盖异常条目总数：缺失、解析失败、冲突、无效日期、区间外、重复，
+     * 加上上游合计异常（不一致/无效/无明细各记一项）。
+     * 用于脚注常态行只给「数据异常（N 项）」，明细交给展开区域，不再平铺诊断字段。
+     */
+    val coverageAnomalyCount: Int get() =
+        missingDayCount + invalidValueCount + conflictCount +
+            invalidDateCount + outsideRangeCount + duplicateCount +
+            when (totalCheck) {
+                ElectricTotalCheck.DIFFERS,
+                ElectricTotalCheck.INVALID,
+                ElectricTotalCheck.DETAILS_UNAVAILABLE -> 1
+                else -> 0
+            }
 }
 
 data class ElectricMonthlyRecord(val month: YearMonth, val value: Double)
@@ -156,7 +154,6 @@ object ElectricStats {
     }
 
     fun totalUse(days: List<ElectricUsageDay>): Double? = summarize(days).total
-    fun dailyAverage(days: List<ElectricUsageDay>): Double? = summarize(days).average
 
     /** 用量/余额未知或单价非有限正数时不估算，真实 0 仍返回 0。 */
     fun cost(kwh: Double?, price: Double?): Double? = if (kwh != null && kwh.isFinite() && price != null && price.isFinite() && price > 0) {
