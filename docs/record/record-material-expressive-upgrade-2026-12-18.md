@@ -225,3 +225,43 @@ Tier 3 图标动效   Lucide 全量替换 + ui/common/PrismLottie.kt + ui/common
 - 未连接真机：自动检查更新在厂商省电策略下的延后 / 不准时、Android 13 通知权限 / 渠道静音的实际投递、通知点击深链到关于页的端到端跳转。
 - Dock Haze 清透玻璃低端机帧率与快速滚动可读性、长按滑动手感；原生阴影强度、渐变标题栏、SnapSheet / AlertDialog 静态表面、大字号 / 9 套预设 / TalkBack 实际观感均待真机复核。
 - 设备端测试仅编译、未运行；本地缺 release keystore，正式 APK 由 CI 完成签名与验签。
+
+## 10. 2026-12-19 · 全面屏、课表滑动与第五轮现代感专项
+
+> v0.7.1 发布后的真机反馈与二次视觉审查收尾：先修全面屏渐变与课表手势，再做一轮面向「更现代 / 更精致」的配色、字阶、投影、首屏与主卡材质升级。均未改业务语义、未新增依赖、未 bump 版本。
+
+### 10.1 全面屏垂直渐变与沉浸式 Dock（`c2a7365`）
+
+- 顶部遮罩改为 `PrismNavigationScaffold` 根背景层从屏幕 `y=0`（含状态栏）向下的全宽垂直渐变（`primary` → 透明，亮 0.12 / 暗 0.16，`endY = statusBar + 132dp`），位于内容下层、不拦截触摸；删除 `PrismPageHeader` 径向光晕与自绘背景，只保留 `statusBarsPadding()`。
+- 详情 `UnionScreenScaffold` 的 `TopAppBar` 消费 `WindowInsets.statusBars`，背景为全宽垂直渐变（亮 0.08 / 暗 0.14 → 透明）。
+- `Scaffold` 改透明容器 + `contentWindowInsets = 0`，`content` padding 置 0；页面内容铺满全屏并延伸至 Dock 与系统导航栏后方，Dock Haze 采样真实滚动内容；新增 `LocalPrismBottomInset`（有 Dock：96dp + `navigationBars`；无 Dock：`navigationBars`），13 个滚动容器补齐底部留白。
+- 为满足「不应用 Scaffold innerPadding」的刻意设计，对 `PrismNavigationScaffold` 标注 `@SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")`。
+
+### 10.2 课表左右滑动翻周恢复（`5e824ff`）
+
+- 根因：`33388da` 给 `TimetableGrid` 增加内层 `horizontalScroll` 与 340dp 最小宽（普通手机实际可用宽约 320dp，必然溢出约 20dp），与外层周切换横向 `draggable` 同向竞争，内层先消费手势，外层收不到拖动量，`onCommit` 永远不触发。
+- 修复：改为 `Column(fillMaxSize().verticalScroll(...))`，移除内层横向滚动与 340dp 最小宽；周按钮、首末周锁定、`settleTarget` 吸附、弹簧、减少动效、班级课表共用路径、竖向滚动与课程点击全部保留；牺牲超窄屏网格横向查看（列宽自然挤压，紧凑档小字号兜底）。
+- 新增 `TimetableGridGestureContractTest` 源码契约测试（2 项）防回归：断言网格区间不包含 `horizontalScroll` / `gridWidth`。
+
+### 10.3 第五轮现代感专项（2026-12-19）
+
+- **配色活力**：`ThemePresets` 生成风格 `TonalSpot` → `Expressive`。先试 `PaletteStyle.Vibrant`，green-light 的 `surfaceContainerHigh/Lowest` 层级对比掉到 1.161（低于 1.2 阈值），被 `ThemePresetContrastTest` 否决；退回 `Expressive`，9 套预设 × 亮暗共 18 套全部通过 WCAG 门槛。
+- **字阶**：`PrismType.PageTitle` 28/34 → 32/38 w700（−0.3sp）；`SectionTitle` 17/22 → 18/24 w600；新增 `DetailBarTitle` 20/26 w600 + `detailBarTitleStyle()`，`UnionScreenScaffold` 顶栏改用；`Metric` 34/40 → 36/42 w700。
+- **投影纪律**：`PrismCard` 默认 `elevated = corner == PrismShapeRole.Hero`——仅 Hero 主卡带阴影，普通卡片走 tonal 底色 + `PrismEdge` 1px 渐变高光边；Hero Card 阴影收敛为 2dp / 亮 0.12 / 暗 0.38（`PrismShadow.kt`）。`PrismMetricCard` 非 compact 仍为 Hero。
+- **页头呼吸感**：今天 / 课表 / 教务 / 生活 / 我的五个 Tab 页顶部 padding 4 → 8dp（同步注释）。
+- **首屏与主卡材质**：
+  - 欢迎页：品牌标题 + tagline「一个 App 装下校园生活」；184dp `MaterialShapes.Cookie4Sided` 有机形状舞台（`primaryContainer` + 低透明 Mesh），内嵌 128dp Lottie；主按钮内边距加高至约 56dp；保留进度轨、引导卡、平台徽标自适应与跳过入口。
+  - 教务学期卡：`primaryContainer` tonal Hero + Mesh，文字/箭头用完整 `onPrimaryContainer`（不叠 alpha）。
+  - 我的账号卡：profile Hero 补 Mesh 氛围；生活页两张服务卡（电费 / 洗浴）共用同一低透明 Mesh（`LifeServiceCard` / `LifeServiceStateCard` 四态透传 `meshPainter`）。
+  - Dock 选中胶囊：在 `secondaryContainer` 上叠自上而下白色低 alpha 渐变（亮 0.18 / 暗 0.08）+ 顶部 1px 亮边，几何 / `testTag` / 玻璃参数不变。
+
+### 10.4 验证与边界
+
+- 统一门禁（lead 清理 worker 进程与 Gradle / Kotlin 守护进程后单路执行；首次 `--rerun-tasks` 并行构建因守护进程异常退出，改为 `--no-parallel --max-workers=2` + Kotlin in-process 重跑并删除旧 APK / 测试结果 / lint 报告确保重算）：结果见 §10.5。
+- 未连接真机：新配色（Expressive）、32sp 标题 / 20sp 顶栏、仅 Hero 投影的实际观感、欢迎页有机舞台、教务 tonal 主卡的对比度观感、Dock 胶囊高光、全面屏挖孔 / 三键导航表现、课表手势时序、大字号与 TalkBack 仍待真机复核。
+
+### 10.5 本轮统一门禁结果
+
+- 统一门禁：清理归档 worker 残留的 `--no-daemon` 测试进程、旧 Gradle / Kotlin 守护进程后单路执行；采用 `--no-parallel --max-workers=2` + Kotlin in-process，并删除旧 APK / 测试结果 / lint 报告强制重算。
+- 结果：`assembleDebug` / `testDebugUnitTest` / `lintDebug` / `compileDebugAndroidTestKotlin` 全部通过（`BUILD SUCCESSFUL in 12m 47s`，66 tasks）；单元测试 **671 项全过**（88 套件，0 失败 / 错误 / 跳过，含 `ThemePresetContrastTest` 18 套预设检查、`TimetableGridGestureContractTest` 2 项）；`lintDebug` `No issues found.`；`python3 tools/check-contrast.py` PASS；debug APK `versionCode 93` / `versionName 0.7.1-debug`。
+- 排障记录：首次 `--rerun-tasks` 并行构建时，archived worker 仍有残留 `--no-daemon :app:testDebugUnitTest ...` 进程运行，与本次构建争抢 CPU / 内存并导致 Gradle 守护进程异常退出；清理该残留进程后单路重跑成功，非代码 / 测试失败。

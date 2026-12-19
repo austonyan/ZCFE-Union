@@ -298,6 +298,8 @@ internal fun <T> LifeServiceStateCard(
     // modifier 作为第一个可选参数（Lint ModifierParameter）。
     modifier: Modifier = Modifier,
     failedStatus: String = "可重试，或检查网络与账号状态",
+    // 四态（Loading/Unbound/Failed/Ready）共用同一卡面 Mesh 气韵；低 alpha 叠在不透明容器内，不压低文字对比度。
+    meshPainter: Painter? = null,
     onOpen: () -> Unit,
     onRetry: () -> Unit,
     // @Composable 与 StateContent 的 ready 同形态：各卡在 lambda 内逐字沿用现行 @Composable 取色调用。
@@ -320,6 +322,7 @@ internal fun <T> LifeServiceStateCard(
                 icon = icon,
                 loading = true,
                 onClick = null,
+                meshPainter = meshPainter,
             )
 
             SourceState.Unbound -> LifeServiceCard(
@@ -329,6 +332,7 @@ internal fun <T> LifeServiceStateCard(
                 detail = unboundDetail,
                 icon = icon,
                 onClick = onOpen,
+                meshPainter = meshPainter,
             )
 
             is SourceState.Failed -> LifeServiceCard(
@@ -342,6 +346,7 @@ internal fun <T> LifeServiceStateCard(
                 statusIcon = Lucide.CircleAlert,
                 statusAction = { PrismTextButton(onClick = onRetry) { Text("重试") } },
                 onClick = null,
+                meshPainter = meshPainter,
             )
 
             is SourceState.Ready -> {
@@ -357,6 +362,7 @@ internal fun <T> LifeServiceStateCard(
                     onClick = onOpen,
                     container = content.container ?: surfaceColorOf(SurfaceLevel.Card),
                     onContainer = content.onContainer ?: MaterialTheme.colorScheme.onSurface,
+                    meshPainter = meshPainter,
                 )
             }
         }

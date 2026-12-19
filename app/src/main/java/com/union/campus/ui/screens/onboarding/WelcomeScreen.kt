@@ -1,8 +1,10 @@
 package com.union.campus.ui.screens.onboarding
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +21,9 @@ import com.composables.icons.lucide.Compass
 import com.composables.icons.lucide.School
 import com.composables.icons.lucide.ShowerHead
 import com.composables.icons.lucide.Zap
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,6 +40,7 @@ import com.union.campus.ui.common.PrismLottie
 import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismIconSize
+import com.union.campus.ui.prism.PrismMesh
 import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
@@ -46,8 +51,11 @@ import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismMeshBackground
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.rememberPrismMeshPainter
+import com.union.campus.ui.prism.rememberPrismOrganicShape
+import com.union.campus.ui.prism.subheadlineStyle
 
 /** 欢迎页：说明 Union 把教务、洗浴、电费合成一个入口。 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WelcomeScreen(
     onStartBinding: () -> Unit,
@@ -57,6 +65,9 @@ fun WelcomeScreen(
     // 本页刻意零局部入场，入场由页面转场承担；如后续观感验证决定补 stagger 再改此处（09-M8/Q19）。
     // 低透明 Mesh 氛围铺在整页绘制层（不遮挡/不改排版），只做一层柔和气韵。
     val meshPainter = rememberPrismMeshPainter(alpha = 0.10f)
+    // 首屏品牌 Hero 舞台：有机形状 + 低透明 Mesh 气韵，承载装饰 Lottie（不进读屏）。
+    val heroShape = rememberPrismOrganicShape(MaterialShapes.Cookie4Sided)
+    val heroMeshPainter = rememberPrismMeshPainter(alpha = PrismMesh.SurfaceAlpha)
     Column(
         modifier = modifier
             .pageWidth()
@@ -73,20 +84,39 @@ fun WelcomeScreen(
             ),
         verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
     ) {
-        Text(
-            text = "郑财校园",
-            style = pageTitleStyle(),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        // 品牌标题 + 一行克制 tagline，构成首屏第一印象。
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "郑财校园",
+                style = pageTitleStyle(),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "一个 App 装下校园生活",
+                style = subheadlineStyle(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
 
-        // 装饰性微动效：关闭动效时停在首帧，不进读屏导航。
-        PrismLottie(
-            resId = R.raw.lottie_welcome,
+        // 品牌 Hero 舞台：184dp 有机形状底（primaryContainer + Mesh），Lottie 128dp 居中。
+        Box(
             modifier = Modifier
-                .size(96.dp)
-                .align(Alignment.CenterHorizontally),
-            contentDescription = null,
-        )
+                .size(184.dp)
+                .align(Alignment.CenterHorizontally)
+                .prismMeshBackground(
+                    painter = heroMeshPainter,
+                    shape = heroShape,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            // 装饰性微动效：关闭动效时停在首帧，不进读屏导航。
+            PrismLottie(
+                resId = R.raw.lottie_welcome,
+                modifier = Modifier.size(128.dp),
+                contentDescription = null,
+            )
+        }
 
         PrismProgressRail(step = 1, total = 5, labels = OnboardingCopy.StepLabels)
 
@@ -107,6 +137,8 @@ fun WelcomeScreen(
         PrismButton(
             onClick = onStartBinding,
             modifier = Modifier.fillMaxWidth(),
+            // 主按钮加高点按面积（≥52dp）：内容 20sp + 上下各 16dp，仍走 PrismButton 自身按压/加载/无障碍。
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
         ) {
             Text("开始绑定", maxLines = 1)
             Icon(Lucide.ArrowRight, contentDescription = null)

@@ -59,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -248,6 +249,29 @@ fun PrismDock(
                     .background(
                         MaterialTheme.colorScheme.secondaryContainer,
                     )
+                    // 玻璃质感：在纯色胶囊上叠一层很克制的自上而下白色渐变（亮 0.18→0 / 暗 0.08→0），
+                    // 再补一道顶部 1px 亮边，像一块轻微受光的玻璃片。透明度按亮暗分档，几何/位置/clip 不变。
+                    .drawWithCache {
+                        val topAlpha = if (dark) 0.08f else 0.18f
+                        val highlight = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = topAlpha),
+                                Color.Transparent,
+                            ),
+                            startY = 0f,
+                            endY = size.height,
+                        )
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(brush = highlight)
+                            drawLine(
+                                color = Color.White.copy(alpha = topAlpha * 0.9f),
+                                start = Offset(0f, 0f),
+                                end = Offset(size.width, 0f),
+                                strokeWidth = 1f,
+                            )
+                        }
+                    }
                     // testTag 必须排在 offset 之后：排在之前会附着在位移前的静态
                     // 布局包装层上，语义边界不包含位移量，测不出指示器真实移动到哪。
                     .testTag("dock-indicator"),

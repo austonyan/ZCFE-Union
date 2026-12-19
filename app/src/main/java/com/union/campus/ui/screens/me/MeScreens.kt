@@ -55,6 +55,7 @@ import com.union.campus.ui.prism.PrismAnimatedText
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismLoadingIndicator
+import com.union.campus.ui.prism.PrismMesh
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
@@ -63,6 +64,7 @@ import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.LocalPrismBottomInset
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
+import com.union.campus.ui.prism.rememberPrismMeshPainter
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.Dispatchers
@@ -119,6 +121,9 @@ fun ProfileScreen(
     val scope = rememberCoroutineScope()
     val health = rememberAccountHealth()
     val motion = rememberPrismMotion()
+    // 账号 Hero 卡叠一层低透明 Mesh 气韵，与欢迎页 / 教务 / 生活主卡材质语言统一；
+    // mesh 只做氛围，不覆盖卡面底、不影响文字对比度。
+    val profileMesh = rememberPrismMeshPainter(alpha = PrismMesh.SurfaceAlpha)
 
     val (cred, _) = rememberCredentialSnapshot(ServiceLocator.credentials)
     val bound = cred.boundPlatforms()
@@ -137,12 +142,12 @@ fun ProfileScreen(
             .pageWidth()
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            // 例外登记（P03）：Tab 页顶 4dp 为全应用 Tab 页统一节奏，保留。
+            // 例外登记（P03）：Tab 页顶 8dp 为全应用 Tab 页统一节奏，保留。
             // 底部在常规留白外追加全面屏 Dock/导航栏占用。
             .padding(
                 start = PrismSpace.Page,
                 end = PrismSpace.Page,
-                top = 4.dp,
+                top = 8.dp,
                 bottom = PrismSpace.Bottom + LocalPrismBottomInset.current,
             ),
         verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
@@ -156,6 +161,7 @@ fun ProfileScreen(
             modifier = Modifier.fillMaxWidth(),
             corner = PrismShapeRole.Hero,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(PrismSpace.CardHero),
+            meshPainter = profileMesh,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // 品牌例外登记（P18/D6）：叶子形头像保留 RoundedCornerShape(24,24,8,24)，不走 prismShape。

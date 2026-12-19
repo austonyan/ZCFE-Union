@@ -55,11 +55,11 @@ private val Defaults = Typography()
  * 页面层只许用 Prism 别名（PrismTokens 的语义函数）；M3 字阶 [UnionTypography] 仅供原生组件内部，页面不得直用。
  */
 object PrismType {
-    /** 页面标题 28/34 w700 */
-    val PageTitle = Defaults.headlineSmall.sized(28f, 34f, 700)
+    /** 页面标题 32/38 w700：CJK 大标题收紧字距（−0.3sp），更像现代杂志式版面。 */
+    val PageTitle = Defaults.headlineSmall.sized(32f, 38f, 700).copy(letterSpacing = (-0.3).sp)
 
-    /** 分组头/卡片头 17/22 w600 */
-    val SectionTitle = Defaults.titleMedium.sized(17f, 22f, 600)
+    /** 分组头/卡片头 18/24 w600：与正文 17/22 拉开一档，页内层级更清楚。 */
+    val SectionTitle = Defaults.titleMedium.sized(18f, 24f, 600)
 
     /** 列表标题 17/22 w400 */
     val ListTitle = Defaults.bodyLarge.sized(17f, 22f, 400)
@@ -97,8 +97,8 @@ object PrismType {
     /** 仪表盘大数字 40/44 w700（负字距，四位数不散） */
     val Display = Defaults.displayMedium.sized(40f, 44f, 700).copy(letterSpacing = (-0.5).sp)
 
-    /** 指标主数字 34/40 w700（负字距，单位缩到脚注后数字才"立"得住） */
-    val Metric = Defaults.headlineSmall.sized(34f, 40f, 700).copy(letterSpacing = (-0.4).sp)
+    /** 指标主数字 36/42 w700（负字距，单位缩到脚注后数字才"立"得住） */
+    val Metric = Defaults.headlineSmall.sized(36f, 42f, 700).copy(letterSpacing = (-0.4).sp)
 
     /** 指标次数字 24/28 w700 */
     val MetricCompact = Defaults.titleLarge.sized(24f, 28f, 700).copy(letterSpacing = (-0.3).sp)
@@ -108,6 +108,9 @@ object PrismType {
 
     /** 对话框标题 24/32 w600：对齐 M3 Headline Small，保留 Prism 字重。 */
     val DialogHeadline = Defaults.headlineSmall.sized(24f, 32f, 600)
+
+    /** 详情页顶栏标题 20/26 w600：比分组头大一档、比页面大标题小一档。 */
+    val DetailBarTitle = Defaults.titleLarge.sized(20f, 26f, 600)
 
     /** 对话框正文 14/20 w400：对齐 M3 Body Medium。 */
     val DialogBody = Defaults.bodyMedium.sized(14f, 20f, 400)

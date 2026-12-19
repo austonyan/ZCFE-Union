@@ -688,11 +688,11 @@ fun TodayScreen(
             modifier = Modifier
                 .pageWidth()
                 .fillMaxSize(),
-            // 例外登记：Tab 页顶距 4dp 首项贴顶（全应用裁决 (2)），非页面边距令牌。
+            // 例外登记：Tab 页顶距 8dp 呼吸感留白（全应用裁决 (2)），非页面边距令牌。
             contentPadding = PaddingValues(
                 start = PrismSpace.Page,
                 end = PrismSpace.Page,
-                top = 4.dp,
+                top = 8.dp,
                 bottom = PrismSpace.Bottom + LocalPrismBottomInset.current,
             ),
             verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),

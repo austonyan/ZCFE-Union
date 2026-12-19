@@ -61,7 +61,7 @@ import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSkeletonList
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.footnoteStyle
-import com.union.campus.ui.prism.headlineStyle
+import com.union.campus.ui.prism.detailBarTitleStyle
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.SurfaceLevel
@@ -114,7 +114,7 @@ fun UnionScreenScaffold(
                     Column {
                         Text(
                             text = title,
-                            style = headlineStyle(),
+                            style = detailBarTitleStyle(),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.semantics { heading() },

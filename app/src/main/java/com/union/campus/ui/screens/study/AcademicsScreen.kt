@@ -57,6 +57,7 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismIconSize
+import com.union.campus.ui.prism.PrismMesh
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.LocalPrismBottomInset
@@ -64,7 +65,6 @@ import com.union.campus.ui.prism.SkeletonCard
 import com.union.campus.ui.prism.SkeletonGrid
 import com.union.campus.ui.prism.SkeletonPage
 import com.union.campus.ui.prism.SkeletonRow
-import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismGroupedList
@@ -75,9 +75,9 @@ import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.prismShape
+import com.union.campus.ui.prism.rememberPrismMeshPainter
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
-import com.union.campus.ui.prism.surfaceColorOf
 import kotlinx.coroutines.flow.first
 
 /** 教务首页：常用功能、学习通与教务事务，最后是最近通知。 */
@@ -185,12 +185,12 @@ fun AcademicsScreen(
                 .pageWidth()
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                // Tab 页顶 top4 为登记例外（与课表页同处注释一致）。
+                // Tab 页顶 top8 为登记例外（与课表页同处注释一致）。
                 // 底部在常规留白外追加全面屏 Dock/导航栏占用。
                 .padding(
                     start = PrismSpace.Page,
                     end = PrismSpace.Page,
-                    top = 4.dp,
+                    top = 8.dp,
                     bottom = PrismSpace.Bottom + LocalPrismBottomInset.current,
                 ),
             verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
@@ -216,9 +216,12 @@ fun AcademicsScreen(
         PrismCard(
             modifier = Modifier.fillMaxWidth(),
             onClick = { onOpen("timetable") },
-            containerColor = surfaceColorOf(SurfaceLevel.Card),
+            // 学期主卡走 tonal Hero：primaryContainer 底 + 低透明 Mesh 气韵，
+            // 与欢迎页 / 我的 / 生活主卡同一材质语言。
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
             corner = PrismShapeRole.Hero,
             contentPadding = PaddingValues(PrismSpace.CardHero),
+            meshPainter = rememberPrismMeshPainter(alpha = PrismMesh.SurfaceAlpha),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -227,7 +230,7 @@ fun AcademicsScreen(
                 Text(
                     semesterLabel.ifBlank { "当前学期" },
                     style = headlineStyle(),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.weight(1f),
                 )
                 // 48dp Hero 图标盒为登记例外（尺寸大于标准 IconBadge 40dp），图标补 24dp。
@@ -246,13 +249,14 @@ fun AcademicsScreen(
                 Text(
                     "本周课表",
                     style = subheadlineStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // 完整的 onPrimaryContainer（不叠 alpha），保证在 primaryContainer 上对比度 ≥4.5。
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
                     Lucide.ArrowRight,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(PrismIconSize.Chevron),
                 )
             }

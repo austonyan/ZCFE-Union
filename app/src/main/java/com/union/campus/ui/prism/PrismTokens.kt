@@ -185,13 +185,17 @@ object PrismIconSize {
     val Small: Dp = 16.dp
 }
 
-/** 页面标题（28/34 w700）。尺寸定义在 [PrismType.PageTitle]，此处仅作语义别名。 */
+/** 页面标题（32/38 w700）。尺寸定义在 [PrismType.PageTitle]，此处仅作语义别名。 */
 @Composable
 fun pageTitleStyle(): TextStyle = PrismType.PageTitle
 
-/** 分组头/卡片头（17/22 w600）。 */
+/** 分组头/卡片头（18/24 w600）。 */
 @Composable
 fun headlineStyle(): TextStyle = PrismType.SectionTitle
+
+/** 详情页顶栏标题（20/26 w600）。 */
+@Composable
+fun detailBarTitleStyle(): TextStyle = PrismType.DetailBarTitle
 
 /** 对话框标题（M3 Headline Small 24/32，保留 Prism w600 字重）。 */
 @Composable
@@ -253,7 +257,7 @@ fun caption2Style(): TextStyle = PrismType.Caption2
 @Composable
 fun displayStyle(): TextStyle = PrismType.Display.copy(fontFeatureSettings = "tnum")
 
-/** 指标主数字（34/40 w700，等宽数字）。 */
+/** 指标主数字（36/42 w700，等宽数字）。 */
 @Composable
 fun metricStyle(): TextStyle = PrismType.Metric.copy(fontFeatureSettings = "tnum")
 

@@ -95,10 +95,11 @@ import kotlinx.coroutines.launch
 // ---------------- 卡片 ----------------
 
 /**
- * Prism 卡片：中性 raised surface、语义 Card 圆角、ink 按压、材质落影。
+ * Prism 卡片：中性 raised surface、语义 Card 圆角、ink 按压、按圆角角色决定落影。
  *
- * 落影只在"重点容器 + 可点击主卡"上加（[elevated] 默认 true）；列表行与嵌套小卡
- * 由调用方传 false 关闭，避免阴影堆叠把层级压乱。
+ * 现代层级规则：只有 Hero 主卡（[corner] == [PrismShapeRole.Hero]）保留硬件落影，标准卡
+ * 一律不投影，改用 tonal 底色 + [prismEdge] 渐变高光边表达层级，避免 51 张普通卡都带
+ * 阴影、像贴纸堆叠。需要时仍可显式传 [elevated] 覆盖（如局部强调的列表卡）。
  */
 @Composable
 fun PrismCard(
@@ -107,7 +108,7 @@ fun PrismCard(
     containerColor: Color = surfaceColorOf(LocalSurfaceLevel.current.next()),
     corner: Float = PrismShapeRole.Card,
     contentPadding: PaddingValues = PaddingValues(PrismSpace.Card),
-    elevated: Boolean = true,
+    elevated: Boolean = corner == PrismShapeRole.Hero,
     meshPainter: Painter? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {

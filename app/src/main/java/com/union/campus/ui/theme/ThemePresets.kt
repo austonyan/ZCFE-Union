@@ -21,8 +21,12 @@ data class ThemePresetMetadata(
  * 走同一套 HCT 生成算法，层级/对比度一致可验证。PresetPalettes.kt 保留供
  * tools/check-contrast.py 与 androidTest 的既有契约使用。
  *
- * 生成策略：TonalSpot（Material 3 默认风格，对比表现最稳）、默认对比度、Material3
- * ColorScheme。生成在对象初始化时完成并缓存，避免每次重组重复计算。
+ * 生成策略：Expressive（PaletteStyle.Expressive，MaterialKolor 6.1.0）。TonalSpot 是 M3 默认风格，
+ * 但会把低彩度深色种子进一步压灰，整屏看起来偏"办公软件"。先试 Vibrant：强调色最艳，但会
+ * 把浅色 surfaceContainerHigh 也染得很重，green-light 的 surfaceContainerHigh/Lowest 层级
+ * 对比掉到 1.161（<1.2 的层级可辨阈值，被 ThemePresetContrastTest 判失败）。退一档改用
+ * Expressive：保留种子色相、抬高主色/容器彩度与次级色分离度，18 套亮暗全部通过 WCAG 门槛。
+ * 生成在对象初始化时完成并缓存，避免每次重组重复计算。
  */
 object ThemePresets {
 
@@ -70,7 +74,7 @@ object ThemePresets {
         val base = seed
             .toDynamicScheme(
                 isDark = dark,
-                style = PaletteStyle.TonalSpot,
+                style = PaletteStyle.Expressive,
                 contrastLevel = 0.0,
             )
             .toColorScheme(isAmoled = false)

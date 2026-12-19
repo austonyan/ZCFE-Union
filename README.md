@@ -61,14 +61,15 @@
 
 **prism 材质升级（三档）**：
 
-- **Prism 材质**：原生 `Modifier.shadow` 硬件阴影（Control 1dp / Card 3dp / Floating 10dp，RenderNode 绘制投影）+ `PrismEdge` 1px 渐变高光边 + 轻量渐变 `Mesh` 氛围底（按尺寸缓存 LinearGradient + 半透明 RadialGradient，绘制仅两次 `drawRect`）+ `MaterialShapes` 有机形状，仅用于每屏最多一处主渐变（Today Hero、Welcome、空/错误态、成绩/电费/洗浴/设备详情等）；Mesh 只叠在不透明卡面内部，阴影只落在卡片外圈
-- **Dock 清透毛玻璃（Haze 仅 Dock）**：底部 Dock 恢复 Haze 2.2.0 `GlassStyle.clear` 清透玻璃——更低底色 alpha（亮 0.49 / 暗 0.44）+ 白色低 alpha tint（亮 0.05 / 暗 0.10）+ 上下缘高光（`rimHighlight` 强度亮 0.42 / 暗 0.18、宽 1dp），胶囊与 `PrismSmoothing` 连续圆角一致；只在 compact 且 Dock 可见时注册同窗口模糊源，详情页与宽屏 Rail 不采样，无源（Preview / 测试）与设备不支持模糊时退回实色卡片底
+- **Prism 材质**：原生 `Modifier.shadow` 硬件阴影（Control 1dp / Hero Card 2dp / Floating 10dp，RenderNode 绘制投影；标准卡默认不投影，走 tonal 底色 + `PrismEdge` 1px 渐变高光边，仅 Hero 主卡与浮层保留落影）+ 轻量渐变 `Mesh` 氛围底（按尺寸缓存 LinearGradient + 半透明 RadialGradient，绘制仅两次 `drawRect`）+ `MaterialShapes` 有机形状，用于每屏主渐变（Today Hero、Welcome 舞台、教务学期主卡、我的账号主卡、生活服务卡、空/错误态、成绩/电费/洗浴/设备详情等）；Mesh 只叠在不透明卡面内部，阴影只落在卡片外圈
+- **Dock 清透毛玻璃（Haze 仅 Dock）**：底部 Dock 恢复 Haze 2.2.0 `GlassStyle.clear` 清透玻璃——更低底色 alpha（亮 0.49 / 暗 0.44）+ 白色低 alpha tint（亮 0.05 / 暗 0.10）+ 上下缘高光（`rimHighlight` 强度亮 0.42 / 暗 0.18、宽 1dp），胶囊与 `PrismSmoothing` 连续圆角一致；选中胶囊另叠白色低 alpha 垂直高光（亮 0.18 / 暗 0.08）+ 顶部 1px 亮边；只在 compact 且 Dock 可见时注册同窗口模糊源，详情页与宽屏 Rail 不采样，无源（Preview / 测试）与设备不支持模糊时退回实色卡片底
 - **其余面板静态玻璃**：SnapSheet、AlertDialog 仍保持不透明 `surface` 底 + `prismShadow(Floating)` + `PrismEdge` 高光边，不跨窗口采样、不做实时模糊，此前的全屏模糊掉帧与粉色斑块不再出现
 - **Dock 长按滑动选 Tab**：在 Dock 上长按后胶囊指示器跟手在 5 个 Tab 间滑动，手指下的候选 Tab 高亮（实心图标、放大），松手切到该 Tab 并带触感；仅切换选中项，不排序、不改 Tab 顺序、不持久化
-- **沉浸式标题栏**：页头以顶部中心径向光晕（primary 低 alpha，亮 0.10 / 暗 0.16，半径≈半行宽，四周渐隐到透明）取代旧矩形 Mesh；顶部 `TopAppBar` 叠全宽垂直渐变（亮 0.08 / 暗 0.14 → 透明），`containerColor` 保持透明
-- **字体与配色**：自托管 **MiSans** 可变字体统一中文字形，**MaterialKolor** 从 9 个种子生成 18 套亮暗 `ColorScheme`，**Lucide** 统一图标语言，**Lottie** 承载欢迎页与空态动画
+- **沉浸式标题栏与全面屏**：`PrismNavigationScaffold` 在根背景层从屏幕 `y=0`（含状态栏）绘制全宽垂直渐变（主题主色 → 透明，亮 0.12 / 暗 0.16），Tab 页头只做 `statusBarsPadding()`；详情页 `TopAppBar` 自消费状态栏 inset 并叠全宽垂直渐变；`Scaffold` 透明 + `contentWindowInsets = 0`，页面内容铺满全屏并延伸至 Dock 与系统导航栏后方（Dock 玻璃采样真实滚动内容），各滚动容器通过 `LocalPrismBottomInset` 留出 Dock/导航栏空间
+- **字体与配色**：自托管 **MiSans** 可变字体统一中文字形，**MaterialKolor** 从 9 个种子以 `Expressive` 风格生成 18 套亮暗 `ColorScheme`（先评估 `Vibrant`，因浅色表面层级对比跌破 1.2 阈值退回 `Expressive`），**Lucide** 统一图标语言，**Lottie** 承载欢迎页与空态动画
 - **共享元素转场**：成绩行↔成绩详情、通知行↔通知详情经 `SharedTransitionLayout` 边界动画衔接，减少动效时回退
 - **四轮质感打磨与性能优化**：核心绘制缓存（`PrismEdge` / `prismInset`、`PrismMesh`、`PressNode`、`rememberPrismMorphShape` 复用 Outline / Brush / Paint / Shader / Morph）、材质一致性（SnapSheet 顶边高光、Haze 仅 Dock）、无障碍细节（heading / `stateDescription` / 触感 / 整行 `mergeDescendants` 语义），以及页面高频重组减负（长文本与统计 `remember` 缓存）
+- **第五轮现代感专项**：页标题 32/38sp、分组头 18/24sp、详情顶栏 20/26sp、指标数字 36/42sp；Tab 页头顶部留白 8dp；欢迎页品牌 Hero 舞台（有机形状容器 + 128dp Lottie + tagline + 加高主按钮）与教务/我的/生活主卡 Mesh 统一；Dock 选中胶囊玻璃高光；交互与无障碍门槛不变
 
 设计逐条证据见 [`docs/reference/design-flclash-spec.md`](docs/reference/design-flclash-spec.md)。
 
@@ -150,7 +151,7 @@ cd ZCFE-Union
 
 ./gradlew.bat :app:assembleDebug        # 调试包，可与正式版共存
 ./gradlew.bat :app:assembleRelease      # 签名 release 包
-./gradlew.bat :app:testDebugUnitTest    # 单元测试（669 项）
+./gradlew.bat :app:testDebugUnitTest    # 单元测试（671 项）
 ./gradlew.bat :app:lintDebug            # 静态检查（warning 即 error）
 ```
 
@@ -163,7 +164,7 @@ macOS / Linux 把 `gradlew.bat` 换成 `./gradlew`。
 
 ## 质量与工程化
 
-- **669 项单元测试**，含加密算法基准对照、页面解析 fixture、完整学习通链路 mock（真实 OkHttp）、配色对比度校验、自动检查更新策略
+- **671 项单元测试**，含加密算法基准对照、页面解析 fixture、完整学习通链路 mock（真实 OkHttp）、配色对比度校验、自动检查更新策略
 - **28 个设备端测试文件**，覆盖布局验收、通知到达、可访问性语义
 - **CI**：每次 push / PR 到 `master` 并行跑 `assembleDebug + testDebugUnitTest` 与 `lintDebug`；lint 告警已清零并设为 error
 - **Release 流水线**：推送 `v*` tag 后先 verify（单测 + lint + 发版说明校验），再签名打包并发布 GitHub Release

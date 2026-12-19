@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.dp
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
@@ -32,6 +33,7 @@ import com.union.campus.domain.ShowerArea
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.LocalPrismMessenger
+import com.union.campus.ui.prism.PrismMesh
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
@@ -39,6 +41,7 @@ import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.LocalPrismBottomInset
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.SurfaceLevel
+import com.union.campus.ui.prism.rememberPrismMeshPainter
 import com.union.campus.ui.prism.surfaceColorOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -69,6 +72,8 @@ fun LifeScreen(
     val shower = ServiceLocator.showerRepository
     val settings = ServiceLocator.settings
     val messenger = LocalPrismMessenger.current
+    // 两张生活服务主卡共用同一低透明 Mesh 气韵，与今天 Hero / 欢迎页 / 教务主卡材质语言统一。
+    val meshPainter = rememberPrismMeshPainter(alpha = PrismMesh.SurfaceAlpha)
     val lowThreshold by settings.lowElectricThreshold.collectAsState(initial = ElectricLowState.DefaultThreshold)
 
     var electricState by remember { mutableStateOf<SourceState<ElectricBalance>>(SourceState.Loading) }
@@ -219,12 +224,12 @@ fun LifeScreen(
                 .pageWidth()
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                // 登记例外：Tab 页顶 4.dp 与 Hero 首项贴顶保留；底部留白走根容器 PrismSpace.Bottom
+                // 登记例外：Tab 页顶 8.dp 为页头呼吸感留白；底部留白走根容器 PrismSpace.Bottom
                 // + 全面屏 Dock/导航栏占用 LocalPrismBottomInset。
                 .padding(
                     start = PrismSpace.Page,
                     end = PrismSpace.Page,
-                    top = 4.dp,
+                    top = 8.dp,
                     bottom = PrismSpace.Bottom + LocalPrismBottomInset.current,
                 ),
             verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
@@ -248,12 +253,14 @@ fun LifeScreen(
                 lowThreshold = lowThreshold,
                 onOpen = onOpenElectric,
                 onRetry = { refresh() },
+                meshPainter = meshPainter,
             )
 
             ShowerServiceCard(
                 state = showerState,
                 onOpen = onOpenShower,
                 onRetry = { refresh() },
+                meshPainter = meshPainter,
             )
         }
     }
@@ -266,6 +273,7 @@ private fun ElectricServiceCard(
     lowThreshold: Int,
     onOpen: () -> Unit,
     onRetry: () -> Unit,
+    meshPainter: Painter?,
 ) {
     LifeServiceStateCard(
         state = state,
@@ -277,6 +285,7 @@ private fun ElectricServiceCard(
         failedLocation = "剩余电量加载失败",
         onOpen = onOpen,
         onRetry = onRetry,
+        meshPainter = meshPainter,
     ) { b ->
         val state = ElectricLowState.of(b, lowThreshold)
         val low = state == ElectricLowState.State.LOW
@@ -314,6 +323,7 @@ private fun ShowerServiceCard(
     state: SourceState<ShowerArea>,
     onOpen: () -> Unit,
     onRetry: () -> Unit,
+    meshPainter: Painter?,
 ) {
     LifeServiceStateCard(
         state = state,
@@ -326,6 +336,7 @@ private fun ShowerServiceCard(
         failedLocation = "空闲设备读取失败",
         onOpen = onOpen,
         onRetry = onRetry,
+        meshPainter = meshPainter,
     ) { a ->
         val queueing = a.queueNum > 0
         LifeServiceReadyContent(

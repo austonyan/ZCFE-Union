@@ -482,26 +482,26 @@ tags:
 
 > 本节记录 FlClash 规范在 `ZCFE-Union` 的实际落地现状，是 §2–§7 映射建议的落地说明，不改写 FlClash 原规范。代码位置以 `app/src/main/java/com/union/campus/ui/` 为准。
 >
-> **2026-12-19 真机反馈修复**：以下为当前落地；软件 `dropShadow` / `innerShadow` 已替换为原生硬件阴影；Haze 实时模糊**除底部 Dock 外**已移除（Dock 仅保留 Haze 2.2.0 清透玻璃，`PrismHaze.kt` 重新新增），SnapSheet / AlertDialog 保持静态玻璃，详见 10.1–10.3；Dock 长按滑动选择见 10.6；2026-12-19/20 四轮质感打磨与性能优化见 10.7，自动检查更新见 10.8。
+> **2026-12-19 真机反馈修复与第五轮现代感专项**：以下为当前落地；软件 `dropShadow` / `innerShadow` 已替换为原生硬件阴影；Haze 实时模糊**除底部 Dock 外**已移除（Dock 仅保留 Haze 2.2.0 清透玻璃，`PrismHaze.kt` 重新新增），SnapSheet / AlertDialog 保持静态玻璃，详见 10.1–10.3；Dock 长按滑动选择见 10.6；2026-12-19/20 四轮质感打磨与性能优化见 10.7，自动检查更新见 10.8；第五轮现代感专项、全面屏沉浸式配色/字阶/投影纪律见 10.9。
 
 ### 10.1 材质层与依赖
 
 | 能力 | 依赖 / 组件 | 落地要点 |
 | --- | --- | --- |
-| 阴影 / 高光边 | 自研 `prism/PrismShadow.kt`、`prism/PrismEdge.kt` | 原生 `Modifier.shadow(elevation, shape, clip = false, ambientColor, spotColor)`（Control 1dp / Card 3dp / Floating 10dp，RenderNode 硬件阴影）+ `PrismEdge` 1px 渐变高光边；`prismInset` 为 `drawWithContent` 1px 内缘 hairline；已删除软件 `dropShadow` / `innerShadow` |
+| 阴影 / 高光边 | 自研 `prism/PrismShadow.kt`、`prism/PrismEdge.kt` | 原生 `Modifier.shadow(elevation, shape, clip = false, ambientColor, spotColor)`（Control 1dp / Hero Card 2dp / Floating 10dp，RenderNode 硬件阴影；标准 `PrismCard` 默认不投影，仅 `corner == Hero` 主卡与浮层保留）+ `PrismEdge` 1px 渐变高光边；`prismInset` 为 `drawWithContent` 1px 内缘 hairline；已删除软件 `dropShadow` / `innerShadow` |
 | 有机渐变 | 自研 `prism/PrismMesh.kt` | 轻量 `PrismGradientPainter`（按 size 缓存 LinearGradient + 半透明 RadialGradient，onDraw 只两次 `drawRect`）：`PrismMeshBackground` / `PrismMeshSurface`、`rememberPrismMeshPainter`；`prismMeshBackground` 改用 `drawWithCache` 仅对 mesh `clipPath`（不裁子树）；每屏最多一处主渐变 |
 | 有机形状 | `graphics-shapes` + `prism/PrismOrganicShape.kt` | `MaterialShapes` / `Morph`，用于空态图标底、Dock 指示器、Hero 徽标 |
 | Dock 清透玻璃 | Haze 2.2.0（`haze` / `haze-glass` / `haze-glass-material3`）+ 自研 `prism/PrismHaze.kt` | 仅底部 Dock 用 `GlassStyle.clear` 清透玻璃（`backgroundColor` + 白色低 alpha `tint` + 上下缘 `rimHighlight` + `fallbackColor`）；`LocalPrismHazeState` 默认 `null`，无源 / 不支持模糊回退实色 |
 | 静态玻璃（SnapSheet / AlertDialog） | 无第三方模糊库 | 仅 SnapSheet / AlertDialog 保持不透明 `surface` 底 + `prismShadow(Floating)` + `PrismEdge` 高光边；不跨窗口采样、无实时模糊，滚动 / 拖拽不触发模糊重绘 |
-| 配色 | MaterialKolor 6.1.0（`material-kolor-material3`）+ `theme/ThemePresets.kt` | TonalSpot 从 9 个种子生成 18 套亮暗 `ColorScheme` |
+| 配色 | MaterialKolor 6.1.0（`material-kolor-material3`）+ `theme/ThemePresets.kt` | `Expressive` 风格从 9 个种子生成 18 套亮暗 `ColorScheme`（先评估 `Vibrant`，因浅色表面层级对比 1.161 < 1.2 阈值退回 `Expressive`） |
 | 图标 | Lucide 2.2.1（`com.composables:icons-lucide-cmp`） | 全量替换为 Lucide `ImageVector`，仓库无 Material Icons 残留 |
 | 字体 | 自托管 MiSans VF（`res/font/misans_vf.ttf`） | wght 400–700 子集，`Type.kt` 统一 MiSans，`PrismType` API 不变 |
 | 动效 | Lottie 6.7.1（`ui/common/PrismLottie.kt`）+ 共享元素 | 欢迎页与空态 JSON 动画；`ui/common/SharedTransition.kt` 共享元素边界动画 |
 
 ### 10.2 阴影预算
 
-- 只在承载层级的组件上使用阴影：`PrismCard`、`MetricCard`、`Button`、`Segmented`、`Dock`、`SnapSheet`、`AlertDialog`、`NoticeBanner`，避免逐层叠加。
-- 阴影走原生硬件投影，强度由 `PrismElevation` 令牌分级：Control 1dp / Card 3dp / Floating 10dp；alpha 按亮暗与层级取值（Control 亮 0.14 / 暗 0.40，Card 亮 0.18 / 暗 0.48，Floating 亮 0.24 / 暗 0.60），颜色由 `MaterialTheme.colorScheme.scrim` 派生。
+- 投影纪律（第五轮收紧）：只有 Hero 主卡（`PrismCard` 默认 `elevated = corner == PrismShapeRole.Hero`，如 Today Hero、教务学期卡、我的账号卡、指标大卡）、控制件（`PrismButton` / `PrismSegmented` 的 Control 档）与浮层（Dock / SnapSheet / AlertDialog）保留落影；普通 `PrismCard` 不投影，改用 tonal 底色 + `PrismEdge` 渐变高光边，避免 51 张普通卡全带阴影的贴纸堆叠感。
+- 阴影走原生硬件投影，强度由 `PrismElevation` 令牌分级：Control 1dp / Card 2dp / Floating 10dp；alpha 按亮暗与层级取值（Control 亮 0.14 / 暗 0.40，Card 亮 0.12 / 暗 0.38，Floating 亮 0.24 / 暗 0.60），颜色由 `MaterialTheme.colorScheme.scrim` 派生。
 - 带 `Mesh` 的卡片（`PrismCard` / `PrismMetricCard` / `LifeServiceCard` 新增 `meshPainter` 参数）Surface 始终用不透明 `containerColor`，Mesh 只叠在 Surface 内部内容 Column 上，阴影只落在卡外圈——修复旧实现「透明底 + 外层 `clip` 排在阴影之前」造成的整块灰色 / 阴影被裁进卡内。
 - `PrismEdge` 以 1px 渐变高光边代替粗描边，保留连续圆角观感；顶边高光不再由内阴影承担，避免双重描边。
 
@@ -515,15 +515,17 @@ tags:
 
 ### 10.4 标题栏与 Mesh 现状
 
-- **页头（`PrismPageHeader`）**：移除 `RectangleShape` Mesh 硬边矩形，改为顶部中心径向光晕（`primary` 低 alpha，亮 0.10 / 暗 0.16，半径 = 半行宽，四周渐隐到透明），避免真机上页头出现粉色方块硬边。
-- **顶栏（`UnionScreenScaffold` 的 `TopAppBar`）**：叠全宽垂直渐变（`primary` 低 alpha，亮 0.08 / 暗 0.14 → 透明），`containerColor` 仍透明。
+- **Tab 页头（`PrismPageHeader`）**：不再自绘背景/光晕，只负责 `statusBarsPadding()`；顶部全宽垂直渐变由 `PrismNavigationScaffold` 根背景层从屏幕 `y=0`（含状态栏）绘制（`primary` 亮 0.12 / 暗 0.16 → 0.4× → 透明，`endY = statusBar + 132dp`），纯绘制层不拦截触摸，也不罩在卡片/文字上。
+- **详情顶栏（`UnionScreenScaffold` 的 `TopAppBar`）**：消费 `WindowInsets.statusBars`，背景叠全宽垂直渐变（`primary` 低 alpha，亮 0.08 / 暗 0.14 → 透明），`containerColor` 仍透明；标题字号走 `detailBarTitleStyle()`（20/26 w600）。
+- **全面屏适配**：`PrismNavigationScaffold` 的 `Scaffold` 容器透明、`contentWindowInsets = WindowInsets(0)`，页面内容铺满全屏并延伸到 Dock 与系统导航栏后方（Dock Haze 因此采样到真实滚动内容）；各页面滚动容器通过 `LocalPrismBottomInset` 追加底部留白（有 Dock 时 96dp + `navigationBars`，无 Dock 仅 `navigationBars`）。
 - **Mesh 绘制**：由 `MeshGradientPainter`（Android 每次 draw 都 CPU 细分 + `drawVertices`）改为轻量 `PrismGradientPainter`（缓存 shader，两次 `drawRect`）；公共 API 与落点不变。
 
 ### 10.5 字体 / 图标 / 配色 / 动效策略
 
 - **字体**：MiSans VF 子集覆盖工程全部中文（0 tofu + GB2312 一级），许可与署名见 [`misans-license.txt`](misans-license.txt)；MiSans 无 `tnum`，等宽数字仍用 `fontFeatureSettings` 兜底。
 - **图标**：统一 Lucide `ImageVector`，导航 tab 两态同图标、靠颜色 / 背景 / 缩放区分；图标补 `contentDescription`。
-- **配色**：MaterialKolor TonalSpot 生成亮暗 18 套完整 `ColorScheme`，稳定 id / 顺序 / 标签与 `ThemePresets.scheme` 签名不变，暗色表面按亮度阶梯修正；`ThemePresetContrastTest` 与 `tools/check-contrast.py` 守对比度。
+- **配色**：MaterialKolor `Expressive` 生成亮暗 18 套完整 `ColorScheme`（较 `TonalSpot` 提高主色/容器彩度与次级色分离度），稳定 id / 顺序 / 标签与 `ThemePresets.scheme` 签名不变，暗色表面按亮度阶梯修正；`ThemePresetContrastTest` 与 `tools/check-contrast.py` 守对比度。
+- **字阶**：PageTitle 32/38 w700（−0.3sp）、SectionTitle 18/24 w600、DetailBarTitle 20/26 w600、Metric 36/42 w700；Tab 页头顶部留白 8dp。大字号缩放上限与固定网格锁字逻辑不变。
 - **动效**：Lottie 遵守 `rememberPrismMotion().enabled`，关闭动效时停首帧不循环；共享元素在减少动效或无 scope 时回退，`RemeasureToBounds` 避免文字缩放。课程详情为 Dialog 窗口，不做跨窗口 `sharedBounds`。
 
 ### 10.6 Dock 长按滑动选择（scrub-select）
@@ -549,3 +551,15 @@ tags:
 - **调度层**：`UpdateCheckWorker`（CoroutineWorker，唯一周期名 `union_update_check`）由 `UnionApplication` 启动时 `ensureScheduled`、设置变更 `reschedule`、重新开启 `requestRun` 立即检查一次；关闭不联网，已最新仅记检查时间，发现新版本且版本未通知过才发通知，送达成功后才记已通知版本。
 - **通知层**：独立渠道「应用更新」（`union_updates`，IMPORTANCE_DEFAULT，可单独静音），`notifyUpdate` 校验 Android 13 通知权限 / 通知总开关 / 渠道未被关，固定 id 2010，点击深链 `Screen.About.route`。
 - **界面层**：关于页「应用更新」区提供自动检查开关与间隔分段（关闭时隐藏间隔、首帧未就绪时开关禁用），保留原手动检查 / 下载安装 / 版本信息 / 链接。
+
+### 10.9 第五轮现代感专项与全面屏 / 课表修复（2026-12-19）
+
+> 在发布 v0.7.1 后，针对真机反馈与「不够现代」的视觉审查做的收尾：全面屏沉浸式、课表滑动恢复、以及配色 / 字阶 / 投影 / 首屏品牌感。
+
+- **全面屏与沉浸式 Dock**（`c2a7365`）：顶部遮罩改为从屏幕最顶（含状态栏）向下的全宽垂直渐变（非径向）；`PrismPageHeader` 只做 `statusBarsPadding()`；详情 `TopAppBar` 消费状态栏 inset；`Scaffold` 透明 + content padding 0，页面内容铺到 Dock/系统导航栏后方，`LocalPrismBottomInset` 补齐各滚动页底部留白，Dock Haze 采样真实内容。
+- **课表左右滑动恢复**（`5e824ff`）：移除 `TimetableGrid` 内层 `horizontalScroll` 与 340dp 最小宽（与外层周切换 `draggable` 同向竞争吞手势），网格只保留竖向滚动；保留周按钮 / 首末周锁定 / `settleTarget` 吸附 / 弹簧 / 课程点击；新增 `TimetableGridGestureContractTest` 防回归。
+- **第五轮现代感专项**：
+  - 配色：MaterialKolor `TonalSpot` → `Expressive`（`Vibrant` 因 green-light 表层层级 1.161 < 1.2 被对比度门禁否决）。
+  - 字阶：PageTitle 28→32sp、SectionTitle 17→18sp、DetailBarTitle 20sp、Metric 34→36sp；Tab 页顶 padding 4→8dp。
+  - 投影：`PrismCard` 默认仅 `corner == Hero` 投影（Card 2dp，alpha 亮 0.12 / 暗 0.38），标准卡 tonal + `PrismEdge`；Hero 之外无卡片投影。
+  - 页面材质：欢迎页品牌 Hero 舞台（184dp `Cookie4Sided` 有机形状 + `primaryContainer` + Mesh + 128dp Lottie + tagline + 56dp 主按钮）；教务学期主卡改 `primaryContainer` tonal Hero + Mesh；我的账号卡 / 生活两张服务卡补 Mesh 氛围；Dock 选中胶囊叠白色低 alpha 垂直高光与顶部 1px 亮边。

@@ -16,8 +16,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * 阴影档位：None 明确不加；Card 为主卡/标准卡；Control 为按钮/分段等小控制件；
- * Floating 为 Dock / Sheet / Dialog 等浮层（落影更大更重）。
+ * 阴影档位：None 明确不加；Card 为 Hero 主卡（标准卡默认不投影，走 tonal + prismEdge 高光边）；
+ * Control 为按钮/分段等小控制件；Floating 为 Dock / Sheet / Dialog 等浮层（落影更大更重）：
+ * 只有 Hero 主卡与浮层保留硬件落影。
  */
 enum class PrismElevation { None, Card, Control, Floating }
 
@@ -46,14 +47,16 @@ fun Modifier.prismShadow(
     val depth: Dp = when (elevation) {
         PrismElevation.Control -> 1.dp
         PrismElevation.Floating -> 10.dp
-        PrismElevation.Card -> 3.dp
+        PrismElevation.Card -> 2.dp
         PrismElevation.None -> 0.dp
     }
     // 原生阴影的透明度由颜色的 alpha 决定；按亮暗/层级给一档适中值，既保留层次又不糊。
+    // 标准卡现在默认不再落影（见 PrismCard.elevated）；Card 档仅给 Hero 主卡用，收敛到
+    // 2dp + 亮 0.12 / 暗 0.38，比旧的 3dp/0.18/0.48 更精致、不糊成一圈灰。
     val alpha = when (elevation) {
         PrismElevation.Control -> if (dark) 0.40f else 0.14f
         PrismElevation.Floating -> if (dark) 0.60f else 0.24f
-        PrismElevation.Card -> if (dark) 0.48f else 0.18f
+        PrismElevation.Card -> if (dark) 0.38f else 0.12f
         PrismElevation.None -> 0f
     }
     val tinted = shadowColor.copy(alpha = alpha.coerceIn(0f, 1f))
