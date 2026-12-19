@@ -111,6 +111,7 @@ import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.LocalPrismBottomInset
 import com.union.campus.ui.prism.PrismSpec
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
@@ -692,7 +693,7 @@ fun TodayScreen(
                 start = PrismSpace.Page,
                 end = PrismSpace.Page,
                 top = 4.dp,
-                bottom = PrismSpace.Bottom,
+                bottom = PrismSpace.Bottom + LocalPrismBottomInset.current,
             ),
             verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {

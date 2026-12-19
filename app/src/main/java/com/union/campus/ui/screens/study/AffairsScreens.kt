@@ -69,6 +69,7 @@ import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.LocalPrismBottomInset
 import com.union.campus.ui.prism.PrismScreenState
 import com.union.campus.ui.prism.PrismScreenStateContent
 import com.union.campus.ui.prism.PrismTextButton
@@ -108,7 +109,11 @@ private fun AffairRefreshColumn(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+                .padding(
+                    start = PrismSpace.Page,
+                    end = PrismSpace.Page,
+                    bottom = PrismSpace.Bottom + LocalPrismBottomInset.current,
+                ),
             verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
             content = content,
         )

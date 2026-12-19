@@ -64,6 +64,7 @@ import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismSkeleton
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.LocalPrismBottomInset
 import com.union.campus.ui.prism.SkeletonChipRow
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.PrismTextButton
@@ -227,7 +228,7 @@ internal fun ClassroomList(
     // 故保留首尾 20dp 圆角 + 发丝分隔的逐项形状；节奏与底色已对齐统一口径。
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = PrismSpace.Bottom),
+        contentPadding = PaddingValues(bottom = PrismSpace.Bottom + LocalPrismBottomInset.current),
     ) {
         groups.forEach { (building, rooms) ->
             if (!singleBuilding) {

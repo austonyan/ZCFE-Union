@@ -116,6 +116,7 @@ import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismCorner
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.LocalPrismBottomInset
 import com.union.campus.ui.prism.PrismChip
 import com.union.campus.ui.prism.PrismErrorState
 import com.union.campus.ui.prism.PrismIconButton
@@ -758,8 +759,14 @@ fun TimetableScreen(
             Modifier
                 .pageWidth()
                 .fillMaxSize()
-                // Tab 页顶 top4、底 8 为登记例外：安全区与 Dock 由外层脚手架处理。
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, top = 4.dp, bottom = 8.dp),
+                // Tab 页顶 top4、底 8 为登记例外：安全区与 Dock 由外层脚手架处理；
+                // 底部再追加全面屏 Dock/导航栏占用，固定课表网格不钻到 Dock 后面以保证可交互。
+                .padding(
+                    start = PrismSpace.Page,
+                    end = PrismSpace.Page,
+                    top = 4.dp,
+                    bottom = 8.dp + LocalPrismBottomInset.current,
+                ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             PrismPageHeader(

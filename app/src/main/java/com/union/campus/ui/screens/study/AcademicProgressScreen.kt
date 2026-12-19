@@ -70,6 +70,7 @@ import com.union.campus.ui.prism.PrismScreenState
 import com.union.campus.ui.prism.PrismScreenStateContent
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.LocalPrismBottomInset
 import com.union.campus.ui.prism.SectionFooter
 import com.union.campus.ui.prism.SkeletonCard
 import com.union.campus.ui.prism.SkeletonChartCard
@@ -328,7 +329,7 @@ fun AcademicProgressScreen(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = PrismSpace.Page)
-                    .padding(bottom = PrismSpace.Bottom),
+                    .padding(bottom = PrismSpace.Bottom + LocalPrismBottomInset.current),
                 verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
             ) {
                 PrismScreenStateContent(

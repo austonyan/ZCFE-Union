@@ -36,6 +36,7 @@ import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.LocalPrismBottomInset
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.surfaceColorOf
@@ -218,8 +219,14 @@ fun LifeScreen(
                 .pageWidth()
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                // 登记例外：Tab 页顶 4.dp 与 Hero 首项贴顶保留；底部留白走根容器 PrismSpace.Bottom。
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, top = 4.dp, bottom = PrismSpace.Bottom),
+                // 登记例外：Tab 页顶 4.dp 与 Hero 首项贴顶保留；底部留白走根容器 PrismSpace.Bottom
+                // + 全面屏 Dock/导航栏占用 LocalPrismBottomInset。
+                .padding(
+                    start = PrismSpace.Page,
+                    end = PrismSpace.Page,
+                    top = 4.dp,
+                    bottom = PrismSpace.Bottom + LocalPrismBottomInset.current,
+                ),
             verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             PrismPageHeader(

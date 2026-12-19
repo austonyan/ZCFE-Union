@@ -1,5 +1,6 @@
 package com.union.campus.ui.prism
 
+import android.annotation.SuppressLint
 import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -21,7 +22,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -53,7 +57,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -75,6 +82,16 @@ import dev.chrisbanes.haze.rememberHazeState
 import dev.chrisbanes.haze.glass.ContinuousRoundedCornerShape
 import dev.chrisbanes.haze.glass.hazeGlass
 import kotlin.math.roundToInt
+
+/**
+ * 全面屏底部留白：Dock（含其下方系统导航栏 inset）占用的高度。
+ *
+ * 页面内容现在铺满到屏幕底部、绘制到 Dock 与系统导航栏后方，因此各页面主滚动容器
+ * 需在原有底部留白之外追加这个值，保证末项能滚到 Dock 之上、不被玻璃栏遮住。
+ * 由 [PrismNavigationScaffold] 提供：有 Dock 时为 96dp + navigationBars，无 Dock（宽屏 Rail /
+ * 详情页）时只等于 navigationBars；默认 0（Preview / 测试 / 未包裹场景）。
+ */
+public val LocalPrismBottomInset = compositionLocalOf { 0.dp }
 
 /**
  * tab 图标选择：选中取实心图标，未选优先描边图标，其次回落实心图标，均缺省时用 Home。
@@ -366,6 +383,9 @@ fun PrismDock(
 }
 
 /** Compact 保留五项 Dock；Medium+ 改为原生导航轨，共享同一返回栈。 */
+// 页面必须铺满全屏并绘制到 Dock/系统导航栏后方，因此这里有意不应用 Scaffold 的
+// innerPadding（底部留白改由 LocalPrismBottomInset 交给各页面滚动容器处理）。
+@SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
 @Composable
 fun PrismNavigationScaffold(
     tabs: List<Screen>,
@@ -382,42 +402,94 @@ fun PrismNavigationScaffold(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
         val showNavigation = current in tabs
-        // 只有 compact 且 Dock 可见时才需要模糊源。
-        val hazeOn = !useRail && showNavigation
-        CompositionLocalProvider(LocalPrismHazeState provides hazeState) {
-            Row(Modifier.fillMaxSize()) {
-                if (useRail && showNavigation) {
-                    PrismNavigationRail(tabs, current, onSelect, lifeActive = lifeActive)
+        // Dock 是否可见：compact 且当前在 Tab 页。决定 Haze 源、底部留白与渐变。
+        val dockShown = !useRail && showNavigation
+        val hazeOn = dockShown
+        // 系统导航栏 inset（手势条/三键导航）：滚动内容底部留白要用真实像素换算。
+        val navBottom = with(LocalDensity.current) {
+            WindowInsets.navigationBars.getBottom(this).toDp()
+        }
+        // 顶部全宽垂直渐变遮罩只从主题主色取色，亮/暗两套透明度。
+        val primary = MaterialTheme.colorScheme.primary
+        val tint = if (LocalPrismDark.current) 0.16f else 0.12f
+        // 根 Box 用 Page 底色铺满整个脚手架（含状态栏与系统导航栏区域）；
+        // Scaffold 容器透明，避免盖住顶层渐变，也避免在 Dock/导航栏后方漏出另一层实色。
+        Box(Modifier.fillMaxSize().background(surfaceColorOf(SurfaceLevel.Page))) {
+            // 顶部全宽垂直渐变：从屏幕最顶（y=0，含状态栏）向下渐隐到透明。
+            // 放在内容下层（背景层）：只给页头/页面底色提供柔和的竖向过渡，
+            // 不覆盖卡片与文字，避免变成蒙在内容上的色罩；纯绘制层不拦截触摸。
+            if (showNavigation) {
+                // 状态栏高度在组合期取好（DrawScope 内不能调用 @Composable 的 WindowInsets getter）。
+                val statusBarPx = with(LocalDensity.current) {
+                    WindowInsets.statusBars.getTop(this).toFloat()
                 }
-                Scaffold(
-                    modifier = Modifier.weight(1f),
-                    containerColor = surfaceColorOf(SurfaceLevel.Page),
-                    snackbarHost = snackbarHost,
-                    bottomBar = {
-                        if (!useRail && showNavigation) {
-                            PrismDock(
-                                tabs = tabs,
-                                current = current,
-                                onSelect = onSelect,
-                                lifeActive = lifeActive,
-                                modifier = Modifier
-                                    .testTag("compact-navigation")
-                                    .padding(horizontal = PrismSpace.Page, vertical = 8.dp),
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val endY = statusBarPx + 132.dp.toPx()
+                            val brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    primary.copy(alpha = tint),
+                                    primary.copy(alpha = tint * 0.4f),
+                                    Color.Transparent,
+                                ),
+                                startY = 0f,
+                                endY = endY,
                             )
-                        }
-                    },
-                    content = { padding ->
-                        // 内容 Box 覆盖整个 Scaffold 绘制区（含 Dock 身后），
-                        // 让 Dock 玻璃能采样到页面滚动内容；不需要玻璃时不挂模糊源。
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .then(if (hazeOn) Modifier.hazeSource(hazeState) else Modifier),
-                        ) {
-                            content(padding)
-                        }
-                    },
+                            onDrawBehind { drawRect(brush, size = Size(size.width, endY)) }
+                        },
                 )
+            }
+            CompositionLocalProvider(
+                LocalPrismHazeState provides hazeState,
+                // 有 Dock：8dp 上 + 80dp 胶囊 + 8dp 下 + 导航栏；无 Dock：只留导航栏。
+                LocalPrismBottomInset provides if (dockShown) 96.dp + navBottom else navBottom,
+            ) {
+                Row(Modifier.fillMaxSize()) {
+                    if (useRail && showNavigation) {
+                        PrismNavigationRail(tabs, current, onSelect, lifeActive = lifeActive)
+                    }
+                    Scaffold(
+                        modifier = Modifier.weight(1f),
+                        // 透明容器让根 Box 的 Page 底色与顶部渐变透出；系统栏 inset 由外层统一消费。
+                        containerColor = Color.Transparent,
+                        contentWindowInsets = WindowInsets(0),
+                        snackbarHost = {
+                            // 有 Dock 时 Scaffold 自动把 snackbar 放到 bottomBar 上方；
+                            // 无 Dock（详情页）时自己避开系统导航栏，避免贴到手势条。
+                            if (dockShown) {
+                                snackbarHost()
+                            } else {
+                                Box(Modifier.navigationBarsPadding()) { snackbarHost() }
+                            }
+                        },
+                        bottomBar = {
+                            if (dockShown) {
+                                PrismDock(
+                                    tabs = tabs,
+                                    current = current,
+                                    onSelect = onSelect,
+                                    lifeActive = lifeActive,
+                                    modifier = Modifier
+                                        .testTag("compact-navigation")
+                                        .padding(horizontal = PrismSpace.Page, vertical = 8.dp),
+                                )
+                            }
+                        },
+                        content = { _ ->
+                            // 传给 NavHost 的 padding 为 0：页面铺满全屏、绘制到 Dock 与系统导航栏
+                            // 后方；Dock 作为 bottomBar 覆盖在内容之上，让 Haze 采样到真实滚动内容。
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .then(if (hazeOn) Modifier.hazeSource(hazeState) else Modifier),
+                            ) {
+                                content(PaddingValues(0.dp))
+                            }
+                        },
+                    )
+                }
             }
         }
     }

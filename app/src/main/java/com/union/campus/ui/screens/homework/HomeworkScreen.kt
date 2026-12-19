@@ -88,6 +88,7 @@ import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.LocalPrismBottomInset
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismTextRole
@@ -342,7 +343,11 @@ private fun BindHomeworkCard(onLogin: () -> Unit, modifier: Modifier = Modifier)
             .fillMaxSize()
             .pageWidth()
             .verticalScroll(rememberScrollState())
-            .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            .padding(
+                start = PrismSpace.Page,
+                end = PrismSpace.Page,
+                bottom = PrismSpace.Bottom + LocalPrismBottomInset.current,
+            ),
         verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
     ) {
         HomeworkIntroCard(
@@ -840,7 +845,7 @@ internal fun HomeworkReadyContent(
         contentPadding = PaddingValues(
             start = PrismSpace.Page,
             end = PrismSpace.Page,
-            bottom = PrismSpace.Bottom,
+            bottom = PrismSpace.Bottom + LocalPrismBottomInset.current,
         ),
         verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
     ) {

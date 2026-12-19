@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +49,7 @@ import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.LocalPrismBottomInset
 import com.union.campus.ui.prism.PrismShapeRole
 
 /**
@@ -80,9 +82,17 @@ internal fun ShowerLockedScaffold(
                 // 再套原有 20dp 内边距——宽窗口下卡片和按钮不再拉到屏幕两侧。
                 .pageWidth()
                 .fillMaxSize()
+                // 背景仍全屏，只把滚动视口压到状态栏下方，标题不钻到状态栏里。
+                .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
                 // Q1：不再保留仪式感边距，横边距与分段间距对齐全应用令牌；纵向 16 保留（页面内边距）。
-                .padding(horizontal = PrismSpace.Page, vertical = 16.dp),
+                // 底部再追加全面屏 Dock/导航栏占用，末项可滚到 Dock 之上。
+                .padding(
+                    start = PrismSpace.Page,
+                    end = PrismSpace.Page,
+                    top = 16.dp,
+                    bottom = 16.dp + LocalPrismBottomInset.current,
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {

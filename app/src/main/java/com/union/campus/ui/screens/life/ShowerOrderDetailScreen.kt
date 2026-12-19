@@ -25,6 +25,7 @@ import com.union.campus.ui.common.runListUi
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.LocalPrismBottomInset
 import com.union.campus.ui.prism.SkeletonPage
 import com.union.campus.ui.prism.SkeletonRow
 
@@ -74,7 +75,7 @@ fun ShowerOrderDetailScreen(
             onRetry = { retry++ },
             loadingContent = { ShowerOrderDetailSkeleton() },
         ) { rows ->
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = PrismSpace.Bottom)) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = PrismSpace.Bottom + LocalPrismBottomInset.current)) {
                 PrismGroupedList {
                     rows.forEach { (label, value) ->
                         PrismRow(title = label, subtitle = value, subtitleMaxLines = Int.MAX_VALUE)

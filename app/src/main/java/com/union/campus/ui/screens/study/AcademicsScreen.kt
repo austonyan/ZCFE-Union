@@ -59,6 +59,7 @@ import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.LocalPrismBottomInset
 import com.union.campus.ui.prism.SkeletonCard
 import com.union.campus.ui.prism.SkeletonGrid
 import com.union.campus.ui.prism.SkeletonPage
@@ -185,7 +186,13 @@ fun AcademicsScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 // Tab 页顶 top4 为登记例外（与课表页同处注释一致）。
-                .padding(start = PrismSpace.Page, end = PrismSpace.Page, top = 4.dp, bottom = PrismSpace.Bottom),
+                // 底部在常规留白外追加全面屏 Dock/导航栏占用。
+                .padding(
+                    start = PrismSpace.Page,
+                    end = PrismSpace.Page,
+                    top = 4.dp,
+                    bottom = PrismSpace.Bottom + LocalPrismBottomInset.current,
+                ),
             verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
             PrismPageHeader(

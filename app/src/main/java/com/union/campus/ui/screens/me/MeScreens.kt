@@ -60,6 +60,7 @@ import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.LocalPrismBottomInset
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.rememberPrismMotion
@@ -137,11 +138,12 @@ fun ProfileScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             // 例外登记（P03）：Tab 页顶 4dp 为全应用 Tab 页统一节奏，保留。
+            // 底部在常规留白外追加全面屏 Dock/导航栏占用。
             .padding(
                 start = PrismSpace.Page,
                 end = PrismSpace.Page,
                 top = 4.dp,
-                bottom = PrismSpace.Bottom,
+                bottom = PrismSpace.Bottom + LocalPrismBottomInset.current,
             ),
         verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
     ) {

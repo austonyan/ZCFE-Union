@@ -4,15 +4,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -23,10 +20,10 @@ import com.union.campus.navigation.LocalScreenTitle
  * 与今天页保持同一套结构，不再使用会收放的折叠顶栏——
  * 顶栏高度不变，滚动时就不会出现标题忽大忽小、底色忽明忽暗的闪烁。
  *
- * 沉浸式背景：行背后是一团从顶部中心向下、向四周柔和渐隐到透明的径向光晕，
- * 取代旧版 RectangleShape Mesh（真机上会在页头左右/底部留下粉色方块硬边）。
- * 因为本行位于 LazyColumn 的横向页边距内，光晕半径取半个行宽，保证左右边缘恰好淡出到 0，
- * 不会出现矩形边界；颜色只从 colorScheme 取（primary 低 alpha），亮暗与 9 套预设都自适应。
+ * 沉浸式顶栏：全宽垂直渐变（top → transparent）由外层 [PrismNavigationScaffold] 的根 Box
+ * 从屏幕 y=0（含状态栏）全宽绘制，本页头不再自己画任何背景/光晕，只负责把标题内容
+ * 下移到状态栏下方（[statusBarsPadding]）。这样全面屏下渐变能覆盖状态栏，页内也不会
+ * 出现旧的径向椭圆光带或矩形/椭圆硬边。
  */
 @Composable
 fun PrismPageHeader(
@@ -37,20 +34,10 @@ fun PrismPageHeader(
     subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val accent = MaterialTheme.colorScheme.primary
-    val tintAlpha = if (LocalPrismDark.current) 0.16f else 0.10f
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .drawWithCache {
-                // 中心在顶部正中，半径 = 半行宽：整个矩形边界都在半径之上 → 到处都渐隐到透明。
-                val brush = Brush.radialGradient(
-                    colors = listOf(accent.copy(alpha = tintAlpha), Color.Transparent),
-                    center = Offset(size.width / 2f, 0f),
-                    radius = (size.width * 0.5f).coerceAtLeast(1f),
-                )
-                onDrawBehind { drawRect(brush) }
-            },
+            .statusBarsPadding(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

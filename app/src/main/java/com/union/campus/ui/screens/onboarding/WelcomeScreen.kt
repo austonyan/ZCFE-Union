@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.composables.icons.lucide.Lucide
@@ -38,6 +39,7 @@ import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismProgressRail
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.LocalPrismBottomInset
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.buttonLabelStyle
 import com.union.campus.ui.prism.pageTitleStyle
@@ -60,8 +62,15 @@ fun WelcomeScreen(
             .pageWidth()
             .fillMaxSize()
             .prismMeshBackground(painter = meshPainter, shape = RectangleShape)
+            // 背景仍全屏，只把滚动视口压到状态栏下方；末尾追加全面屏 Dock/导航栏占用。
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(start = PrismSpace.Page, end = PrismSpace.Page, top = 24.dp, bottom = PrismSpace.Bottom),
+            .padding(
+                start = PrismSpace.Page,
+                end = PrismSpace.Page,
+                top = 24.dp,
+                bottom = PrismSpace.Bottom + LocalPrismBottomInset.current,
+            ),
         verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
     ) {
         Text(

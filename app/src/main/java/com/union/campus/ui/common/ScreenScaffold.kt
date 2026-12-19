@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -49,6 +50,7 @@ import com.union.campus.R
 import com.union.campus.navigation.LocalScreenTitle
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.LocalPrismDark
+import com.union.campus.ui.prism.LocalPrismBottomInset
 import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismMesh
@@ -66,8 +68,10 @@ import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.rememberPrismMotion
 
 /**
- * 必须运行于 `PrismNavigationScaffold` 内：系统栏安全区由外层统一消费，本骨架两处 `WindowInsets(0)` 不再叠加。
- * 统一页面框架：透明顶栏 + Page 底色；tab 页自带页头，不使用这里的顶栏。
+ * 运行于 [com.union.campus.ui.prism.PrismNavigationScaffold] 内：外层不再下发系统栏 padding
+ * （NavHost 铺满全屏），详情页顶栏自己消费状态栏 inset，底部留白由各页面用
+ * [LocalPrismBottomInset] 追加。
+ * 统一页面框架：全宽垂直渐变顶栏 + Page 底色；tab 页自带页头，不使用这里的顶栏。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,21 +90,26 @@ fun UnionScreenScaffold(
     Scaffold(
         modifier = modifier,
         containerColor = surfaceColorOf(SurfaceLevel.Page),
-        // 系统栏 inset 的责任层统一在外层 PrismNavigationScaffold：它给出 padding，
-        // NavHost 已按该 padding 下移。详情页内层两处都不再消费，否则标题会被
-        // 双重状态栏内边距下推，Tab 页与详情页的顶部对不齐。
+        // 外层 PrismNavigationScaffold 现在把 NavHost 铺满全屏（content padding = 0），
+        // 本页的系统栏 inset 由顶栏自己消费：TopAppBar 用 WindowInsets.statusBars 抬高，
+        // 顶栏高度（含状态栏）即为内容起始偏移；底部则靠页面自身追加 LocalPrismBottomInset。
         contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
-                // 全宽垂直渐变：顶部柔和主题色 → 透明底部；containerColor 仍保持透明。
+                // 全宽垂直渐变：顶部柔和主题色 → 半程 → 透明底部，画满整个顶栏（含状态栏），
+                // 不是水平/径向渐变；containerColor 仍保持透明。
                 modifier = Modifier.drawWithCache {
                     val brush = Brush.verticalGradient(
-                        colors = listOf(topAccent.copy(alpha = topTintAlpha), Color.Transparent),
+                        colors = listOf(
+                            topAccent.copy(alpha = topTintAlpha),
+                            topAccent.copy(alpha = topTintAlpha * 0.4f),
+                            Color.Transparent,
+                        ),
                     )
                     onDrawBehind { drawRect(brush) }
                 },
-                // TopAppBar 默认自带状态栏 inset，与外层 padding 叠加就是那一份重复留白。
-                windowInsets = WindowInsets(0),
+                // TopAppBar 自己消费状态栏 inset，把标题内容抬到状态栏下方。
+                windowInsets = WindowInsets.statusBars,
                 title = {
                     Column {
                         Text(
@@ -176,7 +185,12 @@ fun ScrollablePageColumn(
             .then(if (ime) Modifier.imePadding() else Modifier)
             .verticalScroll(rememberScrollState())
             .then(if (animateSize) Modifier.animateContentSize(motion.defaultSpatial()) else Modifier)
-            .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
+            .padding(
+                start = PrismSpace.Page,
+                end = PrismSpace.Page,
+                // 底部在常规留白之外追加全面屏 Dock/导航栏占用，末项能滚到 Dock 之上、不被遮。
+                bottom = PrismSpace.Bottom + LocalPrismBottomInset.current,
+            ),
         verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         content = content,
     )

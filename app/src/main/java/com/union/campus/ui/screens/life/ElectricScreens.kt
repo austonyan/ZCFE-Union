@@ -138,6 +138,7 @@ import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.LocalPrismBottomInset
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismMetricCard
 import kotlinx.coroutines.CancellationException
@@ -518,7 +519,7 @@ private fun <T> ShowerRecordsScreen(
             }
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(bottom = PrismSpace.Bottom),
+                contentPadding = PaddingValues(bottom = PrismSpace.Bottom + LocalPrismBottomInset.current),
                 modifier = Modifier.fillMaxSize().prismRecordGroup(records.size, selectable = false),
             ) {
                 item {
