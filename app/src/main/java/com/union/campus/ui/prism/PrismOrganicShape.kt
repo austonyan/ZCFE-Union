@@ -31,7 +31,14 @@ import androidx.graphics.shapes.RoundedPolygon
 fun rememberPrismOrganicShape(
     polygon: RoundedPolygon = MaterialShapes.Cookie6Sided,
     startAngle: Int = 0,
-): Shape = polygon.toShape(startAngle = startAngle)
+): Shape {
+    // material3 1.5 的 RoundedPolygon.toShape() 是 @Composable（内部已按 polygon/startAngle 经
+    // Composer.rememberedValue 记忆化），无法放进普通 remember 的惰性计算块里调用。这里先在组合期
+    // 取到（几何等价）Shape，再用 remember 以同一组 key 固定实例，做到真正的「记住」：
+    // 相同 polygon/startAngle 反复重组时向外总是同一个 Shape 实例，只有 key 变化才更新。
+    val shape = polygon.toShape(startAngle = startAngle)
+    return remember(polygon, startAngle) { shape }
+}
 
 /**
  * 形变形状：在 [start] 与 [end] 两个 RoundedPolygon 之间按 [progress]（0..1）插值。

@@ -65,7 +65,6 @@ import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismLoadingIndicator
-import com.union.campus.ui.prism.PrismMesh
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
@@ -74,7 +73,6 @@ import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
-import com.union.campus.ui.prism.rememberPrismMeshPainter
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.work.ClassLiveScheduler
@@ -83,13 +81,15 @@ import com.union.campus.work.UnionNotifications
 /**
  * 平台 Hero 卡的遮罩透明度：把 primaryContainer 以该 alpha 叠在平台底片上，压回容器色。
  *
- * 底片统一取「纯白像素」为最坏情况（sRGB 通道 alpha 混合 out = pc·α + white·(1-α)），
+ * 底片取「纯白 + 纯黑」两种极值像素为最坏情况（sRGB 通道 alpha 混合 out = pc·α + base·(1-α)），
  * 目标是让 onPrimaryContainer 在 9 套预设 × 亮暗共 18 套上对比度都 ≥4.5（实测 ≥4.6）。
- * 亮色用较小值让底片更可见；暗色底片里的白点更容易冲淡底色，需要更高 alpha 才压得住。
+ * 取各模式在此口径下能达标的最小 alpha（亮 0.88 / 暗 0.91，底图约剩 12% / 9% 可见）。
+ * 凭证 Hero 有意不再叠 Mesh：0.16 的 mesh 会把卡面进一步拉离容器色，暗色 / 白底时会吃掉对比度
+ * 余量（实测掉到 ~3.3–3.9），故这层装饰在凭证卡上去掉，只在这里用 scrim 守住文字对比度。
  * 数值由 CredentialHeroContrastTest 校准，改这里会同步被单测守住。
  */
-internal const val CredentialHeroScrimAlphaLight = 0.72f
-internal const val CredentialHeroScrimAlphaDark = 0.92f
+internal const val CredentialHeroScrimAlphaLight = 0.88f
+internal const val CredentialHeroScrimAlphaDark = 0.91f
 
 // ---------------- 凭证中心 ----------------
 
@@ -400,8 +400,8 @@ private fun PlatformCard(
     val scrimAlpha = if (dark) CredentialHeroScrimAlphaDark else CredentialHeroScrimAlphaLight
     val scrim = MaterialTheme.colorScheme.primaryContainer.copy(alpha = scrimAlpha)
     val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-    // Mesh 每次重组只建一次；四个平台共用同一套低透明氛围。
-    val mesh = rememberPrismMeshPainter(alpha = PrismMesh.SurfaceAlpha)
+    // 有意不加 Mesh：0.16 的 mesh 会进一步拉离容器色，暗色 / 白底时吃掉文字对比度余量；
+    // 凭证卡只用 scrim 保证 onPrimaryContainer 达标（见 CredentialHeroContrastTest）。
 
     PrismCard(
         // 绑定/解绑后账号行会增减，卡片高度变化由调用方统一走 animateContentSize，避免整卡跳一下。
@@ -409,7 +409,6 @@ private fun PlatformCard(
         containerColor = MaterialTheme.colorScheme.primaryContainer,
         corner = PrismShapeRole.Hero,
         contentPadding = PaddingValues(PrismSpace.CardHero),
-        meshPainter = mesh,
         heroImage = heroImage,
         heroImageAlignment = Alignment.Center,
         heroImageScrim = scrim,

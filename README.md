@@ -70,7 +70,7 @@
 - **共享元素转场**：成绩行↔成绩详情、通知行↔通知详情经 `SharedTransitionLayout` 边界动画衔接，减少动效时回退
 - **四轮质感打磨与性能优化**：核心绘制缓存（`PrismEdge` / `prismInset`、`PrismMesh`、`PressNode`、`rememberPrismMorphShape` 复用 Outline / Brush / Paint / Shader / Morph）、材质一致性（SnapSheet 顶边高光、Haze 仅 Dock）、无障碍细节（heading / `stateDescription` / 触感 / 整行 `mergeDescendants` 语义），以及页面高频重组减负（长文本与统计 `remember` 缓存）
 - **第五轮现代感专项**：页标题 32/38sp、分组头 18/24sp、详情顶栏 20/26sp、指标数字 36/42sp；Tab 页头顶部留白 8dp；欢迎页品牌 Hero 舞台（有机形状容器 + 128dp Lottie + tagline + 加高主按钮）与教务/我的/生活主卡 Mesh 统一；Dock 选中胶囊玻璃高光；交互与无障碍门槛不变
-- **凭证中心图片 Hero**：`PrismCard` 新增 `heroImage` / `heroImageScrim` / `heroImageAlignment` 图片 Hero 能力（`ContentScale.Crop` 居中裁剪 + 主题色遮罩保对比度）；凭证中心教务 / 学习通 / 洗浴 / 电费四张平台卡改用各自平台底片 + `primaryContainer` 主题色 Hero（`heightIn(min = 196dp)`，遮罩亮 0.72 / 暗 0.92，18 套预设合成卡面最差 `onPrimaryContainer` 对比度 4.836:1）
+- **凭证中心图片 Hero**：`PrismCard` 新增 `heroImage` / `heroImageScrim` / `heroImageAlignment` 图片 Hero 能力（`ContentScale.Crop` 居中裁剪 + 主题色遮罩保对比度）；凭证中心教务 / 学习通 / 洗浴 / 电费四张平台卡改用各自平台底片 + `primaryContainer` 主题色 Hero（`heightIn(min = 196dp)`，遮罩亮 0.88 / 暗 0.91，按纯白 + 纯黑底片最坏情况校准，18 套预设合成卡面 `onPrimaryContainer` 最小 4.62:1；凭证 Hero 有意不叠 Mesh 以守住文字对比度）
 
 设计逐条证据见 [`docs/reference/design-flclash-spec.md`](docs/reference/design-flclash-spec.md)。
 

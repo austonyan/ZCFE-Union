@@ -77,6 +77,7 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismChip
 import com.union.campus.ui.prism.PrismGroupedList
+import com.union.campus.ui.prism.PrismMesh
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismScreenState
@@ -105,6 +106,7 @@ import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.prismTextMuted
+import com.union.campus.ui.prism.rememberPrismMeshPainter
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.subheadlineStyle
@@ -385,6 +387,8 @@ private fun HomeworkHero(
         containerColor = if (urgent) MaterialTheme.colorScheme.errorContainer
         else MaterialTheme.colorScheme.primaryContainer,
         contentPadding = PaddingValues(PrismSpace.CardHero),
+        // 与 AcademicsScreen 学期主卡同一材质语言：Hero 卡叠一层低透明 Mesh 气韵，只补 mesh 不改底色。
+        meshPainter = rememberPrismMeshPainter(alpha = PrismMesh.SurfaceAlpha),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

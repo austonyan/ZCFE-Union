@@ -3,9 +3,8 @@ package com.union.campus.ui.prism
 import android.annotation.SuppressLint
 import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -46,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -227,22 +227,32 @@ fun PrismDock(
             // Row 与指示器同在 4dp 内边距的内容坐标；itemWidthPx 取内容宽 / tab 数，
             // pointerInput 挂在 Row 上，其坐标天然就是 Row 内部坐标，无需再扣 padding。
             val itemWidthPx = with(density) { itemWidth.toPx() }
-            // 静止时动画到 selectedIndex；scrub 时跟手（snap 直接落位、无滞后），
-            // 松手后按 selectedIndex 的弹簧动画收拢（selection 更新后即为目标 tab）。
-            val indicatorTargetDp = if (scrubActive) {
-                with(density) { scrubOffsetPx.toDp() }
-            } else {
-                itemWidth * selectedIndex
+            // 指示器左边缘像素位置：只在布局期读取（见下 offset{} lambda）。拖动期由 pointerInput
+            // 直接写入 scrubOffsetPx、松手/换选中后由 animate 逐帧收拢进 indicatorOffsetPx；
+            // 两条路径都不在组合期读 State，故拖动时整条 Dock 不会每帧重组。
+            var indicatorOffsetPx by remember { mutableFloatStateOf(selectedIndex * itemWidthPx) }
+            // 非拖拽时（点击/外部 current 变化换选中，或松手后收拢）弹簧动画到选中格；
+            // 拖动期跳过，位置完全交给 scrubOffsetPx 跟手。
+            LaunchedEffect(selectedIndex, itemWidthPx, scrubActive) {
+                if (!scrubActive) {
+                    val targetPx = selectedIndex * itemWidthPx
+                    if (indicatorOffsetPx != targetPx) {
+                        animate(
+                            initialValue = indicatorOffsetPx,
+                            targetValue = targetPx,
+                            animationSpec = motion.fastSpatial(),
+                        ) { value, _ -> indicatorOffsetPx = value }
+                    }
+                }
             }
-            val indicatorOffset by animateDpAsState(
-                targetValue = indicatorTargetDp,
-                animationSpec = if (scrubActive) snap() else motion.fastSpatial(),
-                label = "dock-indicator",
-            )
             Box(
                 Modifier
-                    // lambda 重载：偏移量在布局阶段读取，动画每帧只触发布局而非重组。
-                    .offset { IntOffset(indicatorOffset.roundToPx(), 0) }
+                    // lambda 重载：偏移量在布局阶段读取；lambda 内读 State 只触发布局、不触重组。
+                    .offset {
+                        // 拖动期直接跟手；否则用 animate 维护的收拢位置。二者都只在布局期读。
+                        val px = if (scrubActive) scrubOffsetPx else indicatorOffsetPx
+                        IntOffset(px.roundToInt(), 0)
+                    }
                     .fillMaxHeight()
                     .fillMaxWidth(1f / tabs.size)
                     .clip(indicatorShape)
@@ -315,19 +325,22 @@ fun PrismDock(
                             },
                             onDragEnd = {
                                 val target = scrubCandidate
+                                // 把收拢起点对齐到松手瞬间的位置，避免切回动画值时跳一下。
+                                indicatorOffsetPx = scrubOffsetPx
                                 scrubActive = false
                                 scrubCandidate = null
                                 // 抬起后短暂抑制 clickable 的 onClick，避免覆盖刚选中的 tab。
-                                suppressClickUntil = SystemClock.uptimeMillis() + 350L
+                                suppressClickUntil = SystemClock.uptimeMillis() + 150L
                                 if (target != null && target != currentTab) {
                                     haptics.select()
                                     currentOnSelect(target)
                                 }
                             },
                             onDragCancel = {
+                                indicatorOffsetPx = scrubOffsetPx
                                 scrubActive = false
                                 scrubCandidate = null
-                                suppressClickUntil = SystemClock.uptimeMillis() + 350L
+                                suppressClickUntil = SystemClock.uptimeMillis() + 150L
                             },
                         )
                     },
