@@ -75,8 +75,6 @@ import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismMesh
-import com.union.campus.ui.prism.prismMeshBackground
-import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.rememberPrismMeshPainter
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.metricCompactStyle
@@ -855,19 +853,15 @@ fun ShowerScreen(
             // 登录入口由下方未绑定态（设备区）承接。
             if (shower.isBound()) {
                 // 洗浴首页主卡：一处低透明 Mesh 氛围（其余卡片保持素色，避免满屏花）。
+                // 底色仍是不透明卡面，Mesh 在卡片内部叠加，阴影只落在卡片外圈。
                 val locationMeshPainter = rememberPrismMeshPainter(alpha = PrismMesh.SurfaceAlpha)
                 PrismCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .prismMeshBackground(
-                            painter = locationMeshPainter,
-                            shape = prismShape(PrismShapeRole.Card),
-                            containerColor = surfaceColorOf(SurfaceLevel.Card),
-                        ),
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = { locationSheet = true },
                     // 登记例外（S4）：位置卡窄长内边距 16x8 保留，压缩为约 1.5 行高。
                     contentPadding = PaddingValues(horizontal = PrismSpace.Card, vertical = 8.dp),
-                    containerColor = Color.Transparent,
+                    containerColor = surfaceColorOf(SurfaceLevel.Card),
+                    meshPainter = locationMeshPainter,
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp),

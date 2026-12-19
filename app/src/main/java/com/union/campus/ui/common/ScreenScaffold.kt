@@ -35,6 +35,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
@@ -46,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.union.campus.R
 import com.union.campus.navigation.LocalScreenTitle
 import com.union.campus.ui.prism.NullStatus
+import com.union.campus.ui.prism.LocalPrismDark
 import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismMesh
@@ -77,6 +80,9 @@ fun UnionScreenScaffold(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    // 顶栏全宽垂直渐变：顶部一层柔和主题色低 alpha，向下渐隐到透明；只从 colorScheme 取色。
+    val topAccent = MaterialTheme.colorScheme.primary
+    val topTintAlpha = if (LocalPrismDark.current) 0.14f else 0.08f
     Scaffold(
         modifier = modifier,
         containerColor = surfaceColorOf(SurfaceLevel.Page),
@@ -86,6 +92,13 @@ fun UnionScreenScaffold(
         contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
+                // 全宽垂直渐变：顶部柔和主题色 → 透明底部；containerColor 仍保持透明。
+                modifier = Modifier.drawWithCache {
+                    val brush = Brush.verticalGradient(
+                        colors = listOf(topAccent.copy(alpha = topTintAlpha), Color.Transparent),
+                    )
+                    onDrawBehind { drawRect(brush) }
+                },
                 // TopAppBar 默认自带状态栏 inset，与外层 padding 叠加就是那一份重复留白。
                 windowInsets = WindowInsets(0),
                 title = {

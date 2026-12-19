@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -85,9 +86,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.constrainHeight
-import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.glass.ContinuousRoundedCornerShape
-import dev.chrisbanes.haze.glass.hazeGlass
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -110,6 +108,7 @@ fun PrismCard(
     corner: Float = PrismShapeRole.Card,
     contentPadding: PaddingValues = PaddingValues(PrismSpace.Card),
     elevated: Boolean = true,
+    meshPainter: Painter? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val haptics = rememberPrismHaptics()
@@ -125,6 +124,9 @@ fun PrismCard(
         animationSpec = motion.defaultEffects(),
         label = "card-container",
     )
+    // 底色始终是不透明 containerColor：阴影只落在卡片外圈，绝不会透过卡面染成一整块灰。
+    // Mesh 氛围只在 Surface 内部、内容 Column 上叠一层低 alpha 绘制（Surface 已按 shape 裁剪），
+    // 不再由调用方在外层 clip + 透明底（那会让 clip 先于阴影、阴影透出成灰块）。
     if (click != null) {
         // 点按统一提供 ink、缩放与轻触感；抬起比按下慢，才有重量感。
         val interaction = remember { MutableInteractionSource() }
@@ -134,8 +136,8 @@ fun PrismCard(
                     interaction,
                     shape,
                     target = PrismPressScale.CardRow,
-                    // 落影与描边都排在 Surface 背景之前：dropShadow 画在内容外圈，
-                    // innerShadow 顶边高光落在背景之上，二者都裁不到内容文字。
+                    // 硬件落影与描边都排在 Surface 背景之前：阴影画在节点外圈，
+                    // 高光边落在背景之上，二者都裁不到内容文字。
                     afterPress = Modifier.prismShadow(shape, elevation).prismEdge(shape),
                 )
                 .clickable(
@@ -150,7 +152,7 @@ fun PrismCard(
             color = fill,
             shape = shape,
         ) {
-            Column(Modifier.padding(contentPadding), content = content)
+            PrismCardContent(contentPadding, meshPainter, content)
         }
     } else {
         Surface(
@@ -158,9 +160,25 @@ fun PrismCard(
             color = fill,
             shape = shape,
         ) {
-            Column(Modifier.padding(contentPadding), content = content)
+            PrismCardContent(contentPadding, meshPainter, content)
         }
     }
+}
+
+/** 卡片内层：Surface 已按 shape 裁剪；有 mesh 时在其上叠低 alpha 氛围，再落内容内边距。 */
+@Composable
+private fun PrismCardContent(
+    contentPadding: PaddingValues,
+    meshPainter: Painter?,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val base = if (meshPainter != null) {
+        // 撑满卡片宽度，保证 Mesh 覆盖整张卡（内容 Column 默认可能按内容宽度收缩）。
+        Modifier.fillMaxWidth().prismMeshBackground(painter = meshPainter)
+    } else {
+        Modifier
+    }
+    Column(base.padding(contentPadding), content = content)
 }
 
 /** 卡片头：图标 18 + 标题 headline/onSurface（不再叠 alpha，避免层级被压灰）。 */
@@ -476,6 +494,7 @@ fun PrismMetricCard(
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     accent: Color = MaterialTheme.colorScheme.primary,
     compact: Boolean = false,
+    meshPainter: Painter? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     PrismCard(
@@ -486,6 +505,7 @@ fun PrismMetricCard(
         contentPadding = PaddingValues(if (compact) PrismSpace.CardCompact else PrismSpace.CardHero),
         // 紧凑指标卡常嵌在其它容器里：关掉落影，避免小卡叠影把层级压乱。
         elevated = !compact,
+        meshPainter = meshPainter,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1140,28 +1160,7 @@ fun PrismAlertDialog(
     androidx.compose.ui.window.Dialog(onDismissRequest = { close(onDismiss) }) {
         val density = LocalDensity.current
         val shape = remember(density.density) { PrismShape(PrismCorner.Alert * density.density) }
-        // 取主窗口模糊源（CompositionLocal 继承进 Dialog 内容）；缺省为空时保持原实色。
-        val hazeState = LocalPrismHazeState.current
-        val dark = LocalPrismDark.current
         val alertSurface = surfaceColorOf(SurfaceLevel.Card)
-        // 玻璃样式：34dp PrismShape 同参数连续圆角 + 半透明卡片底色/低透明 tint。
-        val glassShape = remember(density.density) {
-            ContinuousRoundedCornerShape(PrismCorner.Alert.dp, PrismSmoothing)
-        }
-        val glassStyle = rememberPrismGlassStyle(
-            shape = glassShape,
-            backgroundColor = alertSurface.copy(alpha = if (dark) 0.72f else 0.82f),
-            tint = alertSurface.copy(alpha = 0.10f),
-            rimIntensity = if (dark) 0.15f else 0.30f,
-            fallbackColor = alertSurface,
-        )
-        val glass = remember(hazeState, glassStyle) {
-            if (hazeState != null) {
-                Modifier.hazeGlass(input = HazeInput.Sources(hazeState), style = glassStyle)
-            } else {
-                Modifier
-            }
-        }
         AnimatedVisibility(
             visibleState = visibility,
             modifier = modifier.fillMaxWidth(0.92f).widthIn(max = 348.dp),
@@ -1170,9 +1169,9 @@ fun PrismAlertDialog(
         ) {
             Surface(
                 modifier = Modifier
-                    // 对话框是浮层：落影最重，排在 Surface 背景之前；玻璃画在落影之上。
+                    // 对话框是浮层：落影最重，排在 Surface 背景之前；高光边落在实色卡面之上。
                     .prismShadow(shape, PrismElevation.Floating)
-                    .then(glass)
+                    .prismEdge(shape)
                     .fillMaxWidth()
                     .semantics {
                         this.paneTitle = title
@@ -1183,9 +1182,8 @@ fun PrismAlertDialog(
                         }
                     },
                 shape = shape,
-                // 有玻璃源时 Surface 背景透明（卡片底交给 hazeGlass）；否则实色。
-                color = if (hazeState != null) Color.Transparent else alertSurface,
-                // 透明底会让默认 contentColor 失去来源；显式给出与实色卡片底一致的 onSurface。
+                // 静态实色 Surface：不再依赖毛玻璃模糊，任何主题/设备下都可读、几何与语义不变。
+                color = alertSurface,
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
                 Column(Modifier.padding(top = 24.dp, start = 20.dp, end = 20.dp, bottom = 16.dp)) {

@@ -55,8 +55,7 @@ import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismMesh
-import com.union.campus.ui.prism.PrismMeshBackground
-import com.union.campus.ui.prism.prismShape
+import com.union.campus.ui.prism.rememberPrismMeshPainter
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.common.UiFailure
@@ -264,33 +263,27 @@ fun DeviceDetailScreen(
         // 预约卡/提示条出现或消失时整页高度平滑让位，避免下方内容被硬顶一下。
         ScrollablePageColumn(padding = PaddingValues(0.dp), animateSize = true) {
             val (deviceContainer, deviceOnContainer, deviceIcon) = deviceStatusColors(deviceState.state, reservedHere)
-            // 设备主 Hero：低透明 Mesh 氛围；底色仍为设备状态色，文字对比度不变。
-            PrismMeshBackground(
+            // 设备主 Hero：低透明 Mesh 氛围；底色仍为不透明设备状态色，Mesh 叠在卡内，阴影只在外圈。
+            PrismCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = prismShape(PrismShapeRole.Hero),
-                alpha = PrismMesh.SurfaceAlpha,
                 containerColor = deviceContainer,
+                corner = PrismShapeRole.Hero,
+                contentPadding = PaddingValues(PrismSpace.CardHero),
+                meshPainter = rememberPrismMeshPainter(alpha = PrismMesh.SurfaceAlpha),
             ) {
-                PrismCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = Color.Transparent,
-                    corner = PrismShapeRole.Hero,
-                    contentPadding = PaddingValues(PrismSpace.CardHero),
-                ) {
-                    Icon(deviceIcon, null, tint = deviceOnContainer, modifier = Modifier.size(PrismIconSize.Row))
-                    Spacer(Modifier.height(12.dp))
-                    Text(deviceState.name, style = pageTitleStyle(), color = deviceOnContainer)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "$areaName · " + when {
-                            reservedHere -> "$SHOWER_STATUS_RESERVED · 等待启动"
-                            deviceState.state == 0 -> "$SHOWER_STATUS_IDLE · 可预约"
-                            else -> showerDeviceStatusText(deviceState.state)
-                        },
-                        style = subheadlineStyle(),
-                        color = deviceOnContainer,
-                    )
-                }
+                Icon(deviceIcon, null, tint = deviceOnContainer, modifier = Modifier.size(PrismIconSize.Row))
+                Spacer(Modifier.height(12.dp))
+                Text(deviceState.name, style = pageTitleStyle(), color = deviceOnContainer)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "$areaName · " + when {
+                        reservedHere -> "$SHOWER_STATUS_RESERVED · 等待启动"
+                        deviceState.state == 0 -> "$SHOWER_STATUS_IDLE · 可预约"
+                        else -> showerDeviceStatusText(deviceState.state)
+                    },
+                    style = subheadlineStyle(),
+                    color = deviceOnContainer,
+                )
             }
             if (activeSession != null) {
                 PrismNoticeBanner(

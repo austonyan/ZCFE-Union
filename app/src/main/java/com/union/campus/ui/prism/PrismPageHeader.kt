@@ -9,19 +9,24 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import com.union.campus.navigation.LocalScreenTitle
 
-/** 页头 Mesh 氛围透明度：足够低，只做一层气韵，不影响标题/说明的对比度。 */
-private const val PrismPageHeaderMeshAlpha = 0.12f
-
 /**
  * Tab 页统一页头：大标题 + 一行说明，作为首个内容项随页面滚动。
  * 与今天页保持同一套结构，不再使用会收放的折叠顶栏——
  * 顶栏高度不变，滚动时就不会出现标题忽大忽小、底色忽明忽暗的闪烁。
+ *
+ * 沉浸式背景：行背后是一团从顶部中心向下、向四周柔和渐隐到透明的径向光晕，
+ * 取代旧版 RectangleShape Mesh（真机上会在页头左右/底部留下粉色方块硬边）。
+ * 因为本行位于 LazyColumn 的横向页边距内，光晕半径取半个行宽，保证左右边缘恰好淡出到 0，
+ * 不会出现矩形边界；颜色只从 colorScheme 取（primary 低 alpha），亮暗与 9 套预设都自适应。
  */
 @Composable
 fun PrismPageHeader(
@@ -32,12 +37,20 @@ fun PrismPageHeader(
     subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    // 低透明 Mesh 氛围：只铺在页头这一行的绘制层，不改变排版/对比度（标题仍直接叠在 Page 底色上）。
-    val meshPainter = rememberPrismMeshPainter(alpha = PrismPageHeaderMeshAlpha)
+    val accent = MaterialTheme.colorScheme.primary
+    val tintAlpha = if (LocalPrismDark.current) 0.16f else 0.10f
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .prismMeshBackground(painter = meshPainter, shape = RectangleShape),
+            .drawWithCache {
+                // 中心在顶部正中，半径 = 半行宽：整个矩形边界都在半径之上 → 到处都渐隐到透明。
+                val brush = Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = tintAlpha), Color.Transparent),
+                    center = Offset(size.width / 2f, 0f),
+                    radius = (size.width * 0.5f).coerceAtLeast(1f),
+                )
+                onDrawBehind { drawRect(brush) }
+            },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

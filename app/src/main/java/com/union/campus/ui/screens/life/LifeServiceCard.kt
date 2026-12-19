@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -85,6 +86,7 @@ internal fun LifeServiceCard(
     statusIcon: ImageVector = icon,
     statusAction: (@Composable () -> Unit)? = null,
     loading: Boolean = false,
+    meshPainter: Painter? = null,
 ) {
     val motion = rememberPrismMotion()
     // 状态色过渡：PrismCard 已按 defaultEffects 过渡容器色，文字/图标同步走同一规格，
@@ -121,6 +123,7 @@ internal fun LifeServiceCard(
         containerColor = container,
         corner = PrismShapeRole.Hero,
         contentPadding = PaddingValues(PrismSpace.CardHero),
+        meshPainter = meshPainter,
     ) {
         // 登记例外（A7）：Hero 大卡行首裸图标保留，不套 IconBadge 容器。
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {

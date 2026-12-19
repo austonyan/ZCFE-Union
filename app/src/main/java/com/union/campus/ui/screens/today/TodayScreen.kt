@@ -106,7 +106,6 @@ import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismMesh
 import com.union.campus.ui.prism.rememberPrismMeshPainter
-import com.union.campus.ui.prism.prismMeshBackground
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismRow
@@ -1053,22 +1052,15 @@ private fun NextClassHero(
     val stacked = LocalDensity.current.fontScale >= HERO_STACK_FONT_SCALE
     // 进度不补间；减少动效时显式按分钟取整，也不再由上层秒级时钟驱动。
     val progressNow = if (motion.enabled) now else now - now % 60_000L
-    // Hero 低透明 Mesh 氛围：底色仍是各状态下原来的 containerColor，Mesh 只在绘制期压在其上做气韵，
-    // 因此前景文字（onContainer）对比度不变；卡片保持 PrismCard 的点击/按压/语义。
+    // Hero 低透明 Mesh 氛围：底色仍是不透明 containerColor，Mesh 在 Surface 内部叠在其上做气韵，
+    // 阴影只落在卡片外圈；前景文字（onContainer）对比度不变，也不会出现整块灰底。
     val heroMeshPainter = rememberPrismMeshPainter(alpha = PrismMesh.SurfaceAlpha)
-    val heroMeshShape = prismShape(PrismShapeRole.Hero)
 
     PrismCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .prismMeshBackground(
-                painter = heroMeshPainter,
-                shape = heroMeshShape,
-                containerColor = containerColor,
-            ),
+        modifier = modifier.fillMaxWidth(),
         onClick = cardOnClick,
-        // 底色改由 Mesh 层绘制（同 containerColor），卡片本身透明，Mesh 才能透出。
-        containerColor = Color.Transparent,
+        containerColor = containerColor,
+        meshPainter = heroMeshPainter,
         corner = PrismShapeRole.Hero,
         contentPadding = PaddingValues(PrismSpace.CardHero),
     ) {

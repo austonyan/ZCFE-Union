@@ -144,11 +144,6 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.graphics.shapes)
 
-    // Haze：Compose 毛玻璃效果（核心 + 玻璃质感层 + Material3 预设）
-    implementation(libs.haze)
-    implementation(libs.haze.glass)
-    implementation(libs.haze.glass.material3)
-
     // MaterialKolor：从种子色生成 Material3 动态配色
     implementation(libs.materialkolor.material3)
 

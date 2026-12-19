@@ -111,8 +111,8 @@ import com.union.campus.ui.prism.PrismRecordRow
 import com.union.campus.ui.prism.PrismRecordTable
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismMesh
-import com.union.campus.ui.prism.PrismMeshBackground
 import com.union.campus.ui.prism.prismShape
+import com.union.campus.ui.prism.rememberPrismMeshPainter
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.prismAnimateItem
@@ -296,21 +296,15 @@ fun WalletScreen(
                     val w = wallet
                     // R5：钱包余额改用 PrismMetricCard（非 compact = Hero 档），金额走 metric 字阶。
                     // 低透明 Mesh 氛围：底色仍为卡面，Mesh 只做气韵，文字对比度不变。
-                    PrismMeshBackground(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = prismShape(PrismShapeRole.Hero),
-                        alpha = PrismMesh.SurfaceAlpha,
+                    PrismMetricCard(
+                        label = "余额",
+                        value = formatLifeMoney(w?.balance),
+                        subtitle = "可用 ${formatLifeMoney(w?.availableBalance)} · 押金 ${formatLifeMoney(w?.deposit)}" +
+                            (w?.giftBalance?.takeIf { it.isNotBlank() }?.let { " · 赠送 ${formatLifeMoney(it)}" } ?: ""),
                         containerColor = surfaceColorOf(SurfaceLevel.Card),
-                    ) {
-                        PrismMetricCard(
-                            label = "余额",
-                            value = formatLifeMoney(w?.balance),
-                            subtitle = "可用 ${formatLifeMoney(w?.availableBalance)} · 押金 ${formatLifeMoney(w?.deposit)}" +
-                                (w?.giftBalance?.takeIf { it.isNotBlank() }?.let { " · 赠送 ${formatLifeMoney(it)}" } ?: ""),
-                            containerColor = Color.Transparent,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                        meshPainter = rememberPrismMeshPainter(alpha = PrismMesh.SurfaceAlpha),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     PrismButton(
                         onClick = { topUpVisible = true },
                         modifier = Modifier.fillMaxWidth(),
@@ -1063,32 +1057,26 @@ fun ElectricScreen(
                     // 文字 onContainer 仍在同色底上，对比度不变；LifeServiceCard 自身改透明让 Mesh 透出。
                     val heroContainer = if (isLow) PrismStatus.warningContainer() else surfaceColorOf(SurfaceLevel.Card)
                     val heroOnContainer = if (isLow) PrismStatus.onWarningContainer() else MaterialTheme.colorScheme.onSurface
-                    PrismMeshBackground(
+                    LifeServiceCard(
+                        title = "剩余电量",
+                        location = b.fullName.ifBlank { currentRoom?.fullName ?: "当前房间" },
+                        value = formatElectricKwh(b.kwh),
+                        detail = buildString {
+                            if (prediction != null) append("预计 ${"%.0f".format(prediction.availableDays)} 天 · ")
+                            append("今日 ${formatElectricKwh(b.todayUse)} · 未结算")
+                            if (price != null) {
+                                append("\n单价 ¥${ElectricStats.formatMoney(price)}/度 · ")
+                                append(remainingValue?.let { "估值 ¥${ElectricStats.formatMoney(it)}" } ?: "估值未知")
+                            } else {
+                                append("\n$NO_ELECTRIC_PRICE")
+                            }
+                        },
+                        icon = Lucide.Zap,
+                        container = heroContainer,
+                        onContainer = heroOnContainer,
+                        meshPainter = rememberPrismMeshPainter(alpha = PrismMesh.SurfaceAlpha),
                         modifier = Modifier.fillMaxWidth(),
-                        shape = prismShape(PrismShapeRole.Hero),
-                        alpha = PrismMesh.SurfaceAlpha,
-                        containerColor = heroContainer,
-                    ) {
-                        LifeServiceCard(
-                            title = "剩余电量",
-                            location = b.fullName.ifBlank { currentRoom?.fullName ?: "当前房间" },
-                            value = formatElectricKwh(b.kwh),
-                            detail = buildString {
-                                if (prediction != null) append("预计 ${"%.0f".format(prediction.availableDays)} 天 · ")
-                                append("今日 ${formatElectricKwh(b.todayUse)} · 未结算")
-                                if (price != null) {
-                                    append("\n单价 ¥${ElectricStats.formatMoney(price)}/度 · ")
-                                    append(remainingValue?.let { "估值 ¥${ElectricStats.formatMoney(it)}" } ?: "估值未知")
-                                } else {
-                                    append("\n$NO_ELECTRIC_PRICE")
-                                }
-                            },
-                            icon = Lucide.Zap,
-                            container = Color.Transparent,
-                            onContainer = heroOnContainer,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                    )
 
                     PrismActionRow {
                         PrismButton(onClick = { topUpVisible = true }) {
