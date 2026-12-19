@@ -44,6 +44,9 @@ fun PrismPageHeader(
             Text(
                 text = title,
                 style = pageTitleStyle(),
+                // 页头叠在 Scaffold 透明容器之上：显式取 onSurface，避免深色模式下
+                // 依赖 LocalContentColor 回落到默认黑色而融进深色背景（与副标题 onSurfaceVariant 呼应）。
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 // TalkBack 可按标题跳转到各 Tab 页标题。

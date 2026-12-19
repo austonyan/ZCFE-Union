@@ -9,6 +9,9 @@
 ### 体验 / 工程
 - 凭证中心图片 Hero：`PrismCard` 新增 `heroImage` / `heroImageScrim` / `heroImageAlignment`（`ContentScale.Crop` 居中裁剪 + 主题色遮罩保对比度，`containerColor` 仍为不透明兜底、阴影只落卡外）；凭证中心教务 / 学习通 / 洗浴 / 电费四张平台卡改用各自平台底片（`drawable-nodpi/hero_{jw,xxt,shower,electric}.jpg`）+ `primaryContainer` 主题色 Hero，`heightIn(min = 196dp)`，遮罩亮 0.72 / 暗 0.92；文字统一 `onPrimaryContainer`，已绑定次级按钮改 inverse tonal，新增 `CredentialHeroContrastTest`（3 项）守 18 套预设合成卡面最差 `onPrimaryContainer` 4.836:1
 
+### 修复
+- 深色模式页标题发黑：根因是 `PrismNavigationScaffold` 的 `Scaffold(containerColor = Color.Transparent)` 未传 `contentColor`，`contentColorFor(Transparent)` 回落到外层默认 `LocalContentColor`（`Color.Black`），页头大标题继承黑色在深色下发黑；`PrismPageHeader` 标题显式取 `onSurface`，`PrismDock` 的 `Scaffold` 显式传 `contentColor = MaterialTheme.colorScheme.onSurface` 根治整棵内容树（自带上色组件不受影响）
+
 ### 校验
 - 单元测试 **674 项全过**（89 套件，0 失败 / 错误 / 跳过）；`lintDebug`：`No issues found.`；`assembleDebug` / `testDebugUnitTest` / `lintDebug` / `compileDebugAndroidTestKotlin` 全部通过（`BUILD SUCCESSFUL in 1m 50s`）；`python3 tools/check-contrast.py`：PASS；未连接真机（底片 Crop 取景、2.0 倍字号观感待复核）
 

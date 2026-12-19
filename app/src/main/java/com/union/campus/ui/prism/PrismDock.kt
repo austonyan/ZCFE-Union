@@ -478,6 +478,11 @@ fun PrismNavigationScaffold(
                         modifier = Modifier.weight(1f),
                         // 透明容器让根 Box 的 Page 底色与顶部渐变透出；系统栏 inset 由外层统一消费。
                         containerColor = Color.Transparent,
+                        // 根因：containerColor 为 Color.Transparent，透明色不在主题配色表中，
+                        // contentColor 默认取 contentColorFor(Transparent) 会回落到外层
+                        // LocalContentColor（主题根节点默认 Color.Black），使页面内依赖默认前景色
+                        // 的文本在深色模式下发黑。显式给出 onSurface，修正整棵内容树。
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                         contentWindowInsets = WindowInsets(0),
                         snackbarHost = {
                             // 有 Dock 时 Scaffold 自动把 snackbar 放到 bottomBar 上方；
