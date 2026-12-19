@@ -62,7 +62,9 @@
 **prism 材质升级（三档）**：
 
 - **Prism 材质**：原生 `Modifier.shadow` 硬件阴影（Control 1dp / Card 3dp / Floating 10dp，RenderNode 绘制投影）+ `PrismEdge` 1px 渐变高光边 + 轻量渐变 `Mesh` 氛围底（按尺寸缓存 LinearGradient + 半透明 RadialGradient，绘制仅两次 `drawRect`）+ `MaterialShapes` 有机形状，仅用于每屏最多一处主渐变（Today Hero、Welcome、空/错误态、成绩/电费/洗浴/设备详情等）；Mesh 只叠在不透明卡面内部，阴影只落在卡片外圈
-- **静态玻璃 / 高光边（已移除 Haze 实时模糊）**：Dock、SnapSheet、AlertDialog 改为不透明 `surface` 底 + `prismShadow(Floating)` + `PrismEdge` 高光边；不再跨窗口采样、滚动/拖拽不会触发模糊重绘，绘制降为普通静态填充
+- **Dock 清透毛玻璃（Haze 仅 Dock）**：底部 Dock 恢复 Haze 2.2.0 `GlassStyle.clear` 清透玻璃——更低底色 alpha（亮 0.49 / 暗 0.44）+ 白色低 alpha tint（亮 0.05 / 暗 0.10）+ 上下缘高光（`rimHighlight` 强度亮 0.42 / 暗 0.18、宽 1dp），胶囊与 `PrismSmoothing` 连续圆角一致；只在 compact 且 Dock 可见时注册同窗口模糊源，详情页与宽屏 Rail 不采样，无源（Preview / 测试）与设备不支持模糊时退回实色卡片底
+- **其余面板静态玻璃**：SnapSheet、AlertDialog 仍保持不透明 `surface` 底 + `prismShadow(Floating)` + `PrismEdge` 高光边，不跨窗口采样、不做实时模糊，此前的全屏模糊掉帧与粉色斑块不再出现
+- **Dock 长按滑动选 Tab**：在 Dock 上长按后胶囊指示器跟手在 5 个 Tab 间滑动，手指下的候选 Tab 高亮（实心图标、放大），松手切到该 Tab 并带触感；仅切换选中项，不排序、不改 Tab 顺序、不持久化
 - **沉浸式标题栏**：页头以顶部中心径向光晕（primary 低 alpha，亮 0.10 / 暗 0.16，半径≈半行宽，四周渐隐到透明）取代旧矩形 Mesh；顶部 `TopAppBar` 叠全宽垂直渐变（亮 0.08 / 暗 0.14 → 透明），`containerColor` 保持透明
 - **字体与配色**：自托管 **MiSans** 可变字体统一中文字形，**MaterialKolor** 从 9 个种子生成 18 套亮暗 `ColorScheme`，**Lucide** 统一图标语言，**Lottie** 承载欢迎页与空态动画
 - **共享元素转场**：成绩行↔成绩详情、通知行↔通知详情经 `SharedTransitionLayout` 边界动画衔接，减少动效时回退
@@ -128,7 +130,7 @@ app/src/main/java/com/union/campus/
 | --- | --- |
 | 语言 / UI | Kotlin 2.4、Jetpack Compose（BOM 2026.09）、Material 3 `1.5.0` Expressive |
 | 构建 | AGP 9.5.3（内置 Kotlin）、Gradle 9.9.3、JDK 17 |
-| 视觉 / 动效 | 原生 RenderNode 阴影 + 轻量渐变 Mesh、MaterialKolor 6.1.0（配色）、Lucide 2.2.1（图标）、Lottie 6.7.1（JSON 动画）、MiSans 可变字体 |
+| 视觉 / 动效 | 原生 RenderNode 阴影 + 轻量渐变 Mesh、Haze 2.2.0（清透毛玻璃，仅底部 Dock）、MaterialKolor 6.1.0（配色）、Lucide 2.2.1（图标）、Lottie 6.7.1（JSON 动画）、MiSans 可变字体 |
 | 设备 | `minSdk 26` / `targetSdk 37` / `compileSdk 37`，竖屏 |
 | 架构 | 单 Activity + 类型安全路由枚举、ServiceLocator、Repository |
 | 网络 | OkHttp 5.5.1（五个客户端共享连接池）、kotlinx.serialization |

@@ -15,7 +15,7 @@ tags:
 >
 > 术语：行号引用形如 `snap_sheet.dart:26` 的，指 `plugins/prism_ui/lib/snap_sheet.dart` 第 26 行；`home.dart:323` 指 `lib/pages/home.dart`。
 >
-> **本工程落地（2026-12）**：本规范已在 `ZCFE-Union` 落地为自研 `ui/prism` 设计层，并做过一轮三档质感升级（Prism 材质 / 静态玻璃 / 字体·配色·图标·动效）。2026-12-19 依真机反馈再次修复：阴影改原生硬件投影、标题栏改径向 / 垂直渐变、Mesh 改轻量渐变 Painter、**移除 Haze 实时模糊**改静态玻璃。当前落地现状、阴影预算与静态玻璃说明见本文 §10，代码位置以 `app/src/main/java/com/union/campus/ui/` 为准。
+> **本工程落地（2026-12）**：本规范已在 `ZCFE-Union` 落地为自研 `ui/prism` 设计层，并做过一轮三档质感升级（Prism 材质 / 玻璃 / 字体·配色·图标·动效）。2026-12-19 依真机反馈再次修复：阴影改原生硬件投影、标题栏改径向 / 垂直渐变、Mesh 改轻量渐变 Painter、**除底部 Dock 外移除 Haze 实时模糊**（Dock 仅保留 Haze 2.2.0 清透玻璃，SnapSheet / AlertDialog 保持静态玻璃）。当前落地现状、阴影预算与玻璃说明见本文 §10，代码位置以 `app/src/main/java/com/union/campus/ui/` 为准。
 
 ---
 
@@ -482,7 +482,7 @@ tags:
 
 > 本节记录 FlClash 规范在 `ZCFE-Union` 的实际落地现状，是 §2–§7 映射建议的落地说明，不改写 FlClash 原规范。代码位置以 `app/src/main/java/com/union/campus/ui/` 为准。
 >
-> **2026-12-19 真机反馈修复**：以下为当前落地；Haze 实时模糊、`PrismHaze.kt`、软件 `dropShadow` / `innerShadow` 均已移除或替换，详见 10.1–10.3。
+> **2026-12-19 真机反馈修复**：以下为当前落地；软件 `dropShadow` / `innerShadow` 已替换为原生硬件阴影；Haze 实时模糊**除底部 Dock 外**已移除（Dock 仅保留 Haze 2.2.0 清透玻璃，`PrismHaze.kt` 重新新增），SnapSheet / AlertDialog 保持静态玻璃，详见 10.1–10.3；Dock 长按滑动选择见 10.6。
 
 ### 10.1 材质层与依赖
 
@@ -491,7 +491,8 @@ tags:
 | 阴影 / 高光边 | 自研 `prism/PrismShadow.kt`、`prism/PrismEdge.kt` | 原生 `Modifier.shadow(elevation, shape, clip = false, ambientColor, spotColor)`（Control 1dp / Card 3dp / Floating 10dp，RenderNode 硬件阴影）+ `PrismEdge` 1px 渐变高光边；`prismInset` 为 `drawWithContent` 1px 内缘 hairline；已删除软件 `dropShadow` / `innerShadow` |
 | 有机渐变 | 自研 `prism/PrismMesh.kt` | 轻量 `PrismGradientPainter`（按 size 缓存 LinearGradient + 半透明 RadialGradient，onDraw 只两次 `drawRect`）：`PrismMeshBackground` / `PrismMeshSurface`、`rememberPrismMeshPainter`；`prismMeshBackground` 改用 `drawWithCache` 仅对 mesh `clipPath`（不裁子树）；每屏最多一处主渐变 |
 | 有机形状 | `graphics-shapes` + `prism/PrismOrganicShape.kt` | `MaterialShapes` / `Morph`，用于空态图标底、Dock 指示器、Hero 徽标 |
-| 静态玻璃 | 无第三方模糊库（已移除 Haze） | Dock / SnapSheet / AlertDialog 改不透明 `surface` 底 + `prismShadow(Floating)` + `PrismEdge` 高光边；不再跨窗口采样，滚动 / 拖拽不触发模糊重绘 |
+| Dock 清透玻璃 | Haze 2.2.0（`haze` / `haze-glass` / `haze-glass-material3`）+ 自研 `prism/PrismHaze.kt` | 仅底部 Dock 用 `GlassStyle.clear` 清透玻璃（`backgroundColor` + 白色低 alpha `tint` + 上下缘 `rimHighlight` + `fallbackColor`）；`LocalPrismHazeState` 默认 `null`，无源 / 不支持模糊回退实色 |
+| 静态玻璃（SnapSheet / AlertDialog） | 无第三方模糊库 | 仅 SnapSheet / AlertDialog 保持不透明 `surface` 底 + `prismShadow(Floating)` + `PrismEdge` 高光边；不跨窗口采样、无实时模糊，滚动 / 拖拽不触发模糊重绘 |
 | 配色 | MaterialKolor 6.1.0（`material-kolor-material3`）+ `theme/ThemePresets.kt` | TonalSpot 从 9 个种子生成 18 套亮暗 `ColorScheme` |
 | 图标 | Lucide 2.2.1（`com.composables:icons-lucide-cmp`） | 全量替换为 Lucide `ImageVector`，仓库无 Material Icons 残留 |
 | 字体 | 自托管 MiSans VF（`res/font/misans_vf.ttf`） | wght 400–700 子集，`Type.kt` 统一 MiSans，`PrismType` API 不变 |
@@ -504,11 +505,13 @@ tags:
 - 带 `Mesh` 的卡片（`PrismCard` / `PrismMetricCard` / `LifeServiceCard` 新增 `meshPainter` 参数）Surface 始终用不透明 `containerColor`，Mesh 只叠在 Surface 内部内容 Column 上，阴影只落在卡外圈——修复旧实现「透明底 + 外层 `clip` 排在阴影之前」造成的整块灰色 / 阴影被裁进卡内。
 - `PrismEdge` 以 1px 渐变高光边代替粗描边，保留连续圆角观感；顶边高光不再由内阴影承担，避免双重描边。
 
-### 10.3 静态玻璃（已移除 Haze 实时模糊）
+### 10.3 玻璃材质：Dock 清透玻璃（Haze 仅 Dock）+ SnapSheet / AlertDialog 静态
 
-- 2026-12-19 删除 `PrismHaze.kt` 与 `dev.chrisbanes.haze` / `haze-glass` / `haze-glass-material3` 依赖；Dock / SnapSheet / AlertDialog 不再有运行时模糊或跨窗口采样。
-- Dock：静态 `Surface(dockSurface, pill)` + `prismShadow(Floating)` + `prismEdge(pill)`；SnapSheet：不透明 `sheetSurface` + `prismShadow(Floating)` + `clip(topShape)` + `background(sheetSurface)`，保留双档位拖拽 / 进出场 / IME / 语义；AlertDialog：实色 `alertSurface` + `prismShadow(Floating)` + `prismEdge(shape)`。
-- 原因：Haze 跨窗口 `Sources` 实时模糊使 SnapSheet 满屏模糊掉帧、底层设备网格透出成粉色斑块；移除后绘制降为普通静态填充，滚动 / 拖拽不再触发模糊重绘。
+- 2026-12-19 晚更正：底部 Dock 恢复 Haze 2.2.0 清透玻璃（重加 `haze` / `haze-glass` / `haze-glass-material3` 依赖，新增 `ui/prism/PrismHaze.kt`）；SnapSheet / AlertDialog 等独立窗口仍保持静态、不恢复实时模糊——上一轮“完全移除 Haze”仅对独立窗口成立。
+- 玻璃入口：`LocalPrismHazeState` 默认 `null`（`@Preview` / 单元测试 / 无源场景回退实色，几何与语义不变）；`rememberPrismGlassStyle` 以 `GlassStyle.clear` 为起点，按 `shape` / `backgroundColor` / `tint` / `fallbackColor` / `rimHighlight` 构造（`GlassStyle` 按身份比较，以入参 `remember`）。
+- 性能边界：只在 compact（`!useRail`）且 Dock 可见（`current in tabs`）时，`PrismNavigationScaffold` 用 `rememberHazeState` + `hazeSource` 把页面内容注册为同窗口模糊源；详情页（`showNavigation=false`）与宽屏 Rail 不注册模糊源；SnapSheet / AlertDialog 仍静态、不跨窗口采样。故此前的全屏模糊掉帧与粉色斑块不会回来，模糊开销只落在可见 Dock 那一小块。
+- Dock 玻璃参数：`backgroundColor` alpha 亮 0.49 / 暗 0.44；`tint` 白色亮 0.05 / 暗 0.10；`rimHighlight` 强度亮 0.42 / 暗 0.18、宽 1dp；`shape = ContinuousRoundedCornerShape(50, PrismSmoothing)`；`fallbackColor = surfaceColorOf(Card)`（设备不支持模糊时退回实色卡片底）。Dock 用 `hazeGlass(input = HazeInput.Sources(state), style, HazePerformanceMode.Balanced)`；`hazeState` 为 `null` 时不挂玻璃，退回不透明 `dockSurface` + `prismEdge`。
+- SnapSheet / AlertDialog：SnapSheet 不透明 `sheetSurface` + `prismShadow(Floating)` + `clip(topShape)` + `background(sheetSurface)`（保留双档位拖拽 / 进出场 / IME / 语义）；AlertDialog 实色 `alertSurface` + `prismShadow(Floating)` + `prismEdge(shape)`。
 
 ### 10.4 标题栏与 Mesh 现状
 
@@ -522,3 +525,9 @@ tags:
 - **图标**：统一 Lucide `ImageVector`，导航 tab 两态同图标、靠颜色 / 背景 / 缩放区分；图标补 `contentDescription`。
 - **配色**：MaterialKolor TonalSpot 生成亮暗 18 套完整 `ColorScheme`，稳定 id / 顺序 / 标签与 `ThemePresets.scheme` 签名不变，暗色表面按亮度阶梯修正；`ThemePresetContrastTest` 与 `tools/check-contrast.py` 守对比度。
 - **动效**：Lottie 遵守 `rememberPrismMotion().enabled`，关闭动效时停首帧不循环；共享元素在减少动效或无 scope 时回退，`RemeasureToBounds` 避免文字缩放。课程详情为 Dialog 窗口，不做跨窗口 `sharedBounds`。
+
+### 10.6 Dock 长按滑动选择（scrub-select）
+
+- Dock Row 用 `detectDragGesturesAfterLongPress`：长按后胶囊指示器跟手在 5 个 Tab 间滑动（`scrubActive` 时 `snap()` 直接跟手，静止 / 松手走 `motion.fastSpatial` 弹簧），手指下的候选 Tab 高亮（`onSecondaryContainer` 前景、图标填充实心、scale 1.18；静止选中 1.12；关闭动效只禁用缩放动画）。
+- 松手切到候选 Tab（仅 `target != current` 时 `onSelect`），带触感（长按 / 换候选 tap / 松手 select）；`onDragCancel` 复位不选中；用 `SystemClock` 350ms 抑制抬起后 `selectable` 的 `onClick` 误触。
+- `selectable` 语义与 `selected` 恒按真实 `current`、`testTag`（`dock-indicator` / `compact-navigation`）不变。**这是选择而非排序：不改变 tabs 顺序、不持久化、不改路由 / 设置存储。**

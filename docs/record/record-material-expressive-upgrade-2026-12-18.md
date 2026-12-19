@@ -11,7 +11,7 @@ tags:
 - 日期：2026-12-18
 - 范围：在既有 `prism` 设计层上完成三档质感升级——Tier 1 Prism 材质（阴影 / 渐变高光边 / MeshGradient / 有机形状）、Tier 2 Haze 玻璃（Dock / SnapSheet / AlertDialog 与回退）、Tier 3 字体 / 配色 / 图标 / 动效 / 共享元素（MiSans、MaterialKolor、Lucide、Lottie、SharedTransition）。同时升级工具链与依赖。不改业务语义、不 bump 版本号。
 - 状态：**已完成**（校验记录见 §4，未做项见 §5）
-- 后续（2026-12-19）：依真机反馈修复阴影 / 标题栏 / Mesh 性能，并移除 Haze 实时模糊改静态玻璃，详见 §7。本记录 §3.2 的 Haze / `PrismHaze` 描述与 §3.1 的 `dropShadow` / `innerShadow` 描述已于当日移除或替换。
+- 后续（2026-12-19）：依真机反馈修复阴影 / 标题栏 / Mesh 性能，并**除底部 Dock 外**移除 Haze 实时模糊改静态玻璃，详见 §7；Dock 于 2026-12-19 晚恢复 Haze 2.2.0 清透玻璃并新增长按滑动选 Tab，详见 §8。本记录 §3.2 的 Haze / `PrismHaze` 描述与 §3.1 的 `dropShadow` / `innerShadow` 描述已于当日移除或替换（Dock 玻璃与 `PrismHaze.kt` 于 §8 恢复）。
 
 ## 1. 方案总览
 
@@ -49,9 +49,9 @@ Tier 3 图标动效   Lucide 全量替换 + ui/common/PrismLottie.kt + ui/common
 - `PrismCard` / `MetricCard` / `Button` / `Segmented` / `Dock` / `SnapSheet` / `AlertDialog` / `NoticeBanner` 接入阴影；空态图标底 / Dock 指示器 / Hero 徽标改用有机形状。
 - Mesh 落点：Today Hero、Welcome 背景、空态 / 错误态、成绩账本卡、电费钱包 / 剩余电量 Hero、设备详情 Hero、洗浴位置主卡、`PrismPageHeader` 标题行（alpha 0.10–0.16，每屏最多一处主渐变）。
 
-### 3.2 Tier 2 · Haze 玻璃（2026-12-19 已移除，改静态玻璃，见 §7）
+### 3.2 Tier 2 · Haze 玻璃（2026-12-19 除 Dock 外移除，Dock 于晚恢复清透玻璃，见 §7 / §8）
 
-> **2026-12-19 更新**：Haze 实时模糊因真机掉帧与粉色斑块已整体移除，`PrismHaze.kt` 删除，Dock / SnapSheet / AlertDialog 改静态玻璃。以下为 2026-12-18 当时实现，仅作历史记录。
+> **2026-12-19 更新**：Haze 跨窗口实时模糊因真机掉帧与粉色斑块**除底部 Dock 外**已移除，SnapSheet / AlertDialog 改静态玻璃；`PrismHaze.kt` 随后于 2026-12-19 晚为 Dock 重新新增（见 §8）。以下为 2026-12-18 当时实现，仅作历史记录。
 
 - 新增 `ui/prism/PrismHaze.kt`：`LocalPrismHazeState` 默认 `null`、`rememberPrismGlassStyle`。
 - `PrismNavigationScaffold` 创建 `rememberHazeState` 并用 `hazeSource` 包内容。
@@ -84,7 +84,7 @@ Tier 3 图标动效   Lucide 全量替换 + ui/common/PrismLottie.kt + ui/common
 
 ## 5. 未做项
 
-- 未连接设备，无真机截图 / 动画 / 帧率 / 低端机走查：Haze 跨窗口采样与 API<31 / 低端机 fallback 观感、共享元素真机时序与叠影均待真机验收。（Haze 已于 2026-12-19 移除，见 §7；真机阴影 / 标题栏 / 静态玻璃观感另见 §7 未验证边界）
+- 未连接设备，无真机截图 / 动画 / 帧率 / 低端机走查：Haze 跨窗口采样与 API<31 / 低端机 fallback 观感、共享元素真机时序与叠影均待真机验收。（Haze 跨窗口实时模糊已于 2026-12-19 除 Dock 外移除；Dock 清透玻璃见 §8；真机阴影 / 标题栏 / 静态玻璃观感另见 §7 未验证边界）
 - `assembleRelease` 未在本机全绿：本机缺 `app/union-release.keystore`，构建仅到 `:app:validateSigningRelease` 即失败；正式 APK 由 Release 流水线用 CI Secret 构建与校验，本机不做。
 - MiSans 无 `tnum`，等宽数字仍靠 `fontFeatureSettings` 兜底；字体子集约 1.6MB，略超 1.2MB 目标。
 - 透明底 `PrismCard` 叠加 `Mesh` 时会裁掉该卡投影，需真机复核观感。
@@ -101,7 +101,7 @@ Tier 3 图标动效   Lucide 全量替换 + ui/common/PrismLottie.kt + ui/common
 | `app/src/main/java/com/union/campus/ui/prism/PrismOrganicShape.kt` | 新增：MaterialShapes / Morph 有机形状 |
 | `app/src/main/java/com/union/campus/ui/prism/PrismEdge.kt`、`PrismTokens.kt` | 1px 渐变高光边；补阴影令牌 |
 | `app/src/main/java/com/union/campus/ui/prism/PrismComponents.kt`、`PrismDock.kt`、`PrismSnapSheet.kt` 等 | 阴影 / 玻璃 / 有机形状接入 |
-| `app/src/main/java/com/union/campus/ui/prism/PrismHaze.kt` | 新增：`LocalPrismHazeState` + `rememberPrismGlassStyle`（2026-12-19 已删除，见 §7） |
+| `app/src/main/java/com/union/campus/ui/prism/PrismHaze.kt` | 新增：`LocalPrismHazeState` + `rememberPrismGlassStyle`（2026-12-19 除 Dock 外移除后于晚为 Dock 重新新增，见 §8） |
 | `app/src/main/res/font/misans_vf.ttf`、`docs/reference/misans-license.txt` | MiSans VF 子集与许可署名 |
 | `app/src/main/java/com/union/campus/ui/theme/ThemePresets.kt`、`app/src/test/java/com/union/campus/ThemePresetContrastTest.kt` | MaterialKolor 18 套配色 + 对比度测试 |
 | `app/src/main/java/com/union/campus/ui/common/PrismLottie.kt`、`app/src/main/res/raw/lottie_welcome.json`、`lottie_empty.json` | Lottie 动效与资源 |
@@ -133,8 +133,9 @@ Tier 3 图标动效   Lucide 全量替换 + ui/common/PrismLottie.kt + ui/common
 - 根因：`MeshGradientPainter` 在 Android 端每次 draw 都 CPU 细分顶点 + `drawVertices`，滚动 / 大卡片开销大。
 - 修复：改为轻量 `PrismGradientPainter`——按 size 缓存一个 `LinearGradient` + 一层 alpha 减半的 `RadialGradient` shader，`onDraw` 只做两次 `drawRect`；`prismMeshBackground` 从 `.clip(shape)` 改为 `drawWithCache` + 只对 mesh 绘制 `clipPath`（不裁剪子树），避免裁掉子卡片阴影；公共 API 不变。
 
-#### 7.1.5 移除 Haze 实时模糊
+#### 7.1.5 移除 Haze 实时模糊（后于晚恢复为仅 Dock）
 
+- 更正（2026-12-19 晚）：本条仅对 SnapSheet / AlertDialog 等独立窗口成立；底部 Dock 已恢复 Haze 清透玻璃，见 §8。
 - 根因：Haze 跨窗口 `Sources` 实时模糊使 SnapSheet 满屏模糊掉帧，底层设备网格透出成粉色斑块。
 - 修复：删除 `PrismHaze.kt` 及全部 `dev.chrisbanes.haze` 引用；`PrismNavigationScaffold` 删除 `rememberHazeState` / `CompositionLocalProvider` / `hazeSource`；`PrismDock` 改静态 `Surface(dockSurface, pill)` + `prismShadow(Floating)` + `prismEdge(pill)`；`PrismSnapSheet` 改不透明 `sheetSurface` + `prismShadow(Floating)` + `clip(topShape)` + `background(sheetSurface)`，保留拖拽 / 双档位 / 进出场 / IME / 语义；`PrismAlertDialog` 改实色 `alertSurface` + `prismShadow(Floating)` + `prismEdge(shape)`；`gradle/libs.versions.toml` 与 `app/build.gradle.kts` 删除 `haze` / `haze-glass` / `haze-glass-material3` 依赖。移除后滚动 / 拖拽不再触发模糊重绘，绘制降为普通静态填充。
 
@@ -155,4 +156,35 @@ Tier 3 图标动效   Lucide 全量替换 + ui/common/PrismLottie.kt + ui/common
 
 ### 7.4 未验证边界
 
-- 原生阴影强度与观感、径向 / 垂直渐变标题栏、静态玻璃（不再有实时模糊）的真机观感与帧率待复核；设备端测试仅编译、未运行。
+- 原生阴影强度与观感、径向 / 垂直渐变标题栏、SnapSheet / AlertDialog 静态玻璃（Dock 已恢复清透玻璃，见 §8）的真机观感与帧率待复核；设备端测试仅编译、未运行。
+
+## 8. 2026-12-19 晚 / 12-20 · Dock 清透玻璃与长按滑动选 Tab
+
+> 本节记录 2026-12-19 真机反馈修复（§7）之后，针对底部 Dock 恢复清透毛玻璃与新增长按滑动选 Tab 的改动。不改业务语义、不 bump 版本号；仅 Dock 一处使用实时玻璃，其余独立窗口保持静态。
+
+### 8.1 决策：为什么只 Dock 恢复 Haze
+
+- §7 整体移除 Haze 的根因是跨窗口 `Sources` 实时模糊：SnapSheet 满屏模糊掉帧、底层设备网格透出成粉色斑块。真机走查后确认 Dock 是唯一值得保留玻璃的容器——它固定悬浮在内容之上、面积小，且用户明确希望它「清透」。
+- 因此改为按容器分级：**仅底部 Dock 使用 Haze 清透玻璃**，SnapSheet / AlertDialog 等独立窗口继续静态。这样既恢复 Dock 的通透观感，又不会把此前的掉帧 / 粉色斑块带回。
+- 性能边界进一步收紧：只有 compact（`!useRail`）且 Dock 可见（`current in tabs`）时才注册同窗口模糊源；详情页（`showNavigation=false`）与宽屏 Rail 不注册源，模糊开销只落在可见 Dock 那一小块。
+
+### 8.2 改动清单
+
+- 依赖：`gradle/libs.versions.toml` / `app/build.gradle.kts` 重新加回 `haze` / `haze-glass` / `haze-glass-material3` 2.2.0（仅 Dock 使用；2.2.0 要求 compileSdk 37，工程已是 37）。
+- 新增 `ui/prism/PrismHaze.kt`：`LocalPrismHazeState` 默认 `null`（Preview / 测试 / 无源回退实色）；`rememberPrismGlassStyle` 基于 `GlassStyle.clear` + `shape` / `backgroundColor` / `tint` / `fallbackColor` / `rimHighlight`（`GlassStyle` 按身份比较，以入参 `remember`）。
+- `PrismDock.kt`：Dock 在 `hazeState != null` 时用 `hazeGlass(input = HazeInput.Sources(state), style, HazePerformanceMode.Balanced)`；玻璃参数——`backgroundColor` alpha 亮 0.49 / 暗 0.44，`tint` 白色亮 0.05 / 暗 0.10，`rimHighlight` 强度亮 0.42 / 暗 0.18、宽 1dp，`shape = ContinuousRoundedCornerShape(50, PrismSmoothing)`，`fallbackColor = surfaceColorOf(Card)`；无源时退回不透明 `dockSurface` + `prismEdge`，Surface 透明底并显式给 `onSurface` `contentColor`。
+- `PrismNavigationScaffold`：只在 compact 且 Dock 可见时用 `rememberHazeState` + `hazeSource` 包内容注册模糊源；详情页与宽屏 Rail 不挂源。
+- `PrismDock.kt` 新增长按滑动选择（scrub-select）：Dock Row 上 `detectDragGesturesAfterLongPress`，长按后胶囊指示器跟手在 5 个 Tab 间滑动（`scrubActive` 时 `snap()` 跟手，静止 / 松手走 `motion.fastSpatial` 弹簧），手指下的候选 Tab 高亮（`onSecondaryContainer`、图标填充实心、scale 1.18，静止选中 1.12，关闭动效只禁用缩放动画），松手切到候选 Tab（仅 `target != current` 时 `onSelect`）并带触感（长按 / 换候选 tap / 松手 select）；`onDragCancel` 复位不选中；`SystemClock` 350ms 抑制抬起后 `selectable` 的 `onClick` 误触；`selectable` 语义 / `selected` 仍按真实 `current`，`testTag` 不变。**仅选择、不排序：不改 tabs 顺序、不持久化、不改路由 / 设置存储。**
+
+### 8.3 验证
+
+- `:app:compileDebugKotlin` 与 `:app:testDebugUnitTest` 通过。
+- 全量门禁 `assembleDebug` / `testDebugUnitTest` / `lintDebug` / `compileDebugAndroidTestKotlin` 通过（`BUILD SUCCESSFUL`，单元测试 655 项全过、lint `No issues found.`）。
+- `tools/check-contrast.py` 未变（仍 PASS）。
+- 未连接真机。
+
+### 8.4 未验证边界
+
+- Dock 玻璃在真机的 GPU 模糊性能（尤其低端机）与帧率待复核。
+- 玻璃在快速滚动内容上的可读性（文字 / 图标在移动背景上的对比）待真机确认。
+- 长按阈值与触感、首尾槽（第一个 / 最后一个 Tab）边界滑动、关闭动效路径均待真机复核；设备端测试仅编译、未运行。
