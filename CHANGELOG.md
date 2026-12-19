@@ -4,7 +4,7 @@
 > 每次发版前，在下面加一段 `## vX.Y.Z`（标题里必须带 tag 名），Release 流水线会按 tag 抓取该段作为正文。
 > 段落从 `## vX.Y.Z` 开始，到下一个 `## ` 标题为止。
 
-## 未发布
+## v0.7.2
 
 ### 修复
 - 恢复课表左右滑动翻周：根因是 `TimetableGrid` 内层 `horizontalScroll` + 340dp 最小宽（`33388da` 引入）与外层周切换横向 `draggable` 同向竞争，内层先消费手势导致外层收不到拖动量；移除内层横向滚动与最小宽，网格只保留竖向滚动，保留周按钮 / 首末周锁定 / `settleTarget` 吸附 / 弹簧 / 减少动效 / 班级课表共用路径 / 课程点击；新增 `TimetableGridGestureContractTest` 源码契约测试防止再次加回横向滚动
@@ -17,7 +17,7 @@
 - 第五轮现代感专项（首屏与主卡材质）：欢迎页升级品牌 Hero 舞台（184dp `Cookie4Sided` 有机形状容器 + `primaryContainer` + Mesh + 128dp Lottie + tagline，主按钮加高到 56dp）；教务学期主卡改 `primaryContainer` tonal Hero + Mesh；我的账号主卡与生活两张服务卡补低透明 Mesh 氛围；Dock 选中胶囊叠白色低 alpha 垂直高光（亮 0.18 / 暗 0.08）与顶部 1px 亮边
 
 ### 校验
-- 统一门禁（清理归档 worker 残留进程与旧守护进程后单路执行；`--no-parallel --max-workers=2` + Kotlin in-process，并删除旧 APK / 测试结果 / lint 报告强制重算）：`assembleDebug` / `testDebugUnitTest` / `lintDebug` / `compileDebugAndroidTestKotlin` 全部通过（`BUILD SUCCESSFUL in 12m 47s`）；单元测试 **671 项全过**（88 套件，0 失败 / 错误 / 跳过，含 `ThemePresetContrastTest` 与 `TimetableGridGestureContractTest`）；`lintDebug`：`No issues found.`；`python3 tools/check-contrast.py`：PASS；debug APK versionCode 93 / versionName 0.7.1-debug
+- 统一门禁：`assembleDebug` / `testDebugUnitTest` / `lintDebug` / `compileDebugAndroidTestKotlin` 全部通过（`BUILD SUCCESSFUL`）；单元测试 **671 项全过**（88 套件，0 失败 / 错误 / 跳过，含 `ThemePresetContrastTest` 与 `TimetableGridGestureContractTest`）；`lintDebug`：`No issues found.`；`python3 tools/check-contrast.py`：PASS；debug APK versionCode 94 / versionName 0.7.2-debug
 - 已知限制（真机待复核）：Expressive 配色、32sp 页标题 / 20sp 详情顶栏、仅 Hero 投影、欢迎页有机舞台与教务 tonal 主卡的实际观感；全面屏挖孔 / 三键导航、Dock 玻璃采样真实内容、课表手势时序与大字号 / TalkBack；本地缺 release keystore，正式 APK 仍由 CI 签名
 
 ## v0.7.1

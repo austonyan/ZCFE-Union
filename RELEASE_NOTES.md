@@ -1,26 +1,20 @@
-<!-- release: v0.7.1 -->
+<!-- release: v0.7.2 -->
 ### 新增
-- 自动检查更新：`SettingsStore` 持久化 `autoUpdateCheckEnabled`（默认开启）、`autoUpdateCheckIntervalHours`（默认 24，可选每 6 / 12 / 24 小时或每 3 天即 72 小时，非法值归一 24）、`lastUpdateCheckAt` 与 `lastNotifiedUpdateVersion`（同版本不重复通知）；新增 `UpdateCheckWorker`（CoroutineWorker，唯一周期名 `union_update_check`），应用启动 `ensureScheduled`、设置变更 `reschedule`、重新开启 `requestRun` 立即检查一次，关闭不联网，已最新仅记检查时间，发现新版本且版本未通知过才发通知，送达成功后才记已通知版本
-- 新增独立通知渠道「应用更新」（`union_updates`，IMPORTANCE_DEFAULT，可单独静音），`notifyUpdate` 校验 Android 13 通知权限 / 通知总开关 / 渠道未被关，固定 id 2010，点击深链直达「关于」页；`UnionApplication` 创建渠道，`UnionApp` 通知深链白名单加入关于页
-- 关于页新增「应用更新」区：自动检查开关（首帧未就绪时禁用）、间隔分段「每 6 小时 / 每 12 小时 / 每天 / 每 3 天」（关闭时隐藏）、通知未授权仍静默运行的说明；保留原手动检查 / 下载安装 / 版本信息 / 链接
+- 自动检查更新（延续自 v0.7.1）：默认每 24 小时检查一次，关于页可调每 6 / 12 / 24 小时或每 3 天（72 小时）或关闭；独立「应用更新」通知渠道，同版本不重复通知，点击通知直达关于页
 
 ### 修复
-- 真机阴影方块 / 硬边修复：删除软件 `Modifier.dropShadow` / `innerShadow`（Alpha8 阴影位图真机画成方块、硬边），改用原生 `Modifier.shadow(elevation, shape, clip = false, ambientColor, spotColor)` 硬件投影（Control 1dp / Card 3dp / Floating 10dp）；`prismInset` 改 `drawWithContent` 1px 内缘 hairline，顶边高光统一交给 `PrismEdge`
-- Hero 整块灰底根因修复：带 Mesh 的卡片旧写法把 `prismMeshBackground`（含 clip）排在阴影之前且 Surface 用透明底，阴影被裁进卡内又透过透明卡面显示成灰块；现 `PrismCard` / `PrismMetricCard` / `LifeServiceCard` 新增 `meshPainter` 参数，Surface 始终用不透明 `containerColor`，Mesh 只在卡内内容 Column 叠低 alpha 氛围，阴影只落卡外圈——已改今天 Hero、洗浴位置卡、洗浴设备 Hero、电费钱包卡与电费卡
-- 沉浸式标题栏：`PrismPageHeader` 移除矩形 Mesh 硬边，改为顶部中心径向光晕（primary 低 alpha，亮 0.10 / 暗 0.16，半径 = 半行宽，四周渐隐到透明）；`UnionScreenScaffold` 顶栏叠全宽垂直渐变（primary 低 alpha，亮 0.08 / 暗 0.14 → 透明），`containerColor` 保持透明
-- Mesh 性能：`PrismMesh.kt` 由每次 draw 都 CPU 细分 + `drawVertices` 的 `MeshGradientPainter` 改为轻量 `PrismGradientPainter`（按 size 缓存 LinearGradient + 半透明 RadialGradient，onDraw 只两次 `drawRect`），`prismMeshBackground` 改 `drawWithCache` 仅对 mesh `clipPath`（不裁子树），公共 API 不变
+- 恢复课表左右滑动翻周：移除课表网格内层横向滚动与 340dp 最小宽（与外层周切换横向拖拽同向竞争、吞掉手势），网格只保留竖向滚动；保留周按钮、首末周锁定、过半页 / 甩速吸附、弹簧与减少动效、班级课表共用路径、竖向滚动与课程点击；新增 `TimetableGridGestureContractTest` 防回归
+- 全面屏与沉浸式标题栏：顶部改为从屏幕最顶（含状态栏）向下的全宽垂直渐变（主题主色 → 透明），Tab 页头只做 `statusBarsPadding()`；详情 `TopAppBar` 自消费状态栏 inset 并叠全宽垂直渐变；`Scaffold` 透明且不向页面下发 inset，页面内容铺满全屏并延伸至 Dock 与系统导航栏后方，各滚动页通过 `LocalPrismBottomInset` 留出底部空间，Dock 玻璃采样真实滚动内容
 
 ### 体验 / 工程
-- Dock 清透玻璃（Haze 仅 Dock）：仅在底部 Dock 恢复 Haze 2.2.0 `GlassStyle.clear` 清透毛玻璃（更低底色 alpha + 白色低 alpha tint + 上下缘高光，亮 0.49 / 暗 0.44 底，亮 0.05 / 暗 0.10 tint，rim 亮 0.42 / 暗 0.18），只在 compact 且 Dock 可见时注册同窗口模糊源，详情页与宽屏 Rail 不采样，无源或不支持模糊回退实色；SnapSheet / AlertDialog 保持静态表面
-- Dock 长按滑动选 Tab：长按后胶囊指示器跟手在 5 个 Tab 间滑动，候选 Tab 高亮（实心图标、放大），松手切换并带触感；仅选择、不排序、不持久化、不改路由
-- 质感现代化第 1 轮（核心性能）：`PrismEdge` / `prismInset` 改 `drawWithCache` 缓存 Outline / Brush / Stroke；`PrismMesh` painter 构造期预算 palette / ARGB、`prismMeshColors` remember、按 size 缓存 shader；`PressNode` 复用 `android.graphics.Paint`；`rememberPrismMorphShape` 缓存 `Morph`；新增 `PrismMeshColorsTest`（4 项）
-- 第 2 轮（核心材质一致性）：`PrismSnapSheet` 补 `prismEdge` 顶边高光；核查所有 Prism 组件阴影 / 描边 / 按压 / 禁用态 / heading / reduced-motion 一致性；Dock 玻璃源仍仅 compact & showNavigation；确认 Haze 仅 Dock 使用
-- 第 3 轮（页面交互 / 无障碍 / 状态细节）：TodayCourseRow / TodayLifeCell 补整行 `mergeDescendants` 语义；DeadlineBadge 仅在读屏文案≠可见标签时挂 `stateDescription` 去重复播报；SemesterSelectorRow、ClassroomFilters 日期选择、EvaluationQuestionEditor 单选 / 多选补触感；EvaluationQuestionEditor 课程评教标题、ShowerLockedScaffold / NoticeDetailScreen / DetailHeroCard 主标题补 heading；Shower DeviceCard 去掉与 `PrismCard` 重复的外层 tap 触感；ClassroomFilters `FilterPill` 清除按钮合并读屏节点去重复播报
-- 第 4 轮（覆盖边角 / 收尾 / 代码卫生）：TimetableSettings `BreakLine` 标签限宽单行省略防挤坍分隔线；NoticeBody 长文本 `AnnotatedString` 改 remember 缓存；HomeworkScreen 同步进度高频重组时 `visible` / `groups` / `unreadNotices` / `renderedNotices` 改 remember；SettingsScreen `ThemePresetTile` 的 `ColorScheme` 改 remember；ElectricScreens 三处统计按输入 remember 并删未用 import；ShowerDeviceScreens / ShowerScreens 删未用 import
+- 第五轮现代感 · 配色：MaterialKolor 生成风格由 `TonalSpot` 改为 `Expressive`（先评估 `Vibrant`，因浅色表面层级对比 1.161 < 1.2 被对比度门禁否决），18 套亮暗配色仍全部达标
+- 第五轮现代感 · 字阶与呼吸感：页标题 28→32sp、分组 / 卡片头 17→18sp、新增详情顶栏 20/26sp、指标数字 34→36sp；今天 / 课表 / 教务 / 生活 / 我的五个 Tab 页顶留白 4→8dp
+- 第五轮现代感 · 投影纪律：`PrismCard` 默认仅 Hero 主卡（`corner == PrismShapeRole.Hero`）保留落影，普通卡片改 tonal 底色 + 1px 渐变高光边；Hero 阴影收敛到 2dp / 亮 0.12 / 暗 0.38，控制件与浮层（Dock / SnapSheet / AlertDialog）仍保留原生硬件落影
+- 第五轮现代感 · 首屏与主卡材质：欢迎页升级品牌 Hero 舞台（184dp `Cookie4Sided` 有机形状 + `primaryContainer` + Mesh + 128dp Lottie + tagline，主按钮加高至约 56dp）；教务学期主卡改 `primaryContainer` tonal Hero + Mesh；我的账号卡与生活两张服务卡补 Mesh 氛围；Dock 选中胶囊叠白色低 alpha 垂直高光（亮 0.18 / 暗 0.08）与顶部 1px 亮边
 
 ### 校验
-- 单元测试 669 项全过（87 套件，0 失败 / 错误 / 跳过）；lint 0 问题（`No issues found.`）；本地执行 `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:compileDebugAndroidTestKotlin` BUILD SUCCESSFUL（3 分 16 秒），`tools/check-contrast.py` PASS；debug APK versionCode 93 / versionName 0.7.1-debug；正式 APK 由 Release 流水线构建并校验 v2 签名 CN=Zhengcai Union
+- 单元测试 671 项全过（88 套件，0 失败 / 错误 / 跳过）；lint 0 问题（`No issues found.`）；本地执行 `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:compileDebugAndroidTestKotlin` 通过，`tools/check-contrast.py` PASS；`versionCode 94 / versionName 0.7.2`；正式 APK 由 Release 流水线构建并校验 v2 签名 CN=Zhengcai Union（v0.7.1 已撤回，由本版替代）
 
 ### 本轮未覆盖
-- 未连接真机：自动检查更新在厂商省电策略下的延后 / 不准时、Android 13 通知权限 / 渠道静音的实际投递、通知点击深链到关于页的端到端跳转；Dock Haze 清透玻璃低端机帧率与快速滚动可读性、长按滑动手感；原生阴影强度、渐变标题栏、SnapSheet 静态表面、大字号 / 9 套预设 / TalkBack 实际观感均待真机复核
+- 未连接真机：Expressive 配色、32sp 页标题 / 20sp 详情顶栏、仅 Hero 投影、欢迎页有机舞台与教务 tonal 主卡实际观感；全面屏挖孔 / 三键导航、Dock 玻璃采样真实内容、课表手势时序、自动检查更新在厂商省电策略下的投递与大字号 / TalkBack 均待真机复核
 - 本地缺 release keystore 无法本机验签，正式 APK 由 Release 流水线用 CI Secret 签名并校验 v2 签名 CN=Zhengcai Union
