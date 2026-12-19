@@ -563,3 +563,4 @@ tags:
   - 字阶：PageTitle 28→32sp、SectionTitle 17→18sp、DetailBarTitle 20sp、Metric 34→36sp；Tab 页顶 padding 4→8dp。
   - 投影：`PrismCard` 默认仅 `corner == Hero` 投影（Card 2dp，alpha 亮 0.12 / 暗 0.38），标准卡 tonal + `PrismEdge`；Hero 之外无卡片投影。
   - 页面材质：欢迎页品牌 Hero 舞台（184dp `Cookie4Sided` 有机形状 + `primaryContainer` + Mesh + 128dp Lottie + tagline + 56dp 主按钮）；教务学期主卡改 `primaryContainer` tonal Hero + Mesh；我的账号卡 / 生活两张服务卡补 Mesh 氛围；Dock 选中胶囊叠白色低 alpha 垂直高光与顶部 1px 亮边。
+  - 凭证中心图片 Hero：`PrismCard` 新增 `heroImage` / `heroImageScrim` / `heroImageAlignment`，绘制顺序为 `containerColor` → `Image(ContentScale.Crop)` → 主题色遮罩 → Mesh → 内容；`containerColor` 保持不透明兜底，阴影只落卡外。凭证中心四张平台卡（教务/学习通/洗浴/电费）使用各自裁剪底片（`drawable-nodpi/hero_{jw,xxt,shower,electric}.jpg`，宽高比约 1.6）+ `primaryContainer` 上色 + `heightIn(min = 196dp)`，遮罩 `CredentialHeroScrimAlphaLight = 0.72f` / `CredentialHeroScrimAlphaDark = 0.92f`，由 `CredentialHeroContrastTest` 按纯白底片最坏情况守住 18 套预设 `onPrimaryContainer` ≥ 4.5（实测最小 4.836）。

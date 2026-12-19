@@ -4,6 +4,14 @@
 > 每次发版前，在下面加一段 `## vX.Y.Z`（标题里必须带 tag 名），Release 流水线会按 tag 抓取该段作为正文。
 > 段落从 `## vX.Y.Z` 开始，到下一个 `## ` 标题为止。
 
+## 未发布
+
+### 体验 / 工程
+- 凭证中心图片 Hero：`PrismCard` 新增 `heroImage` / `heroImageScrim` / `heroImageAlignment`（`ContentScale.Crop` 居中裁剪 + 主题色遮罩保对比度，`containerColor` 仍为不透明兜底、阴影只落卡外）；凭证中心教务 / 学习通 / 洗浴 / 电费四张平台卡改用各自平台底片（`drawable-nodpi/hero_{jw,xxt,shower,electric}.jpg`）+ `primaryContainer` 主题色 Hero，`heightIn(min = 196dp)`，遮罩亮 0.72 / 暗 0.92；文字统一 `onPrimaryContainer`，已绑定次级按钮改 inverse tonal，新增 `CredentialHeroContrastTest`（3 项）守 18 套预设合成卡面最差 `onPrimaryContainer` 4.836:1
+
+### 校验
+- 单元测试 **674 项全过**（89 套件，0 失败 / 错误 / 跳过）；`lintDebug`：`No issues found.`；`assembleDebug` / `testDebugUnitTest` / `lintDebug` / `compileDebugAndroidTestKotlin` 全部通过（`BUILD SUCCESSFUL in 1m 50s`）；`python3 tools/check-contrast.py`：PASS；未连接真机（底片 Crop 取景、2.0 倍字号观感待复核）
+
 ## v0.7.2
 
 ### 修复

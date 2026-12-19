@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,8 +46,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.union.campus.R
 import com.union.campus.core.maskedAccountOrNull
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
@@ -54,6 +57,7 @@ import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.IconBadge
+import com.union.campus.ui.prism.LocalPrismDark
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismActionRow
 import com.union.campus.ui.prism.PrismAlertDialog
@@ -61,6 +65,7 @@ import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismLoadingIndicator
+import com.union.campus.ui.prism.PrismMesh
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
@@ -69,10 +74,22 @@ import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.bodyStyle
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
+import com.union.campus.ui.prism.rememberPrismMeshPainter
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.work.ClassLiveScheduler
 import com.union.campus.work.UnionNotifications
+
+/**
+ * 平台 Hero 卡的遮罩透明度：把 primaryContainer 以该 alpha 叠在平台底片上，压回容器色。
+ *
+ * 底片统一取「纯白像素」为最坏情况（sRGB 通道 alpha 混合 out = pc·α + white·(1-α)），
+ * 目标是让 onPrimaryContainer 在 9 套预设 × 亮暗共 18 套上对比度都 ≥4.5（实测 ≥4.6）。
+ * 亮色用较小值让底片更可见；暗色底片里的白点更容易冲淡底色，需要更高 alpha 才压得住。
+ * 数值由 CredentialHeroContrastTest 校准，改这里会同步被单测守住。
+ */
+internal const val CredentialHeroScrimAlphaLight = 0.72f
+internal const val CredentialHeroScrimAlphaDark = 0.92f
 
 // ---------------- 凭证中心 ----------------
 
@@ -346,12 +363,16 @@ fun CredentialsCenterScreen(
 }
 
 /**
- * 一个平台的凭证卡：图标 + 名称/脱敏账号 + 状态徽标 + 用途 + 操作。
- * 四个平台统一卡面，用徽标表达状态，不再用四种容器色暗示优先级。
+ * 一个平台的凭证卡：图片 Hero 底片 + 名称/脱敏账号 + 状态徽标 + 用途 + 操作。
+ * 四个平台统一卡面（各自平台底片 + primaryContainer 主题色上色），用徽标表达状态，
+ * 不再用四种容器色暗示优先级。
  *
  * [accountLine] 是 [maskedAccountOrNull] 的结果：四个平台共用同一套掩码，
  * 未绑定时为 null，账号行整行省略，绑定与否只由徽标表达。
  * [purpose] 统一写成「用于……」的一句话。
+ *
+ * 卡面比例：底片宽高比约 1.59~1.62；手机内容宽约 328dp，[heightIn] 至少 196dp 让卡片宽高比
+ * ≈1.67，ContentScale.Crop 只裁极少上下边、不切断 logo；不锁死高度，2.0 倍字号下仍能自然长高。
  */
 @Composable
 private fun PlatformCard(
@@ -366,52 +387,89 @@ private fun PlatformCard(
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val dark = LocalPrismDark.current
+    // 每个平台一张底片；按 platform 取，调用处无需重复传。
+    val heroImage = painterResource(
+        when (platform) {
+            AccountPlatform.Jw -> R.drawable.hero_jw
+            AccountPlatform.Xxt -> R.drawable.hero_xxt
+            AccountPlatform.Shower -> R.drawable.hero_shower
+            AccountPlatform.Electric -> R.drawable.hero_electric
+        },
+    )
+    // 遮罩用 primaryContainer 副本：把底图压回容器色，保证 onPrimaryContainer 对比度；亮暗分别取值。
+    val scrimAlpha = if (dark) CredentialHeroScrimAlphaDark else CredentialHeroScrimAlphaLight
+    val scrim = MaterialTheme.colorScheme.primaryContainer.copy(alpha = scrimAlpha)
+    val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+    // Mesh 每次重组只建一次；四个平台共用同一套低透明氛围。
+    val mesh = rememberPrismMeshPainter(alpha = PrismMesh.SurfaceAlpha)
+
     PrismCard(
         // 绑定/解绑后账号行会增减，卡片高度变化由调用方统一走 animateContentSize，避免整卡跳一下。
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(PrismSpace.Card),
-        corner = PrismShapeRole.Card,
+        modifier = modifier.fillMaxWidth().heightIn(min = 196.dp),
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        corner = PrismShapeRole.Hero,
+        contentPadding = PaddingValues(PrismSpace.CardHero),
+        meshPainter = mesh,
+        heroImage = heroImage,
+        heroImageAlignment = Alignment.Center,
+        heroImageScrim = scrim,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item),
         ) {
-            IconBadge(icon)
+            // 图标块与教务主卡一致：primary 实底 + onPrimary 图标（不用低 alpha 底）。
+            IconBadge(
+                icon,
+                container = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.onPrimary,
+            )
             Column(Modifier.weight(1f)) {
-                Text(platform.label, style = headlineStyle())
+                Text(platform.label, style = headlineStyle(), color = contentColor)
                 if (!accountLine.isNullOrBlank()) {
                     Text(
                         accountLine,
                         style = subheadlineStyle(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = contentColor,
                     )
                 }
             }
             AccountStatusPill(bound = bound, state = state)
         }
         Spacer(Modifier.height(PrismSpace.Item))
-        Text(purpose, style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(purpose, style = footnoteStyle(), color = contentColor)
         Spacer(Modifier.height(PrismSpace.Item))
         PrismActionRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
             if (bound) {
+                // 退出/解绑：error 在多数预设的 primaryContainer 上只有 2.1~4.98:1，不达标；
+                // 改用完整 onPrimaryContainer（在卡面上 ≥4.5），保留 LogOut 图标的退出语义。
                 PrismTextButton(onClick = onLogout) {
                     Icon(
                         Lucide.LogOut,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = contentColor,
                         modifier = Modifier.size(PrismIconSize.Chevron),
                     )
                     Text(
                         if (platform == AccountPlatform.Electric) "解绑" else "退出",
-                        color = MaterialTheme.colorScheme.error,
+                        color = contentColor,
                         maxLines = 1,
                         softWrap = false,
                     )
                 }
             }
-            PrismButton(onClick = onAction, filled = !bound) {
+            // 已绑定「重新登录/重新绑定」由 outlined（primary 文字 + outline 边框）改为 inverse tonal
+            // filled：onPrimaryContainer 实底 + primaryContainer 文字。原配色 primary 仅 3.5~、outline
+            // 仅 1.5~3.3:1 均不达标；反相配对由色板保证 ≥4.5。未绑定主按钮保持默认 primary/onPrimary。
+            PrismButton(
+                onClick = onAction,
+                filled = true,
+                containerColor = if (bound) MaterialTheme.colorScheme.onPrimaryContainer else null,
+                contentColor = if (bound) MaterialTheme.colorScheme.primaryContainer else null,
+            ) {
                 Text(actionLabel, maxLines = 1)
             }
         }

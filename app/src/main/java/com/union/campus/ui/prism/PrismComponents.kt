@@ -9,6 +9,7 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
@@ -70,6 +71,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -100,6 +102,13 @@ import kotlinx.coroutines.launch
  * 现代层级规则：只有 Hero 主卡（[corner] == [PrismShapeRole.Hero]）保留硬件落影，标准卡
  * 一律不投影，改用 tonal 底色 + [prismEdge] 渐变高光边表达层级，避免 51 张普通卡都带
  * 阴影、像贴纸堆叠。需要时仍可显式传 [elevated] 覆盖（如局部强调的列表卡）。
+ *
+ * 图片 Hero：[heroImage] 不为空时作为卡面底图铺满整张卡（[ContentScale.Crop] 居中裁剪，
+ * 裁剪对齐取 [heroImageAlignment]，默认居中），Hero 圆角/落影/按压/点击语义全部沿用。
+ * [heroImageScrim] 是叠在底图之上、内容之下的一层半透明遮罩，用于把底图压到稳定底色、
+ * 保证其上的前景色对比度（典型写法是传主题容器的低透明度副本，如 primaryContainer 的 0.72~0.9）；
+ * 传 [Color.Unspecified] 则不画遮罩。[containerColor] 仍是卡面不透明兜底（阴影只落卡外），
+ * 也是未设遮罩时底图透出的底色。无 [heroImage] 时绘制顺序与观感和原来完全一致。
  */
 @Composable
 fun PrismCard(
@@ -110,6 +119,9 @@ fun PrismCard(
     contentPadding: PaddingValues = PaddingValues(PrismSpace.Card),
     elevated: Boolean = corner == PrismShapeRole.Hero,
     meshPainter: Painter? = null,
+    heroImage: Painter? = null,
+    heroImageScrim: Color = Color.Unspecified,
+    heroImageAlignment: Alignment = Alignment.Center,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val haptics = rememberPrismHaptics()
@@ -153,7 +165,14 @@ fun PrismCard(
             color = fill,
             shape = shape,
         ) {
-            PrismCardContent(contentPadding, meshPainter, content)
+            PrismCardContent(
+                contentPadding = contentPadding,
+                meshPainter = meshPainter,
+                heroImage = heroImage,
+                heroImageScrim = heroImageScrim,
+                heroImageAlignment = heroImageAlignment,
+                content = content,
+            )
         }
     } else {
         Surface(
@@ -161,16 +180,31 @@ fun PrismCard(
             color = fill,
             shape = shape,
         ) {
-            PrismCardContent(contentPadding, meshPainter, content)
+            PrismCardContent(
+                contentPadding = contentPadding,
+                meshPainter = meshPainter,
+                heroImage = heroImage,
+                heroImageScrim = heroImageScrim,
+                heroImageAlignment = heroImageAlignment,
+                content = content,
+            )
         }
     }
 }
 
-/** 卡片内层：Surface 已按 shape 裁剪；有 mesh 时在其上叠低 alpha 氛围，再落内容内边距。 */
+/**
+ * 卡片内层：Surface 已按 shape 裁剪。绘制顺序（自下而上）：
+ * Surface 的 containerColor（不透明兜底，阴影只落卡外）→ [heroImage] 底图（Crop 居中裁剪）
+ * → [heroImageScrim] 半透明遮罩 → [meshPainter] 氛围（叠在内容 Column 的 base 上）
+ * → 内容 Column（padding）。无底图/遮罩时绘制结果与旧实现一致。
+ */
 @Composable
 private fun PrismCardContent(
     contentPadding: PaddingValues,
     meshPainter: Painter?,
+    heroImage: Painter?,
+    heroImageScrim: Color,
+    heroImageAlignment: Alignment,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val base = if (meshPainter != null) {
@@ -179,7 +213,28 @@ private fun PrismCardContent(
     } else {
         Modifier
     }
-    Column(base.padding(contentPadding), content = content)
+    if (heroImage == null && heroImageScrim == Color.Unspecified) {
+        // 无底图/遮罩：与旧实现逐字一致，不额外包 Box，避免改变 wrap-content 卡片的宽度行为。
+        Column(base.padding(contentPadding), content = content)
+    } else {
+        Box(Modifier.fillMaxWidth()) {
+            // 底图铺满整张卡：foundation Image + Crop，居中裁剪到 Hero 形状内（Surface 已按 shape 裁）。
+            if (heroImage != null) {
+                Image(
+                    painter = heroImage,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = heroImageAlignment,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+            // 遮罩压在底图之上、内容之下：把底图统一的压到容器色，保证前景对比度。
+            if (heroImageScrim != Color.Unspecified) {
+                Box(Modifier.matchParentSize().background(heroImageScrim))
+            }
+            Column(base.padding(contentPadding), content = content)
+        }
+    }
 }
 
 /** 卡片头：图标 18 + 标题 headline/onSurface（不再叠 alpha，避免层级被压灰）。 */

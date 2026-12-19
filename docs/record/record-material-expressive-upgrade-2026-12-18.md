@@ -265,3 +265,10 @@ Tier 3 图标动效   Lucide 全量替换 + ui/common/PrismLottie.kt + ui/common
 - 统一门禁：清理归档 worker 残留的 `--no-daemon` 测试进程、旧 Gradle / Kotlin 守护进程后单路执行；采用 `--no-parallel --max-workers=2` + Kotlin in-process，并删除旧 APK / 测试结果 / lint 报告强制重算。
 - 结果：`assembleDebug` / `testDebugUnitTest` / `lintDebug` / `compileDebugAndroidTestKotlin` 全部通过（`BUILD SUCCESSFUL in 12m 47s`，66 tasks）；单元测试 **671 项全过**（88 套件，0 失败 / 错误 / 跳过，含 `ThemePresetContrastTest` 18 套预设检查、`TimetableGridGestureContractTest` 2 项）；`lintDebug` `No issues found.`；`python3 tools/check-contrast.py` PASS；debug APK `versionCode 93` / `versionName 0.7.1-debug`。
 - 排障记录：首次 `--rerun-tasks` 并行构建时，archived worker 仍有残留 `--no-daemon :app:testDebugUnitTest ...` 进程运行，与本次构建争抢 CPU / 内存并导致 Gradle 守护进程异常退出；清理该残留进程后单路重跑成功，非代码 / 测试失败。
+
+## 11. 2026-12-19 · 凭证中心图片 Hero
+
+- **PrismCard 图片 Hero API**：新增 `heroImage: Painter?`、`heroImageScrim: Color`、`heroImageAlignment: Alignment`；绘制顺序为 Surface `containerColor`（不透明兜底）→ `Image(ContentScale.Crop, matchParentSize)` → `heroImageScrim` → `Mesh` → 内容；无底图时保持旧绘制路径。图片依赖 `Surface` 的 shape 裁剪，阴影仍只落在卡外。
+- **凭证中心四张平台卡**：教务 / 学习通 / 洗浴 / 电费分别使用 `hero_jw.jpg` / `hero_xxt.jpg` / `hero_shower.jpg` / `hero_electric.jpg`（源图裁掉外围白边与圆角边框后约 640px 宽、宽高比 1.59–1.62）；`PlatformCard` 改为 Hero 圆角 + `primaryContainer` 上色 + Mesh，`heightIn(min = 196dp)` 避免手机宽度下 Crop 切到 logo；文字改 `onPrimaryContainer`，图标块改 `primary/onPrimary`，已绑定次级按钮改 inverse tonal，退出/解绑文字用 `onPrimaryContainer` 以保对比度。
+- **遮罩参数**：`CredentialHeroScrimAlphaLight = 0.72f`、`CredentialHeroScrimAlphaDark = 0.92f`（按纯白底片最坏情况 sRGB 合成，18 套预设 `onPrimaryContainer` 最小 4.836，均 ≥4.6）。
+- **验证**：`CredentialHeroContrastTest`（3 项）+ `ThemePresetContrastTest` 通过；全量门禁 `assembleDebug` / `testDebugUnitTest` / `lintDebug` / `compileDebugAndroidTestKotlin` `BUILD SUCCESSFUL`，674 项单测全过，lint `No issues found.`，`check-contrast.py` PASS；未连真机（Crop 取景与 2.0 字号观感待复核）。
