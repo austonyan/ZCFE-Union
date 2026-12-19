@@ -2099,9 +2099,6 @@ private fun TimetableGrid(
             }
         }
 
-        // 周网格横向可滚：窄屏（< 340dp）下内容保底 340dp 宽、可左右滑动查看；
-        // 纵向仍由内层 Column 滚动，块高与字号锁定逻辑不变，列生成算法不动。
-        val gridWidth = maxWidth.coerceAtLeast(340.dp)
         PrismCard(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -2109,15 +2106,12 @@ private fun TimetableGrid(
                 vertical = gridPadding,
             ),
         ) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .horizontalScroll(rememberScrollState()),
-            ) {
+            // 纵向滚动保留；横向手势只交给外层周切换 draggable。
+            // 这里不能再包一层横向滚动容器：它与周拖拽同向，会先把手势消费在网格内部
+            // （窄屏下仅约 20dp 横向溢出），外层收不到足够拖动量，翻周永远走不到 onCommit。
             Column(
                 Modifier
-                    .width(gridWidth)
-                    .fillMaxHeight()
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState()),
             ) {
             Row(Modifier.fillMaxWidth()) {
@@ -2395,7 +2389,6 @@ private fun TimetableGrid(
                         )
                     }
                 }
-            }
             }
             }
         }
