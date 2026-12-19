@@ -133,10 +133,9 @@ fun CredentialsCenterScreen(
     if (confirmLogout) {
         PrismAlertDialog(
             title = "退出全部账号",
-            body = "退出四个平台并清除本机业务缓存与登录状态，不可撤销。" +
-                "不会停止洗浴，也不会取消预约或排队；" +
-                "洗浴密码和当天上课提醒记录仍保留在本机。" +
-                "仅退出四个平台账号并保留应用设置；如需连同设置与本地数据彻底重置，请到 设置 → 隐私与安全 → 清除全部数据。",
+            body = "退出四个平台并清除缓存与登录状态，不可撤销。" +
+                "不会停止洗浴或取消预约/排队；洗浴密码与当天上课提醒记录仍保留。" +
+                "要连同设置一并清除，请用「隐私与安全 → 清除全部数据」。",
             confirmText = "退出全部账号",
             destructive = true,
             onConfirm = {
@@ -159,7 +158,7 @@ fun CredentialsCenterScreen(
         val platformImpact = when (target) {
             AccountPlatform.Jw -> "清除教务登录状态及课表、成绩缓存。"
             AccountPlatform.Xxt -> "清除学习通登录状态及已同步的作业、通知。"
-            AccountPlatform.Shower -> "清除洗浴登录状态及本机会话、预约记录；不会停止设备，也不会取消预约或排队；洗浴密码仍保存。"
+            AccountPlatform.Shower -> "清除洗浴登录状态与会话、预约记录；不会停止设备或取消预约/排队；洗浴密码仍保留。"
             AccountPlatform.Electric -> "清除本机电费账号、房间选择和用电缓存，保留完美校园的房间绑定。"
         }
         // 电费与「绑定/重新绑定」成对，单平台退出改称「解绑」；正文保留与房间级解绑的区分句。
@@ -239,7 +238,7 @@ fun CredentialsCenterScreen(
             padding = padding,
         ) {
             Text(
-                "四个平台分别登录，凭证仅在本机加密保存。",
+                "四个平台独立登录，凭证仅本机加密保存。",
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

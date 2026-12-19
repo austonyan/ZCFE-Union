@@ -967,8 +967,8 @@ fun ShowerScreen(
                         Text(
                             when {
                                 queueTurn -> "在下方设备列表预约空闲设备"
-                                wait > 0 -> "预计等待 $wait 分钟。后台通知可能延迟，请及时查看进度。"
-                                else -> "后台通知可能延迟，请及时查看进度。"
+                                wait > 0 -> "预计等待 $wait 分钟。"
+                                else -> ""
                             },
                             style = subheadlineStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -980,7 +980,7 @@ fun ShowerScreen(
                         Text("当前区域无空闲设备", style = headlineStyle(), color = MaterialTheme.colorScheme.onSurface)
                         Text(
                             if (queueNumAtArea > 0) "前方 $queueNumAtArea 人"
-                            else "当前无人排队。开启排队提醒并允许系统通知后，离开本页也能收到到号提醒。",
+                            else "当前无人排队。",
                             style = subheadlineStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1002,7 +1002,7 @@ fun ShowerScreen(
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "开启排队提醒并允许系统通知后，离开本页也能收到到号提醒；后台通知可能延迟，请及时查看进度",
+                            "开启排队提醒并允许通知后，离开本页也能收到到号提醒；提醒可能延迟。",
                             style = footnoteStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

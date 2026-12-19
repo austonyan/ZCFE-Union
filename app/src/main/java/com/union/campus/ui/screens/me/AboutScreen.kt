@@ -441,7 +441,7 @@ fun AboutScreen(
                     Column(Modifier.animateContentSize(motion.defaultSpatial())) {
                         PrismToggleRow(
                             title = "自动检查更新",
-                            subtitle = "默认每 24 小时检查一次；发现新版本会通知，点击可查看更新内容",
+                            subtitle = "发现新版本会通知，并给出更新说明",
                             leading = { IconBadge(Lucide.RefreshCw) },
                             checked = autoUpdateEnabled ?: true,
                             enabled = autoUpdateEnabled != null,
@@ -482,7 +482,7 @@ fun AboutScreen(
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "若系统通知未授权，自动检查仍会静默运行，但不会弹出更新提醒；可在「提醒中心」或系统设置中开启通知。",
+                                    "未授权通知时，自动检查照常进行，但不弹更新提醒。",
                                     style = footnoteStyle(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -496,7 +496,6 @@ fun AboutScreen(
                 PrismGroupedList {
                     PrismRow(
                         title = "发布与更新日志",
-                        subtitle = "查看发布与更新日志",
                         leading = { IconBadge(Lucide.Download) },
                         onClick = { openUrl(UpdateChecker.ReleasesPage) },
                     )
@@ -539,7 +538,6 @@ fun AboutScreen(
                 PrismGroupedList {
                     PrismRow(
                         title = "开源许可",
-                        subtitle = "本应用使用的第三方库与许可证",
                         leading = { IconBadge(Lucide.FileText) },
                         onClick = onOpenLicenses,
                     )

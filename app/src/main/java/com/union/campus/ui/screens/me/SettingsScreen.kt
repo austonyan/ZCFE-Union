@@ -176,9 +176,9 @@ fun SettingsScreen(
                                     )
                                     Text(
                                         if (resolvedTheme.presetIsKnown) {
-                                            "当前使用：${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}。切回预设时恢复。"
+                                            "当前使用：${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}。"
                                         } else {
-                                            "当前使用：${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}。切回预设时使用（原主题暂不可用）。"
+                                            "当前使用：${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}（原主题不可用）。"
                                         },
                                         style = footnoteStyle(),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -188,13 +188,13 @@ fun SettingsScreen(
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     if (!resolvedTheme.presetIsKnown) {
                                         Text(
-                                            "当前使用：${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}。原主题暂不可用。",
+                                            "当前使用：${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}（原主题不可用）。",
                                             style = footnoteStyle(),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     } else if (resolvedTheme.wallpaperRequestedButUnsupported) {
                                         Text(
-                                            "当前使用：${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}。当前系统不支持壁纸配色，壁纸配色偏好已保留。",
+                                            "当前使用：${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}。",
                                             style = footnoteStyle(),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )

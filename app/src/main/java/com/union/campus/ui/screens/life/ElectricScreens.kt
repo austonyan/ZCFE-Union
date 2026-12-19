@@ -169,7 +169,7 @@ internal fun formatLifeMoney(raw: String?): String {
 
 internal fun formatElectricKwh(raw: String?): String {
     return ElectricNumbers.value(raw)?.let { "${ElectricStats.formatKwh(it)} 度" }
-        ?: if (ElectricNumbers.parse(raw) == ElectricNumber.Invalid) "解析失败" else "暂无记录"
+        ?: if (ElectricNumbers.parse(raw) == ElectricNumber.Invalid) "无法识别" else "暂无记录"
 }
 
 private const val BIND_ROOM_LABEL = "绑定房间"
@@ -182,7 +182,7 @@ private const val NO_RECORDS_TITLE = "暂无消费记录"
 private fun ElectricUsageSummary.compactCoverageText(): String = buildList {
     add("有效 ${validDayCount} 天" + (range?.let { " / ${it.dayCount} 天" } ?: ""))
     if (missingDayCount > 0) add("缺失 ${missingDayCount} 天")
-    if (invalidValueCount > 0) add("解析失败 ${invalidValueCount} 天")
+    if (invalidValueCount > 0) add("无法识别 ${invalidValueCount} 天")
     if (conflictCount > 0) add("冲突 ${conflictCount} 天")
     if (invalidDateCount > 0) add("无效日期 ${invalidDateCount} 条")
     if (outsideRangeCount > 0) add("区间外 ${outsideRangeCount} 条")
@@ -1658,7 +1658,7 @@ fun UsageDetailScreen(
                                         append(when {
                                             d.conflict -> "数值冲突"
                                             d.number == ElectricNumber.Missing -> "暂无记录"
-                                            d.number == ElectricNumber.Invalid -> "解析失败"
+                                            d.number == ElectricNumber.Invalid -> "无法识别"
                                             else -> "${ElectricStats.formatKwh(d.value!!)} 度"
                                         })
                                     },

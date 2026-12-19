@@ -177,11 +177,11 @@ fun RemindersCenterScreen(
     val blockedBody = when (deliveryState.status) {
         UnionNotifications.DeliveryStatus.Allowed -> ""
         UnionNotifications.DeliveryStatus.PermissionMissing ->
-            "系统还没允许本应用发送通知。允许后，已开启的提醒会立即恢复送达。"
+            "通知未授权。允许后已开启的提醒将恢复送达。"
         UnionNotifications.DeliveryStatus.AppDisabled ->
-            "系统设置里本应用的通知被关闭。重新允许后，已开启的提醒才会送达。"
+            "系统通知已关闭，重新允许后提醒才会送达。"
         UnionNotifications.DeliveryStatus.ChannelBlocked ->
-            "应用通知已允许，但「校园提醒」渠道被关闭，提醒无法送达。到渠道设置里重新打开即可。"
+            "「校园提醒」渠道被关闭，到渠道设置重新打开即可。"
     }
     val blockedAction = notificationActionLabel(
         status = deliveryState.status,
@@ -500,7 +500,7 @@ fun RemindersCenterScreen(
             }
 
             Text(
-                "后台提醒可能延迟，重要事项需打开应用确认。",
+                "后台提醒可能延迟，重要事项以应用内为准。",
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

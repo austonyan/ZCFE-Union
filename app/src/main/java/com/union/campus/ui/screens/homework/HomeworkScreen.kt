@@ -709,7 +709,7 @@ private const val HomeworkSyncFailure = "作业同步失败，请稍后重试"
 /** 作业入口与登录页共用的说明文案，避免只读承诺和提醒路径漂移。 */
 internal object HomeworkCopy {
     const val Reminder = "在「我的 → 提醒中心」开启总开关，分别选择作业或通知提醒，并允许系统通知。"
-    const val ReadOnly = "只读同步 · 登录凭证仅加密保存在本机，不改学习通数据。"
+    const val ReadOnly = "只读同步，凭证仅存本机，不修改学习通数据。"
 }
 
 /**
@@ -981,7 +981,7 @@ internal fun HomeworkReadyContent(
                     }
                     // 未读口径说明：服务端 read 字段只读，App 内展开阅读不会回写清零。
                     Text(
-                        "未读状态以学习通为准，App 内阅读不会清零。",
+                        "未读以学习通为准，阅读不会清零。",
                         style = footnoteStyle(),
                         color = PrismTextRole.Secondary.color(),
                         modifier = Modifier.padding(horizontal = PrismSpace.RowHorizontal),

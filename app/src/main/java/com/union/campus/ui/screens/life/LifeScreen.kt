@@ -307,7 +307,7 @@ private fun ElectricServiceCard(
             status = when (state) {
                 ElectricLowState.State.LOW -> "剩余电量低于 $lowThreshold 度"
                 ElectricLowState.State.NORMAL -> null
-                ElectricLowState.State.UNKNOWN -> if (ElectricNumbers.parse(b.kwh) == ElectricNumber.Invalid) "余额解析失败，状态未知" else "余额待同步，状态未知"
+                ElectricLowState.State.UNKNOWN -> if (ElectricNumbers.parse(b.kwh) == ElectricNumber.Invalid) "余额异常，状态未知" else "余额待同步，状态未知"
             },
             statusIcon = Lucide.TriangleAlert,
             container = container,

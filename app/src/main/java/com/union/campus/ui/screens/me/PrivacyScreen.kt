@@ -94,8 +94,7 @@ fun PrivacyScreen(
     if (confirmClearCache) {
         PrismAlertDialog(
             title = "清除缓存",
-            body = "删除课表、成绩、洗浴会话等本机缓存；凭证、设置和当天上课提醒记录会保留。" +
-                "下次进入相应页面会重新获取。",
+            body = "删除课表、成绩、洗浴会话等本机缓存；凭证、设置和当天上课提醒记录会保留。",
             confirmText = "清除缓存",
             destructive = true,
             onConfirm = {
@@ -211,7 +210,7 @@ fun PrivacyScreen(
                 )
             }
             Text(
-                "生物识别解锁使用指纹或面容验证。防截屏开启后，全应用禁止截屏与录屏。",
+                "防截屏开启后，全应用禁止截屏与录屏。",
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -219,7 +218,7 @@ fun PrivacyScreen(
             PrismGroupedList {
                 PrismRow(
                     title = "清除缓存",
-                    subtitle = "删除课表、成绩、洗浴会话等本机缓存，保留凭证、设置和当天上课提醒记录",
+                    subtitle = "清除课表、成绩、洗浴等缓存；保留凭证、设置与当天上课提醒记录",
                     leading = { IconBadge(Lucide.BrushCleaning) },
                     trailing = {
                         Row(verticalAlignment = Alignment.CenterVertically) {

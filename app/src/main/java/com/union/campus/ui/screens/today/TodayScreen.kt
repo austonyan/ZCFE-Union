@@ -821,7 +821,7 @@ fun TodayScreen(
                 item(key = "staleWeek") {
                     PrismNoticeBanner(
                         title = "课表不是本周的",
-                        message = "当前显示第 ${data?.week} 周 · 现在第 $weekNow 周，重新打开或下拉刷新即可同步。",
+                        message = "当前显示第 ${data?.week} 周，本周为第 $weekNow 周。",
                         tone = PrismNoticeTone.Warning,
                         actionLabel = "重试",
                         onAction = { refresh() },
