@@ -1,10 +1,13 @@
 package com.union.campus.ui.prism
 
+import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -39,13 +42,22 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -56,6 +68,13 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.House
 import com.composables.icons.lucide.Lucide
 import com.union.campus.navigation.Screen
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.glass.ContinuousRoundedCornerShape
+import dev.chrisbanes.haze.glass.hazeGlass
+import kotlin.math.roundToInt
 
 /**
  * tab 图标选择：选中取实心图标，未选优先描边图标，其次回落实心图标，均缺省时用 Home。
@@ -96,6 +115,12 @@ internal fun LifeActiveDot(
  * 选中项沿用 PrismChip/PrismSegmented 的 secondaryContainer/onSecondaryContainer 配色；
  * 胶囊形状保留导航指示器自身的形态。
  * 与分组列表/卡片共享调和色阶；中等及以上窗口由原生 NavigationRail 接替。
+ *
+ * 玻璃：仅在 compact（非 Rail）且 Dock 可见时由 [PrismNavigationScaffold] 注册模糊源，
+ * 这里读取 [LocalPrismHazeState] 做清透玻璃；无源（Preview/测试/详情页/宽屏）时退回实色卡片底。
+ *
+ * 长按滑动选择（scrub-select）：长按 Dock 后胶囊跟手在不同 tab 间滑动，松手切到候选 tab。
+ * 不排序、不改 tabs 顺序、不持久化——只改变选中项与本地交互态。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -113,10 +138,48 @@ fun PrismDock(
     // 选中指示器用有机形状点缀（不替换底栏本体的胶囊）。
     val indicatorShape = rememberPrismOrganicShape(MaterialShapes.Cookie4Sided)
     val selectedIndex = tabs.indexOf(current).coerceAtLeast(0)
+    val density = LocalDensity.current
 
+    // 长按滑动选择（scrub-select）的本地交互态：不排序、不改 tabs 顺序、不持久化。
+    var scrubActive by remember { mutableStateOf(false) }
+    // 胶囊左边缘的像素位置（相对 Row 内容坐标），跟手时逐帧更新。
+    var scrubOffsetPx by remember { mutableFloatStateOf(0f) }
+    var scrubCandidate by remember { mutableStateOf<Screen?>(null) }
+    // 长按滑动松手后，selectable 的 onClick 仍会在抬起时触发；用截止时间抑制这次误触。
+    var suppressClickUntil by remember { mutableLongStateOf(0L) }
+    // pointerInput 只按 tabs/格宽重建，闭包里的 onSelect/current 用最新值，避免旧闭包。
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentTab by rememberUpdatedState(current)
+
+    // 玻璃源在 @Preview / 测试 / 详情页 / 宽屏 Rail 中缺省（LocalPrismHazeState == null）：
+    // 此时退回原有实色卡片底，几何、指示器动画与语义完全不变。
+    val hazeState = LocalPrismHazeState.current
+    val dark = LocalPrismDark.current
     // 浅色页面下 surfaceContainer 与页面约 1.06:1 几乎同色；改用卡片/白档
     // （surfaceColorOf(Card)：亮色为纯白，对 Page 约 1.22:1），像一张浮起的卡片。
     val dockSurface = surfaceColorOf(SurfaceLevel.Card)
+    // 清透玻璃样式：真胶囊形状 + 更低 alpha 的半透明底（比旧版 0.62 更清透）+ 白色低 alpha
+    // tint + 上下缘高光；以入参为键 remember，避免每次重组替换样式。
+    val dockGlassShape = remember { ContinuousRoundedCornerShape(50, PrismSmoothing) }
+    val dockGlassStyle = rememberPrismGlassStyle(
+        shape = dockGlassShape,
+        backgroundColor = dockSurface.copy(alpha = if (dark) 0.44f else 0.49f),
+        tint = Color.White.copy(alpha = if (dark) 0.10f else 0.05f),
+        rimIntensity = if (dark) 0.18f else 0.42f,
+        fallbackColor = dockSurface,
+    )
+    // 有源走 hazeGlass（半透明玻璃显示页面内容）；无源走空 Modifier（实色兜底）。
+    val dockGlass = remember(hazeState, dockGlassStyle) {
+        if (hazeState != null) {
+            Modifier.hazeGlass(
+                input = HazeInput.Sources(hazeState),
+                style = dockGlassStyle,
+                performanceMode = HazePerformanceMode.Balanced,
+            )
+        } else {
+            Modifier
+        }
+    }
 
     Surface(
         modifier = modifier
@@ -128,21 +191,34 @@ fun PrismDock(
             .navigationBarsPadding()
             .fillMaxWidth()
             .height(80.dp)
-            // 浮层落影：底栏是浮在页面上的重点容器。
+            // 浮层落影：底栏是浮在页面上的重点容器。落影排在玻璃之前，玻璃画在其上可见。
             .prismShadow(pill, PrismElevation.Floating)
-            // 静态玻璃替代实时模糊后，用 1px 渐变高光描边保留材质边界。
-            .prismEdge(pill),
+            .then(dockGlass)
+            // 有玻璃时由 GlassStyle 的 rimHighlight 提供高光边；无玻璃（实色兜底）时补 1px 渐变高光描边。
+            .then(if (hazeState == null) Modifier.prismEdge(pill) else Modifier),
         shape = pill,
-        color = dockSurface,
+        // 有玻璃源时 Surface 自身背景透明，把卡片底交给 hazeGlass；否则维持实色卡片底。
+        color = if (hazeState != null) Color.Transparent else dockSurface,
+        // 透明底会让默认 contentColor 失去来源；显式给出与实色卡片底一致的 onSurface。
         contentColor = MaterialTheme.colorScheme.onSurface,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(4.dp)) {
             val itemWidth = maxWidth / tabs.size.toFloat()
+            // Row 与指示器同在 4dp 内边距的内容坐标；itemWidthPx 取内容宽 / tab 数，
+            // pointerInput 挂在 Row 上，其坐标天然就是 Row 内部坐标，无需再扣 padding。
+            val itemWidthPx = with(density) { itemWidth.toPx() }
+            // 静止时动画到 selectedIndex；scrub 时跟手（snap 直接落位、无滞后），
+            // 松手后按 selectedIndex 的弹簧动画收拢（selection 更新后即为目标 tab）。
+            val indicatorTargetDp = if (scrubActive) {
+                with(density) { scrubOffsetPx.toDp() }
+            } else {
+                itemWidth * selectedIndex
+            }
             val indicatorOffset by animateDpAsState(
-                targetValue = itemWidth * selectedIndex,
-                animationSpec = motion.fastSpatial(),
+                targetValue = indicatorTargetDp,
+                animationSpec = if (scrubActive) snap() else motion.fastSpatial(),
                 label = "dock-indicator",
             )
             Box(
@@ -159,18 +235,78 @@ fun PrismDock(
                     // 布局包装层上，语义边界不包含位移量，测不出指示器真实移动到哪。
                     .testTag("dock-indicator"),
             )
-            Row(Modifier.fillMaxSize().selectableGroup()) {
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .selectableGroup()
+                    .pointerInput(tabs, itemWidthPx) {
+                        // 长按后跟手滑动：胶囊横向跟随手指，经过哪个 tab 就高亮哪个；
+                        // 松手切到候选 tab。不排序、不改 tabs 顺序、不持久化。
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { offset ->
+                                scrubActive = true
+                                val fingerX = offset.x.coerceIn(0f, itemWidthPx * tabs.size)
+                                // 胶囊左边缘 = 手指 − 半格，钳制在首尾格内。
+                                scrubOffsetPx = (fingerX - itemWidthPx / 2f)
+                                    .coerceIn(0f, itemWidthPx * (tabs.size - 1))
+                                scrubCandidate = tabs[
+                                    (scrubOffsetPx / itemWidthPx).roundToInt()
+                                        .coerceIn(0, tabs.lastIndex)
+                                ]
+                                haptics.select()
+                                // 拖拽期间抑制松手后 selectable 的 onClick 误触。
+                                suppressClickUntil = Long.MAX_VALUE
+                            },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                val fingerX = change.position.x
+                                    .coerceIn(0f, itemWidthPx * tabs.size)
+                                scrubOffsetPx = (fingerX - itemWidthPx / 2f)
+                                    .coerceIn(0f, itemWidthPx * (tabs.size - 1))
+                                val next = tabs[
+                                    (scrubOffsetPx / itemWidthPx).roundToInt()
+                                        .coerceIn(0, tabs.lastIndex)
+                                ]
+                                if (next != scrubCandidate) {
+                                    scrubCandidate = next
+                                    haptics.tap()
+                                }
+                            },
+                            onDragEnd = {
+                                val target = scrubCandidate
+                                scrubActive = false
+                                scrubCandidate = null
+                                // 抬起后短暂抑制 clickable 的 onClick，避免覆盖刚选中的 tab。
+                                suppressClickUntil = SystemClock.uptimeMillis() + 350L
+                                if (target != null && target != currentTab) {
+                                    haptics.select()
+                                    currentOnSelect(target)
+                                }
+                            },
+                            onDragCancel = {
+                                scrubActive = false
+                                scrubCandidate = null
+                                suppressClickUntil = SystemClock.uptimeMillis() + 350L
+                            },
+                        )
+                    },
+            ) {
                 tabs.forEach { tab ->
+                    // selectable 语义恒按真实选中（current）；视觉高亮在滑动时跟随候选 tab。
                     val selected = tab == current
+                    val active = tab == (scrubCandidate ?: current)
                     val interactionSource = remember { MutableInteractionSource() }
                     val contentColor by animateColorAsState(
-                        targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                        targetValue = if (active) MaterialTheme.colorScheme.onSecondaryContainer
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         animationSpec = motion.defaultEffects(),
                         label = "dock-color",
                     )
                     val iconScale by animateFloatAsState(
-                        targetValue = if (selected && motion.enabled) 1.12f else 1f,
+                        targetValue = when {
+                            active && motion.enabled -> if (scrubActive) 1.18f else 1.12f
+                            else -> 1f
+                        },
                         animationSpec = motion.fastSpatial(),
                         label = "dock-icon-scale",
                     )
@@ -187,7 +323,8 @@ fun PrismDock(
                                 indication = LocalIndication.current,
                                 role = Role.Tab,
                                 onClick = {
-                                    if (!selected) {
+                                    // 长按滑动松手后的误触保护：截止时间内忽略，防止覆盖目标 tab。
+                                    if (SystemClock.uptimeMillis() >= suppressClickUntil && !selected) {
                                         haptics.select()
                                         onSelect(tab)
                                     }
@@ -201,7 +338,7 @@ fun PrismDock(
                         ) {
                             Box {
                                 Icon(
-                                    imageVector = tab.tabIcon(selected = selected),
+                                    imageVector = tab.tabIcon(selected = active),
                                     contentDescription = null,
                                     tint = contentColor,
                                     modifier = Modifier.size(PrismIconSize.Dock).scale(iconScale),
@@ -239,37 +376,49 @@ fun PrismNavigationScaffold(
     snackbarHost: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    // 页面内容在 compact 且 Dock 可见时注册为 Haze 模糊源；状态经 CompositionLocal 下发给 Dock。
+    // 详情页（showNavigation=false）与宽屏 Rail 都不注册源，模糊开销只落在可见 Dock 的区块。
+    val hazeState = rememberHazeState()
     BoxWithConstraints(modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
         val showNavigation = current in tabs
-        Row(Modifier.fillMaxSize()) {
-            if (useRail && showNavigation) {
-                PrismNavigationRail(tabs, current, onSelect, lifeActive = lifeActive)
+        // 只有 compact 且 Dock 可见时才需要模糊源。
+        val hazeOn = !useRail && showNavigation
+        CompositionLocalProvider(LocalPrismHazeState provides hazeState) {
+            Row(Modifier.fillMaxSize()) {
+                if (useRail && showNavigation) {
+                    PrismNavigationRail(tabs, current, onSelect, lifeActive = lifeActive)
+                }
+                Scaffold(
+                    modifier = Modifier.weight(1f),
+                    containerColor = surfaceColorOf(SurfaceLevel.Page),
+                    snackbarHost = snackbarHost,
+                    bottomBar = {
+                        if (!useRail && showNavigation) {
+                            PrismDock(
+                                tabs = tabs,
+                                current = current,
+                                onSelect = onSelect,
+                                lifeActive = lifeActive,
+                                modifier = Modifier
+                                    .testTag("compact-navigation")
+                                    .padding(horizontal = PrismSpace.Page, vertical = 8.dp),
+                            )
+                        }
+                    },
+                    content = { padding ->
+                        // 内容 Box 覆盖整个 Scaffold 绘制区（含 Dock 身后），
+                        // 让 Dock 玻璃能采样到页面滚动内容；不需要玻璃时不挂模糊源。
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .then(if (hazeOn) Modifier.hazeSource(hazeState) else Modifier),
+                        ) {
+                            content(padding)
+                        }
+                    },
+                )
             }
-            Scaffold(
-                modifier = Modifier.weight(1f),
-                containerColor = surfaceColorOf(SurfaceLevel.Page),
-                snackbarHost = snackbarHost,
-                bottomBar = {
-                    if (!useRail && showNavigation) {
-                        PrismDock(
-                            tabs = tabs,
-                            current = current,
-                            onSelect = onSelect,
-                            lifeActive = lifeActive,
-                            modifier = Modifier
-                                .testTag("compact-navigation")
-                                .padding(horizontal = PrismSpace.Page, vertical = 8.dp),
-                        )
-                    }
-                },
-                content = { padding ->
-                    // 内容 Box 覆盖整个 Scaffold 绘制区（含 Dock 身后）。
-                    Box(Modifier.fillMaxSize()) {
-                        content(padding)
-                    }
-                },
-            )
         }
     }
 }
