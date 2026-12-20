@@ -130,7 +130,7 @@ internal fun LifeActiveDot(
 /**
  * Prism 底部 dock：选中胶囊滑动、图标/文字颜色过渡、触感反馈。
  * 选中项沿用 PrismChip/PrismSegmented 的 secondaryContainer/onSecondaryContainer 配色语义，
- * 但指示器本身是「一块清透玻璃」：圆角控制块（[PrismShapeRole.SelectedControl]，16dp 连续圆角）
+ * 但指示器本身是「一块清透玻璃」：胶囊圆角（与底栏同款 50 圆角，非方形圆角）
  * 复用与底栏同一 haze 源做半透明玻璃（低 alpha 底色 + 白色低 alpha tint + 上缘 rim 高光），
  * 无源时退回半透明静态玻璃，不再使用有机形状或纯实色。
  *
@@ -153,9 +153,9 @@ fun PrismDock(
     val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
     val pill = prismShape(PrismPillRadius)
-    // 选中指示器：圆角控制块（16dp 连续圆角），贴合底栏胶囊但保持"一片"的克制感；
-    // 不再使用有机形状。玻璃剪影用同参数 ContinuousRoundedCornerShape 交给 haze。
-    val indicatorShape = prismShape(PrismShapeRole.SelectedControl)
+    // 选中指示器：胶囊圆角（与底栏同款 50 圆角），不是方形圆角；与按压涟漪的圆形观感一致。
+    // 不再使用有机形状。玻璃剪影同样用 ContinuousRoundedCornerShape(50) 交给 haze，圆角吻合。
+    val indicatorShape = prismShape(PrismPillRadius)
     val selectedIndex = tabs.indexOf(current).coerceAtLeast(0)
     val density = LocalDensity.current
 
@@ -202,15 +202,15 @@ fun PrismDock(
 
     // 选中指示器的「清透玻璃」：与底栏复用同一 haze 源与玻璃语言——低 alpha 容器底色 +
     // 白色低 alpha tint + 上缘 rim 高光，使选中块像一小片清透玻璃，而不是实色胶囊。
-    // 剪影用与 [indicatorShape] 同参数（16dp、PrismSmoothing）的 ContinuousRoundedCornerShape，
+    // 剪影用与 [indicatorShape] 一致的胶囊圆角（50、PrismSmoothing）的 ContinuousRoundedCornerShape，
     // 让 haze 的玻璃圆角与 PrismShape 的连续圆角吻合。以入参为键 remember，避免重组替换样式。
     val indicatorSurfaceColor = MaterialTheme.colorScheme.secondaryContainer
     val indicatorGlassShape = remember {
-        ContinuousRoundedCornerShape(PrismShapeRole.SelectedControl.dp, PrismSmoothing)
+        ContinuousRoundedCornerShape(50, PrismSmoothing)
     }
     val indicatorGlassStyle = rememberPrismGlassStyle(
         shape = indicatorGlassShape,
-        backgroundColor = indicatorSurfaceColor.copy(alpha = if (dark) 0.30f else 0.34f),
+        backgroundColor = indicatorSurfaceColor.copy(alpha = if (dark) 0.38f else 0.42f),
         tint = Color.White.copy(alpha = if (dark) 0.08f else 0.10f),
         rimIntensity = if (dark) 0.22f else 0.40f,
         fallbackColor = indicatorSurfaceColor,
@@ -287,7 +287,7 @@ fun PrismDock(
                             Modifier
                                 .clip(indicatorShape)
                                 .drawWithCache {
-                                    val fillAlpha = if (dark) 0.22f else 0.30f
+                                    val fillAlpha = if (dark) 0.30f else 0.40f
                                     val topAlpha = if (dark) 0.10f else 0.16f
                                     val sheen = Brush.verticalGradient(
                                         colors = listOf(Color.White.copy(alpha = topAlpha), Color.Transparent),
