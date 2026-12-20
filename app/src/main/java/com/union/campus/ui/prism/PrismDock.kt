@@ -36,7 +36,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -130,12 +129,13 @@ internal fun LifeActiveDot(
 
 /**
  * Prism 底部 dock：选中胶囊滑动、图标/文字颜色过渡、触感反馈。
- * 选中项沿用 PrismChip/PrismSegmented 的 secondaryContainer/onSecondaryContainer 配色；
- * 胶囊形状保留导航指示器自身的形态。
- * 与分组列表/卡片共享调和色阶；中等及以上窗口由原生 NavigationRail 接替。
+ * 选中项沿用 PrismChip/PrismSegmented 的 secondaryContainer/onSecondaryContainer 配色语义，
+ * 但指示器本身是「一块清透玻璃」：圆角控制块（[PrismShapeRole.SelectedControl]，16dp 连续圆角）
+ * 复用与底栏同一 haze 源做半透明玻璃（低 alpha 底色 + 白色低 alpha tint + 上缘 rim 高光），
+ * 无源时退回半透明静态玻璃，不再使用有机形状或纯实色。
  *
  * 玻璃：仅在 compact（非 Rail）且 Dock 可见时由 [PrismNavigationScaffold] 注册模糊源，
- * 这里读取 [LocalPrismHazeState] 做清透玻璃；无源（Preview/测试/详情页/宽屏）时退回实色卡片底。
+ * 这里读取 [LocalPrismHazeState] 做清透玻璃；无源（Preview/测试/详情页/宽屏）时退回静态半透明玻璃。
  *
  * 长按滑动选择（scrub-select）：长按 Dock 后胶囊跟手在不同 tab 间滑动，松手切到候选 tab。
  * 不排序、不改 tabs 顺序、不持久化——只改变选中项与本地交互态。
@@ -153,8 +153,9 @@ fun PrismDock(
     val haptics = rememberPrismHaptics()
     val motion = rememberPrismMotion()
     val pill = prismShape(PrismPillRadius)
-    // 选中指示器用有机形状点缀（不替换底栏本体的胶囊）。
-    val indicatorShape = rememberPrismOrganicShape(MaterialShapes.Cookie4Sided)
+    // 选中指示器：圆角控制块（16dp 连续圆角），贴合底栏胶囊但保持"一片"的克制感；
+    // 不再使用有机形状。玻璃剪影用同参数 ContinuousRoundedCornerShape 交给 haze。
+    val indicatorShape = prismShape(PrismShapeRole.SelectedControl)
     val selectedIndex = tabs.indexOf(current).coerceAtLeast(0)
     val density = LocalDensity.current
 
@@ -198,6 +199,22 @@ fun PrismDock(
             Modifier
         }
     }
+
+    // 选中指示器的「清透玻璃」：与底栏复用同一 haze 源与玻璃语言——低 alpha 容器底色 +
+    // 白色低 alpha tint + 上缘 rim 高光，使选中块像一小片清透玻璃，而不是实色胶囊。
+    // 剪影用与 [indicatorShape] 同参数（16dp、PrismSmoothing）的 ContinuousRoundedCornerShape，
+    // 让 haze 的玻璃圆角与 PrismShape 的连续圆角吻合。以入参为键 remember，避免重组替换样式。
+    val indicatorSurfaceColor = MaterialTheme.colorScheme.secondaryContainer
+    val indicatorGlassShape = remember {
+        ContinuousRoundedCornerShape(PrismShapeRole.SelectedControl.dp, PrismSmoothing)
+    }
+    val indicatorGlassStyle = rememberPrismGlassStyle(
+        shape = indicatorGlassShape,
+        backgroundColor = indicatorSurfaceColor.copy(alpha = if (dark) 0.30f else 0.34f),
+        tint = Color.White.copy(alpha = if (dark) 0.08f else 0.10f),
+        rimIntensity = if (dark) 0.22f else 0.40f,
+        fallbackColor = indicatorSurfaceColor,
+    )
 
     Surface(
         modifier = modifier
@@ -255,33 +272,51 @@ fun PrismDock(
                     }
                     .fillMaxHeight()
                     .fillMaxWidth(1f / tabs.size)
-                    .clip(indicatorShape)
-                    .background(
-                        MaterialTheme.colorScheme.secondaryContainer,
-                    )
-                    // 玻璃质感：在纯色胶囊上叠一层很克制的自上而下白色渐变（亮 0.18→0 / 暗 0.08→0），
-                    // 再补一道顶部 1px 亮边，像一块轻微受光的玻璃片。透明度按亮暗分档，几何/位置/clip 不变。
-                    .drawWithCache {
-                        val topAlpha = if (dark) 0.08f else 0.18f
-                        val highlight = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = topAlpha),
-                                Color.Transparent,
-                            ),
-                            startY = 0f,
-                            endY = size.height,
-                        )
-                        onDrawWithContent {
-                            drawContent()
-                            drawRect(brush = highlight)
-                            drawLine(
-                                color = Color.White.copy(alpha = topAlpha * 0.9f),
-                                start = Offset(0f, 0f),
-                                end = Offset(size.width, 0f),
-                                strokeWidth = 1f,
+                    // 选中态「清透玻璃」：有 haze 源时复用与底栏同一源做 hazeGlass（低 alpha 容器底色 +
+                    // 白色低 alpha tint + 上缘 rim 高光）；无源（Preview/测试/详情页/宽屏）时退回半透明
+                    // 静态玻璃：低 alpha 容器色填充 + 顶部白色高光 + 顶部 1px rim + 底部柔和内阴影，
+                    // 不退纯实色。几何（fillMaxHeight / 1/格宽）与位置（offset）保持不变。
+                    .then(
+                        if (hazeState != null) {
+                            Modifier.hazeGlass(
+                                input = HazeInput.Sources(hazeState),
+                                style = indicatorGlassStyle,
+                                performanceMode = HazePerformanceMode.Balanced,
                             )
-                        }
-                    }
+                        } else {
+                            Modifier
+                                .clip(indicatorShape)
+                                .drawWithCache {
+                                    val fillAlpha = if (dark) 0.22f else 0.30f
+                                    val topAlpha = if (dark) 0.10f else 0.16f
+                                    val sheen = Brush.verticalGradient(
+                                        colors = listOf(Color.White.copy(alpha = topAlpha), Color.Transparent),
+                                        startY = 0f,
+                                        endY = size.height * 0.7f,
+                                    )
+                                    val innerShadow = Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            Color.Black.copy(alpha = if (dark) 0.10f else 0.06f),
+                                        ),
+                                        startY = size.height * 0.55f,
+                                        endY = size.height,
+                                    )
+                                    onDrawWithContent {
+                                        drawContent()
+                                        drawRect(color = indicatorSurfaceColor.copy(alpha = fillAlpha))
+                                        drawRect(brush = sheen)
+                                        drawRect(brush = innerShadow)
+                                        drawLine(
+                                            color = Color.White.copy(alpha = topAlpha * 0.9f),
+                                            start = Offset(0f, 0f),
+                                            end = Offset(size.width, 0f),
+                                            strokeWidth = 1f,
+                                        )
+                                    }
+                                }
+                        },
+                    )
                     // testTag 必须排在 offset 之后：排在之前会附着在位移前的静态
                     // 布局包装层上，语义边界不包含位移量，测不出指示器真实移动到哪。
                     .testTag("dock-indicator"),

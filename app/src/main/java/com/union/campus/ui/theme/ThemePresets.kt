@@ -21,11 +21,14 @@ data class ThemePresetMetadata(
  * 走同一套 HCT 生成算法，层级/对比度一致可验证。PresetPalettes.kt 保留供
  * tools/check-contrast.py 与 androidTest 的既有契约使用。
  *
- * 生成策略：Expressive（PaletteStyle.Expressive，MaterialKolor 6.1.0）。TonalSpot 是 M3 默认风格，
- * 但会把低彩度深色种子进一步压灰，整屏看起来偏"办公软件"。先试 Vibrant：强调色最艳，但会
- * 把浅色 surfaceContainerHigh 也染得很重，green-light 的 surfaceContainerHigh/Lowest 层级
- * 对比掉到 1.161（<1.2 的层级可辨阈值，被 ThemePresetContrastTest 判失败）。退一档改用
- * Expressive：保留种子色相、抬高主色/容器彩度与次级色分离度，18 套亮暗全部通过 WCAG 门槛。
+ * 生成策略：TonalSpot（PaletteStyle.TonalSpot，MaterialKolor 6.1.0，M3 默认风格）。
+ * 用户反馈此前 Expressive 生成的配色对比过于鲜明：Expressive 会抬高主色/容器彩度以求
+ * 「活泼」，整屏观感偏锐利。改用 TonalSpot 后，各角色围绕种子色相取更低的彩度（chroma），
+ * 色相不跑偏、明度层级不变，只降低鲜艳度，整体更柔和克制，更贴合本 App 的现代留白风格。
+ * 早期的 Vibrant 会把浅色 surfaceContainerHigh 也染得很重（green-light 层级对比掉到
+ * 1.161 < 1.2 阈值）已弃用；TonalSpot 下 9 套 × 亮暗共 18 套仍全部通过
+ * ThemePresetContrastTest 与 CredentialHeroContrastTest（minText≈4.53、minOutline≈3.24、
+ * 层级≈1.22~1.26），故无需回退到「保留 Expressive 再降彩度」的备选方案。
  * 生成在对象初始化时完成并缓存，避免每次重组重复计算。
  */
 object ThemePresets {
@@ -74,7 +77,7 @@ object ThemePresets {
         val base = seed
             .toDynamicScheme(
                 isDark = dark,
-                style = PaletteStyle.Expressive,
+                style = PaletteStyle.TonalSpot,
                 contrastLevel = 0.0,
             )
             .toColorScheme(isAmoled = false)
