@@ -28,35 +28,80 @@ import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** 学习通会话 Cookie：只服务 *.chaoxing.com，整段导出便于加密持久化。 */
+/**
+ * 学习通会话 Cookie：只服务 *.chaoxing.com，整段导出便于加密持久化。
+ *
+ * 会话代次（generation）：退登/切号会调用 [clear] / [restore] 递增代次。每个请求通过
+ * [withGeneration] 标记自己开始时所属的代次；若请求进行中发生了退登/切号（代次已不同），
+ * 迟到的响应在 [saveFromResponse] 里会被直接丢弃，避免旧账号 Cookie 在退登后又被塞回内存 Jar。
+ */
 class XxtCookieJar : CookieJar {
     private val store = LinkedHashMap<String, Cookie>()
+    private val lock = Any()
+
+    @Volatile
+    private var generation = 0L
+
+    /** 请求执行线程上标记的会话代次；null 表示不参与代次校验（无并发风险的直接调用）。 */
+    private val requestGeneration = ThreadLocal<Long>()
 
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-        cookies.forEach { store[it.name] = it }
-    }
-
-    override fun loadForRequest(url: HttpUrl): List<Cookie> = store.values.toList()
-
-    fun export(): String = store.values.joinToString("; ") { "${it.name}=${it.value}" }
-
-    fun restore(header: String) {
-        store.clear()
-        header.split(';').map { it.trim() }.filter { it.contains('=') }.forEach { pair ->
-            val name = pair.substringBefore('=').trim()
-            val value = pair.substringAfter('=').trim()
-            if (name.isEmpty()) return@forEach
-            store[name] = Cookie.Builder()
-                .name(name)
-                .value(value)
-                .domain("chaoxing.com")
-                .path("/")
-                .build()
+        val requestGen = requestGeneration.get()
+        synchronized(lock) {
+            if (requestGen != null && requestGen != generation) return
+            cookies.forEach { store[it.name] = it }
         }
     }
 
-    fun clear() = store.clear()
-    fun isEmpty(): Boolean = store.isEmpty()
+    override fun loadForRequest(url: HttpUrl): List<Cookie> = synchronized(lock) { store.values.toList() }
+
+    fun export(): String = synchronized(lock) {
+        store.values.joinToString("; ") { "${it.name}=${it.value}" }
+    }
+
+    fun restore(header: String) {
+        synchronized(lock) {
+            generation++
+            store.clear()
+            header.split(';').map { it.trim() }.filter { it.contains('=') }.forEach { pair ->
+                val name = pair.substringBefore('=').trim()
+                val value = pair.substringAfter('=').trim()
+                if (name.isEmpty()) return@forEach
+                store[name] = Cookie.Builder()
+                    .name(name)
+                    .value(value)
+                    .domain("chaoxing.com")
+                    .path("/")
+                    .build()
+            }
+        }
+    }
+
+    fun clear() {
+        synchronized(lock) {
+            generation++
+            store.clear()
+        }
+    }
+
+    fun isEmpty(): Boolean = synchronized(lock) { store.isEmpty() }
+
+    fun currentGeneration(): Long = generation
+
+    /**
+     * 在请求执行线程上标记本请求所属的会话代次，直到 [block] 返回。
+     * OkHttp 在同一次同步执行内回调 [saveFromResponse]，因此中途退登/切号递增代次后，
+     * 本次响应写回的 Cookie 会被判定为旧代次而丢弃。
+     */
+    fun <T> withGeneration(block: () -> T): T {
+        val previous = requestGeneration.get()
+        requestGeneration.set(generation)
+        try {
+            return block()
+        } finally {
+            if (previous == null) requestGeneration.remove() else requestGeneration.set(previous)
+        }
+    }
 }
 
 /**
@@ -99,7 +144,7 @@ class XxtClient(
         val workEnc: String,
     )
 
-    private data class CachedSignatures(val at: Long, val value: Signatures)
+    internal data class CachedSignatures(val at: Long, val value: Signatures)
 
     /**
      * 与其它客户端共用连接池 / 线程池，只保留本模块超时。
@@ -112,7 +157,10 @@ class XxtClient(
         writeSec = 15,
         cookieJar = cookieJar,
         followRedirects = true,
-    )
+    ).newBuilder()
+        // 每次请求开始时打上会话代次标记，退登/切号后迟到的响应不会把旧 Cookie 写回 Jar。
+        .addInterceptor { chain -> cookieJar.withGeneration { chain.proceed(chain.request()) } }
+        .build()
 
     /** 登录写客户端：只关连接失败重试，followRedirects 保持读客户端的 true。 */
     internal val writeHttp: OkHttpClient = http.noReplayClient()
@@ -206,6 +254,10 @@ class XxtClient(
      */
     suspend fun login(account: String, password: String) {
         io {
+            // 登录会切换到共享会话：先清掉旧 Jar 与签名缓存，避免新旧账号 Cookie 混合；
+            // 旧会话已由 XxtRepository.login 在调用前快照，失败/取消会整体回滚。
+            cookieJar.clear()
+            signatureCache.clear()
             val form = linkedMapOf(
                 "fid" to "-1",
                 "uname" to XxtCrypto.loginEncrypt(account),
@@ -265,6 +317,21 @@ class XxtClient(
     fun restoreCookies(header: String) {
         cookieJar.restore(header)
         signatureCache.clear()
+    }
+
+    /** 登录前的旧会话快照（Cookie 与签名缓存），用于登录失败/取消时整体回滚。 */
+    internal class SessionSnapshot internal constructor(
+        internal val cookies: String,
+        internal val signatures: Map<String, CachedSignatures>,
+    )
+
+    internal fun sessionSnapshot(): SessionSnapshot =
+        SessionSnapshot(cookieJar.export(), LinkedHashMap(signatureCache))
+
+    internal fun restoreSession(snapshot: SessionSnapshot) {
+        cookieJar.restore(snapshot.cookies)
+        signatureCache.clear()
+        signatureCache.putAll(snapshot.signatures)
     }
 
     fun clearSession() {

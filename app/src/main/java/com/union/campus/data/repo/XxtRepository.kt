@@ -50,6 +50,12 @@ class XxtRepository internal constructor(
     // 后台和手动同步共享同一个客户端与快照，串行合并，避免旧结果覆盖刚更新的另一路。
     private val syncLock = Mutex()
 
+    // 会话代次：登录成功与退登各递增一次；确保退登/换号后旧任务不会把 Cookie/状态写回。
+    private val sessionMonitor = Any()
+
+    @Volatile
+    private var sessionGeneration = 0L
+
     private val _sessionState = MutableStateFlow(SessionState.UNKNOWN)
     val sessionState: StateFlow<SessionState> = _sessionState
 
@@ -75,9 +81,18 @@ class XxtRepository internal constructor(
      * 与教务/洗浴/电费同一套结论：cookie 还活着就是正常；cookie 失效但有保存的密码时
      * 自动续期一次（和后台同步的行为一致），没有密码才算「登录失效」。
      */
-    suspend fun checkAccount(): AccountCheck = runAccountCheck(bound = isBound()) {
-        ensureLogin()
-        AccountCheck(AccountCheckState.OK)
+    suspend fun checkAccount(): AccountCheck {
+        val generation = sessionGeneration
+        val account = credentials.load().xxtAccount
+        return runAccountCheck(bound = isBound()) {
+            ensureLogin()
+            // 体检期间已退登/换号：结论作废，避免把旧账号的探测结果当成当前账号可用。
+            if (generation != sessionGeneration || credentials.load().xxtAccount != account) {
+                AccountCheck(AccountCheckState.UNBOUND)
+            } else {
+                AccountCheck(AccountCheckState.OK)
+            }
+        }
     }
 
     /** 冷启动恢复 cookie；cookie 失效时不主动登录，等用户操作或后台同步再处理。 */
@@ -93,59 +108,99 @@ class XxtRepository internal constructor(
 
     /**
      * 登录并保存会话。remember=true 时保存密码（Keystore 加密），否则只留账号。
+     *
+     * 登录会改写共享 CookieJar：先快照旧会话，client.login / checkLogin 任一失败、抛错或
+     * 取消都会整体回滚旧会话，避免登录失败后旧账号用新账号 Cookie 拉数据；成功才原子提交凭证。
      */
     suspend fun login(account: String, password: String, remember: Boolean) = syncLock.withLock {
         val name = account.trim()
         if (name.isBlank() || password.isBlank()) {
             throw AppError.Validation("输入学习通账号与密码")
         }
-        client.login(name, password)
-        client.checkLogin()
-        credentials.update { it.copy(
-            xxtAccount = name,
-            xxtPassword = if (remember) password else "",
-            xxtCookies = client.exportCookies(),
-        ) }
+        val previous = client.sessionSnapshot()
+        try {
+            client.login(name, password)
+            if (!client.checkLogin()) {
+                throw AppError.BadCredentials(AppError.Module.XXT, "学习通登录未通过校验，请重试")
+            }
+        } catch (e: CancellationException) {
+            client.restoreSession(previous)
+            throw e
+        } catch (e: Throwable) {
+            client.restoreSession(previous)
+            throw e
+        }
+        // 成功：递增会话代次并原子提交凭证，只保留新账号会话，清掉旧账号快照。
+        synchronized(sessionMonitor) {
+            sessionGeneration++
+            credentials.update { it.copy(
+                xxtAccount = name,
+                xxtPassword = if (remember) password else "",
+                xxtCookies = client.exportCookies(),
+            ) }
+            _sessionState.value = SessionState.VALID
+        }
         store.remove(KEY_SNAPSHOT)
         store.remove(KEY_JOURNAL)
-        _sessionState.value = SessionState.VALID
     }
 
-    @Synchronized
-    fun logout() {
-        client.clearSession()
-        credentials.update { it.copy(xxtAccount = "", xxtPassword = "", xxtCookies = "") }
-        store.remove(KEY_SNAPSHOT)
-        store.remove(KEY_JOURNAL)
-        _sessionState.value = SessionState.NOT_BOUND
+    /**
+     * 退登：与登录/同步统一走 [syncLock] 串行，并递增会话代次作废在途任务。
+     * 退登前已在内存里的旧 Cookie 会被清空；退登后迟到的旧代次响应写 Cookie、
+     * persistSession、_sessionState 都会因代次/账号不匹配被丢弃。
+     */
+    suspend fun logout() = syncLock.withLock {
+        synchronized(sessionMonitor) {
+            sessionGeneration++
+            client.clearSession()
+            credentials.update { it.copy(xxtAccount = "", xxtPassword = "", xxtCookies = "") }
+            store.remove(KEY_SNAPSHOT)
+            store.remove(KEY_JOURNAL)
+            _sessionState.value = SessionState.NOT_BOUND
+        }
     }
 
-    private fun persistSession() {
-        runCatching {
-            credentials.update { it.copy(xxtCookies = client.exportCookies()) }
+    /**
+     * 提交会话状态/凭证，但只在代次与账号仍与操作开始时一致时生效。
+     * 退登或换号之后，旧任务迟到的写入会被判为过期而丢弃，避免旧 Cookie/VALID 复活。
+     */
+    private fun commitSession(
+        generation: Long,
+        account: String,
+        state: SessionState,
+        persistCookies: Boolean,
+    ) {
+        synchronized(sessionMonitor) {
+            if (generation != sessionGeneration) return
+            if (credentials.load().xxtAccount != account) return
+            if (persistCookies) {
+                runCatching { credentials.update { it.copy(xxtCookies = client.exportCookies()) } }
+            }
+            _sessionState.value = state
         }
     }
 
     private suspend fun ensureLogin() {
         val cred = credentials.load()
-        if (cred.xxtAccount.isBlank()) {
-            _sessionState.value = SessionState.NOT_BOUND
+        val generation = sessionGeneration
+        val account = cred.xxtAccount
+        if (account.isBlank()) {
+            commitSession(generation, account, SessionState.NOT_BOUND, persistCookies = false)
             throw AppError.AuthExpired(AppError.Module.XXT, "还没有绑定学习通账号")
         }
         if (cred.xxtCookies.isNotBlank() && client.cookieJar.isEmpty()) {
             client.restoreCookies(cred.xxtCookies)
         }
         if (client.checkLogin()) {
-            _sessionState.value = SessionState.VALID
+            commitSession(generation, account, SessionState.VALID, persistCookies = false)
             return
         }
         if (cred.xxtPassword.isBlank()) {
-            _sessionState.value = SessionState.EXPIRED
+            commitSession(generation, account, SessionState.EXPIRED, persistCookies = false)
             throw AppError.AuthExpired(AppError.Module.XXT, "会话已失效，请登录学习通")
         }
-        client.login(cred.xxtAccount, cred.xxtPassword)
-        persistSession()
-        _sessionState.value = SessionState.VALID
+        client.login(account, cred.xxtPassword)
+        commitSession(generation, account, SessionState.VALID, persistCookies = true)
     }
 
     // ---------------------------------------------------------------- 缓存与同步
@@ -201,6 +256,8 @@ class XxtRepository internal constructor(
         background: XxtReminderSettings?,
         onProgress: (String) -> Unit,
     ): SyncResult {
+        val generation = sessionGeneration
+        val account = credentials.load().xxtAccount
         onProgress("正在检查学习通登录状态…")
         ensureLogin()
         val now = System.currentTimeMillis()
@@ -236,6 +293,8 @@ class XxtRepository internal constructor(
         // 网络请求可能跨过一次关开或解绑。落盘前重读开关与基线，失败/跳过的来源不参与投递。
         val enabled = reminderSettings()
         return synchronized(this) {
+            // 登录/退登在 syncLock 外也可能推进代次（体检路径不持锁），落盘前再校验一次。
+            if (generation != sessionGeneration) throw AppError.AuthExpired(AppError.Module.XXT)
             if (!isBound()) throw AppError.AuthExpired(AppError.Module.XXT)
             val base = cached() ?: XxtHomeworkSnapshot()
             val fresh = XxtReminderSettings(
@@ -271,8 +330,7 @@ class XxtRepository internal constructor(
             )
             seedJournal(base, snapshot)
             store.write(KEY_SNAPSHOT, XxtHomeworkSnapshot.serializer(), snapshot)
-            persistSession()
-            _sessionState.value = SessionState.VALID
+            commitSession(generation, account, SessionState.VALID, persistCookies = true)
             SyncResult(snapshot, fresh)
         }
     }
