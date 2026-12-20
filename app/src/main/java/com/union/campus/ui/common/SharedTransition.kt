@@ -52,12 +52,19 @@ val LocalSharedVisibilityScope: ProvidableCompositionLocal<AnimatedVisibilitySco
  *
  * @param key 两端必须完全一致的稳定标识（同一个数据对象派生，避免列表复用串 key）。
  */
+/**
+ * 默认进入/退出过渡提到顶层常量：`prismSharedBounds` 默认参数此前每次调用都会新建
+ * `fadeIn`/`fadeOut` 过渡对象（成绩列表每行每次重组都调一次），这里复用同一份，避免逐行分配。
+ */
+private val PrismSharedEnter: EnterTransition = fadeIn(animationSpec = tween(PrismMotion.Quick))
+private val PrismSharedExit: ExitTransition = fadeOut(animationSpec = tween(PrismMotion.Instant))
+
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun Modifier.prismSharedBounds(
     key: Any,
-    enter: EnterTransition = fadeIn(animationSpec = tween(PrismMotion.Quick)),
-    exit: ExitTransition = fadeOut(animationSpec = tween(PrismMotion.Instant)),
+    enter: EnterTransition = PrismSharedEnter,
+    exit: ExitTransition = PrismSharedExit,
     resizeMode: ResizeMode = ResizeMode.RemeasureToBounds,
 ): Modifier {
     if (!rememberPrismMotion().enabled) return this

@@ -48,6 +48,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -529,11 +532,13 @@ fun TodayScreen(
     val scheduleOf = remember(todayCells, scheduleConfig) {
         todayCells.associate { it.id to TimetableSchedule.courseSchedule(it, scheduleConfig) }
     }
-    val hasUnknownClassTime = todayCells.any { cell ->
-        val info = scheduleOf[cell.id]
-        val startMs = info?.start?.let { SemesterCalc.timeToMillisToday(it, nowTick) }
-        val endMs = info?.end?.let { SemesterCalc.timeToMillisToday(it, nowTick) }
-        startMs == null || endMs == null || endMs <= startMs
+    val hasUnknownClassTime = remember(todayCells, scheduleOf, nowTick) {
+        todayCells.any { cell ->
+            val info = scheduleOf[cell.id]
+            val startMs = info?.start?.let { SemesterCalc.timeToMillisToday(it, nowTick) }
+            val endMs = info?.end?.let { SemesterCalc.timeToMillisToday(it, nowTick) }
+            startMs == null || endMs == null || endMs <= startMs
+        }
     }
     // 与桌面组件共用的「此刻/明天」定位：现行教务学期 + 既有周锚点，课表页浏览学期不参与。
     // 解析器只吃已在内存的两周数据（同步查表），联网预取走 loadTimetable，不在重组里发请求。
@@ -584,7 +589,11 @@ fun TodayScreen(
     // Hero 的秒级进度：只有正在上课且允许动效时才用秒级时钟，其余一律用分钟级。
     // 秒级时钟只在「正在上课」期间推进，刚开课或刚回到前台时它可能比 nowTick 旧一截，
     // 取较新的那个，避免首帧把倒计时/进度画成上一次上课的残留值。
-    val heroNow = if (hasOngoingClass && motion.enabled) maxOf(heroTick, nowTick) else nowTick
+    // 关键：这里只把读取包进 lambda，根组合作用域不读 heroTick，上课期间整页根重组归零；
+    // Hero 内部在绘制/放置阶段调用它，仅失效进度层，不重组整张卡。
+    val heroSecondNow: () -> Long = {
+        if (hasOngoingClass && motion.enabled) maxOf(heroTick, nowTick) else nowTick
+    }
 
     val classReminder = if (remindEnabled && remindClass) {
         nextInfo?.let { info ->
@@ -676,6 +685,8 @@ fun TodayScreen(
     val visibleTodos = remember(todos.items, todayDate) {
         todos.items.filterNot { isTodoExpired(it, todayDate) }
     }
+    // 页头日期文案只按「天」变化：用按天稳定的 todayDate 做键缓存，避免每分钟重组都重新格式化日期。
+    val todaySubtitleText = remember(todayDate, today) { todaySubtitle(today, nowTick) }
     val timetableLoading = timetable.status == TodaySourceStatus.Loading && timetable.data == null
 
     PrismRefreshContainer(
@@ -701,7 +712,7 @@ fun TodayScreen(
                 // 与生活、我的同一套滚动页头：大标题 + 一行说明 + 右侧 48dp 动作，
                 // 刷新和提醒不再只藏在下拉手势里；页头随内容滚动，不另加折叠顶栏。
                 PrismPageHeader(
-                    subtitle = todaySubtitle(today, nowTick),
+                    subtitle = todaySubtitleText,
                     actions = {
                         PrismIconButton(
                             icon = Lucide.Bell,
@@ -806,7 +817,8 @@ fun TodayScreen(
                         tomorrowLabel = resolution?.let {
                             "明天 · " + todayWeekLabel(it.tomorrow.day)
                         }.orEmpty(),
-                        now = heroNow,
+                        now = nowTick,
+                        secondNow = heroSecondNow,
                         onClick = onOpenTimetable,
                         onOpenCourse = { courseInfo = it },
                         modifier = Modifier.animateItem(
@@ -1006,6 +1018,7 @@ private fun NextClassHero(
     now: Long,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    secondNow: () -> Long = { now },
     showTomorrow: Boolean = false,
     tomorrowFirst: CourseCell? = null,
     tomorrowInfo: CourseScheduleInfo? = null,
@@ -1051,8 +1064,6 @@ private fun NextClassHero(
     val containerColor = if (current != null) prismCourseContainer(current.name) else surfaceColorOf(SurfaceLevel.Card)
     val railShape = prismShape(PrismShapeRole.GroupInner)
     val stacked = LocalDensity.current.fontScale >= HERO_STACK_FONT_SCALE
-    // 进度不补间；减少动效时显式按分钟取整，也不再由上层秒级时钟驱动。
-    val progressNow = if (motion.enabled) now else now - now % 60_000L
     // Hero 低透明 Mesh 氛围：底色仍是不透明 containerColor，Mesh 在 Surface 内部叠在其上做气韵，
     // 阴影只落在卡片外圈；前景文字（onContainer）对比度不变，也不会出现整块灰底。
     val heroMeshPainter = rememberPrismMeshPainter(alpha = PrismMesh.SurfaceAlpha)
@@ -1135,9 +1146,12 @@ private fun NextClassHero(
                         }
                     }
                     HeroProgress(
-                        if (hero.isTomorrow) 0f else classProgress(hero.info, hero.isCurrent, progressNow),
-                        onContainer,
-                        railShape,
+                        progress = {
+                            if (hero.isTomorrow) 0f
+                            else classProgress(hero.info, hero.isCurrent, secondNow())
+                        },
+                        onContainer = onContainer,
+                        railShape = railShape,
                     )
                 } else {
                     Column(
@@ -1169,9 +1183,11 @@ private fun NextClassHero(
     }
 }
 
-/** Hero 进度轨：底对齐铺满卡片宽度，tone 与容器前景一致。 */
+/** Hero 进度轨：底对齐铺满卡片宽度，tone 与容器前景一致。
+ *  进度以 lambda 传入、在 drawBehind 绘制阶段读取：秒级推进只重绘进度层，
+ *  不再靠 `fillMaxWidth` 触发布局重排，也不会因 `now` 变化重组整张 Hero 卡。 */
 @Composable
-private fun BoxScope.HeroProgress(progress: Float, onContainer: Color, railShape: Shape) {
+private fun BoxScope.HeroProgress(progress: () -> Float, onContainer: Color, railShape: Shape) {
     Box(
         Modifier
             .align(Alignment.BottomStart)
@@ -1182,10 +1198,19 @@ private fun BoxScope.HeroProgress(progress: Float, onContainer: Color, railShape
     ) {
         Box(
             Modifier
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                .fillMaxHeight()
-                .clip(railShape)
-                .background(onContainer),
+                .fillMaxSize()
+                .drawBehind {
+                    val fraction = progress().coerceIn(0f, 1f)
+                    if (fraction <= 0f) return@drawBehind
+                    val w = size.width * fraction
+                    val h = size.height
+                    // 用胶囊圆角绘制进度段，右端保持与轨道一致的小圆角。
+                    drawRoundRect(
+                        color = onContainer,
+                        size = Size(w, h),
+                        cornerRadius = CornerRadius(minOf(w, h) / 2f),
+                    )
+                },
         )
     }
 }
@@ -1712,12 +1737,18 @@ private fun TodayTodoSection(
 ) {
     val motion = rememberPrismMotion()
     var expanded by remember { mutableStateOf(false) }
-    val homeworkTodo = visibleTodos.firstOrNull { it.deepLink == Screen.Homework.route }
+    val homeworkTodo = remember(visibleTodos) {
+        visibleTodos.firstOrNull { it.deepLink == Screen.Homework.route }
+    }
     // 学习通作业待办合并进常驻入口：同一条信息不在卡里出现两次、点两次都跳同一个页面。
-    val rows = visibleTodos.filterNot { it.deepLink == Screen.Homework.route }
-    val shown = if (expanded) rows else rows.take(TODO_PREVIEW_LIMIT)
+    val rows = remember(visibleTodos) {
+        visibleTodos.filterNot { it.deepLink == Screen.Homework.route }
+    }
+    val shown = remember(rows, expanded) { if (expanded) rows else rows.take(TODO_PREVIEW_LIMIT) }
     val hiddenCount = rows.size - shown.size
-    val errorText = todos.errors.joinToString("；") { it.message }.takeIf { it.isNotBlank() }
+    val errorText = remember(todos.errors) {
+        todos.errors.joinToString("；") { it.message }.takeIf { it.isNotBlank() }
+    }
     val todoFailureText = errorText?.let { reason ->
         listOfNotNull(
             "待办更新失败",
@@ -1925,13 +1956,16 @@ private fun todoSubtitle(todo: TodoItem, now: Long): String {
 // ---------------- 文案 / 分组辅助 ----------------
 
 /** 兼容教务原串有/无「节」后缀；未知说明原样保留，不套上「第…节」假定为节次。 */
+private val todaySectionRangeRegex = Regex("\\s*[-–至]\\s*")
+private val todaySectionSeparatorRegex = Regex("\\s*[·,，、]\\s*")
+
 private fun todaySectionsText(raw: String): String? {
     val text = raw.trim().takeIf { it.isNotBlank() } ?: return null
     val sections = text.removePrefix("第").removeSuffix("节").trim()
     if (sections.none(Char::isDigit)) return text
     val normalized = sections
-        .replace(Regex("\\s*[-–至]\\s*"), "–")
-        .replace(Regex("\\s*[·,，、]\\s*"), "、")
+        .replace(todaySectionRangeRegex, "–")
+        .replace(todaySectionSeparatorRegex, "、")
     return "第 $normalized 节"
 }
 

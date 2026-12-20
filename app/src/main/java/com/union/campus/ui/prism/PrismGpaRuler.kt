@@ -81,12 +81,14 @@ fun PrismGpaRuler(
         }
         landing = targetFraction
     }
-    val animated by animateFloatAsState(
+    val pointerState = animateFloatAsState(
         targetValue = landing,
         animationSpec = motion.defaultSpatial(),
         label = "gpa-ruler-pointer",
     )
-    val pointer = if (animations) animated else targetFraction
+    // 指针位置以 lambda 下沉到 RulerTrack 的 offset 放置阶段读取：指针 spring 动画期间只失效放置，
+    // 不再每帧重组整张绩点尺卡（PrismCard / 两段 Text / 轨道 / 指针内容）。
+    val pointer: () -> Float = if (animations) ({ pointerState.value }) else ({ targetFraction })
 
     val weighted = weightedAverage.takeIf { it.isNotBlank() && it != "—" }
     val description = buildString {
@@ -135,7 +137,7 @@ fun PrismGpaRuler(
 
 /** 8dp 圆头轨道 + 三段中性色带；指针圆点 12dp、竖线 2dp。 */
 @Composable
-private fun RulerTrack(gpa: Double?, pointer: Float) {
+private fun RulerTrack(gpa: Double?, pointer: () -> Float) {
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
@@ -168,7 +170,7 @@ private fun RulerTrack(gpa: Double?, pointer: Float) {
             Box(
                 modifier = Modifier
                     // 圆点右缘与轨道右端对齐，避免 4.0 时指针越界。
-                    .offset { IntOffset(((maxWidth - 12.dp).toPx() * pointer).roundToInt(), 0) }
+                    .offset { IntOffset(((maxWidth - 12.dp).toPx() * pointer()).roundToInt(), 0) }
                     .align(Alignment.CenterStart)
                     .width(12.dp)
                     .fillMaxHeight(),

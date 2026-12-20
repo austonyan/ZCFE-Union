@@ -141,7 +141,8 @@ import com.union.campus.ui.prism.buttonLabelStyle
 import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.followDragFloat
 import com.union.campus.ui.prism.footnoteStyle
-import com.union.campus.ui.prism.prismCoursePalette
+import com.union.campus.ui.prism.LocalPrismDark
+import com.union.campus.ui.prism.prismCoursePaletteOf
 import com.union.campus.ui.prism.prismAnimateItem
 import com.union.campus.ui.prism.prismRecordGroup
 import com.union.campus.ui.prism.prismRecordItems
@@ -247,10 +248,12 @@ fun TimetableScreen(
 
     val jLate by settings.timetableJLate.collectAsState(initial = true)
     val fallbackValue by settings.timetableFallbackGroup.collectAsState(initial = 1)
-    val scheduleConfig = TimetableScheduleConfig(
-        j1ToJ6Slot = if (jLate) MorningSlot.Late else MorningSlot.Early,
-        fallbackGroup = if (fallbackValue == 2) BuildingGroup.S1ToS6AndJ7 else BuildingGroup.J1ToJ6,
-    )
+    val scheduleConfig = remember(jLate, fallbackValue) {
+        TimetableScheduleConfig(
+            j1ToJ6Slot = if (jLate) MorningSlot.Late else MorningSlot.Early,
+            fallbackGroup = if (fallbackValue == 2) BuildingGroup.S1ToS6AndJ7 else BuildingGroup.J1ToJ6,
+        )
+    }
 
     /** 当前周：教务权威周次优先；没有权威值时才按开学日估算（两者都夹进 1..maxWeek）。 */
     val currentWeek: Int =
@@ -269,14 +272,13 @@ fun TimetableScreen(
     }
 
     /** 当前周的数据；页头副标题、周末列数等都以它为准。 */
-    val pageOf: (Int) -> TimetableData? = { w ->
+    fun pageOf(w: Int): TimetableData? =
         if (classTimetableMode) {
             classWeekPages[ClassTimetableWeek(semesterDm, selectedClassCode, w)].readyData
                 ?.let { classDataForDisplay(it, w) }
         } else {
             weekPages[w].readyData
         }
-    }
 
     /**
      * 从本地缓存捞一周：文件读取 + JSON 解码放在 IO 调度器上，组合与点击都不再同步读盘（A16）。
@@ -638,7 +640,9 @@ fun TimetableScreen(
     }
     // 副标题日期取 liveWeek 那一页：拖到一半周次和日期就已经是目标周了。
     val livePage = pageOf(liveWeek) ?: currentPage
-    val weekStartDate = runCatching { LocalDate.parse(livePage?.weekStart.orEmpty()) }.getOrNull()
+    val weekStartDate = remember(livePage?.weekStart) {
+        runCatching { LocalDate.parse(livePage?.weekStart.orEmpty()) }.getOrNull()
+    }
     val weekRange = weekStartDate?.let {
         "${TimeText.monthDay(it)}–${TimeText.monthDay(it.plusDays(4))}"
     }.orEmpty()
@@ -946,9 +950,11 @@ fun TimetableScreen(
                                                 } else {
                                                     TimetableGrid(
                                                         timetable = state.data,
-                                                        dayCount = dayCountOf(state.data),
+                                                        dayCount = remember(state.data) { dayCountOf(state.data) },
                                                         config = content.config,
-                                                        nowTick = content.nowTick,
+                                                        // 分钟时钟只喂当前周：邻周 today=0/nowY=null，不消费 nowTick，
+                                                        // 传 0L 让邻周网格不随每分钟 tick 重组。
+                                                        nowTick = if (pageWeek == content.currentWeek) content.nowTick else 0L,
                                                         isCurrentWeek = pageWeek == content.currentWeek,
                                                         onOpenCourse = { courseInfo = it },
                                                         modifier = Modifier.fillMaxSize(),
@@ -1885,7 +1891,12 @@ internal fun WeekSwitcher(
 ) {
     val density = LocalDensity.current
     val pill = remember(density.density) { PrismShape(64f * density.density) }
-    val labelWidth = rememberTextMeasurer().measure("返回本周", style = buttonLabelStyle(), maxLines = 1, softWrap = false).size.width
+    val measurer = rememberTextMeasurer()
+    val labelStyle = buttonLabelStyle()
+    // 「返回本周」文本宽度只随密度/字号缩放/标签排版变化：缓存测量结果，避免每次重组重复测量。
+    val labelWidth = remember(measurer, density, density.fontScale, labelStyle) {
+        measurer.measure("返回本周", style = labelStyle, maxLines = 1, softWrap = false).size.width
+    }
     val returnWidth = maxOf(88.dp, with(density) { labelWidth.toDp() } + 26.dp)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(
@@ -1958,6 +1969,14 @@ internal fun WeekSwitcher(
     }
 }
 
+/** 单个课程块的预计算展示数据：配色/地点/读屏描述，供网格按表渲染，避免每块每次重组重复解析。 */
+private data class CellPresentation(
+    val bg: Color,
+    val onBg: Color,
+    val shownLocation: String,
+    val spoken: String,
+)
+
 @Composable
 private fun TimetableGrid(
     timetable: TimetableData,
@@ -1981,71 +2000,97 @@ private fun TimetableGrid(
     val blockShape = remember(density.density) { PrismShape(10f * density.density) }
     val tagShape = remember(density.density) { PrismShape(4f * density.density) }
     fun fixedSp(dp: Float): TextUnit = (dp / fontScale).sp
-    val timeStyle = caption2Style().copy(
-        fontSize = fixedSp(if (isCompact) 9f else 9.5f),
-        lineHeight = fixedSp(if (isCompact) 10f else 10.5f),
-        letterSpacing = 0.sp,
-        platformStyle = PlatformTextStyle(includeFontPadding = false),
-    )
-    val sectionStyle = footnoteStyle().copy(
-        fontSize = fixedSp(12f),
-        lineHeight = fixedSp(14f),
-        platformStyle = PlatformTextStyle(includeFontPadding = false),
-    )
-    val headerStyle = footnoteStyle().copy(
-        fontSize = fixedSp(if (isCompact) 11.5f else 13f),
-        lineHeight = fixedSp(if (isCompact) 14f else 16f),
-        platformStyle = PlatformTextStyle(includeFontPadding = false),
-    )
+    // 基础排版常量在组合期取一次（样式工厂是 @Composable），下面对它们做 copy 的派生样式按尺寸/字号缓存，
+    // 避免每次重组重复 copy 6 个 TextStyle。
+    val baseCaption2 = caption2Style()
+    val baseFootnote = footnoteStyle()
+    val baseCaption1 = caption1Style()
+    val timeStyle = remember(baseCaption2, isCompact, fontScale) {
+        baseCaption2.copy(
+            fontSize = fixedSp(if (isCompact) 9f else 9.5f),
+            lineHeight = fixedSp(if (isCompact) 10f else 10.5f),
+            letterSpacing = 0.sp,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+        )
+    }
+    val sectionStyle = remember(baseFootnote, fontScale) {
+        baseFootnote.copy(
+            fontSize = fixedSp(12f),
+            lineHeight = fixedSp(14f),
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+        )
+    }
+    val headerStyle = remember(baseFootnote, isCompact, fontScale) {
+        baseFootnote.copy(
+            fontSize = fixedSp(if (isCompact) 11.5f else 13f),
+            lineHeight = fixedSp(if (isCompact) 14f else 16f),
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+        )
+    }
 
     // 课名 12.5dp、地点/教师 10dp，与参考图一致；7 列时各降 1dp。
     val nameLineDp = if (isCompact) 12.5f else 13.5f
     val metaLineDp = if (isCompact) 10f else 11f
-    val cellNameStyle = caption1Style().copy(
-        fontSize = fixedSp(if (isCompact) 11.5f else 12.5f),
-        lineHeight = fixedSp(nameLineDp),
-        letterSpacing = 0.sp,
-        platformStyle = PlatformTextStyle(includeFontPadding = false),
-    )
-    val cellMetaStyle = caption2Style().copy(
-        fontSize = fixedSp(if (isCompact) 9f else 10f),
-        lineHeight = fixedSp(metaLineDp),
-        letterSpacing = 0.sp,
-        platformStyle = PlatformTextStyle(includeFontPadding = false),
-    )
+    val cellNameStyle = remember(baseCaption1, isCompact, fontScale) {
+        baseCaption1.copy(
+            fontSize = fixedSp(if (isCompact) 11.5f else 12.5f),
+            lineHeight = fixedSp(nameLineDp),
+            letterSpacing = 0.sp,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+        )
+    }
+    val cellMetaStyle = remember(baseCaption2, isCompact, fontScale) {
+        baseCaption2.copy(
+            fontSize = fixedSp(if (isCompact) 9f else 10f),
+            lineHeight = fixedSp(metaLineDp),
+            letterSpacing = 0.sp,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+        )
+    }
+    // 「现在」徽标文字样式（也随系统字号缩放）缓存，避免内联 copy。
+    val nowTagStyle = remember(baseCaption2, fontScale) {
+        baseCaption2.copy(fontSize = fixedSp(10f))
+    }
 
     // 只有显示本周时才有「今天」；翻到其他周不沿用今天的列高亮。
     // 高亮还要和列上的实际日期核对：开学日/周次被教务校正后，星期几可能已经对不上（A12）。
-    val weekStart = runCatching { LocalDate.parse(timetable.weekStart) }.getOrNull()
-    val today = if (!isCurrentWeek) {
-        0
-    } else if (weekStart != null) {
-        val todayDate = localDateOf(nowTick)
-        (1..dayCount).firstOrNull { weekStart.plusDays((it - 1).toLong()) == todayDate } ?: 0
-    } else {
-        SemesterCalc.dayOfWeek(nowTick).takeIf { it <= dayCount } ?: 0
+    val weekStart = remember(timetable.weekStart) {
+        runCatching { LocalDate.parse(timetable.weekStart) }.getOrNull()
     }
-    val nowMinutes = minutesOfDay(nowTick)
+    val today = remember(isCurrentWeek, weekStart, dayCount, nowTick) {
+        if (!isCurrentWeek) {
+            0
+        } else if (weekStart != null) {
+            val todayDate = localDateOf(nowTick)
+            (1..dayCount).firstOrNull { weekStart.plusDays((it - 1).toLong()) == todayDate } ?: 0
+        } else {
+            SemesterCalc.dayOfWeek(nowTick).takeIf { it <= dayCount } ?: 0
+        }
+    }
+    val nowMinutes = remember(nowTick) { minutesOfDay(nowTick) }
     val maxSection = TimetableSchedule.MAX_SECTION
 
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val displayedDays = timetable.days.filter { it.day in 1..dayCount }
+        // 几何/派生一次算清并缓存：只在 timetable/dayCount/config/尺寸/字体缩放/分钟变化时重算，
+        // 分钟 tick、父级重组、拖周跨半页时命中缓存，省去重复扫描/复制/建表。
+        val displayedDays = remember(timetable, dayCount) {
+            timetable.days.filter { it.day in 1..dayCount }
+        }
         // 画到第几节由同一处规则算：页面给的高度也用它，两边不会算叉（A15）。
-        val visibleEnd = visibleEndOf(timetable, dayCount)
+        val visibleEnd = remember(timetable, dayCount) { visibleEndOf(timetable, dayCount) }
         // 第 3、4 节 J 组和 S 组差 20 分钟。时间栏只显示一套：看这一节本周实际有课的楼栋，
         // 两种楼都出现时取占多数的那套，这一节没课就用设置里的默认组。
-        fun groupForSection(section: Int): BuildingGroup {
-            val counts = displayedDays.asSequence()
-                .flatMap { it.cells.asSequence() }
-                .filter { it.startSection == section }
-                .mapNotNull { TimetableSchedule.buildingGroupOf(it.location) }
-                .groupingBy { it }
-                .eachCount()
-            return counts.maxByOrNull { it.value }?.key ?: config.fallbackGroup
-        }
-        val times = (1..visibleEnd).associateWith { section ->
-            TimetableSchedule.sectionTimes(config.slotFor(groupForSection(section)))
-                .first { it.section == section }
+        val times = remember(displayedDays, config, visibleEnd) {
+            (1..visibleEnd).associateWith { section ->
+                val counts = displayedDays.asSequence()
+                    .flatMap { it.cells.asSequence() }
+                    .filter { it.startSection == section }
+                    .mapNotNull { TimetableSchedule.buildingGroupOf(it.location) }
+                    .groupingBy { it }
+                    .eachCount()
+                val group = counts.maxByOrNull { it.value }?.key ?: config.fallbackGroup
+                TimetableSchedule.sectionTimesBySection(config.slotFor(group)).getValue(section)
+            }
         }
 
         val breakHeight = 18.dp * gridScale
@@ -2082,23 +2127,58 @@ private fun TimetableGrid(
         }
 
         val totalHeight = sectionTop(visibleEnd) + rowHeight
-        var nowY: Dp? = null
-        // 只有列上的实际日期就是今天时才画“现在”：周次估算偏了一周时不能把线画在别的周里。
-        if (today > 0) {
+        // 「现在」线位置只随分钟/可见节次/行高变化：缓存，避免每次重组重复逐节解析时间。
+        val nowY: Dp? = remember(today, nowMinutes, times, rowHeight, breakHeight, visibleEnd) {
+            if (today <= 0) return@remember null
+            var result: Dp? = null
+            // 只有列上的实际日期就是今天时才画“现在”：周次估算偏了一周时不能把线画在别的周里。
             for (section in 1..visibleEnd) {
                 val time = times[section] ?: continue
                 val start = parseMinutesOfDay(time.start) ?: continue
                 val end = parseMinutesOfDay(time.end) ?: continue
                 if (nowMinutes in start..end) {
                     val fraction = (nowMinutes - start).toFloat() / (end - start).coerceAtLeast(1)
-                    nowY = sectionTop(section) + rowHeight * fraction
+                    result = sectionTop(section) + rowHeight * fraction
                     break
                 }
                 if (nowMinutes < start) {
-                    nowY = sectionTop(section)
+                    result = sectionTop(section)
                     break
                 }
             }
+            result
+        }
+
+        // 每个课程块的展示数据（配色/地点/读屏描述）按 timetable/config/周起始/可见节次预计算：
+        // 从「每块每次重组多次 Regex/列表/调色板分配」降为查表；分钟 tick/父级重组都不再重算。
+        val dark = LocalPrismDark.current
+        val presentations = remember(timetable, config, weekStart, visibleEnd, dark) {
+            val map = HashMap<CourseCell, CellPresentation>()
+            timetable.days.forEach { day ->
+                val dayLabel = dayName(day.day) +
+                    (weekStart?.plusDays((day.day - 1).toLong())?.let { " ${TimeText.monthDay(it)}" } ?: "")
+                day.cells.forEach { cell ->
+                    val (bg, onBg) = prismCoursePaletteOf(cell.name, dark)
+                    val scheduleInfo = TimetableSchedule.courseSchedule(cell, config)
+                    val shownLocation = displayLocation(cell.location)
+                    val start = cell.startSection.coerceIn(1, visibleEnd)
+                    val end = cell.endSection.coerceIn(start, visibleEnd)
+                    val sectionLabel = if (end > start) "第 $start–$end 节" else "第 $start 节"
+                    // 列窄到 41dp 时块里只能读到课名，读屏必须补上“哪一天、哪一周的哪一号”：
+                    // 星期几 + 该周实际日期 + 非空教师，跨日同名课程才分得清（C25）。
+                    val spoken = listOfNotNull(
+                        cell.name.takeIf { it.isNotBlank() },
+                        dayLabel,
+                        sectionLabel,
+                        // 可见时间段统一用无空格 en dash；读屏保留「至」作为唯一例外，避免朗读歧义。
+                        scheduleInfo?.let { "${it.start} 至 ${it.end}" },
+                        shownLocation.takeIf { it.isNotBlank() }?.let { "地点 $it" },
+                        cell.teacher.takeIf { it.isNotBlank() }?.let { "教师 $it" },
+                    ).joinToString("，")
+                    map[cell] = CellPresentation(bg, onBg, shownLocation, spoken)
+                }
+            }
+            map
         }
 
         PrismCard(
@@ -2234,24 +2314,11 @@ private fun TimetableGrid(
                                     val start = cell.startSection.coerceIn(1, visibleEnd)
                                     val end = cell.endSection.coerceIn(start, visibleEnd)
                                     val blockH = blockHeight(start, end)
-                                    val (bg, onBg) = prismCoursePalette(cell.name)
-                                    val scheduleInfo = TimetableSchedule.courseSchedule(cell, config)
-                                    val sectionLabel = if (end > start) "第 $start–$end 节" else "第 $start 节"
-                                    val shownLocation = displayLocation(cell.location)
-                                    // 列窄到 41dp 时块里只能读到课名，读屏必须补上“哪一天、哪一周的哪一号”：
-                                    // 星期几 + 该周实际日期 + 非空教师，跨日同名课程才分得清（C25）。
-                                    val dayLabel = dayName(day) +
-                                        (weekStart?.plusDays((day - 1).toLong())
-                                            ?.let { " ${TimeText.monthDay(it)}" } ?: "")
-                                    val spoken = listOfNotNull(
-                                        cell.name.takeIf { it.isNotBlank() },
-                                        dayLabel,
-                                        sectionLabel,
-                                        // 可见时间段统一用无空格 en dash；读屏保留「至」作为唯一例外，避免朗读歧义。
-                                        scheduleInfo?.let { "${it.start} 至 ${it.end}" },
-                                        shownLocation.takeIf { it.isNotBlank() }?.let { "地点 $it" },
-                                        cell.teacher.takeIf { it.isNotBlank() }?.let { "教师 $it" },
-                                    ).joinToString("，")
+                                    val presentation = presentations[cell] ?: return@forEach
+                                    val bg = presentation.bg
+                                    val onBg = presentation.onBg
+                                    val shownLocation = presentation.shownLocation
+                                    val spoken = presentation.spoken
                                     // 密集课表格豁免缩放，避免列缝抖动；触屏和读屏打开课程都只在动作瞬间响一次。
                                     val openCourse: () -> Unit = {
                                         haptics.tap()
@@ -2384,7 +2451,7 @@ private fun TimetableGrid(
                     ) {
                         Text(
                             "现在",
-                            style = caption2Style().copy(fontSize = fixedSp(10f)),
+                            style = nowTagStyle,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimary,
                             maxLines = 1,
@@ -2428,6 +2495,9 @@ private val locationBracketRegex = Regex("""\[([^\]]*)]|【([^】]*)】""")
 /** 中日韩汉字：方括号里混进来的说明文字（[多媒体]、[线上]）要剔掉，只留教室号。 */
 private val cjkRegex = Regex("""[\u3400-\u4dbf\u4e00-\u9fa5]""")
 
+/** 连续多空格归一：提升为顶层常量，避免 `displayLocation` 每块/每行每次调用都编译 Regex。 */
+private val multiSpaceRegex = Regex("""\s{2,}""")
+
 /**
  * 课表与今天页共用的地点过滤：只显示教务地点方括号内的教室号。
  * internal 让同模块的今天页也能复用同一套规则，避免两页地点文案不一致。
@@ -2439,7 +2509,7 @@ internal fun displayLocation(location: String): String {
         ?.firstOrNull { it.isNotBlank() }
         ?.trim()
         .orEmpty()
-    val cleaned = inside.replace(cjkRegex, "").replace(Regex("""\s{2,}"""), " ").trim()
+    val cleaned = inside.replace(cjkRegex, "").replace(multiSpaceRegex, " ").trim()
     if (cleaned.isNotBlank()) return cleaned
     // 括号里只有中文（没有教室号）时退回括号外的部分，别让格子里出现一长串说明。
     return location.replace(locationBracketRegex, "").trim()

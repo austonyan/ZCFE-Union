@@ -111,14 +111,30 @@ object TimetableSchedule {
 
     private val buildingRegex = Regex("""(?:^|[^A-Z0-9])([JS])\s*-?\s*(\d{1,2})""")
 
-    /** 按时间槽返回完整的 1–10 节时间。 */
-    fun sectionTimes(slot: MorningSlot): List<SectionTime> = fixedTimes.map { time ->
-        when (time.section) {
-            3 -> time.copy(start = slot.thirdStart, end = slot.thirdEnd)
-            4 -> time.copy(start = slot.fourthStart, end = slot.fourthEnd)
-            else -> time
+    /**
+     * 每个时间槽预建不可变 `section → SectionTime` Map（顶层一次性构好）。
+     * 此前 `courseSchedule`/网格每块每次调用都 `sectionTimes(slot)` 复制 10 个 SectionTime 再建 Map，
+     * 现在查表即可，不再有 list+map 分配。
+     */
+    private val timesBySlot: Map<MorningSlot, Map<Int, SectionTime>> =
+        MorningSlot.entries.associateWith { slot ->
+            fixedTimes.associate { time ->
+                val adjusted = when (time.section) {
+                    3 -> time.copy(start = slot.thirdStart, end = slot.thirdEnd)
+                    4 -> time.copy(start = slot.fourthStart, end = slot.fourthEnd)
+                    else -> time
+                }
+                adjusted.section to adjusted
+            }
         }
-    }
+
+    /** 按时间槽返回完整的 1–10 节时间（保持原 List 语义）。 */
+    fun sectionTimes(slot: MorningSlot): List<SectionTime> =
+        timesBySlot.getValue(slot).values.toList()
+
+    /** 按节次查表：供课块/网格解析，避免每次复制列表再建 Map。 */
+    fun sectionTimesBySection(slot: MorningSlot): Map<Int, SectionTime> =
+        timesBySlot.getValue(slot)
 
     /** 按楼号组返回完整的 1–10 节时间。 */
     fun sectionTimes(
@@ -134,7 +150,7 @@ object TimetableSchedule {
         val detected = buildingGroupOf(cell.location)
         val group = detected ?: config.fallbackGroup
         val slot = config.slotFor(group)
-        val times = sectionTimes(slot).associateBy { it.section }
+        val times = sectionTimesBySection(slot)
         val start = times[cell.startSection]?.start ?: return null
         val end = times[cell.endSection]?.end
             ?: times[cell.startSection]?.end
