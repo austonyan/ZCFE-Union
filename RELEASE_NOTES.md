@@ -1,20 +1,26 @@
-<!-- release: v0.7.2 -->
+<!-- release: v0.7.3 -->
 ### 新增
-- 自动检查更新（延续自 v0.7.1）：默认每 24 小时检查一次，关于页可调每 6 / 12 / 24 小时或每 3 天（72 小时）或关闭；独立「应用更新」通知渠道，同版本不重复通知，点击通知直达关于页
+- 凭证中心图片 Hero：`PrismCard` 新增 `heroImage` / `heroImageScrim` / `heroImageAlignment` 能力（`ContentScale.Crop` 居中裁剪 + 主题色遮罩保对比度）；凭证中心教务 / 学习通 / 洗浴 / 电费四张平台卡改用各自平台底图 + `primaryContainer` 主题色 Hero（`heightIn(min = 196dp)`），新增 `CredentialHeroContrastTest` 守 18 套预设对比度
+- 新增手动触发的 Canary 发布流水线（`.github/workflows/canary.yml`）：一键构建 debug 包并发布预发布（prerelease）canary Release（tag `canary-<时间戳>-<短sha>`，附 APK 与构建产物），便于快速验证
+- 用量明细页数据范围选择改为双向可调滑块（替代「7 / 30 / 84 天」芯片），可自由拖动起止
 
 ### 修复
-- 恢复课表左右滑动翻周：移除课表网格内层横向滚动与 340dp 最小宽（与外层周切换横向拖拽同向竞争、吞掉手势），网格只保留竖向滚动；保留周按钮、首末周锁定、过半页 / 甩速吸附、弹簧与减少动效、班级课表共用路径、竖向滚动与课程点击；新增 `TimetableGridGestureContractTest` 防回归
-- 全面屏与沉浸式标题栏：顶部改为从屏幕最顶（含状态栏）向下的全宽垂直渐变（主题主色 → 透明），Tab 页头只做 `statusBarsPadding()`；详情 `TopAppBar` 自消费状态栏 inset 并叠全宽垂直渐变；`Scaffold` 透明且不向页面下发 inset，页面内容铺满全屏并延伸至 Dock 与系统导航栏后方，各滚动页通过 `LocalPrismBottomInset` 留出底部空间，Dock 玻璃采样真实滚动内容
+- 深色模式页标题发黑：`PrismNavigationScaffold` 透明 `Scaffold` 补 `contentColor`，`PrismPageHeader` 标题显式取 `onSurface`，根治整棵内容树
+- 电费模块选择兜底：`selectElectricMod` 不再回退到首条模块（可能是冷水 / 热水），无电费模块时置无余额状态，避免把非电费当电费
+- 洗浴底层加固：`ShowerOrder` 增设备类型 / 订单状态 / 退款 / 精确时长字段并按服务端键解析；`recentOrders` 分页可按 `limit` 取满（原固定上限 50 条）；时长保存精确秒数，避免展示文本二次解析截断
+- 凭证 Hero 暗色可见度：去掉 0.16 Mesh，scrim 重校准为亮 0.88 / 暗 0.91（按纯白 + 纯黑最坏情况），18 套预设对比度仍 ≥ 4.5
 
 ### 体验 / 工程
-- 第五轮现代感 · 配色：MaterialKolor 生成风格由 `TonalSpot` 改为 `Expressive`（先评估 `Vibrant`，因浅色表面层级对比 1.161 < 1.2 被对比度门禁否决），18 套亮暗配色仍全部达标
-- 第五轮现代感 · 字阶与呼吸感：页标题 28→32sp、分组 / 卡片头 17→18sp、新增详情顶栏 20/26sp、指标数字 34→36sp；今天 / 课表 / 教务 / 生活 / 我的五个 Tab 页顶留白 4→8dp
-- 第五轮现代感 · 投影纪律：`PrismCard` 默认仅 Hero 主卡（`corner == PrismShapeRole.Hero`）保留落影，普通卡片改 tonal 底色 + 1px 渐变高光边；Hero 阴影收敛到 2dp / 亮 0.12 / 暗 0.38，控制件与浮层（Dock / SnapSheet / AlertDialog）仍保留原生硬件落影
-- 第五轮现代感 · 首屏与主卡材质：欢迎页升级品牌 Hero 舞台（184dp `Cookie4Sided` 有机形状 + `primaryContainer` + Mesh + 128dp Lottie + tagline，主按钮加高至约 56dp）；教务学期主卡改 `primaryContainer` tonal Hero + Mesh；我的账号卡与生活两张服务卡补 Mesh 氛围；Dock 选中胶囊叠白色低 alpha 垂直高光（亮 0.18 / 暗 0.08）与顶部 1px 亮边
+- 电费页简化：生活页电费卡改「今日 X 度　单价 ¥X/度」；详情页删除「单价样本 · 详细日期」行；费用估算三卡等高对齐（数值自适应）；用量趋势删除「展开数据表」与「点按/拖动柱子查看某天」「有效/缺失/今日未结算」文案；诊断脚注收敛为「数据异常（N 项）」；清理死代码；区间改双滑块
+- 文案精简 19 项：合并同屏重复（洗浴排队、课表过期横幅、主题脚注）、去技术词外泄（「解析失败」→「无法识别」/「余额异常」）、压缩隐私 / 凭证长脚注与破坏性确认框、关于页去复读副标题；保留全部受测试断言的文案
+- Dock 选中态：有机形状 → 16dp 连续圆角，并做成「清透玻璃」（复用底栏同一 haze 源做 `hazeGlass`，无源退半透明静态玻璃），与整条 Dock 玻璃语言统一；位置/动画/测试标识不变
+- 主题配色柔和化：MaterialKolor 生成风格由 `Expressive` 改回 `TonalSpot`（仅降彩度，色相与明暗层级不变），整体更柔和克制；9 套品牌种子与 `PresetPalettes.kt` 未动，18 套对比度仍达标
+- 现代化打磨：Dock 指示器改布局期读 State（拖动不再整条每帧重组）、`rememberPrismOrganicShape` 真正 `remember`、`HomeworkHero` 补 Mesh 统一材质、长按滑动松手误触抑制 350→150ms、对比度测试纳入纯白 + 纯黑最坏情况
+- README 校正电费（今日/本周/近6个月/明细自选区间）与洗浴（钱包余额与消费记录）功能描述
 
 ### 校验
-- 单元测试 671 项全过（88 套件，0 失败 / 错误 / 跳过）；lint 0 问题（`No issues found.`）；本地执行 `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:compileDebugAndroidTestKotlin` 通过，`tools/check-contrast.py` PASS；`versionCode 94 / versionName 0.7.2`；正式 APK 由 Release 流水线构建并校验 v2 签名 CN=Zhengcai Union（v0.7.1 已撤回，由本版替代）
+- 单元测试 **677 项全过**（90 套件，0 失败 / 错误 / 跳过）；`lintDebug`：`No issues found.`；本地 `assembleDebug` / `testDebugUnitTest` / `lintDebug` / `compileDebugAndroidTestKotlin` 全部通过；`ThemePresetContrastTest` 与 `CredentialHeroContrastTest` 各 18/18；`versionCode 95 / versionName 0.7.3`；正式 APK 由 Release 流水线构建并校验 v2 签名 CN=Zhengcai Union
 
 ### 本轮未覆盖
-- 未连接真机：Expressive 配色、32sp 页标题 / 20sp 详情顶栏、仅 Hero 投影、欢迎页有机舞台与教务 tonal 主卡实际观感；全面屏挖孔 / 三键导航、Dock 玻璃采样真实内容、课表手势时序、自动检查更新在厂商省电策略下的投递与大字号 / TalkBack 均待真机复核
-- 本地缺 release keystore 无法本机验签，正式 APK 由 Release 流水线用 CI Secret 签名并校验 v2 签名 CN=Zhengcai Union
+- 未连接真机：Dock 选中「双层玻璃」的实际厚度 / 通透感、`TonalSpot` 全站观感、凭证 Hero 底图取景与暗色可见度、大字号 / TalkBack 均待真机复核
+- 本地缺 release keystore，正式 APK 由 Release 流水线用 CI Secret 签名并校验 v2 签名 CN=Zhengcai Union
