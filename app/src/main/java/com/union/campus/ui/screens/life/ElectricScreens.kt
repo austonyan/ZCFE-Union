@@ -43,6 +43,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -269,14 +270,13 @@ fun WalletScreen(
                 contentDescription = "刷新钱包",
                 onClick = { launchUi { loadWallet() } },
             )
-            PrismTextButton(onClick = onOpenBalanceLog) { Text("余额流水") }
         },
     ) { padding ->
         ScrollablePageColumn(padding = padding) {
             val phase: LifeContentPhase = when {
-                // 只有首屏（还没有钱包内容）才整页骨架；已有内容刷新只转顶栏按钮。
+                // 只有首屏（还没有钱包内容）才整页骨架/错误；已有内容刷新失败只叠横幅、保留旧数据。
                 loading && wallet == null -> LifeContentPhase.Loading
-                error != null -> LifeContentPhase.Error(error ?: "")
+                error != null && wallet == null -> LifeContentPhase.Error(error ?: "")
                 else -> LifeContentPhase.Ready
             }
             AnimatedContent(
@@ -295,6 +295,14 @@ fun WalletScreen(
                 )
                 else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     val w = wallet
+                    // 已有内容刷新失败：不整页清空，只在顶部叠一条失败的横幅，旧数据照旧保留。
+                    if (error != null) {
+                        UiFailureBanner(
+                            failure = UiFailure(message = error ?: ""),
+                            onRetry = { launchUi { loadWallet() } },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     // R5：钱包余额改用 PrismMetricCard（非 compact = Hero 档），金额走 metric 字阶。
                     // 低透明 Mesh 氛围：底色仍为卡面，Mesh 只做气韵，文字对比度不变。
                     PrismMetricCard(
@@ -312,6 +320,14 @@ fun WalletScreen(
                     ) {
                         Icon(Lucide.CreditCard, null, modifier = Modifier.size(PrismIconSize.Row))
                         Text("充值")
+                    }
+                    // 「余额流水」入口从顶栏移到正文：顶栏只留刷新，标题「钱包与账单」得以完整显示。
+                    PrismGroupedList {
+                        PrismRow(
+                            title = "余额流水",
+                            leading = { IconBadge(Lucide.ReceiptText) },
+                            onClick = onOpenBalanceLog,
+                        )
                     }
                     PrismSection(
                         title = "最近消费",
@@ -1574,12 +1590,21 @@ fun UsageDetailScreen(
                                 } else if (price == null) {
                                     append(" · $NO_ELECTRIC_PRICE")
                                 }
-                                if (anomalyCount > 0) append(" · 数据异常（${anomalyCount} 项）")
+                                if (anomalyCount > 0) {
+                                    append(" · 数据异常（${anomalyCount} 项）")
+                                    append(if (showCoverageDetail) " 收起" else " 展开")
+                                }
                             },
                             style = footnoteStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = if (anomalyCount > 0) {
-                                Modifier.clickable { showCoverageDetail = !showCoverageDetail }
+                                // 整行可点，补足 48dp 命中区并给出「展开/收起」语义。
+                                Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clickable(
+                                        role = Role.Button,
+                                        onClickLabel = if (showCoverageDetail) "收起数据异常" else "展开数据异常",
+                                    ) { showCoverageDetail = !showCoverageDetail }
                             } else {
                                 Modifier
                             },

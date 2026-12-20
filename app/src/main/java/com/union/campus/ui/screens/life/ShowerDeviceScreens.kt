@@ -274,12 +274,16 @@ fun DeviceDetailScreen(
                 Spacer(Modifier.height(12.dp))
                 Text(deviceState.name, style = pageTitleStyle(), color = deviceOnContainer)
                 Spacer(Modifier.height(4.dp))
+                val heroStatus = when {
+                    reservedHere -> "$SHOWER_STATUS_RESERVED · 等待启动"
+                    deviceState.state == 0 -> "$SHOWER_STATUS_IDLE · 可预约"
+                    else -> showerDeviceStatusText(deviceState.state)
+                }
                 Text(
-                    "$areaName · " + when {
-                        reservedHere -> "$SHOWER_STATUS_RESERVED · 等待启动"
-                        deviceState.state == 0 -> "$SHOWER_STATUS_IDLE · 可预约"
-                        else -> showerDeviceStatusText(deviceState.state)
-                    },
+                    listOf(areaName, heroStatus)
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .joinToString(" · "),
                     style = subheadlineStyle(),
                     color = deviceOnContainer,
                 )
@@ -361,8 +365,6 @@ fun DeviceDetailScreen(
                             otherReservation != null -> "先启动或取消其他预约"
                             else -> "预约此设备"
                         },
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 }
                 else -> {
@@ -382,8 +384,6 @@ fun DeviceDetailScreen(
                     ) {
                         Text(
                             unavailableReason,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
                     }
                 }

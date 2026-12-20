@@ -413,17 +413,11 @@ private fun PlatformCard(
         heroImageAlignment = Alignment.Center,
         heroImageScrim = scrim,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item),
-        ) {
-            // 图标块与教务主卡一致：primary 实底 + onPrimary 图标（不用低 alpha 底）。
-            IconBadge(
-                icon,
-                container = MaterialTheme.colorScheme.primary,
-                tint = MaterialTheme.colorScheme.onPrimary,
-            )
-            Column(Modifier.weight(1f)) {
+        val headerFontScale = LocalDensity.current.fontScale
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // 复用体检结论行的判定口径：窄宽或大字号时徽标移到下一行。
+            val stacked = maxWidth < 260.dp || headerFontScale >= 1.5f
+            val labelText: @Composable () -> Unit = {
                 Text(platform.label, style = headlineStyle(), color = contentColor)
                 if (!accountLine.isNullOrBlank()) {
                     Text(
@@ -433,7 +427,36 @@ private fun PlatformCard(
                     )
                 }
             }
-            AccountStatusPill(bound = bound, state = state)
+            if (stacked) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item),
+                    ) {
+                        IconBadge(
+                            icon,
+                            container = MaterialTheme.colorScheme.primary,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Column(Modifier.weight(1f)) { labelText() }
+                    }
+                    AccountStatusPill(bound = bound, state = state)
+                }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item),
+                ) {
+                    // 图标块与教务主卡一致：primary 实底 + onPrimary 图标（不用低 alpha 底）。
+                    IconBadge(
+                        icon,
+                        container = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Column(Modifier.weight(1f)) { labelText() }
+                    AccountStatusPill(bound = bound, state = state)
+                }
+            }
         }
         Spacer(Modifier.height(PrismSpace.Item))
         Text(purpose, style = footnoteStyle(), color = contentColor)

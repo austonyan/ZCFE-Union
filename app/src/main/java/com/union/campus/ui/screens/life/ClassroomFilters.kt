@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -363,17 +362,26 @@ internal fun SectionFilterSheet(
                 style = footnoteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                PrismTextButton(onClick = { onDraftChange(emptySet()) }) { Text("清空") }
-                Spacer(Modifier.weight(1f))
-                PrismTextButton(onClick = onDismiss) { Text("取消") }
+            // 纵向操作区：主操作「应用筛选」整行在上，清空/取消在下并排；48dp 命中由按钮自带。
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PrismButton(
                     onClick = {
                         onApply(draft.sorted())
                         onDismiss()
                     },
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("应用筛选")
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrismTextButton(
+                        onClick = { onDraftChange(emptySet()) },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("清空") }
+                    PrismTextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    ) { Text("取消") }
                 }
             }
         }

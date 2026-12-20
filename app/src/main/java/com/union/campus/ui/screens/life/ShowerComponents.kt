@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
@@ -550,8 +551,12 @@ private fun ShowerDevicesSkeleton(rows: Int = 3) {
     ) {
         // 位置/区域卡。
         SkeletonCard(height = 88.dp)
-        // 四列设备网格。
-        SkeletonGrid(columns = 4, rows = rows.coerceAtLeast(1), cellHeight = 112.dp)
+        // 四列设备网格（大字号下降为两列，与就绪态网格同步）。
+        SkeletonGrid(
+            columns = if (LocalDensity.current.fontScale >= 1.5f) 2 else 4,
+            rows = rows.coerceAtLeast(1),
+            cellHeight = 112.dp,
+        )
         // 状态行（队列/统计摘要）。
         SkeletonRow(leading = false, lines = 1)
     }

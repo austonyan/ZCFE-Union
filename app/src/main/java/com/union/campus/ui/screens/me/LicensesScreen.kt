@@ -54,7 +54,7 @@ fun LicensesScreen(
     modifier: Modifier = Modifier,
 ) {
     UnionScreenScaffold(
-        subtitle = "第三方库与许可证 · 含 MiSans 字体（© Xiaomi Inc.）",
+        subtitle = "第三方库与许可证",
         onBack = onBack,
         modifier = modifier,
     ) { padding ->

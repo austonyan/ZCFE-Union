@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -862,35 +863,42 @@ fun ShowerScreen(
                     containerColor = surfaceColorOf(SurfaceLevel.Card),
                     meshPainter = locationMeshPainter,
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp),
-                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            "洗浴位置",
-                            style = footnoteStyle(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                        Spacer(Modifier.width(8.dp))
+                        // 上行：标签 + 空闲数；下行：区域名独占整行（大字号可折两行）。
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "洗浴位置",
+                                style = footnoteStyle(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (selectedArea != null) {
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "空闲 ${selectedArea.idleNum}/${selectedArea.totalNum}",
+                                    style = footnoteStyle(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                         Text(
                             selectedArea?.let { areaLabel(it) }
                                 ?: selectedOrgArea?.name
                                 ?: "选择区域",
                             style = subheadlineStyle(),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                        if (selectedArea != null) {
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                "空闲 ${selectedArea.idleNum}/${selectedArea.totalNum}",
-                                style = footnoteStyle(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                // A2：位置行空闲数允许换行，不再单行截断。
-                            )
-                        }
                     }
                     // 三态统计跟随位置卡，放在其下方并居中；设备网格上方不再重复。
                     if (selectedArea != null) {
@@ -996,8 +1004,6 @@ fun ShowerScreen(
                                     otherQueue -> "请先取消其他区域排队"
                                     else -> "加入排队"
                                 },
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
                         }
                         Spacer(Modifier.height(8.dp))
@@ -1038,8 +1044,9 @@ fun ShowerScreen(
                             .fillMaxWidth()
                             .animateContentSize(motion.defaultSpatial()),
                     ) {
-                        // 每行 4 张设备卡；末行不足 4 个时用等宽占位补齐，列宽保持一致。
-                        devices.chunked(4).forEach { rowDevices ->
+                        // 大字号下每行降为 2 张，普通字号每行 4 张；末行不足时用等宽占位补齐。
+                        val gridColumns = if (LocalDensity.current.fontScale >= 1.5f) 2 else 4
+                        devices.chunked(gridColumns).forEach { rowDevices ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 rowDevices.forEach { d ->
                                     DeviceCard(
@@ -1075,7 +1082,7 @@ fun ShowerScreen(
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
-                                repeat(4 - rowDevices.size) {
+                                repeat(gridColumns - rowDevices.size) {
                                     Spacer(Modifier.weight(1f))
                                 }
                             }

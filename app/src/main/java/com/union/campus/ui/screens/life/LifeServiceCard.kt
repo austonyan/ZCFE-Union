@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismSpec
@@ -222,6 +223,8 @@ private fun MetricLine(
     unitColor: Color,
 ) {
     val (number, unit) = splitMetric(value)
+    // 非数值文案（「无法识别 / 暂无记录」等）走 headline 字阶，避免 metric 大字号在 2.0× 下被硬裁。
+    val numberStyle = if (number.any { it.isDigit() }) metricStyle() else headlineStyle()
     Row(
         Modifier
             .fillMaxWidth()
@@ -229,9 +232,10 @@ private fun MetricLine(
     ) {
         Text(
             text = number,
-            style = metricStyle(),
+            style = numberStyle,
             color = numberColor,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.alignByBaseline(),
         )
         if (unit.isNotBlank()) {
@@ -240,6 +244,7 @@ private fun MetricLine(
                 style = subheadlineStyle(),
                 color = unitColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .padding(start = 6.dp)
                     .alignByBaseline(),
