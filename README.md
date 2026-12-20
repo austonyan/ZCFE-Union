@@ -152,7 +152,7 @@ cd ZCFE-Union
 
 ./gradlew.bat :app:assembleDebug        # 调试包，可与正式版共存
 ./gradlew.bat :app:assembleRelease      # 签名 release 包
-./gradlew.bat :app:testDebugUnitTest    # 单元测试（674 项）
+./gradlew.bat :app:testDebugUnitTest    # 单元测试（706 项）
 ./gradlew.bat :app:lintDebug            # 静态检查（warning 即 error）
 ```
 
@@ -165,8 +165,8 @@ macOS / Linux 把 `gradlew.bat` 换成 `./gradlew`。
 
 ## 质量与工程化
 
-- **674 项单元测试**，含加密算法基准对照、页面解析 fixture、完整学习通链路 mock（真实 OkHttp）、配色对比度校验、自动检查更新策略
-- **28 个设备端测试文件**，覆盖布局验收、通知到达、可访问性语义
+- **706 项单元测试**，含加密算法基准对照、页面解析 fixture、完整学习通链路 mock（真实 OkHttp）、配色对比度校验、自动检查更新策略
+- **33 个设备端测试文件**，覆盖布局验收、通知到达、可访问性语义
 - **CI**：每次 push / PR 到 `master` 并行跑 `assembleDebug + testDebugUnitTest` 与 `lintDebug`；lint 告警已清零并设为 error
 - **Release 流水线**：推送 `v*` tag 后先 verify（单测 + lint + 发版说明校验），再签名打包并发布 GitHub Release
 - **Baseline Profile**：把启动热点编译进 APK 并安装到设备 ART，冷启动更快

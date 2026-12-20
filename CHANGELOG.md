@@ -4,6 +4,24 @@
 > 每次发版前，在下面加一段 `## vX.Y.Z`（标题里必须带 tag 名），Release 流水线会按 tag 抓取该段作为正文。
 > 段落从 `## vX.Y.Z` 开始，到下一个 `## ` 标题为止。
 
+## v0.7.4
+
+### 修复
+- 学习通会话账号隔离（P1）：`XxtClient` 登录前清旧 Jar + 失败 / 取消回滚快照（`sessionSnapshot` / `restoreSession`）；`XxtRepository.login` 仅在 `login`+`checkLogin` 布尔都通过后原子提交凭证并递增会话代次；`logout()` 改为挂起并经 `syncLock`+代次串行；`commitSession` / `persistSession` / `_sessionState` 落写前校验代次与账号；`XxtCookieJar` 按请求代次丢弃退登后迟到的旧 Cookie。新增 `XxtSessionIsolationContractTest`（6 项）
+- 深链重放：`MainActivity.consumeDeepLink` 对所有已消费深链统一 `removeExtra(EXTRA_DEEP_LINK)`（`onNewIntent` 同）
+- 自动锁时钟回拨：`AutoLockClock.awayTooLong` 对负差值按「已离开」处理
+- 钱包刷新失败保留旧数据：`WalletScreen` 阶段改 `error != null && wallet == null` 才整页错误，否则保留 Ready 并叠失败横幅
+- 取消纪律 / 防重（S2/S3 低风险）：成绩补考标记旁路与自动找学期、电费房间查询 `finally` 键校验与解绑防重（`ElectricRepository` 写互斥）、钱包加载 / 楼栋加载 / 节次时间取消先重抛、绑定学号 loading 键校验等
+
+### 体验 / 工程
+- 全 42 页大字号（2.0×）与触达 / 截断打磨：A1（学习 / 今天 / 绑定 S01–S09）、B1（生活 / 我的 S10–S22）、`PrismNoticeBanner` 大字号上下布局、作业截止挤压重排
+- 性能优化（P2 局部）：今天页 `heroTick` 下沉 + Hero 进度 `drawBehind`；成绩页折叠箭头独立 `GroupArrow`、GPA 尺指针 offset 放置 lambda；课表分钟 tick 只传当前周、网格几何 / 每块 presentation remember；TD / TT / GR 多项 remember、正则与调色板常量提升
+- Dock 选中态改胶囊圆角；新增已知问题登记文档 `docs/audit/audit-0.7.4-known-issues.md`
+- 回归契约测试：审计 P1（+23）、学习通会话隔离（+6）
+
+### 校验
+- 单元测试 **706 项全过**（98 套件，0 失败 / 错误 / 跳过）；`lintDebug` 无问题；`assembleDebug` / `testDebugUnitTest` / `lintDebug` / `compileDebugAndroidTestKotlin` 通过；`check-contrast.py` PASS；`versionCode 96 / versionName 0.7.4`；未连接真机（大字号 / 动效 / 浮卡 / 班级课表待验收）
+
 ## v0.7.3
 
 ### 体验 / 工程
