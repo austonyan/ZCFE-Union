@@ -1,0 +1,104 @@
+name: Canary
+
+# Canary 调试版发布：仅在手动 dispatch 时触发（不随 push/tag 自动跑）。
+# 目的：构建一个 debug APK，并发布一个预发布（prerelease）的 canary Release，供快速验证。
+# 与 release.yml（正式签名、混淆、发到正式版本号）相互独立：
+#   debug 变体不混淆、用 debug 签名、applicationIdSuffix=.debug、版本名带 -debug，
+#   可与正式版共存，且不需要正式签名口令（UNION_* secrets）。
+# 用法：GitHub → Actions → Canary → Run workflow（备注可选）。
+on:
+  workflow_dispatch:
+    inputs:
+      note:
+        description: '本次 canary 备注（可选，会附在 Release 正文）'
+        required: false
+        default: ''
+
+# 同一时间只允许一个 canary 在跑，避免并发打 tag/建 Release 冲突
+concurrency:
+  group: canary-${{ github.ref }}
+  cancel-in-progress: false
+
+# 建 Release / 打 tag 需要写权限
+permissions:
+  contents: write
+
+jobs:
+  canary:
+    name: assembleDebug + 发布 canary Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Android build environment
+        uses: ./.github/actions/setup-android
+
+      # debug 变体：不混淆、debug 签名（自动 debug keystore）、包名 .debug、版本名 -debug。
+      # JW_H5_ENCRYPT_KEY 缺省为空串即可正常构建，无需正式签名口令。
+      - name: Assemble debug APK
+        run: ./gradlew :app:assembleDebug --stacktrace --console=plain
+
+      - name: Read version and stage asset
+        id: meta
+        run: |
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK" || { echo "::error::debug APK 未生成：$APK"; exit 1; }
+          VERSION_NAME=$("$AAPT" dump badging "$APK" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")
+          VERSION_CODE=$("$AAPT" dump badging "$APK" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p")
+          SHORT_SHA=$(echo "${GITHUB_SHA}" | cut -c1-7)
+          STAMP=$(date -u +%Y%m%d-%H%M%S)
+          # 每次运行用唯一 tag（时间戳 + 短 sha），避免与既有 canary tag 冲突
+          TAG="canary-${STAMP}-${SHORT_SHA}"
+          ASSET="ZCFE-Union-canary-${VERSION_NAME}-${SHORT_SHA}-debug.apk"
+          cp "$APK" "$ASSET"
+          {
+            echo "version_name=$VERSION_NAME"
+            echo "version_code=$VERSION_CODE"
+            echo "short_sha=$SHORT_SHA"
+            echo "tag=$TAG"
+            echo "asset=$ASSET"
+          } >> "$GITHUB_OUTPUT"
+          echo "APK: $ASSET (versionCode=$VERSION_CODE, versionName=$VERSION_NAME, tag=$TAG)"
+
+      # 无论能否建 Release，都先把 debug 包留成 artifact，方便手动取用
+      - name: Upload debug APK (artifact)
+        uses: actions/upload-artifact@v7
+        with:
+          name: canary-debug-apk
+          path: ${{ steps.meta.outputs.asset }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Create canary (prerelease)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTE: ${{ github.event.inputs.note }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          ASSET="${{ steps.meta.outputs.asset }}"
+          {
+            echo "**Canary 调试版（自动构建，非正式版）**"
+            echo ""
+            echo "- versionName: \`${{ steps.meta.outputs.version_name }}\`"
+            echo "- versionCode: \`${{ steps.meta.outputs.version_code }}\`"
+            echo "- commit: \`${GITHUB_SHA}\`"
+            echo "- 构建时间 (UTC): $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "- workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            if [ -n "$NOTE" ]; then
+              echo ""
+              echo "> ${NOTE}"
+            fi
+            echo ""
+            echo "Debug 包：不混淆、使用 debug 签名、包名 \`com.union.campus.debug\`、版本名带 \`-debug\`，可与正式版共存。仅供快速验证，请勿作为正式版分发。"
+          } > /tmp/canary-notes.md
+
+          # --target 指向本次构建的 commit；--prerelease 标记为预发布（不会成为 latest）
+          gh release create "$TAG" "$ASSET" \
+            --target "${GITHUB_SHA}" \
+            --title "郑财校园 Canary ${{ steps.meta.outputs.version_name }} (${GITHUB_REF_NAME}@${{ steps.meta.outputs.short_sha }})" \
+            --prerelease \
+            --notes-file /tmp/canary-notes.md
+          echo "已创建 canary 预发布：$TAG"
