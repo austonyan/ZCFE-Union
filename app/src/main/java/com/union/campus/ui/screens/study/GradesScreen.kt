@@ -722,7 +722,9 @@ private fun LedgerCell(value: String, label: String, modifier: Modifier = Modifi
             text = label,
             style = caption2Style(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+            // 三列窄标签允许换行到两行，再超才省略，避免 2.0× 硬裁。
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
     }

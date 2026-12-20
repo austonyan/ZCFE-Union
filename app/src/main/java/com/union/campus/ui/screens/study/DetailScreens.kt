@@ -18,7 +18,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Calendar
 import com.composables.icons.lucide.CalendarDays
+import com.composables.icons.lucide.Hash
 import com.composables.icons.lucide.Info
+import com.composables.icons.lucide.MapPin
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -247,7 +249,7 @@ fun ExamsScreen(
             if (conflict != null) {
                 PrismNoticeBanner(
                     title = "冲突提醒",
-                    message = "$conflict 请与教务确认",
+                    message = "${conflict}请与教务确认",
                     tone = PrismNoticeTone.Warning,
                 )
             } else if (groups.unknown.isNotEmpty()) {
@@ -406,9 +408,9 @@ fun ExamDetailScreen(
             DetailHeroCard(title = exam.courseName, subtitle = examHeroSubtitle(exam))
             PrismSection(title = "考试信息") {
                 PrismGroupedList {
-                    PrismRow(title = "考试地点", subtitle = exam.location, leading = { IconBadge(Lucide.Info) })
+                    PrismRow(title = "考试地点", subtitle = exam.location, leading = { IconBadge(Lucide.MapPin) })
                     PrismRow(title = "考试性质", subtitle = exam.note.ifBlank { "以教务通知为准" }, leading = { IconBadge(Lucide.Info) })
-                    PrismRow(title = "座位号", subtitle = exam.seatNo.ifBlank { "—" }, leading = { IconBadge(Lucide.Info) })
+                    PrismRow(title = "座位号", subtitle = exam.seatNo.ifBlank { "—" }, leading = { IconBadge(Lucide.Hash) })
                 }
             }
             PrismCard {

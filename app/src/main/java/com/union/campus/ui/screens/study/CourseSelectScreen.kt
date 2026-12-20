@@ -7,12 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Bot
-import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Database
 import com.composables.icons.lucide.Film
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.Vote
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -238,9 +236,6 @@ fun CourseSelectScreen(
                                         c.time.ifBlank { "时间待定" },
                                     ).joinToString(" · "),
                                     leading = { IconBadge(when (i % 3) { 0 -> Lucide.Database; 1 -> Lucide.Bot; else -> Lucide.Film }) },
-                                    trailing = {
-                                        Icon(Lucide.ChevronRight, contentDescription = null)
-                                    },
                                 )
                             }
                         }

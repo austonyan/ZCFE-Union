@@ -39,6 +39,7 @@ import com.union.campus.ui.common.notificationActionLabel
 import com.union.campus.ui.common.rememberNotificationDelivery
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.prism.IconBadge
+import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismGroupedList
@@ -50,6 +51,7 @@ import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
+import com.union.campus.ui.prism.withAlpha
 import com.union.campus.ui.screens.me.AccountPlatform
 import com.union.campus.ui.screens.me.boundPlatforms
 import com.union.campus.work.UnionNotifications
@@ -260,7 +262,18 @@ private fun StatusRow(
     PrismRow(
         title = title,
         subtitle = subtitle,
-        leading = { IconBadge(icon) },
+        // 已绑定保留 primary 主色；未绑定走中性容器/前景弱化，不再和已绑定同权重抢眼。
+        leading = {
+            if (ok) {
+                IconBadge(icon)
+            } else {
+                IconBadge(
+                    icon,
+                    container = MaterialTheme.colorScheme.onSurfaceVariant.withAlpha(PrismAlpha.ContainerTint),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
         trailing = {
             Text(if (ok) "已保存" else "未绑定", style = caption1Style(), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         },

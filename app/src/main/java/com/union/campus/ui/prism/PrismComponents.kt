@@ -649,32 +649,75 @@ fun PrismNoticeBanner(
         containerColor = container,
         contentPadding = PaddingValues(horizontal = PrismSpace.CardCompact, vertical = 12.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (icon != null) {
-                IconBadge(icon, container = content.withAlpha(PrismAlpha.ContainerTint), tint = content)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    title,
-                    style = bodyEmphasizedStyle(),
-                    color = content,
-                )
-                if (!message.isNullOrBlank()) {
-                    Text(
-                        message,
-                        style = footnoteStyle(),
-                        color = prismTextMuted(content),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+        val stacked = LocalDensity.current.fontScale >= 1.5f
+        if (stacked && actionLabel != null && onAction != null) {
+            // 2.0× 大字号：图标 + 标题/说明独占第一行，动作另起一行右对齐，
+            // 避免动作宽文字与文案同行争宽把标题折成 4–5 行、message 被提前省略。
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (icon != null) {
+                        IconBadge(icon, container = content.withAlpha(PrismAlpha.ContainerTint), tint = content)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            title,
+                            style = bodyEmphasizedStyle(),
+                            color = content,
+                        )
+                        if (!message.isNullOrBlank()) {
+                            Text(
+                                message,
+                                style = footnoteStyle(),
+                                color = prismTextMuted(content),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    PrismTextButton(onClick = onAction) {
+                        Text(actionLabel, color = content)
+                    }
                 }
             }
-            if (actionLabel != null && onAction != null) {
-                PrismTextButton(onClick = onAction) {
-                    Text(actionLabel, color = content)
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (icon != null) {
+                    IconBadge(icon, container = content.withAlpha(PrismAlpha.ContainerTint), tint = content)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        title,
+                        style = bodyEmphasizedStyle(),
+                        color = content,
+                    )
+                    if (!message.isNullOrBlank()) {
+                        Text(
+                            message,
+                            style = footnoteStyle(),
+                            color = prismTextMuted(content),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (actionLabel != null && onAction != null) {
+                    PrismTextButton(onClick = onAction) {
+                        Text(actionLabel, color = content)
+                    }
                 }
             }
         }

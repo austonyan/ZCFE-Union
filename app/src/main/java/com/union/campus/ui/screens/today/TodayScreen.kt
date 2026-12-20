@@ -1570,7 +1570,8 @@ private fun TodayLifeSection(
         val electricFailed = electricBalance.status == TodaySourceStatus.Failed
         val showerFailed = showerArea.status == TodaySourceStatus.Failed
         if (electricNote.isNotEmpty() || showerNote.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // 说明独占一行、动作另起一行：2.0× 双未绑定两个「去绑定」并把说明挤没的回归。
+            Column(Modifier.fillMaxWidth()) {
                 Text(
                     text = listOfNotNull(
                         electricNote.takeIf { it.isNotEmpty() },
@@ -1578,22 +1579,31 @@ private fun TodayLifeSection(
                     ).joinToString(" · "),
                     style = footnoteStyle(),
                     color = prismTextMuted(),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                // 两个来源都未绑定时，按钮加平台前缀，避免并排两个「去绑定」指代不清。
                 val bothUnbound = electricUnbound && showerUnbound
-                if (electricUnbound) {
-                    PrismTextButton(onClick = onOpenElectric) {
-                        Text(if (bothUnbound) "电费去绑定" else "去绑定")
+                val hasAction = electricUnbound || showerUnbound || electricFailed || showerFailed
+                if (hasAction) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // 两个来源都未绑定时，按钮加平台前缀，避免并排两个「去绑定」指代不清。
+                        if (electricUnbound) {
+                            PrismTextButton(onClick = onOpenElectric) {
+                                Text(if (bothUnbound) "电费去绑定" else "去绑定")
+                            }
+                        }
+                        if (showerUnbound) {
+                            PrismTextButton(onClick = onOpenShower) {
+                                Text(if (bothUnbound) "洗浴去绑定" else "去绑定")
+                            }
+                        }
+                        if (electricFailed || showerFailed) {
+                            PrismTextButton(onClick = onRetry) { Text("重试") }
+                        }
                     }
-                }
-                if (showerUnbound) {
-                    PrismTextButton(onClick = onOpenShower) {
-                        Text(if (bothUnbound) "洗浴去绑定" else "去绑定")
-                    }
-                }
-                if (electricFailed || showerFailed) {
-                    PrismTextButton(onClick = onRetry) { Text("重试") }
                 }
             }
         }

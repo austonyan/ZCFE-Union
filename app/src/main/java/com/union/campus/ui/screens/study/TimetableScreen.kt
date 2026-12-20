@@ -1917,12 +1917,14 @@ internal fun WeekSwitcher(
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = "共 $maxWeek 周",
                         style = caption2Style(),
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 PrismIconButton(

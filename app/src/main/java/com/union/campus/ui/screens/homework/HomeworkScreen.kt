@@ -45,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -390,52 +391,81 @@ private fun HomeworkHero(
         // 与 AcademicsScreen 学期主卡同一材质语言：Hero 卡叠一层低透明 Mesh 气韵，只补 mesh 不改底色。
         meshPainter = rememberPrismMeshPainter(alpha = PrismMesh.SurfaceAlpha),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+        val heroTitle = when {
+            snapshot.homeworkNotSynced -> "作业尚未同步"
+            pending.isEmpty() -> "暂无未交作业"
+            else -> "未交 ${pending.size} 项"
+        }
+        val heroSubtitle: String? = when {
+            nearest != null -> "${nearest.courseName} · ${nearest.title}"
+            pending.isNotEmpty() -> "截止未知"
+            snapshot.errors.isNotEmpty() -> "部分内容未同步，结果可能不完整。"
+            else -> null
+        }
+        val largeFont = LocalDensity.current.fontScale >= 1.5f
+        if (largeFont && nearest != null) {
+            // 2.0× 大字号：右侧「截止 日期 时间」不参与 weight，会把标题列挤到只剩一两个字。
+            // 改成纵向排列——标题/副标题各一行，倒计时与截止时间另起一行，标题拿到整行宽度。
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    when {
-                        snapshot.homeworkNotSynced -> "作业尚未同步"
-                        pending.isEmpty() -> "暂无未交作业"
-                        else -> "未交 ${pending.size} 项"
-                    },
+                    heroTitle,
                     style = pageTitleStyle(),
                     color = content,
                 )
-                if (nearest != null) {
+                if (heroSubtitle != null) {
                     Text(
-                        "${nearest.courseName} · ${nearest.title}",
+                        heroSubtitle,
                         style = subheadlineStyle(),
                         color = content,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                } else if (pending.isNotEmpty()) {
-                    Text(
-                        "截止未知",
-                        style = subheadlineStyle(),
-                        color = content,
-                    )
-                } else if (snapshot.errors.isNotEmpty()) {
-                    Text(
-                        "部分内容未同步，结果可能不完整。",
-                        style = subheadlineStyle(),
-                        color = content,
-                    )
                 }
+                Text(
+                    XxtHomeworkRules.countdownText(nearest.deadlineAt),
+                    style = headlineStyle(),
+                    color = content,
+                )
+                Text(
+                    "截止 ${XxtHomeworkRules.formatDeadline(nearest.deadlineAt)}",
+                    style = footnoteStyle(),
+                    color = content,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            if (nearest != null) {
-                Spacer(Modifier.width(PrismSpace.Item))
-                Column(horizontalAlignment = Alignment.End) {
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
                     Text(
-                        XxtHomeworkRules.countdownText(nearest.deadlineAt),
-                        style = headlineStyle(),
+                        heroTitle,
+                        style = pageTitleStyle(),
                         color = content,
                     )
-                    Text(
-                        "截止 ${XxtHomeworkRules.formatDeadline(nearest.deadlineAt)}",
-                        style = footnoteStyle(),
-                        color = content,
-                    )
+                    if (heroSubtitle != null) {
+                        Text(
+                            heroSubtitle,
+                            style = subheadlineStyle(),
+                            color = content,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (nearest != null) {
+                    Spacer(Modifier.width(PrismSpace.Item))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            XxtHomeworkRules.countdownText(nearest.deadlineAt),
+                            style = headlineStyle(),
+                            color = content,
+                        )
+                        Text(
+                            "截止 ${XxtHomeworkRules.formatDeadline(nearest.deadlineAt)}",
+                            style = footnoteStyle(),
+                            color = content,
+                        )
+                    }
                 }
             }
         }
@@ -456,10 +486,11 @@ private fun HomeworkEmpty(
     PrismCard(modifier = modifier) {
         Text(
             // 作业区自己判断空态：同步成功但没有作业，和「未交已清空」不是同一件事。
+            // 概览卡已展示当前状态，这里用中性引导标题，避免同屏复读「暂无未交作业」。
             when {
-                snapshot.homeworkNotSynced -> "作业尚未同步"
+                snapshot.homeworkNotSynced -> "同步后在这里查看作业"
                 snapshot.items.isEmpty() -> "课程里还没有作业"
-                else -> "暂无未交作业"
+                else -> "没有可显示的作业"
             },
             style = headlineStyle(),
             color = PrismTextRole.Primary.color(),
@@ -520,18 +551,30 @@ private fun HomeworkRow(item: XxtHomework, expanded: Boolean, onToggle: () -> Un
     // 倒计时在徽标与顶部概览里已经各有一份，行尾只保留“什么时候截止”，
     // 副标题只留课程名，避免 “高等数学 · 截止 11-2…” 被 ellipsis 截断。
     val remain = XxtHomeworkRules.remainHours(item.deadlineAt)
+    val deadlineText = when {
+        item.done -> null
+        item.deadlineAt <= 0L -> "截止未知"
+        else -> "截止 ${XxtHomeworkRules.formatDeadline(item.deadlineAt)}"
+    }
+    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    // 2.0× 下「截止 日期 时间」+ 箭头 + 左侧 44dp 徽标会一起把标题挤到只剩一两个字：
+    // 把截止信息移到副标题第二行（副标题允许两行），行尾只留箭头，标题拿到完整宽度。
+    val subtitle = if (largeFont && deadlineText != null) {
+        "${item.courseName.ifBlank { "课程名称未知" }} · $deadlineText"
+    } else {
+        item.courseName.ifBlank { "课程名称未知" }
+    }
     PrismRow(
         title = item.title,
-        subtitle = item.courseName.ifBlank { "课程名称未知" },
+        subtitle = subtitle,
         leading = { DeadlineBadge(item) },
         onClick = onToggle,
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // 已交的“已交”由左侧徽标表达，行尾不再重复。
-                if (!item.done) {
+                if (!largeFont && deadlineText != null) {
                     Text(
-                        text = if (item.deadlineAt <= 0L) "截止未知"
-                        else "截止 ${XxtHomeworkRules.formatDeadline(item.deadlineAt)}",
+                        text = deadlineText,
                         style = footnoteStyle(),
                         color = if (item.deadlineAt <= 0L) PrismTextRole.Secondary.color()
                         else if ((remain ?: 999.0) <= 6) PrismTextRole.Danger.color()
@@ -544,7 +587,7 @@ private fun HomeworkRow(item: XxtHomework, expanded: Boolean, onToggle: () -> Un
                 ExpandChevron(expanded = expanded)
             }
         },
-        subtitleMaxLines = 1,
+        subtitleMaxLines = if (largeFont) 2 else 1,
     )
 }
 
