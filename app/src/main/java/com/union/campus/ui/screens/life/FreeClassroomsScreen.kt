@@ -169,6 +169,9 @@ fun FreeClassroomsScreen(
         buildings = if (jw.isBound()) {
             try {
                 jw.teachingBuildings()
+            } catch (e: CancellationException) {
+                // 取消先重抛：避免离页/重试取消被当成加载失败并覆盖新请求的 loading/错误态。
+                throw e
             } catch (e: AppError) {
                 buildingsError = e.userMessage
                 emptyList()
@@ -197,7 +200,14 @@ fun FreeClassroomsScreen(
 
     LaunchedEffect(Unit) {
         if (jw.isBound()) {
-            sectionTimes = runCatching { jw.sectionTimes() }.getOrDefault(emptyList())
+            // 不用 runCatching：取消先重抛，仅把真实失败降级为空列表。
+            sectionTimes = try {
+                jw.sectionTimes()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
         }
     }
 

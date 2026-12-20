@@ -115,7 +115,10 @@ import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.withAlpha
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /** 一次成绩加载的数据来源；刷新提示要据此区分“真的取到”还是“读了缓存”。 */
 private enum class GradesLoadSource { Network, Cache, None }
@@ -156,12 +159,24 @@ fun GradesScreen(
             rawFailCodes = emptySet()
             return@LaunchedEffect
         }
+        // 捕获本次键：切学期/切口径后旧协程不得把旧学期的不及格码回写覆盖当前学期。
+        val keyDm = semesterDm
+        val keyEffective = effective
         val fromUpstream = if (jw.isBound()) {
-            runCatching { jw.grades(semesterDm, effective = false, forceRefresh = true) }.getOrNull()
+            // 不用 runCatching 包挂起调用：显式先重抛取消，仅把真实失败降级为 null。
+            try {
+                jw.grades(keyDm, effective = false, forceRefresh = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
         } else {
             null
         }
-        val raw = fromUpstream ?: entities.read("jw.grades.$semesterDm.0", GradesData.serializer())?.data
+        // 取消已在上面重抛；键不一致说明已切学期/口径，放弃旧结果。
+        if (semesterDm != keyDm || effective != keyEffective) return@LaunchedEffect
+        val raw = fromUpstream ?: entities.read("jw.grades.$keyDm.0", GradesData.serializer())?.data
         rawFailCodes = raw?.grades
             ?.filter { gradeBandOf(it.score, it.gpa) == GradeBand.Fail }
             ?.map { it.courseCode }
@@ -240,7 +255,8 @@ fun GradesScreen(
         loadJob?.cancel()
         loadJob = launchUi {
             for (candidate in candidates) {
-                // 扫描期间用户已改选学期就停手，别把选择又改回去。
+                // 每轮先检查取消；扫描期间用户已改选学期也停手，别把选择又改回去。
+                currentCoroutineContext().ensureActive()
                 if (semesterDm != startDm) return@launchUi
                 val key = "jw.grades.${candidate.dm}.${if (mode) 1 else 0}"
                 val cached = entities.read(key, GradesData.serializer())
@@ -249,14 +265,22 @@ fun GradesScreen(
                     return@launchUi
                 }
                 if (jw.isBound()) {
-                    val fetched = runCatching { jw.grades(candidate.dm, mode) }.getOrNull()
+                    // 取消原样重抛，仅把真实失败降级为 null。
+                    val fetched = try {
+                        jw.grades(candidate.dm, mode)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
                     if (!fetched?.grades.isNullOrEmpty()) {
                         if (semesterDm == startDm) semesterDm = candidate.dm
                         return@launchUi
                     }
                 }
             }
-            messenger.info("其余学期暂无成绩")
+            // 只有起始选择未被改动、且协程仍存活时才提示，避免覆盖新选择或离页后的状态。
+            if (semesterDm == startDm) messenger.info("其余学期暂无成绩")
         }
     }
 
@@ -299,7 +323,14 @@ fun GradesScreen(
         if (semesterDm.isBlank()) semesterDm = jw.currentSemesterDm()
         if (semesters.isEmpty()) {
             val list = if (jw.isBound()) {
-                runCatching { jw.semesterList() }.getOrDefault(emptyList())
+                // 取消先重抛，避免离页取消被当成空列表继续写状态。
+                try {
+                    jw.semesterList()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
             } else {
                 emptyList()
             }
@@ -312,6 +343,8 @@ fun GradesScreen(
         if (semesters.none { it.dm == semesterDm }) {
             semesterDm = semesters.firstOrNull { it.isCurrent }?.dm ?: semesters.first().dm
         }
+        // 已取消（离页/重建）时不要再启动全局加载（load 走 launchUi，不随页面取消）。
+        currentCoroutineContext().ensureActive()
         load(force = false)
     }
 

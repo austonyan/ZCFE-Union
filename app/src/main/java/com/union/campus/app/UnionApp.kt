@@ -101,7 +101,7 @@ import com.union.campus.ui.screens.today.TodayScreen
 /**
  * 系统通知深链允许落到的页面白名单：链接先按 [Screen.fromRoute] 解析，
  * 再以本表过滤；未收录的链接消费后直接忽略，不残留等待。
- * 十个目标（电费/学习通/课表/考试/通知/成绩/评价/学业进展/今天/洗浴）
+ * 共 11 个目标（电费/学习通/课表/考试/通知/成绩/评价/学业进展/今天/洗浴/关于）见下方集合；
  * 与此前 when 映射逐项等价（各 Screen.route 值与原字面量一致）。
  */
 private val notificationDeepLinkScreens: Set<Screen> = setOf(

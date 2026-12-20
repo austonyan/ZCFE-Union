@@ -241,6 +241,9 @@ fun BindElectricScreen(
 
     // 编辑学号只查询，不保存配置；打字取消上次查询并防抖。
     LaunchedEffect(account, boundRequest) {
+        // 捕获本次请求键：旧协程取消后的 finally 不得清掉新查询刚置上的 boundLoading。
+        val keyAccount = account
+        val keyBoundRequest = boundRequest
         val a = account.trim()
         boundRooms = emptyList()
         boundFailed = null
@@ -258,7 +261,8 @@ fun BindElectricScreen(
             boundFailed = "房间查询失败"
             requestError = boundFailed
         } finally {
-            boundLoading = false
+            // 仅当仍是本次 account/boundRequest 的查询时才清 loading（对齐请求键校验）。
+            if (account == keyAccount && boundRequest == keyBoundRequest) boundLoading = false
         }
     }
 

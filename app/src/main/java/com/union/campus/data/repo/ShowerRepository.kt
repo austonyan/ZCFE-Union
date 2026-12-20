@@ -426,6 +426,10 @@ class ShowerRepository constructor(
      */
     suspend fun verifyEnded(): Boolean? {
         val data = client.outstandingOrder() ?: return null
+        // 接口 `data` 明确为布尔值（见洗澡/apidoc：getOutstandingOrder data 为 bool）。
+        // 优先按布尔标量严格解析，避免过去对整段 JSON 做 contains("true"/"false") 的子串误判。
+        (data as? JsonPrimitive)?.content?.toBooleanStrictOrNull()?.let { return !it }
+        // 兜底：服务端若返回非布尔标量（历史兼容），退回子串判定；仍无法区分则返回 null。
         val raw = data.toString().lowercase(Locale.ROOT)
         if (!raw.contains("true") && !raw.contains("false")) return null
         return !raw.contains("true")

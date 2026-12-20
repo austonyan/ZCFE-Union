@@ -242,6 +242,8 @@ fun WalletScreen(
         try {
             wallet = shower.wallet()
             orders = shower.recentOrders(limit = 10)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: AppError) {
             walletAuth = e is AppError.AuthExpired
             error = e.userMessage
@@ -717,6 +719,8 @@ fun ElectricScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var roomMenu by remember { mutableStateOf(false) }
     var unbindConfirm by remember { mutableStateOf(false) }
+    // 解绑进行中：同步置位以禁用菜单项/防重入，避免解绑请求未回前再次发起写请求。
+    var unbinding by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     var topUpVisible by remember { mutableStateOf(false) }
     // 手动刷新反馈：只记录用户主动刷新，完成且无失败、仍绑定才提示“已刷新”。
@@ -756,6 +760,9 @@ fun ElectricScreen(
     // L06：房间列表查询以「代数」为不可变键。LaunchedEffect 在键变化时取消旧协程，
     // 因此快速切房间/连点刷新时，先发的请求不会再写回 rooms 或 currentRoom。
     LaunchedEffect(roomsTick, refreshKey) {
+        // 捕获本次查询键：旧协程取消后收尾不得覆盖新查询刚置上的 roomsLoading。
+        val tickKey = roomsTick
+        val refreshKeyKey = refreshKey
         error = null
         roomsLoading = true
         try {
@@ -798,7 +805,8 @@ fun ElectricScreen(
         } catch (e: Exception) {
             reportLoadFailure("剩余电量加载失败：${e.userFacingMessage()}")
         } finally {
-            roomsLoading = false
+            // 仅当仍是最新一次房间查询时才清 loading（对齐余额分支的键校验）。
+            if (tickKey == roomsTick && refreshKeyKey == refreshKey) roomsLoading = false
         }
     }
 
@@ -839,34 +847,42 @@ fun ElectricScreen(
             title = "解绑房间",
             body = currentRoom?.fullName.orEmpty(),
             confirmText = "解绑", destructive = true,
-            onConfirm = {
+            onConfirm = confirm@{
+                if (unbinding) return@confirm
                 unbindConfirm = false
+                unbinding = true
                 launchUi {
-                    val room = currentRoom ?: return@launchUi
                     try {
-                        electric.unbindRooms(listOf(room.roomVerify))
-                    } catch (e: AppError) {
-                        result = e.userMessage
-                        return@launchUi
-                    } catch (e: Exception) {
-                        result = "解绑失败：${e.userFacingMessage()}"
-                        return@launchUi
-                    }
+                        val room = currentRoom ?: return@launchUi
+                        try {
+                            electric.unbindRooms(listOf(room.roomVerify))
+                        } catch (e: AppError) {
+                            result = e.userMessage
+                            return@launchUi
+                        } catch (e: Exception) {
+                            if (e is CancellationException) throw e
+                            result = "解绑失败：${e.userFacingMessage()}"
+                            return@launchUi
+                        }
 
-                    // 解绑已经成功；后续刷新失败不能再报成「解绑失败」。
-                    // 本地先摘掉这间（切换菜单立刻不再显示），再让房间查询以新代数重取；
-                    // 剩有房间时按共享规则落到下一间，避免停在“未选择房间”。
-                    rooms = rooms.filterNot { it.roomVerify == room.roomVerify }
-                    currentRoom = null
-                    balance = null
-                    staleNote = null
-                    roomsTick += 1
-                    messenger.show(
-                        text = "已解绑房间",
-                        tone = PrismMessageTone.Success,
-                        actionLabel = "重新绑定",
-                        onAction = onOpenBind,
-                    )
+                        // 解绑已经成功；后续刷新失败不能再报成「解绑失败」。
+                        // 本地先摘掉这间（切换菜单立刻不再显示），再让房间查询以新代数重取；
+                        // 剩有房间时按共享规则落到下一间，避免停在“未选择房间”。
+                        rooms = rooms.filterNot { it.roomVerify == room.roomVerify }
+                        currentRoom = null
+                        balance = null
+                        staleNote = null
+                        roomsTick += 1
+                        messenger.show(
+                            text = "已解绑房间",
+                            tone = PrismMessageTone.Success,
+                            actionLabel = "重新绑定",
+                            onAction = onOpenBind,
+                        )
+                    } finally {
+                        // 无论成功/失败/取消都复位，恢复菜单可用（重复解绑仓库侧也按幂等）。
+                        unbinding = false
+                    }
                 }
             },
             onDismiss = { unbindConfirm = false },
@@ -957,9 +973,10 @@ fun ElectricScreen(
                     onClick = { haptics.tap(); menuOpen = false; onOpenBind() },
                 )
                 // 没有当前房间时没有可解绑对象：禁用而不是点了无事发生。
+                // 解绑进行中同样禁用，避免请求未回前重复发起写请求。
                 DropdownMenuItem(
                     text = { Text("解绑房间") },
-                    enabled = currentRoom != null && session != SessionState.PENDING,
+                    enabled = currentRoom != null && session != SessionState.PENDING && !unbinding,
                     onClick = { haptics.tap(); menuOpen = false; unbindConfirm = true },
                 )
             }

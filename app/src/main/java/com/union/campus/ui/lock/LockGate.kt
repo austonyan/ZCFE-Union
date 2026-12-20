@@ -90,6 +90,9 @@ object AutoLockClock {
     /** 离开时长是否已超过自动锁定阈值。 */
     fun awayTooLong(context: Context, minutes: Int, nowMs: Long = System.currentTimeMillis()): Boolean {
         val at = lastLeftAt(context)
+        val delta = nowMs - at
+        // 系统时钟被回拨时 delta 为负：不能静默放行，按「已离开」处理以保持自动锁生效。
+        if (at > 0L && delta < 0L) return true
         return at > 0L && nowMs - at >= minutes * 60_000L
     }
 }

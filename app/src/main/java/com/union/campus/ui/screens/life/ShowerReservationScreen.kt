@@ -51,8 +51,9 @@ fun ShowerReservationScreen(
     // 预约锁定期间不允许系统返回离开本页；只提示先启动或取消。
     BackHandler { backAttempted = true }
     LifeResultDialog(
-        title = "已预约",
-        message = if (backAttempted) "请先启动设备或取消预约。" else null,
+        // 返回拦截提示改独立标题，避免与页面标题「已预约」重复朗读且不说明为何不能返回。
+        title = "无法返回",
+        message = if (backAttempted) "已预约期间不能离开，请先启动设备或取消预约。" else null,
         onDismiss = { backAttempted = false },
     )
 

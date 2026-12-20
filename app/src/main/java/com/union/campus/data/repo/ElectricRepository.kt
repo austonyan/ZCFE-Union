@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -54,6 +56,9 @@ class ElectricRepository constructor(
     val sessionState: StateFlow<SessionState> = _sessionState
     private var activeContext: ElectricRequestContext? = null
     private val submissionLock = Any()
+    // 电费写操作（解绑/切换房间等）共用一把写互斥，避免与刷新/换房并发时对 roomsKey/selectionKey
+    // 缓存的读改写相互覆盖。（绑定 submitBinding 另有 submissionLock+issued 幂等串行，见其实现。）
+    private val writeMutex = Mutex()
     private val issued = mutableSetOf<String>()
     private val inFlightSubjects = mutableSetOf<String>()
     private val results = mutableMapOf<String, ElectricBindResult>()
@@ -179,7 +184,7 @@ class ElectricRepository constructor(
     }
 
     /** 切换已有房间不是上游绑定写操作；验证仍在该账号的绑定列表内再保存隔离选择。 */
-    suspend fun selectCurrentRoom(roomVerify: String) {
+    suspend fun selectCurrentRoom(roomVerify: String) = writeMutex.withLock {
         val context = requireContext()
         if (pendingBinding() != null) throw AppError.Validation("请先核对待核实绑定")
         val room = roomsFor(context, false).firstOrNull { it.roomVerify == roomVerify }
@@ -594,19 +599,22 @@ class ElectricRepository constructor(
         currentContext()?.let { setState(it, SessionState.ROOM_NO_BALANCE) }
     }
 
-    /** 解绑房间（写，二次确认后调用）。 */
-    suspend fun unbindRooms(roomVerifies: List<String>) {
+    /** 解绑房间（写，二次确认后调用）。重复解绑已不在已绑定列表的房间按幂等成功处理。 */
+    suspend fun unbindRooms(roomVerifies: List<String>) = writeMutex.withLock {
         val context = requireContext()
         if (pendingBinding() != null) throw AppError.Validation("绑定结果待核实，仅可只读核对")
+        if (roomVerifies.isEmpty()) throw AppError.Validation("请选择已绑定的房间")
         val owned = roomsFor(context, false).map { it.roomVerify }.toSet()
-        if (roomVerifies.isEmpty() || roomVerifies.any { it !in owned }) throw AppError.Validation("请选择已绑定的房间")
+        val toUnbind = roomVerifies.filter { it in owned }
+        // 重复解绑：待解绑房间均已不在已绑定列表，视为已完成（幂等），不再报错。
+        if (toUnbind.isEmpty()) return@withLock
         withCurrent(context) { }
-        client.request(context, "unbindroom", mapOf("roomverifylist" to roomVerifies.joinToString(",")), write = true)
+        client.request(context, "unbindroom", mapOf("roomverifylist" to toUnbind.joinToString(",")), write = true)
         val remaining = withCurrent(context) { cred ->
             val list = store.read(roomsKey(context), ListSerializer(ElectricRoom.serializer()))?.data.orEmpty()
-                .filterNot { it.roomVerify in roomVerifies }
+                .filterNot { it.roomVerify in toUnbind }
             store.write(roomsKey(context), ListSerializer(ElectricRoom.serializer()), list)
-            if (cred.electricSelectedRoom in roomVerifies) {
+            if (cred.electricSelectedRoom in toUnbind) {
                 val saved = store.read(selectionKey(context), String.serializer())?.data
                 credentials.save(cred.copy(electricSelectedRoom = pickElectricRoom(list, saved)?.roomVerify.orEmpty()))
             }
