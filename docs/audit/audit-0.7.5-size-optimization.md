@@ -244,3 +244,58 @@ PY
 - dex 逐包体积（真实 0.7.4 dex）：`/tmp/opencode/size-exp/dex/dexparse3.py`
 - 依赖树：`/tmp/opencode/size-exp/deps-release.txt`
 - 字体/字重定义：`app/src/main/java/com/union/campus/ui/theme/Type.kt`；Hero 引用：`app/src/main/java/com/union/campus/ui/screens/me/CredentialScreens.kt`；R8 规则：`app/proguard-rules.pro`；构建配置：`app/build.gradle.kts`
+
+---
+
+## 落地记录（本轮）
+
+> 日期：2026-12-21　对象：v0.7.5（master，下一版；v0.7.4 已发版不动）。
+> **决策：字体保留 MiSans 不动；特性库（Haze/Lottie/MaterialKolor/Lucide）不动。** 本轮仅落地「安全档」Hero 底图 WebP，并对 appcompat 做溯源＋排除实验（只出结论，不改依赖）。
+
+### 1. Hero 底图 jpg → WebP q80（已实施并提交）
+
+Pillow（`method=6, quality=80`，保持原分辨率、保持资源名 `hero_*`）转换，删除对应 `.jpg`。引用点核对：全仓仅 `CredentialScreens.kt` 的 `R.drawable.hero_jw/hero_xxt/hero_shower/hero_electric`（资源 id 只由文件名主体决定，改名 `.jpg→.webp` 后 `R.drawable.hero_*` 不变）；无按扩展名/路径引用；无 jpg 与 webp 并存。
+
+| 图 | 分辨率 | 旧 jpg(B) | 新 webp q80(B) | 节省(B) |
+|---|---|---:|---:|---:|
+| `hero_jw` | 640×399 | 61,044 | 26,820 | 34,224 |
+| `hero_electric` | 640×396 | 39,113 | 10,774 | 28,339 |
+| `hero_xxt` | 640×403 | 37,715 | 12,300 | 25,415 |
+| `hero_shower` | 640×397 | 25,892 | 7,176 | 18,716 |
+| **合计** | | **163,764** | **57,070** | **106,694（=104.2 KiB）** |
+
+- **APK 内口径**：debug APK 实测 4 张 WebP 均为 `STORED(method=0)`，`raw==comp`（57,070B），故「省字节 = APK 减少字节」。实测基线 release APK（含本改动）**5,988,120 → 5,881,436 B（−106,684 B）**，与预测 5,881,426 B 吻合（差 10B 为 zip 结构抖动）。
+- **门禁（全绿）**：`:app:assembleDebug` ✅、`:app:testDebugUnitTest` ✅（**`CredentialHeroContrastTest` 已强制重跑：3 tests / 0 failures / 0 errors**）、`:app:lintDebug` ✅（0 告警门槛）、`:app:compileDebugAndroidTestKotlin` ✅、`tools/check-contrast.py` → `PASS`。
+  - 说明：`CredentialHeroContrastTest` 以「纯白/纯黑底片极值」数学建模、**不采样实际图片像素**，因此 lossy WebP 不会改变其判定（重跑确认仍全过）；`check-contrast.py` 与 Hero 图片无关，同样不受影响。
+- **提交**：`c59a7c0 perf(assets): Hero 底图转 WebP q80 减小包体`（仅这 4 张图片改动，tree 干净）。
+
+### 2. `androidx.appcompat` 溯源与排除实验（仅验证，**未提交任何依赖/gradle 改动**）
+
+**2.1 依赖来源**（`./gradlew :app:dependencyInsight --configuration releaseRuntimeClasspath --dependency androidx.appcompat:appcompat`）——三方引入，均为**实依赖**：
+
+- `androidx.biometric:biometric:1.1.0` → `appcompat:1.2.0 -> 1.7.0`
+- `com.airbnb.android:lottie:6.7.1`（经 `lottie-compose`）→ `appcompat:{require 1.6.1; reject _} -> 1.7.0`
+- `androidx.core:core-splashscreen:1.2.0` → `appcompat-resources:1.7.0` →（atomic group 约束）`appcompat:1.7.0`
+
+> glance / aboutlibraries / haze / materialkolor 均**不**直接引入 appcompat。源码直接引用 `androidx.appcompat` 处数 = **0**。
+
+**2.2 基线保留量**：v0.7.4 正式 APK 与本轮同代码基线 release APK 中，`androidx.appcompat` 均保留 **205 个类**（`apkanalyzer dex packages --defined-only`，`androidx.appcompat` 包定义字节 186,704B）——说明 appcompat 在依赖图中**可达**、非死代码。
+
+**2.3 排除实验（临时 worktree，实验后已删除、`git status` 干净）**：
+- 手段：`configurations.all { exclude(group = "androidx.appcompat") }`（同组连带 `appcompat-resources`）+ 临时 keystore + `UNION_STORE_PASSWORD/UNION_KEY_PASSWORD` 环境变量 + `:app:assembleRelease`（minified）。
+- 结果：**BUILD SUCCESSFUL**；R8 **无 `Missing class` / `NoClassDefFound` 告警**；产物 APK：appcompat 定义类 **0**、external 引用 **0**；类总数 **7,028 → 6,749（−279 类）**；APK **5,881,436 → 5,479,026 B（−402,410 B ≈ 393.0 KiB）**（大于审计 0.10–0.18 MiB 的估计，因连同 `appcompat-resources` 资源一并移除）。
+- **关键判读**：排除后 R8 **静默裁剪了 279 个类的簇**（205 个 appcompat + 74 个仅经 appcompat 可达的类）且**无告警**。这只能证明「强制缺席时 R8 能裁掉它」，**不能证明运行时安全**——基线保留 205 类正说明其在真实依赖图中可达；无真机/模拟器的条件下**无法证明** 生物识别 / Lottie / 冷启闪屏 等运行路径不会触达 AppCompat 类（一旦触达即 `NoClassDefFoundError`）。
+- **结论：不提交排除改动；标记「需真机运行时签核」。** 若真机验证通过，可再省约 393 KiB（投影 master-release ≈ 5.48 MB 量级，具体以带签名正式包实测为准）。
+
+**2.4 真机运行时验证步骤（给用户；本机无 adb 设备/AVD 未执行）**：
+1. 备两包：**A = 正常 release**（master 直接 `assembleRelease`）；**B = 排除 appcompat 的实验包**（临时加 `exclude(group="androidx.appcompat")`）。
+2. `adb install -r B.apk`；`adb logcat -c`；另开 `adb logcat -s AndroidRuntime:E System.err:W | grep -iE "appcompat|NoClassDefFound|ClassNotFound"`。
+3. 逐条走并观察：① **生物识别解锁**（登录/凭证中心触发 BiometricPrompt 指纹/面容）；② **欢迎页 Lottie**（首启 WelcomeScreen `lottie_welcome`）；③ **空态 Lottie**（空列表 `ScreenScaffold` `lottie_empty`）；④ **冷启动闪屏**（`core-splashscreen` 主题）；⑤ 打开任一可能 inflate `Toolbar`/AppCompat 主题的界面。
+4. **判定**：任一路径出现 `java.lang.NoClassDefFoundError: androidx.appcompat…` 或崩溃/白屏 → **不可删除**，放弃该项；全部无异常 → 方可考虑纳入，并再跑一轮 monkey 冒烟。
+5. 装 **A 包**走同样路径做对照，排除设备/网络等环境因素。
+6. 复核后如确认删除，需同步从 biometric / lottie / splashscreen 三条链按具体库排除，避免误伤 `appcompat-resources` 资源。
+
+### 3. 本轮边界与残余
+- 未改字体、未去特性库、未改 `versionCode/versionName`；仅提交 4 张 WebP（`c59a7c0`）与本落地记录。
+- 临时 `app/union-release.keystore`、临时 worktree 均已删除，主仓 `git status` 干净。
+- 残余：`CredentialHeroContrastTest` 文件内注释仍写 `hero_jw.jpg`（仅文档字符串，无功能影响，未在本次改动范围）；appcompat 删除仍为未决（待真机签核）。
