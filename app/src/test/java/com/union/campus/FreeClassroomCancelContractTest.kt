@@ -1,80 +1,137 @@
 package com.union.campus
 
-import java.io.File
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import com.union.campus.core.AppError
+import com.union.campus.data.remote.readCancellable
+import com.union.campus.data.repo.ClassroomQueries
+import com.union.campus.data.repo.RepositorySessionIdentity
+import com.union.campus.domain.FreeClassroom
+import com.union.campus.ui.screens.life.ClassroomResults
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart.UNDISPATCHED
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.Call
+import okhttp3.EventListener
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.*
 import org.junit.Test
 
-/**
- * 审计 L08 回归契约：取消空闲教室查询后，不再把返回/失败结果写入任何日期键位。
- *
- * 查询循环位于 Compose LaunchedEffect；这里锁定「启动时捕获 queryDate 快照 +
- * CancellationException 先于通用 catch 重新抛出且不落 failures」的修复。
- */
 class FreeClassroomCancelContractTest {
+    private val identity = RepositorySessionIdentity()
+    private val account = identity.snapshot { "a" }!!
 
-    @Test
-    fun queryCapturesDateSnapshotAndUsesItForPendingResultsAndFailures() {
-        val source = source("ui/screens/life/FreeClassroomsScreen.kt")
-        val effect = source.substringAfter("LaunchedEffect(dateIso, buildingId, buildings, roomReloadTick) {")
-            .substringBefore("// 手动刷新的转圈在楼栋列表与教室结果都结束后收起")
-
-        assertTrue("查询启动时捕获日期快照", effect.contains("val queryDate = dateIso"))
-        assertTrue(
-            "pending 判定必须使用启动日期快照",
-            effect.contains("(it.dm to queryDate) !in results && (it.dm to queryDate) !in failures"),
-        )
-        assertTrue("成功结果写回启动日期键位", effect.contains("results[building.dm to queryDate] = jw.freeClassrooms(queryDate, building.dm)"))
-        assertTrue("成功时清理启动日期键位的失败记录", effect.contains("failures.remove(building.dm to queryDate)"))
-        assertTrue(
-            "AppError/Exception 失败也写回启动日期键位",
-            effect.contains("failures[building.dm to queryDate] = e.userMessage") &&
-                effect.contains("failures[building.dm to queryDate] = \"教室查询失败：\${e.userFacingMessage()}\""),
-        )
-        assertFalse("查询循环不得再读取可变的 dateIso 回填结果", effect.contains("results[building.dm to dateIso]"))
-        assertFalse("查询循环不得再把失败写到可变 dateIso", effect.contains("failures[building.dm to dateIso]"))
+    // 在应用拦截器终止请求，真实 OkHttp Call 不会触达 DNS 或外网。
+    private class FakeHttp {
+        val calls = AtomicInteger()
+        val started = CompletableDeferred<Call>()
+        val cancelled = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        private val client = OkHttpClient.Builder()
+            .eventListener(object : EventListener() {
+                override fun canceled(call: Call) { cancelled.complete(Unit) }
+            })
+            .addInterceptor { chain ->
+                calls.incrementAndGet()
+                started.complete(chain.call())
+                release.await(5, TimeUnit.SECONDS)
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .code(200).message("OK").body("101".toResponseBody()).build()
+            }.build()
+        val queries = ClassroomQueries { _, _ ->
+            val request = Request.Builder().url("https://example.invalid/").build()
+            listOf(FreeClassroom(client.readCancellable(request)))
+        }
     }
 
-    @Test
-    fun cancellationIsRethrownBeforeGenericCatchesAndNeverWritesFailure() {
-        val source = source("ui/screens/life/FreeClassroomsScreen.kt")
-        val effect = source.substringAfter("LaunchedEffect(dateIso, buildingId, buildings, roomReloadTick) {")
-            .substringBefore("// 手动刷新的转圈在楼栋列表与教室结果都结束后收起")
-
-        val tryIndex = effect.indexOf("try {")
-        val cancelCatch = effect.indexOf("catch (e: CancellationException)")
-        val appErrorCatch = effect.indexOf("catch (e: AppError)")
-        val genericCatch = effect.indexOf("catch (e: Exception)")
-        assertTrue(
-            "CancellationException 必须排在通用 catch 之前",
-            tryIndex >= 0 && cancelCatch > tryIndex && cancelCatch < appErrorCatch && appErrorCatch < genericCatch,
-        )
-        val cancelBlock = effect.substring(cancelCatch, appErrorCatch)
-        assertTrue("取消分支重新抛出，不吞成普通失败", cancelBlock.contains("throw e"))
-        assertFalse("取消分支不得写 failures", cancelBlock.contains("failures["))
+    @Test fun sharedCallSurvivesOneCancellationAndIsNotCached() = runBlocking {
+        val http = FakeHttp()
+        val first = async(start = UNDISPATCHED) { http.queries.query(account, "today", "A") }
+        val call = withTimeout(5000) { http.started.await() }
+        val second = async(start = UNDISPATCHED) { http.queries.query(account, "today", "A") }
+        first.cancelAndJoin()
+        assertFalse(call.isCanceled())
+        http.release.countDown()
+        assertEquals("101", second.await().single().name)
+        assertEquals(1, http.calls.get())
+        http.queries.query(account, "today", "A")
+        assertEquals(2, http.calls.get())
     }
 
-    @Test
-    fun emptyBuildingsDoNotLeaveLoadingStuckAndRetryOnlyTouchesCurrentDate() {
-        val source = source("ui/screens/life/FreeClassroomsScreen.kt")
-        val effect = source.substringAfter("LaunchedEffect(dateIso, buildingId, buildings, roomReloadTick) {")
-            .substringBefore("// 手动刷新的转圈在楼栋列表与教室结果都结束后收起")
-        val retry = source.substringAfter("val retryFailed: () -> Unit = {")
-            .substringBefore("/** 手动刷新")
-
-        assertTrue(
-            "楼栋列表为空（如刷新失败）时必须收起 loading，避免卡死",
-            effect.contains("if (buildings.isEmpty()) {\n            // 楼栋列表在查询途中被清空（如刷新失败）时，别让 loading 卡在 true。\n            loading = false\n            return@LaunchedEffect"),
-        )
-        assertTrue(
-            "重试失败只清理当前日期的失败缓存",
-            retry.contains("failures.keys.toList().filter { it.second == dateIso }.forEach { failures.remove(it) }"),
-        )
-        assertTrue("重试通过递增 roomReloadTick 重新触发查询", retry.contains("roomReloadTick++"))
+    @Test fun lastCancellationReachesOkHttpWithoutWaitingForResponse() = runBlocking {
+        val http = FakeHttp()
+        try {
+            val reader = launch { http.queries.query(account, "today", "A") }
+            val call = withTimeout(5000) { http.started.await() }
+            reader.cancelAndJoin()
+            withTimeout(3000) { http.cancelled.await() }
+            assertTrue(call.isCanceled())
+        } finally {
+            http.release.countDown()
+        }
     }
 
-    private fun source(path: String): String {
-        val relative = "src/main/java/com/union/campus/$path"
-        return listOf(File(relative), File("app/$relative")).first { it.isFile }.readText()
+    @Test fun differentAccountsDatesAndBuildingsIssueSeparateCalls() = runBlocking {
+        val http = FakeHttp()
+        val other = identity.snapshot { "b" }!!
+        val jobs = listOf(
+            Triple(account, "today", "A"), Triple(other, "today", "A"),
+            Triple(account, "tomorrow", "A"), Triple(account, "today", "B"),
+        ).map { (session, day, building) ->
+            async(start = UNDISPATCHED) { http.queries.query(session, day, building) }
+        }
+        http.release.countDown()
+        jobs.forEach { it.await() }
+        assertEquals(4, http.calls.get())
+    }
+
+    @Test fun pendingAndRetryOnlyTouchVisibleFailures() = runBlocking {
+        val state = ClassroomResults()
+        val targets = listOf("A", "B", "C")
+        assertTrue(state.pending("today", emptyList()).isEmpty())
+        state.load("today", "A") { _, _ -> emptyList() }
+        state.load("tomorrow", "A") { _, _ -> listOf(FreeClassroom("201")) }
+        for (day in listOf("today", "tomorrow")) {
+            for (building in listOf("B", "C")) {
+                state.load(day, building) { _, _ -> throw AppError.Network("offline") }
+            }
+        }
+        assertTrue(state.pending("today", targets).isEmpty())
+        state.retry(setOf("B" to "today"))
+        assertEquals(listOf("B"), state.pending("today", targets))
+        assertTrue(state.pending("tomorrow", targets).isEmpty())
+        assertEquals(emptyList<FreeClassroom>(), state.results["A" to "today"])
+        assertEquals("201", state.results["A" to "tomorrow"]!!.single().name)
+    }
+
+    @Test fun cancelledLateSuccessOrFailureCannotOverwriteNewResult() = runBlocking {
+        for (fail in listOf(false, true)) {
+            val state = ClassroomResults()
+            val old = launch(start = UNDISPATCHED) {
+                state.load("today", "A") { _, _ ->
+                    try {
+                        kotlinx.coroutines.awaitCancellation()
+                    } catch (_: kotlinx.coroutines.CancellationException) {
+                        if (fail) throw AppError.Network("late")
+                        listOf(FreeClassroom("late"))
+                    }
+                }
+            }
+            old.cancel()
+            state.load("today", "A") { _, _ -> listOf(FreeClassroom("new")) }
+            old.join()
+            assertTrue(old.isCancelled)
+            assertTrue(state.failures.isEmpty())
+            assertEquals("new", state.results["A" to "today"]!!.single().name)
+        }
     }
 }

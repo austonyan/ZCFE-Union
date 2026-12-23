@@ -653,6 +653,8 @@ class JwRepository internal constructor(
 
     // ---------------- 空闲教室 ----------------
 
+    private val classroomQueries = ClassroomQueries(::fetchFreeClassrooms)
+
     suspend fun teachingBuildings(): List<TeachingBuilding> {
         val element = client.h5Call("GetJxlbyXQ", mapOf("flag" to "1"))
         return parseTeachingBuildings(element)
@@ -665,6 +667,13 @@ class JwRepository internal constructor(
      */
     suspend fun freeClassrooms(date: String, buildingCode: String): List<FreeClassroom> {
         if (buildingCode.isBlank()) return emptyList()
+        val session = todoSessionToken() ?: throw AppError.AuthExpired(AppError.Module.JW)
+        val rooms = classroomQueries.query(session, date, buildingCode)
+        if (session != todoSessionToken()) throw AppError.AuthExpired(AppError.Module.JW)
+        return rooms
+    }
+
+    private suspend fun fetchFreeClassrooms(date: String, buildingCode: String): List<FreeClassroom> {
         val element = try {
             client.h5Call("getJsxx", mapOf("rq" to date, "jxl" to buildingCode))
         } catch (e: AppError.Upstream) {

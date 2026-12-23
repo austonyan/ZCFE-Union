@@ -2,6 +2,9 @@ package com.union.campus.data.remote
 
 import com.union.campus.core.AppError
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
 import kotlinx.coroutines.withContext
 import okhttp3.CookieJar
 import okhttp3.OkHttpClient
@@ -62,6 +65,29 @@ object HttpBase {
         return builder.build()
     }
 }
+
+/** 仅供只读查询。读完并关闭响应后再恢复调用方，读 body 期间也能取消。 */
+internal suspend fun OkHttpClient.readCancellable(request: Request): String =
+    suspendCancellableCoroutine { continuation ->
+        val call = newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                continuation.resumeWith(Result.failure(AppError.Network(e.message)))
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val text = try {
+                    response.use { it.body.string() }
+                } catch (e: IOException) {
+                    return onFailure(call, e)
+                } catch (e: Exception) {
+                    return continuation.resumeWith(Result.failure(e))
+                }
+                continuation.resumeWith(Result.success(text))
+            }
+        })
+    }
 
 /**
  * 从已建的读客户端派生「不重放连接失败」的客户端。
