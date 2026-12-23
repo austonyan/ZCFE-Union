@@ -138,7 +138,7 @@ fun ShowerScreen(
     val activeSession by shower.activeSession.collectAsState()
     val hasActiveSession = activeSession != null
     // repo 预约流是服务端回填后的权威状态：进程重建/从详情返回时用它补回全屏锁定页。
-    val repoReservation by shower.reservation.collectAsState(initial = null)
+    val repoReservation by shower.reservation.collectAsState()
     var locationSheet by remember { mutableStateOf(false) }
     val remindEnabled by settings.remindEnabled.collectAsState(initial = false)
     val remindShowerQueue by settings.remindShowerQueue.collectAsState(initial = false)
@@ -233,14 +233,8 @@ fun ShowerScreen(
             loading = false
         } else {
             loadOrgs()
-            ops.syncReservation(runCatching { shower.refreshReservation() }.getOrNull())
+            shower.refreshReservation()
         }
-    }
-
-    // 本地镜像为空时用 repo 流补齐；已存在时以页面里的实时倒计时为准。
-    LaunchedEffect(repoReservation?.deviceUuid, repoReservation?.expiresAt) {
-        val r = repoReservation ?: return@LaunchedEffect
-        ops.syncReservationIfAbsent(r)
     }
 
     // 学校 -> 校区
@@ -465,7 +459,7 @@ fun ShowerScreen(
                 runCatching { queueInfo = readQueue() }
                 runCatching { queueCounts = shower.queueCounts(orgAreaId) }
                 runCatching { devices = shower.devices(areaId, forceRefresh = true) }
-                ops.syncReservation(runCatching { shower.refreshReservation() }.getOrNull())
+                shower.refreshReservation()
                 runCatching { shower.areasForBuilding(orgAreaId, buildingId, forceRefresh = true) }
                     .getOrNull()
                     ?.takeIf { it.isNotEmpty() }
@@ -483,12 +477,12 @@ fun ShowerScreen(
     val idleCount = showerIdleCount(devices, selectedArea)
     val queueTurn = isShowerQueueTurn(myQueueAtArea, idleCount)
     val queueElsewhere = queueInfo != null && queueInfo!!.areaId.isNotBlank() && queueInfo!!.areaId != areaId
-    val canReserveNow = !hasActiveSession && ops.reservation == null && !queueElsewhere &&
+    val canReserveNow = !hasActiveSession && repoReservation == null && !queueElsewhere &&
         (myQueueAtArea == null || queueTurn)
     val queueCancelAreaId = queueInfo?.areaId?.takeIf { it.isNotBlank() } ?: areaId
 
     // 页内提示独立于系统通知权限，仍受提醒总开关和排队开关约束。
-    val notifyTurn = shouldNotifyShowerTurn(remindEnabled, remindShowerQueue, queueTurn, ops.reservation != null)
+    val notifyTurn = shouldNotifyShowerTurn(remindEnabled, remindShowerQueue, queueTurn, repoReservation != null)
     LaunchedEffect(notifyTurn, myQueueAtArea?.areaId, myQueueAtArea?.position) {
         if (notifyTurn) {
             val key = "${myQueueAtArea?.areaId ?: areaId}:${myQueueAtArea?.position ?: 0}"
@@ -504,8 +498,8 @@ fun ShowerScreen(
     }
 
     // 服务端/手动预约成功后退出排队，避免同时占着队列和设备
-    LaunchedEffect(ops.reservation?.deviceUuid, queueInfo?.areaId) {
-        if (ops.reservation == null) return@LaunchedEffect
+    LaunchedEffect(repoReservation?.deviceUuid, queueInfo?.areaId) {
+        if (repoReservation == null) return@LaunchedEffect
         ShowerQueueWorker.stop(context)
         val q = queueInfo ?: return@LaunchedEffect
         if (q.areaId.isNotBlank() || areaId.isNotBlank()) {
@@ -703,11 +697,7 @@ fun ShowerScreen(
                                 buildingName = buildingText,
                                 onResult = { result = it },
                                 onOpenSession = onOpenSession,
-                                onFailure = {
-                                    ops.syncReservation(
-                                        runCatching { shower.refreshReservation() }.getOrNull(),
-                                    )
-                                },
+                                onFailure = { shower.refreshReservation() },
                                 afterStartShower = {
                                     if (queueInfo != null && queueCancelAreaId.isNotBlank()) {
                                         runCatching { shower.cancelQueue(queueCancelAreaId) }
@@ -743,7 +733,7 @@ fun ShowerScreen(
 
     // 预约存在时整页切换为全屏锁定页：不渲染设备列表/排队，也不显示返回箭头。
     // 启动先向服务端核对预约，再进入启动确认。
-    val lockedReservation = ops.reservation ?: repoReservation
+    val lockedReservation = repoReservation
     if (lockedReservation != null) {
         // 按 Q19 暂定，锁定页接管时刻意硬切：立即移除可操作的设备列表，观感复核后再统一决定是否淡变。
         ShowerReservationScreen(
@@ -779,7 +769,7 @@ fun ShowerScreen(
             },
             onCancel = {
                 ops.cancel(
-                    fallback = { repoReservation },
+                    expected = lockedReservation,
                     onResult = { result = it },
                     afterChanged = {
                         devices = runCatching { shower.devices(areaId, forceRefresh = true) }
@@ -787,16 +777,7 @@ fun ShowerScreen(
                     },
                 )
             },
-            onExpired = {
-                ops.expire(
-                    fallback = { repoReservation },
-                    afterChanged = {
-                        runCatching { shower.devices(areaId, forceRefresh = true) }
-                            .getOrNull()
-                            ?.let { devices = it }
-                    },
-                )
-            },
+            onExpired = { shower.expireReservation(lockedReservation) },
             modifier = Modifier.fillMaxSize(),
         )
         return
@@ -827,6 +808,7 @@ fun ShowerScreen(
             modifier = Modifier.padding(padding),
         ) {
         ScrollablePageColumn(padding = PaddingValues(0.dp), animateSize = true) {
+            ReservationRetry(shower)
             if (hasActiveSession) {
                 PrismCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -929,7 +911,7 @@ fun ShowerScreen(
             }
 
             // 已在其他区域排队时给出提示，避免重复排队
-            if (!loading && error == null && ops.reservation == null && queueInfo != null && queueInfo!!.areaId.isNotBlank() && queueInfo!!.areaId != areaId) {
+            if (!loading && error == null && repoReservation == null && queueInfo != null && queueInfo!!.areaId.isNotBlank() && queueInfo!!.areaId != areaId) {
                 val q = queueInfo!!
                 PrismNoticeBanner(
                     title = "已在 ${q.areaName.ifBlank { "其他区域" }} 排队" +
@@ -942,7 +924,7 @@ fun ShowerScreen(
             }
 
             // 无空闲设备时提供排队入口；已排队时显示进度
-            if (!loading && error == null && ops.reservation == null && selectedArea != null && shower.isBound() &&
+            if (!loading && error == null && repoReservation == null && selectedArea != null && shower.isBound() &&
                 !queueElsewhere && (idleCount == 0 || myQueueAtArea != null)
             ) {
                 val queueBadgeContainer = if (queueTurn) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.tertiaryContainer
@@ -1051,12 +1033,12 @@ fun ShowerScreen(
                                 rowDevices.forEach { d ->
                                     DeviceCard(
                                         device = d,
-                                        reservedByMe = ops.reservation?.deviceUuid == d.uuid,
+                                        reservedByMe = repoReservation?.deviceUuid == d.uuid,
                                         onClick = {
                                             if (hasActiveSession) {
                                                 onOpenSession()
                                             } else {
-                                                val r = ops.reservation
+                                                val r = repoReservation
                                                 when {
                                                     r != null && r.deviceUuid == d.uuid -> {
                                                         // 从设备列表启动：位置用当前浏览的区域/楼栋，

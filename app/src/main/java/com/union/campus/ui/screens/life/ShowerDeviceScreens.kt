@@ -85,6 +85,7 @@ fun DeviceDetailScreen(
     val shower = ServiceLocator.showerRepository
     val settings = ServiceLocator.settings
     val ops = rememberShowerReservationOps()
+    val reservation by shower.reservation.collectAsState()
     var reserveConfirm by remember { mutableStateOf(false) }
     var startConfirm by remember { mutableStateOf<Triple<ShowerDevice, String, String>?>(null) }
     var result by remember { mutableStateOf<String?>(null) }
@@ -99,7 +100,6 @@ fun DeviceDetailScreen(
 
     LaunchedEffect(Unit) {
         buildingName = settings.lastShowerBuilding.first()
-        ops.syncReservation(runCatching { shower.refreshReservation() }.getOrNull())
     }
 
     /** 手动刷新设备状态：失败保留最近成功快照并标示更新时间。 */
@@ -134,18 +134,7 @@ fun DeviceDetailScreen(
     LaunchedEffect(device.uuid, areaId, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                // 预约状态：一次网络抖动不误解锁，只有本地倒计时也已结束才退出锁定页。
-                try {
-                    val latest = shower.refreshReservation()
-                    if (latest != null) {
-                        ops.syncReservation(latest)
-                    } else if ((ops.reservation?.expiresAt ?: 0L) <= System.currentTimeMillis()) {
-                        ops.syncReservation(null)
-                    }
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                }
+                shower.refreshReservation()
                 // 设备状态：按 UUID 刷新，失败保留最近成功快照，不做整页失败。
                 try {
                     val latestDevice = shower.deviceStatusByUuid(device.uuid, areaId)
@@ -211,7 +200,7 @@ fun DeviceDetailScreen(
                                     onResult = { result = it },
                                     onOpenSession = onOpenSession,
                                     onFailure = {
-                                        ops.syncReservation(runCatching { shower.refreshReservation() }.getOrNull())
+                                        shower.refreshReservation()
                                     },
                                     refreshOnAnyFailure = true,
                                 )
@@ -228,7 +217,7 @@ fun DeviceDetailScreen(
     // 只有当预约的正是当前详情这台设备时才整页切换为全屏锁定页：
     // 预约的是别的设备时不再劫持本页，改由下方「已在 X 预约」提示条说明，返回键也能正常退出，
     // 避免把用户困在错误设备的锁定页里。启动仍以预约数据定位设备，不读当前 device。
-    val lockedReservation = ops.reservation?.takeIf { it.deviceUuid == deviceState.uuid }
+    val lockedReservation = reservation?.takeIf { it.deviceUuid == deviceState.uuid }
     if (lockedReservation != null) {
         // 按 Q19 暂定，锁定页接管时刻意硬切：立即移除可操作的设备详情，观感复核后再统一决定是否淡变。
         ShowerReservationScreen(
@@ -254,16 +243,17 @@ fun DeviceDetailScreen(
             },
             onCancel = {
                 ops.cancel(
+                    expected = lockedReservation,
                     onResult = { result = it },
                 )
             },
-            onExpired = { ops.expire() },
+            onExpired = { shower.expireReservation(lockedReservation) },
             modifier = Modifier.fillMaxSize(),
         )
         return
     }
 
-    val reservedHere = ops.reservation?.deviceUuid == deviceState.uuid
+    val reservedHere = reservation?.deviceUuid == deviceState.uuid
 
     UnionScreenScaffold(
         onBack = onBack,
@@ -286,6 +276,7 @@ fun DeviceDetailScreen(
         ) {
         // 预约卡/提示条出现或消失时整页高度平滑让位，避免下方内容被硬顶一下。
         ScrollablePageColumn(padding = PaddingValues(0.dp), animateSize = true) {
+            ReservationRetry(shower)
             val (deviceContainer, deviceOnContainer, deviceIcon) = deviceStatusColors(deviceState.state, reservedHere)
             // 设备主 Hero：低透明 Mesh 氛围；底色仍为不透明设备状态色，Mesh 叠在卡内，阴影只在外圈。
             PrismCard(
@@ -321,7 +312,7 @@ fun DeviceDetailScreen(
                     icon = Lucide.Droplet,
                 )
             }
-            val otherReservation = ops.reservation
+            val otherReservation = reservation
             if (!reservedHere && otherReservation != null) {
                 PrismNoticeBanner(
                     title = "已在 ${otherReservation.deviceName} 预约",

@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -95,8 +96,6 @@ internal const val SHOWER_STATUS_FAULT = "故障"
 /** 楼栋名为空时的统一兜底：仅用于独立楼栋字段/标题，不塞进拼接描述句。 */
 internal const val SHOWER_UNNAMED_BUILDING = "未命名楼栋"
 
-internal const val SHOWER_RESERVATION_EXPIRED_MESSAGE =
-    "预约已超时，已尝试取消，请稍后查看预约状态。"
 private const val SHOWER_START_FAILURE_TEMPLATE =
     "启动失败：%s。请确认设备与预约状态后再操作。"
 private const val SHOWER_RESERVATION_CONFIRM_TEMPLATE =
@@ -471,7 +470,7 @@ internal fun rememberReservationRemaining(expiresAt: Long): Int {
             kotlinx.coroutines.delay(1000)
         }
     }
-    return ((expiresAt - now) / 1000).toInt().coerceAtLeast(0)
+    return ((expiresAt - now + 999) / 1000).toInt().coerceAtLeast(0)
 }
 
 // ---------------- 设备区阶段壳 ----------------
@@ -605,6 +604,24 @@ internal fun showerCascadeFallbackId(currentId: String, savedId: String): String
 
 // ---------------- 预约操作 ----------------
 
+@Composable
+internal fun ReservationRetry(repository: ShowerRepository) {
+    val message by repository.reservationNotice.collectAsState()
+    val text = message ?: return
+    var checking by remember { mutableStateOf(false) }
+    Text(text)
+    PrismButton(enabled = !checking, onClick = {
+        checking = true
+        launchUi {
+            try {
+                repository.refreshReservation()
+            } finally {
+                checking = false
+            }
+        }
+    }) { Text(if (checking) "正在核验…" else "重新核验预约") }
+}
+
 /**
  * 洗浴首页与设备详情共用的预约操作器：只持有仓储与轻提示，页面差异全部经方法参数承接。
  * 入口均在调用线程同步置 busy/reserving 防重，再交给 [launchUi] 执行请求。
@@ -614,22 +631,10 @@ internal class ShowerReservationOps(
     private val repository: ShowerRepository,
     private val messenger: PrismMessenger,
 ) {
-    var reservation by mutableStateOf<ShowerReservation?>(null)
-        private set
     var busy by mutableStateOf(false)
         private set
     var reserving by mutableStateOf(false)
         private set
-
-    private var expiredGuard: String? = null
-
-    fun syncReservation(value: ShowerReservation?) {
-        reservation = value
-    }
-
-    fun syncReservationIfAbsent(value: ShowerReservation?) {
-        if (reservation == null && value != null) reservation = value
-    }
 
     fun beginBusy() {
         busy = true
@@ -653,14 +658,12 @@ internal class ShowerReservationOps(
             return
         }
         if (reserving) return
-        if (requireNoExistingReservation && reservation != null) return
+        if (requireNoExistingReservation && repository.reservation.value != null) return
         reserving = true
         val areaText = areaNameFor()
         launchUi {
             try {
                 val r = repository.reserveDevice(device, areaText)
-                reservation = r
-                expiredGuard = null
                 afterChanged?.invoke()
                 if (r != null) {
                     messenger.success("预约成功，请在倒计时内启动设备")
@@ -681,17 +684,14 @@ internal class ShowerReservationOps(
 
     fun cancel(
         onResult: (String) -> Unit,
-        fallback: () -> ShowerReservation? = { null },
+        expected: ShowerReservation,
         afterChanged: (suspend () -> Unit)? = null,
     ) {
-        val r = reservation ?: fallback() ?: return
         if (busy) return
         busy = true
         launchUi {
             try {
-                repository.cancelReserve(r.deviceUuid)
-                reservation = null
-                expiredGuard = null
+                repository.cancelReserve(expected)
                 afterChanged?.invoke()
                 messenger.info("已取消预约")
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -700,27 +700,6 @@ internal class ShowerReservationOps(
                 onResult(e.userMessage)
             } catch (e: Exception) {
                 onResult("取消预约失败：${e.userFacingMessage()}")
-            } finally {
-                busy = false
-            }
-        }
-    }
-
-    fun expire(
-        fallback: () -> ShowerReservation? = { null },
-        afterChanged: (suspend () -> Unit)? = null,
-    ) {
-        val r = reservation ?: fallback() ?: return
-        if (expiredGuard == r.deviceUuid) return
-        if (busy) return
-        expiredGuard = r.deviceUuid
-        busy = true
-        launchUi {
-            try {
-                runCatching { repository.cancelReserve(r.deviceUuid) }
-                reservation = runCatching { repository.refreshReservation() }.getOrNull()
-                afterChanged?.invoke()
-                messenger.warning(SHOWER_RESERVATION_EXPIRED_MESSAGE)
             } finally {
                 busy = false
             }
@@ -740,11 +719,9 @@ internal class ShowerReservationOps(
             try {
                 val latest = repository.refreshReservation()
                 if (latest == null) {
-                    reservation = null
-                    onResult("预约已超时或取消，请重新预约")
+                    onResult(repository.reservationNotice.value ?: "预约已超时或取消，请重新预约")
                     return@launchUi
                 }
-                reservation = latest
                 val areaText = latest.areaName.ifBlank { areaNameFor() }
                 val buildingText = buildingNameFor()
                 onReadyToConfirm(latest, areaText, buildingText)
@@ -775,8 +752,6 @@ internal class ShowerReservationOps(
         try {
             repository.startShower(device, areaName, buildingName)
             afterStartShower()
-            reservation = null
-            expiredGuard = null
             afterCleared()
             messenger.feedback(PrismMessageTone.Success)
             onOpenSession()

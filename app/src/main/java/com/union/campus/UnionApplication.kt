@@ -27,8 +27,9 @@ class UnionApplication : Application() {
         UnionNotifications.ensureUpdateChannel(this)
         applicationScope.launch {
             // 三套凭证各自恢复：一个模块恢复失败不能连累其它模块
-            runCatching { ServiceLocator.jwRepository.restoreSession() }
+            // 先恢复本地洗浴会话，前台路由需要据此决定是否暂存通知深链。
             runCatching { ServiceLocator.showerRepository.restore() }
+            runCatching { ServiceLocator.jwRepository.restoreSession() }
             runCatching { ServiceLocator.electricRepository.restore() }
             runCatching { ServiceLocator.xxtRepository.restoreSession() }
             ReminderWorker.schedule(this@UnionApplication)

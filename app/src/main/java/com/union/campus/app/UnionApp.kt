@@ -17,6 +17,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.colorResource
@@ -137,8 +140,23 @@ fun UnionApp(modifier: Modifier = Modifier) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentScreen = Screen.fromRoute(backStackEntry?.destination?.route)
     val showerRepo = ServiceLocator.showerRepository
-    val activeSession by showerRepo.activeSession.collectAsState(initial = null)
-    val reservation by showerRepo.reservation.collectAsState(initial = null)
+    val activeSession by showerRepo.activeSession.collectAsState()
+    val reservation by showerRepo.reservation.collectAsState()
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val resumed = lifecycleState == Lifecycle.State.RESUMED
+    val recovered by produceState(false, resumed) {
+        value = false
+        if (resumed) {
+            showerRepo.recoverReservation()
+            value = true
+        }
+    }
+    // 即使详情页尚未加载、轮询断网，预约也会按截止时间解锁。
+    LaunchedEffect(reservation, resumed) {
+        val expected = reservation ?: return@LaunchedEffect
+        kotlinx.coroutines.delay((expected.expiresAt - System.currentTimeMillis()).coerceAtLeast(0))
+        showerRepo.expireReservation(expected)
+    }
     val messenger = LocalPrismMessenger.current
     val motion = rememberPrismMotion()
     val scope = rememberCoroutineScope()
@@ -186,12 +204,17 @@ fun UnionApp(modifier: Modifier = Modifier) {
     val pendingDeepLink = AppState.deepLink
     LaunchedEffect(
         pendingDeepLink,
+        resumed,
+        recovered,
         currentScreen?.route,
         startRoute.value,
         activeSession,
         reservation,
     ) {
         val link = pendingDeepLink ?: return@LaunchedEffect
+        if (!resumed || !recovered || showerRepo.activeSession.value != null ||
+            showerRepo.reservation.value != null
+        ) return@LaunchedEffect
         // 返回栈还没就绪（起始页判定中或 NavHost 尚未挂载）时不动，避免在没设图的控制器上导航。
         val screen = currentScreen ?: return@LaunchedEffect
         val onboardingDone = startRoute.value == Screen.Today.route ||
@@ -224,7 +247,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
 
     // 洗浴进行中 / 预约锁定期间始终回到唯一锁定页：通知、进程恢复和普通导航一并覆盖。
     // Effect 依赖纳入 reservation 与 activeSession：锁定出现时接管当前页，解除后不再把用户拖回该页。
-    LaunchedEffect(lockedPage, currentScreen?.route, startRoute.value) {
+    LaunchedEffect(lockedPage, currentScreen?.route, startRoute.value, reservation?.deviceUuid) {
         val page = lockedPage ?: return@LaunchedEffect
         if (startRoute.value.isEmpty()) return@LaunchedEffect
         // 预约锁定页有两个承载页：洗浴页与设备详情页都自带同一套全屏预约锁定页
@@ -232,7 +255,9 @@ fun UnionApp(modifier: Modifier = Modifier) {
         // 已经停在其中一页时不再改写当前页，否则在设备详情页预约会立刻被顶回洗浴页，
         // 用户正在看的详情与其自带的锁定流程一起丢失。
         val hostRoute = currentScreen?.route
-        if (page == Screen.Shower && hostRoute != null && hostRoute in ReservationLockHosts) {
+        if (page == Screen.Shower && hostRoute != null && hostRoute in ReservationLockHosts &&
+            (hostRoute != Screen.DeviceDetail.route || AppState.selectedDevice?.uuid == reservation?.deviceUuid)
+        ) {
             return@LaunchedEffect
         }
         navigateToLocked(navController, page)

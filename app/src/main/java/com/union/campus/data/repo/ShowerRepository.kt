@@ -70,17 +70,30 @@ class ShowerRepository constructor(
     val activeSession: StateFlow<ShowerSessionState?> = _activeSession
 
     /** 当前预约；倒计时来源是服务端 remainTime，不在本地写死时长。 */
-    private val _reservation = MutableStateFlow<ShowerReservation?>(null)
-    val reservation: StateFlow<ShowerReservation?> = _reservation
+    private val reservations = ShowerReservations()
+    val reservation = reservations.current
+    val reservationNotice = reservations.notice
+    private val restored = kotlinx.coroutines.CompletableDeferred<Unit>()
 
     val sessionFileKey = "shower.activeSession"
 
     fun restore() {
-        if (!syncClientAuth()) _sessionState.value = SessionState.NOT_BOUND
-        store.read(sessionFileKey, ShowerSessionState.serializer())?.let {
-            _activeSession.value = it.data
+        try {
+            store.read(sessionFileKey, ShowerSessionState.serializer())?.let {
+                _activeSession.value = it.data
+            }
+            if (!syncClientAuth()) _sessionState.value = SessionState.NOT_BOUND
+        } finally {
+            restored.complete(Unit)
         }
     }
+
+    suspend fun recoverReservation() {
+        restored.await()
+        if (_activeSession.value == null) refreshReservation()
+    }
+
+    fun expireReservation(expected: ShowerReservation) = reservations.expire(expected)
 
     /**
      * 是否已连接：以本地保存的洗浴凭证为准。
@@ -103,13 +116,15 @@ class ShowerRepository constructor(
         return true
     }
 
-    suspend fun login(mobile: String, password: String) {
+    suspend fun login(mobile: String, password: String) = writeMutex.withLock {
+        if (_activeSession.value != null) throw AppError.Validation("请先结束当前洗浴")
         val data = client.login(mobile, password)
         // LoginEntity：token/id/mobile/service_host/default_org_area_id...
         val token = parse.str(data, "token", "TOKEN_ID")
         val uid = parse.str(data, "id", "uid")
         val serviceHost = parse.str(data, "service_host", "serviceHost")
         if (token.isBlank()) throw AppError.BadCredentials(AppError.Module.SHOWER, "登录响应缺少 token")
+        reservations.reset()
         client.updateToken(token, serviceHost.takeIf { it.isNotBlank() })
         credentials.update { it.copy(
             showerMobile = mobile,
@@ -127,12 +142,14 @@ class ShowerRepository constructor(
         client.sendSmsCode(mobile)
     }
 
-    suspend fun clientFastLogin(mobile: String, code: String) {
+    suspend fun clientFastLogin(mobile: String, code: String) = writeMutex.withLock {
+        if (_activeSession.value != null) throw AppError.Validation("请先结束当前洗浴")
         val data = client.fastLogin(mobile, code)
         val token = parse.str(data, "token", "TOKEN_ID")
         val uid = parse.str(data, "id", "uid")
         val serviceHost = parse.str(data, "service_host", "serviceHost")
         if (token.isBlank()) throw AppError.BadCredentials(AppError.Module.SHOWER, "验证码登录响应缺少 token")
+        reservations.reset()
         client.updateToken(token, serviceHost.takeIf { it.isNotBlank() })
         credentials.update { it.copy(showerMobile = mobile, showerToken = token, showerServiceHost = serviceHost, showerUid = uid) }
         rememberDefaultArea(data)
@@ -156,13 +173,13 @@ class ShowerRepository constructor(
         settings.setShowerSelection(orgId, orgAreaId, buildingId, "", areaId, areaName)
     }
 
-    suspend fun logout() {
+    suspend fun logout() = writeMutex.withLock {
+        reservations.reset()
         client.clear()
         credentials.update { it.copy(showerMobile = "", showerToken = "", showerServiceHost = "", showerUid = "") }
         settings.setShowerSelection("", "", "", "", "", "")
         _sessionState.value = SessionState.NOT_BOUND
         _activeSession.value = null
-        _reservation.value = null
         store.remove(sessionFileKey)
     }
 
@@ -341,27 +358,20 @@ class ShowerRepository constructor(
 
     /**
      * 启动洗浴（写，不重试）。
-     * 必须先通过 [reserveDevice] 预约当前设备，并在服务端下发/兜底的等待时间内启动；
+     * 必须持有当前设备的预约，并在提交前再次从服务端确认；
      * 不再提供“直接 turnOn”或“预约后立即 turnOn”的路径。
      */
     suspend fun startShower(device: ShowerDevice, areaName: String, buildingName: String) = writeMutex.withLock {
         if (_activeSession.value != null) {
             throw AppError.Validation("请先结束当前洗浴")
         }
-        val reservation = _reservation.value
-        if (reservation == null || reservation.deviceUuid != device.uuid) {
-            throw AppError.Validation("请先预约，成功后再启动设备")
-        }
-        if (!canStartReservedShower(reservation, device.uuid)) {
-            _reservation.value = null
-            throw AppError.Validation("预约已超时，请重新预约后再启动")
-        }
+        reservations.verifyStart(device.uuid) { client.stateByDeviceType() }
         val result = try {
             client.turnOn(device.uuid)
         } catch (e: AppError.Validation) {
             // 预约已过期/被释放时，上游会回到“尚未预约任何设备”
             if (showerNeedsReserveMessage(e.userMessage)) {
-                _reservation.value = null
+                reservations.reset()
                 throw AppError.Validation("预约已失效，请重新预约后启动")
             }
             throw e
@@ -380,7 +390,7 @@ class ShowerRepository constructor(
         )
         _activeSession.value = session
         store.write(sessionFileKey, ShowerSessionState.serializer(), session)
-        _reservation.value = null
+        reservations.reset()
         // 记录本次设备与位置：详情页/恢复预约按 UUID 定位，区域列表只用于浏览。
         val areaId = try {
             settings.lastShowerAreaId.first()
@@ -544,65 +554,39 @@ class ShowerRepository constructor(
     /**
      * 预约设备。预约成功后立即读取服务端状态：
      * `userState=reserved` 时 `remainTime` 是实时剩余秒数，用它作为倒计时。
-     * 读取失败时退回预约响应里的 `maxWaitTime`；仍缺失才使用兜底窗口，
-     * 之后的轮询会用服务端 remainTime 覆盖。
+     * 读取失败时仅提示待确认，预约响应里的等待窗口不能证明预约有效。
      */
     suspend fun reserveDevice(device: ShowerDevice, areaName: String): ShowerReservation? = writeMutex.withLock {
         if (_activeSession.value != null) {
             throw AppError.Validation("请先结束当前洗浴")
         }
-        val existing = _reservation.value
+        val existing = reservation.value
         if (existing != null &&
             existing.deviceUuid != device.uuid &&
             existing.expiresAt > System.currentTimeMillis()
         ) {
             throw AppError.Validation("已有其他设备的预约，请先启动该设备或取消预约")
         }
-        val result = client.reserve(device.uuid)
-        val serverReservation = try {
-            refreshReservation()
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-        val merged = serverReservation ?: reservationFromReserve(device, areaName, result)
-        val reservation = if (merged.areaName.isBlank()) merged.copy(areaName = areaName) else merged
-        _reservation.value = reservation
-        return reservation
+        client.reserve(device.uuid)
+        reservations.reset()
+        reservations.query(device.uuid, areaName) { client.stateByDeviceType() }
     }
 
     /** 读取当前预约（服务端为准）；未预约或已超时返回 null。 */
-    suspend fun refreshReservation(): ShowerReservation? {
-        val state = client.stateByDeviceType()
-        val reservation = parseShowerReservation(state)
-        _reservation.value = reservation
-        return reservation
+    suspend fun refreshReservation(): ShowerReservation? = writeMutex.withLock {
+        if (_activeSession.value != null || !isBound()) {
+            reservations.reset()
+            return@withLock null
+        }
+        reservations.query { client.stateByDeviceType() }
     }
 
-    /** 预约接口只给 maxWaitTime；拿不到 getStateByDeviceType 时用它兜底。 */
-    private fun reservationFromReserve(
-        device: ShowerDevice,
-        areaName: String,
-        result: JsonObject?,
-    ): ShowerReservation {
-        // 响应没有等待时间时仍要进入“预约等待”流程，用服务端常见窗口兜底；
-        // 之后每次 refreshReservation 都会用服务端 remainTime 覆盖。
-        val wait = result?.let { parse.int(it, "maxWaitTime", "max_wait_time") }
-            ?.takeIf { it > 0 }
-            ?: DEFAULT_RESERVATION_WAIT_SECONDS
-        return ShowerReservation(
-            deviceUuid = device.uuid,
-            deviceName = device.name,
-            areaName = areaName,
-            maxWaitSeconds = wait,
-            expiresAt = System.currentTimeMillis() + wait * 1000L,
-        )
-    }
-
-    suspend fun cancelReserve(uuid: String) = writeMutex.withLock {
-        client.cancelReserve(uuid)
-        if (_reservation.value?.deviceUuid == uuid) _reservation.value = null
+    suspend fun cancelReserve(expected: ShowerReservation) = writeMutex.withLock {
+        if (_activeSession.value != null || reservation.value != expected) {
+            throw AppError.Validation("预约已变化，请重新核验")
+        }
+        client.cancelReserve(expected.deviceUuid)
+        reservations.reset()
     }
 
     suspend fun queueUp(areaId: String) = client.queueUp(areaId)
@@ -862,15 +846,17 @@ internal fun parseShowerReservation(state: JsonObject?): ShowerReservation? {
     if (state == null) return null
     if (!Parse.str(state, "userState").equals("reserved", ignoreCase = true)) return null
     val info = state["deviceInfo"] as? JsonObject ?: return null
-    val uuid = Parse.str(info, "device_key", "uuid")
+    val uuid = Parse.strTrimmed(info, "device_key", "uuid")
     if (uuid.isBlank()) return null
-    val remain = Parse.int(state, "remainTime")
+    val remain = Parse.str(state, "remainTime").toIntOrNull() ?: 0
+    if ("remainTime" in state && remain <= 0) return null
     val window = Parse.int(info, "reserve_expires", "max_wait_time", "maxWaitTime")
+    if (window > 0 && remain > window) return null
     val reserveTime = Parse.str(info, "reserve_time", "reserveTime").toLongOrNull() ?: 0L
     val now = System.currentTimeMillis()
     val expiresAt = when {
         remain > 0 -> now + remain * 1000L
-        reserveTime > 0 && window > 0 -> {
+        reserveTime in 1..(now / 1000L) && window > 0 -> {
             val end = (reserveTime + window) * 1000L
             if (end <= now) return null
             end
@@ -989,8 +975,6 @@ internal fun parseMyQueue(element: JsonElement?): ShowerQueue? {
     )
 }
 
-/** 预约响应缺少等待窗口时的展示兜底；服务端 remainTime 会随后覆盖。 */
-private const val DEFAULT_RESERVATION_WAIT_SECONDS = 300
 
 /** 部分校区只回传区域名或名次，和洗浴页按同一规则匹配本次选择。 */
 internal fun showerQueueAtArea(queue: ShowerQueue?, areaId: String, areaName: String?): ShowerQueue? =
