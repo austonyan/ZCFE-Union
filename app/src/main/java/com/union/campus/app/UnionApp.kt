@@ -548,8 +548,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
                 )
             }
             pushRoute(Screen.ConfirmSelection.route, motion) {
-                // 确认选课是一次写入：进程重建后即使能从缓存恢复也不该再拿旧表单提交，
-                // 但也不能静默弹回，改成可返回的过期提示。
+                // 独立页只读预览，课程参数仅存于内存；进程重建后缺参时提示过期并允许返回。
                 val c = AppState.confirmCourse
                 if (c == null) {
                     ExpiredDetailScreen(

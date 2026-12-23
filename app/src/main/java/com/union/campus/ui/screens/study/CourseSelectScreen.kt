@@ -249,12 +249,7 @@ fun CourseSelectScreen(
     previewCourse?.let { course ->
         PrismAlertDialog(
             title = course.name,
-            body = buildString {
-                if (course.teacher.isNotBlank()) appendLine("教师：${course.teacher}")
-                if (course.credit.isNotBlank()) appendLine("学分：${course.credit}")
-                if (course.time.isNotBlank()) appendLine("上课时间：${course.time}")
-                if (course.id.isNotBlank()) append("课程代码：${course.id}")
-            }.trim().ifBlank { "暂无更多课程信息" },
+            body = course.previewBody(),
             confirmText = PrismCopy.Dismiss,
             onConfirm = {},
             onDismiss = { previewCourse = null },
@@ -283,6 +278,13 @@ private fun CourseSelectSkeleton() {
         }
     }
 }
+
+internal fun SelectableCourse.previewBody(): String = buildString {
+    if (teacher.isNotBlank()) appendLine("教师：$teacher")
+    if (credit.isNotBlank()) appendLine("学分：$credit")
+    if (time.isNotBlank()) appendLine("上课时间：$time")
+    if (id.isNotBlank()) append("课程代码：$id")
+}.trim().ifBlank { "暂无更多课程信息" }
 
 /** 课程名 / 教师 / 课程代码 / 时间做包含匹配（忽略大小写）。 */
 internal fun filterSelectableCourses(

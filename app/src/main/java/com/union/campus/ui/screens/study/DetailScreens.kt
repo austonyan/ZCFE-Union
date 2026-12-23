@@ -121,7 +121,7 @@ private fun addExamToCalendar(exam: Exam): ExamCalendarResult {
 }
 
 /**
- * 详情页 Hero 卡（成绩详情/考试列表/考试详情/选课确认共用）：
+ * 详情页 Hero 卡（成绩详情/考试列表/考试详情/独立课程预览共用）：
  * 中性卡面 + 左侧 3dp primary 竖条作唯一品牌强调，标题 headline + 副行说明。
  */
 @Composable
