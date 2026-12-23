@@ -38,6 +38,9 @@ object PrismMesh {
 
     /** 大面积 surface（Hero/页头/欢迎页）再压一档，避免长文区被颜色干扰。 */
     const val SurfaceAlpha = 0.16f
+
+    /** 彩色容器承载普通文字时，限制两层渐变合成后的亮度变化。 */
+    const val TextContainerAlpha = 0.06f
 }
 
 /**

@@ -107,6 +107,7 @@ import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.pageTitleStyle
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.prismTextMuted
+import com.union.campus.ui.prism.prismMeshText
 import com.union.campus.ui.prism.rememberPrismMeshPainter
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.surfaceColorOf
@@ -378,10 +379,7 @@ private fun HomeworkHero(
     val nearest = pending.filter { it.deadlineAt > 0 }.minByOrNull { it.deadlineAt }
     val remain = nearest?.let { XxtHomeworkRules.remainHours(it.deadlineAt) }
     val urgent = remain != null && remain <= 6
-    val content = prismTextMuted(
-        if (urgent) MaterialTheme.colorScheme.onErrorContainer
-        else MaterialTheme.colorScheme.onPrimaryContainer,
-    )
+    val content = prismMeshText()
     PrismCard(
         modifier = modifier.fillMaxWidth(),
         corner = PrismShapeRole.Hero,
@@ -389,7 +387,7 @@ private fun HomeworkHero(
         else MaterialTheme.colorScheme.primaryContainer,
         contentPadding = PaddingValues(PrismSpace.CardHero),
         // 与 AcademicsScreen 学期主卡同一材质语言：Hero 卡叠一层低透明 Mesh 气韵，只补 mesh 不改底色。
-        meshPainter = rememberPrismMeshPainter(alpha = PrismMesh.SurfaceAlpha),
+        meshPainter = rememberPrismMeshPainter(alpha = PrismMesh.TextContainerAlpha),
     ) {
         val heroTitle = when {
             snapshot.homeworkNotSynced -> "作业尚未同步"
@@ -430,8 +428,6 @@ private fun HomeworkHero(
                     "截止 ${XxtHomeworkRules.formatDeadline(nearest.deadlineAt)}",
                     style = footnoteStyle(),
                     color = content,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         } else {

@@ -310,5 +310,8 @@ object AcademicProgressCalc {
 }
 
 /** 学分展示：一位小数并去掉尾零（12.0 显示为 12），成绩页与学业进展页共用同一口径。 */
-fun formatCredits(value: Double): String =
-    String.format(Locale.ROOT, "%.1f", value).removeSuffix(".0")
+fun formatCredits(value: Double): String = when {
+    !value.isFinite() -> "—"
+    kotlin.math.abs(value) >= 1e6 -> String.format(Locale.ROOT, "%.1e", value)
+    else -> String.format(Locale.ROOT, "%.1f", value).removeSuffix(".0").let { if (it == "-0") "0" else it }
+}

@@ -94,9 +94,9 @@ fun PrismProgressRail(
             BoxWithConstraints(
                 Modifier.fillMaxWidth().padding(top = 8.dp).clearAndSetSemantics {},
             ) {
-                val slotPx = with(density) {
-                    ((maxWidth - 6.dp * (labels.size - 1)) / labels.size).toPx()
-                }
+                // Row 先逐个取整间距，再按整数像素分配各列；以最窄列决定是否折叠。
+                val gapPx = with(density) { 6.dp.roundToPx() }
+                val slotPx = (constraints.maxWidth - gapPx * (labels.size - 1)) / labels.size
                 val compact = labels.any {
                     measurer.measure(it, labelStyle, softWrap = false).size.width > slotPx
                 }
