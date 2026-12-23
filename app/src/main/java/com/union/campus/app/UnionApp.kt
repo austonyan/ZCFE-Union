@@ -47,6 +47,8 @@ import com.union.campus.ui.common.ExpiredDetailScreen
 import com.union.campus.ui.common.LocalSharedTransitionScope
 import com.union.campus.ui.common.LocalSharedVisibilityScope
 import com.union.campus.ui.prism.LocalPrismMessenger
+import com.union.campus.ui.prism.LocalPrismBottomInset
+import com.union.campus.ui.prism.LocalPrismTabBottomInset
 import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismMotionConfig
 import com.union.campus.ui.prism.PrismNavigationScaffold
@@ -265,6 +267,10 @@ fun UnionApp(modifier: Modifier = Modifier) {
         NavHost(
             navController = navController,
             startDestination = startRoute.value,
+            // Navigation 2.10.2 的预测路径独立于路由的 popEnter/popExit；
+            // composable(route) 没有公开预测参数，统一在宿主显式覆盖（含减少动效）。
+            predictivePopEnterTransition = { _ -> PrismSpec.predictivePopEnter(motion) },
+            predictivePopExitTransition = { _ -> PrismSpec.predictivePopExit(motion) },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
@@ -862,6 +868,7 @@ private fun NavGraphBuilder.tabRoute(
     ) {
         CompositionLocalProvider(
             LocalScreenTitle provides screenTitle,
+            LocalPrismBottomInset provides LocalPrismTabBottomInset.current,
             // 共享元素需要当前路由的 AnimatedVisibilityScope（导航的 AnimatedContentScope）：
             // 入口/出口两端各取自己的 scope，才能把列表行与详情 Hero 的边界接起来。
             LocalSharedVisibilityScope provides this,

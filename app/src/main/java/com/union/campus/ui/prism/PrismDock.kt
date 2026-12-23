@@ -93,6 +93,9 @@ import kotlin.math.roundToInt
  */
 public val LocalPrismBottomInset = compositionLocalOf { 0.dp }
 
+/** Tab 自己的稳定留白：即使当前提交路由还是详情，预览 Tab 也预留完整 Dock 高度。 */
+val LocalPrismTabBottomInset = compositionLocalOf { 0.dp }
+
 /**
  * tab 图标选择：选中取实心图标，未选优先描边图标，其次回落实心图标，均缺省时用 Home。
  * 函数名与 [Screen.tabIcon] 属性同名，调用方以 `tab.tabIcon(selected)` 形式与属性读取区分。
@@ -517,6 +520,9 @@ fun PrismNavigationScaffold(
                 LocalPrismHazeState provides hazeState,
                 // 有 Dock：8dp 上 + 80dp 胶囊 + 8dp 下 + 导航栏；无 Dock：只留导航栏。
                 LocalPrismBottomInset provides if (dockShown) 96.dp + navBottom else navBottom,
+                // 以页面身份而非当前提交路由决定内容留白。手势期间 current 不变，
+                // 外层 Dock/Rail 仍在提交后才显示；Tab 预览与落定使用完全相同的几何。
+                LocalPrismTabBottomInset provides if (useRail) navBottom else 96.dp + navBottom,
             ) {
                 Row(Modifier.fillMaxSize()) {
                     if (useRail && showNavigation) {

@@ -11,8 +11,8 @@ import com.union.campus.ui.prism.PrismAlertDialog
 /**
  * 表单返回守卫：有未提交的输入时先确认「放弃填写？」，没有输入直接返回。
  *
- * 返回的 [guardedBack] 给顶栏返回箭头用；系统返回键由内部的 BackHandler 接管，
- * 两条路径走同一套判断，避免手势返回绕过确认。
+ * 返回的 [guardedBack] 给顶栏返回箭头用；仅有输入时接管系统返回，
+ * 空表单交还 NavHost，保留系统预测返回的页面预览。
  */
 @Composable
 fun rememberDiscardInputGuard(hasInput: Boolean, onBack: () -> Unit): () -> Unit {
@@ -20,7 +20,7 @@ fun rememberDiscardInputGuard(hasInput: Boolean, onBack: () -> Unit): () -> Unit
     val guardedBack = {
         if (hasInput) confirmDiscard = true else onBack()
     }
-    BackHandler { guardedBack() }
+    BackHandler(enabled = hasInput) { guardedBack() }
     if (confirmDiscard) {
         PrismAlertDialog(
             title = "放弃填写？",

@@ -201,6 +201,16 @@ object PrismSpec {
     fun popEnter(motion: PrismMotionConfig): EnterTransition = motion.transitions.popEnter
     fun popExit(motion: PrismMotionConfig): ExitTransition = motion.transitions.popExit
 
+    /** 预测返回：背景保持几何稳定；只让前景轻缩小，避免两页同时淡出造成重影。
+     * NavHost 用同一 SeekableTransitionState 驱动，线性 tween 可单调 seek / 反向取消。
+     * 不附加水平位移，左右边缘行为一致，也不把普通 pop 的弹簧带入手势时间轴。
+     */
+    fun predictivePopEnter(motion: PrismMotionConfig): EnterTransition =
+        if (motion.enabled) motion.transitions.predictivePopEnter else EnterTransition.None
+
+    fun predictivePopExit(motion: PrismMotionConfig): ExitTransition =
+        if (motion.enabled) motion.transitions.predictivePopExit else ExitTransition.None
+
     /** 面板：临界阻尼，避免过冲露出底部缝隙。进场与拖拽吸附共用此规格。 */
     val sheetIn: FiniteAnimationSpec<Float> = PrismMotion.springSmooth(420f)
 
@@ -216,6 +226,16 @@ object PrismSpec {
 
 /** 每份配置缓存一组成对转场，避免重组/快速切页时重建 slide lambda 与延迟包装。 */
 internal class PrismTransitionSpecs(motion: PrismMotionConfig) {
+    // alpha 恒为 1：只提供相同时间轴，不对背景做几何变化或交叉淡入。
+    val predictivePopEnter = fadeIn(
+        initialAlpha = 1f,
+        animationSpec = motion.tween(PrismMotion.Standard, LinearEasing),
+    )
+    val predictivePopExit = scaleOut(
+        targetScale = 0.96f,
+        animationSpec = motion.tween(PrismMotion.Standard, LinearEasing),
+    )
+
     // 普通转场用 default × effects/spatial；tab 退场是快速让位，两段同取 fast。
     val tabEnter = fadeIn(motion.defaultEffects()) +
         scaleIn(initialScale = 0.98f, animationSpec = motion.defaultSpatial())
