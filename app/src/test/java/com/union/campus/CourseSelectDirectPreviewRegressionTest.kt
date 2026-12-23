@@ -2,6 +2,7 @@ package com.union.campus
 
 import com.union.campus.ui.screens.study.SelectableCourse
 import com.union.campus.ui.screens.study.filterSelectableCourses
+import com.union.campus.ui.screens.study.previewBody
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,6 +36,24 @@ class CourseSelectDirectPreviewRegressionTest {
         val visible = filterSelectableCourses(courses, "艺术")
         assertSame(courses[1], visible.single())
         assertEquals(2, courses.size)
+    }
+
+    @Test
+    fun sameNameSectionsKeepTheirOwnPreviewAfterFiltering() {
+        val second = courses[1].copy(name = courses.first().name)
+        val sections = listOf(courses.first(), second)
+        assertEquals(sections, filterSelectableCourses(sections, "程序设计"))
+        assertEquals(
+            "教师：李老师\n学分：2\n上课时间：周三 14:00\n课程代码：ART202",
+            filterSelectableCourses(sections, "art202").single().previewBody(),
+        )
+    }
+
+    @Test
+    fun previewOmitsBlankFieldsAndFallsBackOnlyWhenAllDetailsAreMissing() {
+        val sparse = SelectableCourse("", "程序设计", " ", "张老师", "")
+        assertEquals("教师：张老师", sparse.previewBody())
+        assertEquals("暂无更多课程信息", sparse.copy(teacher = " ").previewBody())
     }
 
     @Test
