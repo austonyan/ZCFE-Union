@@ -206,7 +206,7 @@ fun LoginAcademicScreen(
         onSubmit = { doLogin() },
         skipLabel = skipLabel,
         skipEnabled = !loading,
-        onSkip = onSkip ?: onNext,
+        onSkip = if (!showProgress && onSkip != null) guardedBack else onSkip ?: onNext,
         footerActions = {
             PrismTextButton(
                 onClick = {

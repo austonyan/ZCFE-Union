@@ -3,6 +3,7 @@ package com.union.campus.ui.screens.study
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +41,8 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
@@ -434,14 +437,7 @@ private fun AcademicProgressContent(data: AcademicProgressData, currentTermIndex
     PrismCard {
         Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
             Text("入学以来修读情况", style = headlineStyle(), modifier = Modifier.semantics { heading() })
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                ProgressCreditMetric("当前应修", currentRequired, Modifier.weight(1f))
-                ProgressCreditMetric("已获学分", obtained, Modifier.weight(1f))
-                ProgressCreditMetric("未获学分", notObtained, Modifier.weight(1f))
-            }
+            AcademicProgressMetrics(currentRequired, obtained, notObtained)
             if (currentRequired > 0.0) {
                 AcademicCreditRail(
                     fraction = obtainedFraction,
@@ -618,6 +614,36 @@ private fun AcademicTrainingCourseRow(course: TrainingCourse, earnedCourseNames:
         // 理论课按有效及格课程名精确匹配打「已修」tag；实践环节不打标，成绩不可用（null）时零 tag。
         earned = AcademicProgressCalc.isEarnedTrainingCourse(course, earnedCourseNames),
     )
+}
+
+@Composable
+internal fun AcademicProgressMetrics(currentRequired: Double, obtained: Double, notObtained: Double) {
+    val metrics = listOf("当前应修" to currentRequired, "已获学分" to obtained, "未获学分" to notObtained)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val numberStyle = metricSmallStyle()
+    val labelStyle = footnoteStyle()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // A weighted Row rounds each 16dp gap before sharing integer pixels. Use the
+        // smallest possible slot, not a fractional dp quotient that can admit overflow.
+        val slotPx = ((constraints.maxWidth - 2 * with(density) { 16.dp.roundToPx() }) / 3)
+            .coerceAtLeast(0)
+        val stacked = metrics.any { (label, value) ->
+            maxOf(
+                measurer.measure(formatCredits(value), numberStyle, softWrap = false).size.width,
+                measurer.measure(label, labelStyle, softWrap = false).size.width,
+            ) > slotPx
+        }
+        if (stacked) {
+            Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
+                metrics.forEach { (label, value) -> ProgressCreditMetric(label, value) }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                metrics.forEach { (label, value) -> ProgressCreditMetric(label, value, Modifier.weight(1f)) }
+            }
+        }
+    }
 }
 
 @Composable

@@ -175,11 +175,7 @@ fun SettingsScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                     Text(
-                                        if (resolvedTheme.presetIsKnown) {
-                                            "当前使用：${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}。"
-                                        } else {
-                                            "当前使用：${ThemePresets.labelFor(resolvedTheme.resolvedPresetId)}（原主题不可用）。"
-                                        },
+                                        "当前使用：壁纸配色。",
                                         style = footnoteStyle(),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )

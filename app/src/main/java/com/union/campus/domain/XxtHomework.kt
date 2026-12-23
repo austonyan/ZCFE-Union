@@ -110,9 +110,11 @@ object XxtHomeworkRules {
         fresh: XxtReminderSettings,
         now: Long,
         alreadySent: Set<String>,
+        freshHomeworkKeys: Set<String>? = null,
     ): List<HomeworkReminder> = buildList {
         if (fresh.homework) {
-            val pending = snapshot.pending
+            // null 仅保留既有纯规则调用口径；真实 Worker 必须传本轮同步结果的权威键集。
+            val pending = snapshot.pending.filter { freshHomeworkKeys == null || it.key in freshHomeworkKeys }
             if (snapshot.homeworkBaselineAt > 0L) {
                 val new = pending.filter { it.firstSeenAt > snapshot.homeworkBaselineAt }
                 addAll(newHomeworkReminders(new, now, alreadySent))

@@ -186,7 +186,7 @@ class XxtSessionIsolationContractTest {
         assertEquals("退登后状态保持 NOT_BOUND", SessionState.NOT_BOUND, repo.sessionState.value)
         assertEquals("退登后凭证已清空", "", credentials.load().xxtAccount)
         assertEquals("退登后凭证 Cookie 已清空", "", credentials.load().xxtCookies)
-        assertEquals("退登后在途体检结论作废", AccountCheckState.UNBOUND, result.state)
+        assertEquals("同锁串行后，体检先完成、退登随后完成；体检结论只代表退登前", AccountCheckState.OK, result.state)
     }
 
     // ---------------------------------------------------------------- 源码契约
@@ -205,7 +205,7 @@ class XxtSessionIsolationContractTest {
         )
         assertTrue("登录先快照旧会话", repo.contains("val previous = client.sessionSnapshot()"))
         assertTrue("登录失败/取消回滚旧会话", repo.contains("client.restoreSession(previous)"))
-        assertTrue("取消先重抛", repo.contains("catch (e: CancellationException) {\n            client.restoreSession(previous)"))
+        assertTrue("取消先回滚再重抛", Regex("catch \\(e: CancellationException\\) \\{\\s+client\\.restoreSession\\(previous\\)\\s+throw e").containsMatchIn(repo))
         assertTrue(
             "Jar 忽略旧代次响应写入",
             client.contains("if (requestGen != null && requestGen != generation) return"),

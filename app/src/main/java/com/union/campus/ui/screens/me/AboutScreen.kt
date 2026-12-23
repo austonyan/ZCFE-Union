@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,7 @@ import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.data.remote.update.AppUpdateInstaller
+import com.union.campus.data.remote.update.UpdateDownloadLifecycle
 import com.union.campus.data.remote.update.AppRelease
 import com.union.campus.data.remote.update.stripHtmlComments
 import com.union.campus.data.remote.update.UpdateCheckResult
@@ -69,6 +71,10 @@ import com.union.campus.ui.common.ExternalLinks
 import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.openExternalLinkOrError
+import com.union.campus.ui.common.rememberNotificationDelivery
+import com.union.campus.ui.common.notificationActionLabel
+import com.union.campus.ui.prism.PrismNoticeBanner
+import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.CardHeader
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
@@ -97,6 +103,7 @@ import com.union.campus.ui.prism.withAlpha
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import com.union.campus.work.UpdateCheckWorker
+import com.union.campus.work.UnionNotifications
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -154,6 +161,16 @@ fun AboutScreen(
     var downloadJob by remember { mutableStateOf<Job?>(null) }
     // 保存底层 Call：取消下载时据此 call.cancel()，让阻塞的 execute/读流立即返回。
     var downloadCall by remember { mutableStateOf<Call?>(null) }
+    val downloadLifecycle = remember { UpdateDownloadLifecycle() }
+    var downloadAttempt by remember { mutableStateOf<UpdateDownloadLifecycle.Attempt?>(null) }
+    DisposableEffect(downloadLifecycle) {
+        onDispose {
+            // 仅取消页面拥有的下载，不引入后台任务；迟到创建的 Call 同样会被取消。
+            downloadLifecycle.close()
+            downloadJob?.cancel()
+        }
+    }
+    val updateDelivery = rememberNotificationDelivery(UnionNotifications.CHANNEL_ID_UPDATES)
 
     // 自动检查更新：首帧用 null 表示未就绪，避免用默认值冒充真实偏好造成误操作。
     // 间隔由 SettingsStore 读取时已归一，这里只做「小时 → 分段序号」映射。
@@ -249,13 +266,18 @@ fun AboutScreen(
             return
         }
         downloadState = UpdateDownloadState.Downloading(downloaded = 0L, total = -1L)
+        val attempt = downloadLifecycle.begin()
+        downloadAttempt = attempt
         downloadJob = scope.launch {
             try {
                 val apk = withContext(Dispatchers.IO) {
                     AppUpdateInstaller.downloadApk(
                         context = context,
                         release = release,
-                        onCall = { call -> downloadCall = call },
+                        onCall = { call ->
+                            attempt.attach(call)
+                            downloadCall = call
+                        },
                     ) { downloaded, total ->
                         withContext(Dispatchers.Main.immediate) {
                             // 已请求取消时，迟到的进度回调不再把状态拉回 Downloading。
@@ -285,12 +307,14 @@ fun AboutScreen(
                     )
                 }
             } finally {
+                downloadLifecycle.finish(attempt)
                 // 只清理自己这一个任务：取消后立刻重新下载时，不能把新任务的句柄一起清掉。
                 // Call 句柄必须跟着同一条判断走：否则旧任务收尾时会把新任务的 Call 清成 null，
                 // 新任务正卡在阻塞读上时「取消下载」就再也调不到 call.cancel()。
                 if (downloadJob === currentCoroutineContext()[Job]) {
                     downloadJob = null
                     downloadCall = null
+                    if (downloadAttempt === attempt) downloadAttempt = null
                 }
             }
         }
@@ -310,6 +334,8 @@ fun AboutScreen(
             return
         }
         downloadState = UpdateDownloadState.Cancelling
+        // 必须先记录本轮取消：IO 尚未创建/登记 Call 时，迟到的 attach 也会立即 cancel。
+        downloadAttempt?.cancel()
         // 先取消 Call：阻塞的 execute/读流会立即抛 IOException 退出，旧任务不再继续写临时文件。
         downloadCall?.cancel()
         job.cancel()
@@ -481,11 +507,26 @@ fun AboutScreen(
                                     groupLabel = "自动检查更新间隔",
                                 )
                                 Spacer(Modifier.height(8.dp))
-                                Text(
-                                    "未授权通知时，自动检查照常进行，但不弹更新提醒。",
-                                    style = footnoteStyle(),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                val blocked = updateDelivery.status != UnionNotifications.DeliveryStatus.Allowed
+                                if (blocked) {
+                                    PrismNoticeBanner(
+                                        title = when (updateDelivery.status) {
+                                            UnionNotifications.DeliveryStatus.PermissionMissing -> "更新通知未授权"
+                                            UnionNotifications.DeliveryStatus.AppDisabled -> "系统通知已关闭"
+                                            else -> "「应用更新」渠道已关闭"
+                                        },
+                                        message = "自动检查照常进行，但无法发送更新通知。手动检查不受影响。",
+                                        tone = PrismNoticeTone.Warning,
+                                        actionLabel = notificationActionLabel(updateDelivery.status, updateDelivery.canAskPermission),
+                                        onAction = {
+                                            updateDelivery.recover(context) {
+                                                messenger.error("无法打开通知设置，请到系统设置中允许应用更新通知")
+                                            }
+                                        },
+                                    )
+                                } else {
+                                    Text("系统已允许更新通知", style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }
@@ -749,6 +790,11 @@ private fun UpdateReleaseSheet(
         }
         // 下载中必须留一个取消出口：否则面板被下载状态锁住，用户只能杀进程。
         if (downloading || cancelling) {
+            Text(
+                "下载仅在此页进行，中断后可重新检查更新并重试。",
+                style = footnoteStyle(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             PrismTextButton(
                 onClick = onCancelDownload,
                 enabled = downloading,

@@ -125,6 +125,11 @@ fun PrivacyScreen(
                     entities.removeAll()
                     ServiceLocator.credentials.clear()
                     ServiceLocator.settings.clearAll()
+                    withContext(Dispatchers.IO) {
+                        com.union.campus.ui.screens.study.EvaluationFileJournal.clear(
+                            checkNotNull(com.union.campus.UnionApplicationHolder.appContext),
+                        )
+                    }
                     onWipeAll()
                 }
             },

@@ -86,13 +86,13 @@ object UnionNotifications {
      *
      * 渠道尚未创建时按放行处理——它会在首次投递时以默认 importance 创建。
      */
-    fun deliveryStatus(context: Context): DeliveryStatus {
+    fun deliveryStatus(context: Context, channelId: String = CHANNEL_ID): DeliveryStatus {
         if (needsRuntimePermission(context)) return DeliveryStatus.PermissionMissing
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
             return DeliveryStatus.AppDisabled
         }
         val manager = context.getSystemService(NotificationManager::class.java)
-        val channel = manager?.getNotificationChannel(CHANNEL_ID)
+        val channel = manager?.getNotificationChannel(channelId)
         if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) {
             return DeliveryStatus.ChannelBlocked
         }
@@ -134,10 +134,10 @@ object UnionNotifications {
      *
      * @return 是否成功拉起设置页
      */
-    fun openChannelNotificationSettings(context: Context): Boolean {
+    fun openChannelNotificationSettings(context: Context, channelId: String = CHANNEL_ID): Boolean {
         val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL_ID)
+            putExtra(Settings.EXTRA_CHANNEL_ID, channelId)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return runCatching { context.startActivity(intent) }.isSuccess

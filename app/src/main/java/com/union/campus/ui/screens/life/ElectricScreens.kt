@@ -1,5 +1,7 @@
 package com.union.campus.ui.screens.life
 
+import androidx.compose.runtime.DisposableEffect
+import com.union.campus.data.repo.electricRoomChanges
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.LocalIndication
@@ -723,6 +725,11 @@ fun ElectricScreen(
     var unbinding by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     var topUpVisible by remember { mutableStateOf(false) }
+    val roomRevision by electricRoomChanges.revision.collectAsState()
+    var attached by remember { mutableStateOf(true) }
+    DisposableEffect(Unit) {
+        onDispose { attached = false }
+    }
     // 手动刷新反馈：只记录用户主动刷新，完成且无失败、仍绑定才提示“已刷新”。
     var manualRefresh by remember { mutableStateOf(false) }
     var refreshFailed by remember { mutableStateOf(false) }
@@ -759,10 +766,11 @@ fun ElectricScreen(
 
     // L06：房间列表查询以「代数」为不可变键。LaunchedEffect 在键变化时取消旧协程，
     // 因此快速切房间/连点刷新时，先发的请求不会再写回 rooms 或 currentRoom。
-    LaunchedEffect(roomsTick, refreshKey) {
+    LaunchedEffect(roomsTick, refreshKey, roomRevision) {
         // 捕获本次查询键：旧协程取消后收尾不得覆盖新查询刚置上的 roomsLoading。
         val tickKey = roomsTick
         val refreshKeyKey = refreshKey
+        val revisionKey = roomRevision
         error = null
         roomsLoading = true
         try {
@@ -806,7 +814,7 @@ fun ElectricScreen(
             reportLoadFailure("剩余电量加载失败：${e.userFacingMessage()}")
         } finally {
             // 仅当仍是最新一次房间查询时才清 loading（对齐余额分支的键校验）。
-            if (tickKey == roomsTick && refreshKeyKey == refreshKey) roomsLoading = false
+            if (tickKey == roomsTick && refreshKeyKey == refreshKey && revisionKey == roomRevision) roomsLoading = false
         }
     }
 
@@ -857,15 +865,18 @@ fun ElectricScreen(
                         try {
                             electric.unbindRooms(listOf(room.roomVerify))
                         } catch (e: AppError) {
-                            result = e.userMessage
+                            if (attached) result = e.userMessage
                             return@launchUi
                         } catch (e: Exception) {
                             if (e is CancellationException) throw e
-                            result = "解绑失败：${e.userFacingMessage()}"
+                            if (attached) result = "解绑失败：${e.userFacingMessage()}"
                             return@launchUi
                         }
 
                         // 解绑已经成功；后续刷新失败不能再报成「解绑失败」。
+                        // 无论原页面是否存在，都让当前/重新进入的页面观察到提交完成。
+                        electricRoomChanges.changed()
+                        if (!attached) return@launchUi
                         // 本地先摘掉这间（切换菜单立刻不再显示），再让房间查询以新代数重取；
                         // 剩有房间时按共享规则落到下一间，避免停在“未选择房间”。
                         rooms = rooms.filterNot { it.roomVerify == room.roomVerify }

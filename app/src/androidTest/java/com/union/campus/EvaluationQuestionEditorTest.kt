@@ -134,13 +134,15 @@ class EvaluationQuestionEditorTest {
         val form = EvaluationForm("0", listOf(EvaluationFormat("F1", "总体评价", listOf(
             EvaluationCategory("Y1", "教师授课情况", listOf(question)),
         ))))
+        val testAccount = "synthetic-evaluation-editor-${java.util.UUID.randomUUID()}"
         composeRule.setContent {
             UnionTheme {
                 EvaluationScreen(
                     onBack = {},
                     onOpenCredentials = {},
                     isBound = { true },
-                    loadCourses = { listOf(item) },
+                    accountIdentity = { testAccount },
+                    loadCourses = { listOf(if (writes.get() > 0) item.copy(courseStatusCode = "1") else item) },
                     loadForm = { form },
                     submit = { _, _, answers ->
                         writes.incrementAndGet()
@@ -164,6 +166,10 @@ class EvaluationQuestionEditorTest {
         composeRule.onNode(hasText("提交评价") and hasAnyAncestor(isDialog())).performClick()
         composeRule.waitUntil(5_000) { writes.get() == 1 }
         composeRule.runOnIdle { assertEquals(mapOf(question.key to "B"), captured.get()) }
+        // Do not dispose the screen while its confirmed-result journal cleanup is still running.
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("选项B").fetchSemanticsNodes().isEmpty()
+        }
         composeRule.onNodeWithText("打开教务系统").assertDoesNotExist()
     }
 

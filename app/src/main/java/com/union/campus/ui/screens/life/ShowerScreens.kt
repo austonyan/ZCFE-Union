@@ -687,7 +687,7 @@ fun ShowerScreen(
         }
         PrismAlertDialog(
             title = "启动设备",
-            body = "设备 ${device.name} · $buildingText · $areaText\n启动设备将开始计费。",
+            body = showerStartConfirmationBody(device.name, buildingText, areaText),
             confirmText = "启动设备",
             onConfirm = {
                 // 确认提交时同步置 busy，整段启动请求 finally 才释放；

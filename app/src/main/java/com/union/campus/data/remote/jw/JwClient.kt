@@ -28,11 +28,19 @@ import java.util.Locale
  * 教务系统客户端：CAS 统一认证 + 喜鹊儿 H5 JSON API。
  * 协议细节依据 allAPI.md §1.2/1.3（郑州财经学院部署）。
  */
-class JwClient(
-    val cookieJar: UnionCookieJar = UnionCookieJar(),
+internal data class JwEndpoints(
+    val authUrl: String = "https://authserver.zzife.edu.cn/authserver",
+    val jwUrl: String = "https://jw.zzife.edu.cn",
+)
+
+class JwClient internal constructor(
+    val cookieJar: UnionCookieJar,
+    endpoints: JwEndpoints,
 ) {
-    val authUrl = "https://authserver.zzife.edu.cn/authserver"
-    val jwUrl = "https://jw.zzife.edu.cn"
+    constructor(cookieJar: UnionCookieJar = UnionCookieJar()) : this(cookieJar, JwEndpoints())
+
+    val authUrl = endpoints.authUrl
+    val jwUrl = endpoints.jwUrl
 
     private val json = AppJson.instance
 

@@ -399,6 +399,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
             // ---------- 教务（tab） ----------
             tabRoute(Screen.Academics.route, motion) {
                 AcademicsScreen(
+                    onOpenCredentials = { openCredentials(navController, Screen.Academics.route) },
                     onOpen = { link ->
                         when (link) {
                             "timetable" -> navigateToTab(navController, Screen.Timetable)

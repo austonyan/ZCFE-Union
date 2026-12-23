@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,6 +49,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.union.campus.R
 import com.union.campus.navigation.LocalScreenTitle
 import com.union.campus.ui.prism.NullStatus
@@ -87,6 +92,18 @@ fun UnionScreenScaffold(
     // 顶栏全宽垂直渐变：顶部一层柔和主题色低 alpha，向下渐隐到透明；只从 colorScheme 取色。
     val topAccent = MaterialTheme.colorScheme.primary
     val topTintAlpha = if (LocalPrismDark.current) 0.14f else 0.08f
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // Both lines are measured at the effective system font scale. Keep the normal M3 bar
+    // height, but allow its title slot to grow instead of clipping a two-line title at 2×.
+    val titleHeight = textMeasurer.measure(title, detailBarTitleStyle(), maxLines = 1).size.height
+    val subtitleHeight = subtitle?.takeIf { it.isNotBlank() }?.let {
+        textMeasurer.measure(it, footnoteStyle(), maxLines = 1).size.height
+    } ?: 0
+    val barHeight = maxOf(
+        TopAppBarDefaults.TopAppBarExpandedHeight,
+        with(density) { (titleHeight + subtitleHeight).toDp() } + 16.dp,
+    )
     Scaffold(
         modifier = modifier,
         containerColor = surfaceColorOf(SurfaceLevel.Page),
@@ -95,6 +112,37 @@ fun UnionScreenScaffold(
         // 顶栏高度（含状态栏）即为内容起始偏移；底部则靠页面自身追加 LocalPrismBottomInset。
         contentWindowInsets = WindowInsets(0),
         topBar = {
+            if (!subtitle.isNullOrBlank()) {
+                // A subtitle is not a second M3 single-row title. Give both lines an
+                // explicit content-height container outside TopAppBar's title slot.
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .drawWithCache {
+                            val brush = Brush.verticalGradient(
+                                listOf(topAccent.copy(alpha = topTintAlpha),
+                                    topAccent.copy(alpha = topTintAlpha * 0.4f), Color.Transparent),
+                            )
+                            onDrawBehind { drawRect(brush) }
+                        }
+                        .statusBarsPadding()
+                        .heightIn(min = barHeight)
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (onBack != null) {
+                        PrismIconButton(icon = Lucide.ArrowLeft, contentDescription = "返回", onClick = onBack)
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Text(title, style = detailBarTitleStyle(), color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { heading() })
+                        Text(subtitle, style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    actions()
+                }
+            } else {
             TopAppBar(
                 // 全宽垂直渐变：顶部柔和主题色 → 半程 → 透明底部，画满整个顶栏（含状态栏），
                 // 不是水平/径向渐变；containerColor 仍保持透明。
@@ -110,6 +158,7 @@ fun UnionScreenScaffold(
                 },
                 // TopAppBar 自己消费状态栏 inset，把标题内容抬到状态栏下方。
                 windowInsets = WindowInsets.statusBars,
+                expandedHeight = barHeight,
                 title = {
                     Column {
                         Text(
@@ -144,6 +193,7 @@ fun UnionScreenScaffold(
                     containerColor = Color.Transparent,
                 ),
             )
+            }
         },
     ) { padding ->
         // 平板/折叠屏展开时限制正文宽度，避免超长行宽不可读（M3: 840–1040dp 上限）

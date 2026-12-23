@@ -55,6 +55,10 @@ class XxtRepository internal constructor(
 
     @Volatile
     private var sessionGeneration = 0L
+    private val todoSessionIdentity = RepositorySessionIdentity()
+
+    internal fun todoSessionToken(): RepositorySessionToken? =
+        todoSessionIdentity.snapshot { credentials.load().xxtAccount }
 
     private val _sessionState = MutableStateFlow(SessionState.UNKNOWN)
     val sessionState: StateFlow<SessionState> = _sessionState
@@ -81,10 +85,10 @@ class XxtRepository internal constructor(
      * 与教务/洗浴/电费同一套结论：cookie 还活着就是正常；cookie 失效但有保存的密码时
      * 自动续期一次（和后台同步的行为一致），没有密码才算「登录失效」。
      */
-    suspend fun checkAccount(): AccountCheck {
+    suspend fun checkAccount(): AccountCheck = syncLock.withLock {
         val generation = sessionGeneration
         val account = credentials.load().xxtAccount
-        return runAccountCheck(bound = isBound()) {
+        runAccountCheck(bound = isBound()) {
             ensureLogin()
             // 体检期间已退登/换号：结论作废，避免把旧账号的探测结果当成当前账号可用。
             if (generation != sessionGeneration || credentials.load().xxtAccount != account) {
@@ -118,30 +122,35 @@ class XxtRepository internal constructor(
             throw AppError.Validation("输入学习通账号与密码")
         }
         val previous = client.sessionSnapshot()
+        todoSessionIdentity.begin()
         try {
-            client.login(name, password)
-            if (!client.checkLogin()) {
-                throw AppError.BadCredentials(AppError.Module.XXT, "学习通登录未通过校验，请重试")
+            try {
+                client.login(name, password)
+                if (!client.checkLogin()) {
+                    throw AppError.BadCredentials(AppError.Module.XXT, "学习通登录未通过校验，请重试")
+                }
+            } catch (e: CancellationException) {
+                client.restoreSession(previous)
+                throw e
+            } catch (e: Throwable) {
+                client.restoreSession(previous)
+                throw e
             }
-        } catch (e: CancellationException) {
-            client.restoreSession(previous)
-            throw e
-        } catch (e: Throwable) {
-            client.restoreSession(previous)
-            throw e
+            // 成功：递增会话代次并原子提交凭证，只保留新账号会话，清掉旧账号快照。
+            synchronized(sessionMonitor) {
+                sessionGeneration++
+                credentials.update { it.copy(
+                    xxtAccount = name,
+                    xxtPassword = if (remember) password else "",
+                    xxtCookies = client.exportCookies(),
+                ) }
+                _sessionState.value = SessionState.VALID
+            }
+            store.remove(KEY_SNAPSHOT)
+            store.remove(KEY_JOURNAL)
+        } finally {
+            todoSessionIdentity.end()
         }
-        // 成功：递增会话代次并原子提交凭证，只保留新账号会话，清掉旧账号快照。
-        synchronized(sessionMonitor) {
-            sessionGeneration++
-            credentials.update { it.copy(
-                xxtAccount = name,
-                xxtPassword = if (remember) password else "",
-                xxtCookies = client.exportCookies(),
-            ) }
-            _sessionState.value = SessionState.VALID
-        }
-        store.remove(KEY_SNAPSHOT)
-        store.remove(KEY_JOURNAL)
     }
 
     /**
@@ -150,13 +159,18 @@ class XxtRepository internal constructor(
      * persistSession、_sessionState 都会因代次/账号不匹配被丢弃。
      */
     suspend fun logout() = syncLock.withLock {
-        synchronized(sessionMonitor) {
-            sessionGeneration++
-            client.clearSession()
-            credentials.update { it.copy(xxtAccount = "", xxtPassword = "", xxtCookies = "") }
-            store.remove(KEY_SNAPSHOT)
-            store.remove(KEY_JOURNAL)
-            _sessionState.value = SessionState.NOT_BOUND
+        todoSessionIdentity.begin()
+        try {
+            synchronized(sessionMonitor) {
+                sessionGeneration++
+                client.clearSession()
+                credentials.update { it.copy(xxtAccount = "", xxtPassword = "", xxtCookies = "") }
+                store.remove(KEY_SNAPSHOT)
+                store.remove(KEY_JOURNAL)
+                _sessionState.value = SessionState.NOT_BOUND
+            }
+        } finally {
+            todoSessionIdentity.end()
         }
     }
 
@@ -226,7 +240,12 @@ class XxtRepository internal constructor(
         syncSources(background = null, onProgress = onProgress).snapshot
     }
 
-    internal data class SyncResult(val snapshot: XxtHomeworkSnapshot, val fresh: XxtReminderSettings)
+    internal data class SyncResult(
+        val snapshot: XxtHomeworkSnapshot,
+        val fresh: XxtReminderSettings,
+        /** 仅来自本轮成功课程，绝不从合并了失败旧项的展示快照反推。 */
+        val freshHomeworkKeys: Set<String> = emptySet(),
+    )
 
     internal suspend fun syncForReminders(): SyncResult? = syncLock.withLock {
         if (!isBound()) return@withLock null
@@ -306,9 +325,11 @@ class XxtRepository internal constructor(
                 return@synchronized SyncResult(base, fresh)
             }
             val updatedAt = System.currentTimeMillis()
-            val homeworkAt = if (homework?.updated == true) updatedAt else base.homeworkSyncedAt
+            // 总体时间只代表完整同步；部分成功的逐项新鲜度另经 SyncResult 传给提醒编排。
+            val homeworkAt = if (homework?.complete == true) updatedAt else base.homeworkSyncedAt
             val noticesAt = if (notices != null) updatedAt else base.noticesSyncedAt
-            val work = homework?.takeIf { background == null || it.updated }
+            // 全部课程失败时不能用空的本轮结果覆盖旧快照，或推进作业更新时间。
+            val work = homework?.takeIf { it.updated }
             val snapshot = XxtHomeworkSnapshot(
                 items = work?.items ?: base.items,
                 courseCount = work?.courseCount ?: base.courseCount,
@@ -328,14 +349,21 @@ class XxtRepository internal constructor(
                     else -> base.noticesBaselineAt
                 },
             )
-            seedJournal(base, snapshot)
+            val freshKeys = homework?.freshKeys.orEmpty()
+            seedJournal(base, snapshot, freshKeys)
             store.write(KEY_SNAPSHOT, XxtHomeworkSnapshot.serializer(), snapshot)
             commitSession(generation, account, SessionState.VALID, persistCookies = true)
-            SyncResult(snapshot, fresh)
+            SyncResult(snapshot, fresh, freshKeys)
         }
     }
 
-    private data class HomeworkResult(val items: List<XxtHomework>, val courseCount: Int, val updated: Boolean)
+    private data class HomeworkResult(
+        val items: List<XxtHomework>,
+        val courseCount: Int,
+        val updated: Boolean,
+        val complete: Boolean,
+        val freshKeys: Set<String>,
+    )
 
     private suspend fun syncHomework(
         previous: XxtHomeworkSnapshot,
@@ -347,10 +375,12 @@ class XxtRepository internal constructor(
         onProgress("正在获取课程列表…")
         val courses = client.fetchCourses()
         if (courses.isEmpty()) {
-            errors += "未获取到课程，请到学习通确认课程列表"
+            // 请求成功的空目录是权威结果；请求失败由异常路径保留原快照。
+            return HomeworkResult(emptyList(), 0, updated = true, complete = true, freshKeys = emptySet())
         }
 
         val items = mutableListOf<XxtHomework>()
+        val failedCourses = mutableSetOf<Pair<String, String>>()
         var updated = false
         courses.forEachIndexed { index, course ->
             onProgress("正在同步 ${index + 1}/${courses.size} · ${course.name}")
@@ -360,11 +390,13 @@ class XxtRepository internal constructor(
                 throw e
             } catch (e: AppError) {
                 errors += "${course.name}：${e.userMessage}"
+                failedCourses += course.courseId to course.clazzId
                 return@forEachIndexed
             } catch (e: Exception) {
                 // 这里以前静默吞成「同步失败」，异常类型看不到；留一行告警便于定位解析/线程问题。
                 Log.w("XxtSync", "course ${course.name} failed", e)
                 errors += "${course.name}：作业同步未完成"
+                failedCourses += course.courseId to course.clazzId
                 return@forEachIndexed
             }
             updated = true // 成功的空列表同样是有效结果。
@@ -394,12 +426,16 @@ class XxtRepository internal constructor(
         }
 
         fillDetails(items, now, onProgress, errors)
+        // 只保留失败课程；成功的空列表是权威删除结果，不能把旧作业捡回来。
+        val retained = retainFailedCourseHomework(items, previous.items, failedCourses)
         return HomeworkResult(
-            items = items.sortedWith(
+            items = retained.sortedWith(
                 compareBy({ it.done }, { if (it.deadlineAt == 0L) Long.MAX_VALUE else it.deadlineAt }),
             ),
             courseCount = courses.size,
             updated = updated,
+            complete = failedCourses.isEmpty(),
+            freshKeys = items.mapTo(mutableSetOf()) { it.key },
         )
     }
 
@@ -445,10 +481,10 @@ class XxtRepository internal constructor(
     }
 
     /** 两路各自首次成功才记入日志。另一来源有缓存或旧日志均不能跳过本次建基线。 */
-    private fun seedJournal(previous: XxtHomeworkSnapshot, snapshot: XxtHomeworkSnapshot) {
+    private fun seedJournal(previous: XxtHomeworkSnapshot, snapshot: XxtHomeworkSnapshot, freshHomeworkKeys: Set<String>) {
         val seeds = buildList {
             if (previous.homeworkBaselineAt == 0L && snapshot.homeworkBaselineAt > 0L) {
-                snapshot.items.forEach { add(it.key to "new") }
+                snapshot.items.filter { it.key in freshHomeworkKeys }.forEach { add(it.key to "new") }
             }
             if (previous.noticesBaselineAt == 0L && snapshot.noticesBaselineAt > 0L) {
                 snapshot.notices.forEach { add(it.noticeId to "notice") }

@@ -44,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -98,7 +99,13 @@ import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.surfaceColorOf
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 
 private const val SUBMISSION_NOTICE = "提交后通常无法修改，提交前核对全部答案。"
 private const val SUBMISSION_UNCERTAIN_FOLLOW_UP = "刷新教学评价列表核对，避免重复提交。"
@@ -115,9 +122,16 @@ fun EvaluationScreen(
     submit: suspend (EvaluationItem, EvaluationForm, Map<String, String>) -> Unit = { item, form, answers ->
         ServiceLocator.jwRepository.submitEvaluation(item, form, answers)
     },
+    accountIdentity: () -> String = { ServiceLocator.credentials.load().jwStudentNo },
 ) {
     val scope = rememberCoroutineScope()
     val messenger = LocalPrismMessenger.current
+    val context = LocalContext.current.applicationContext
+    val pendingGuard = remember(context) { EvaluationPendingGuard(EvaluationFileJournal(context)) }
+    var accountKey by remember { mutableStateOf("") }
+    var pendingKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedRecoveryKey by rememberSaveable { mutableStateOf("") }
+    var resumedBefore by remember { mutableStateOf(false) }
     var courses by remember { mutableStateOf<List<EvaluationItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     // C24：单独的请求守卫，避免初始 loading=true 挡住首次加载、又保证加载期间不重复触发。
@@ -136,25 +150,62 @@ fun EvaluationScreen(
     var submissionUncertain by remember { mutableStateOf(false) }
     var submitResult by remember { mutableStateOf<String?>(null) }
 
+    fun discardVisibleAccountState() {
+        accountKey = ""
+        courses = emptyList()
+        currentCourse = null
+        form = null
+        selectedRecoveryKey = ""
+        confirmSubmit = false
+        submitResult = null
+        submissionUncertain = false
+        pendingKeys = emptySet()
+        listError = "账号已变化，请刷新教学评价列表"
+        listNeedsLogin = false
+    }
+
     fun refreshCourses() {
         // C24：加载期间禁用重复触发，避免并发请求互相覆盖。
-        if (requestingCourses) return
+        if (requestingCourses || submitting) return
         requestingCourses = true
         loading = true
         listError = null
         listNeedsLogin = false
         scope.launch {
             try {
-                if (!isBound()) {
+                val identity = withContext(Dispatchers.IO) { evaluationAccountKey(accountIdentity()) }
+                if (identity != accountKey) {
+                    accountKey = identity
+                    courses = emptyList()
+                    currentCourse = null
+                    form = null
+                    confirmSubmit = false
+                }
+                pendingKeys = withContext(Dispatchers.IO) { pendingGuard.pendingKeys() }
+                if (!isBound() || identity.isBlank()) {
                     courses = emptyList()
                     listNeedsLogin = true
                     listError = "登录教务后查看教学评价"
                 } else {
-                    courses = loadCourses()
-                    submissionUncertain = false
+                    val loadedCourses = loadCourses()
+                    // An account change while reading must never restore another account's form/draft.
+                    if (withContext(Dispatchers.IO) { evaluationAccountKey(accountIdentity()) } != identity) {
+                        discardVisibleAccountState()
+                        return@launch
+                    }
+                    pendingKeys = withContext(Dispatchers.IO) { pendingGuard.reconcile(identity, loadedCourses) }
+                    courses = loadedCourses
+                    currentCourse = loadedCourses.firstOrNull {
+                        evaluationRecoveryKey(identity, it) == selectedRecoveryKey
+                    }
+                    submissionUncertain = currentCourse?.let {
+                        evaluationRecoveryKey(identity, it) in pendingKeys
+                    } == true
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: EvaluationJournalUnavailable) {
+                listError = EVALUATION_JOURNAL_RECOVERY_MESSAGE
             } catch (e: AppError.AuthExpired) {
                 listError = e.userMessage
                 listNeedsLogin = true
@@ -170,6 +221,10 @@ fun EvaluationScreen(
     }
 
     LaunchedEffect(Unit) { refreshCourses() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (resumedBefore) refreshCourses()
+        resumedBefore = true
+    }
 
     LaunchedEffect(currentCourse?.courseKey, formReloadNonce) {
         val item = currentCourse ?: run {
@@ -209,21 +264,56 @@ fun EvaluationScreen(
                 confirmSubmit = false
                 val currentForm = form
                 val course = currentCourse
-                if (currentForm != null && course != null && !submitting && !submissionUncertain) {
+                if (currentForm != null && course != null && course.isPending && currentForm.statusCode == "0" &&
+                    !loading && listError == null && !submitting && !submissionUncertain
+                ) {
                     submitting = true
+                    val submittingAccount = accountKey
+                    val recoveryKey = evaluationRecoveryKey(submittingAccount, course)
+                    val submittedAnswers = answerDraftsFor(submittingAccount, course, currentForm, answerDrafts)
                     scope.launch {
+                        var requestStarted = false
                         try {
+                            if (withContext(Dispatchers.IO) { evaluationAccountKey(accountIdentity()) } != submittingAccount) {
+                                discardVisibleAccountState()
+                                return@launch
+                            }
+                            // Persist before the one-shot request; cancellation leaves a recoverable marker.
+                            withContext(Dispatchers.IO) { pendingGuard.begin(submittingAccount, course) }
+                            pendingKeys = pendingKeys + recoveryKey
+                            if (withContext(Dispatchers.IO) { evaluationAccountKey(accountIdentity()) } != submittingAccount) {
+                                discardVisibleAccountState()
+                                return@launch
+                            }
+                            pendingGuard.ensureCurrent()
+                            requestStarted = true
                             submit(
                                 course,
                                 currentForm,
-                                answerDraftsFor(course, currentForm, answerDrafts),
+                                submittedAnswers,
                             )
-                            answerDrafts = answerDrafts.filterKeys { !it.startsWith("${course.courseKey}\u001e") }
+                            // Keep the marker until an authoritative list confirms completion. A delayed
+                            // still-pending list after an accepted write must not reopen submission.
+                            pendingGuard.ensureCurrent()
+                            if (withContext(Dispatchers.IO) { evaluationAccountKey(accountIdentity()) } != submittingAccount) {
+                                discardVisibleAccountState()
+                                return@launch
+                            }
+                            answerDrafts = answerDrafts.filterKeys { !it.startsWith("$recoveryKey\u001e") }
                             courses = courses.map { if (it == course) it.copy(courseStatusCode = "1") else it }
                             currentCourse = null
+                            selectedRecoveryKey = ""
                             submissionUncertain = false
                             try {
-                                courses = loadCourses()
+                                val refreshedCourses = loadCourses()
+                                if (withContext(Dispatchers.IO) { evaluationAccountKey(accountIdentity()) } != submittingAccount) {
+                                    discardVisibleAccountState()
+                                    return@launch
+                                }
+                                pendingKeys = withContext(Dispatchers.IO) {
+                                    pendingGuard.reconcile(submittingAccount, refreshedCourses)
+                                }
+                                courses = refreshedCourses
                                 messenger.success("评价已提交")
                             } catch (e: CancellationException) {
                                 throw e
@@ -236,17 +326,41 @@ fun EvaluationScreen(
                             submissionUncertain = true
                             submitResult = SUBMISSION_UNCERTAIN
                         } catch (e: EvaluationSubmissionRejected) {
-                            messenger.error(ensureSentencePeriod(e.message ?: "教务未接受本次评价"))
+                            try {
+                                withContext(Dispatchers.IO) { pendingGuard.reject(submittingAccount, course) }
+                                pendingKeys = pendingKeys - recoveryKey
+                                messenger.error(ensureSentencePeriod(e.message ?: "教务未接受本次评价"))
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                submissionUncertain = true
+                                submitResult = "教务未接受本次评价，但本地待核实记录未能更新。请先核实提交结果。"
+                            }
                         } catch (e: AppError.Validation) {
-                            messenger.error(ensureSentencePeriod(e.userMessage))
+                            submissionUncertain = requestStarted
+                            submitResult = if (requestStarted) SUBMISSION_UNCERTAIN else e.userMessage
                         } catch (e: AppError) {
                             submissionUncertain = true
                             submitResult = "提交结果未确认（${e.userMessage}）。$SUBMISSION_UNCERTAIN_FOLLOW_UP"
                         } catch (e: Exception) {
-                            submissionUncertain = true
-                            submitResult = SUBMISSION_UNCERTAIN
+                            submissionUncertain = requestStarted || recoveryKey in pendingKeys
+                            submitResult = if (submissionUncertain) SUBMISSION_UNCERTAIN else "未发送评价，请重新加载后重试。"
                         } finally {
                             submitting = false
+                            if (currentCoroutineContext().isActive) {
+                                val activeAccount = try {
+                                    withContext(Dispatchers.IO) { evaluationAccountKey(accountIdentity()) }
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    null
+                                }
+                                if (activeAccount != null && activeAccount != submittingAccount) {
+                                    discardVisibleAccountState()
+                                } else if (activeAccount == null) {
+                                    listError = "暂时无法核实账号，请刷新教学评价列表"
+                                }
+                            }
                         }
                     }
                 }
@@ -270,6 +384,7 @@ fun EvaluationScreen(
         if (submitting) return
         if (currentCourse == null) onBack() else {
             currentCourse = null
+            selectedRecoveryKey = ""
             if (submissionUncertain) refreshCourses()
         }
     }
@@ -279,9 +394,10 @@ fun EvaluationScreen(
     val draftItem = currentCourse
     val draftForm = form
     val draftEditable = draftItem != null && draftForm != null &&
+        accountKey.isNotBlank() && !loading && listError == null &&
         draftItem.isPending && draftForm.statusCode == "0"
     val draftAnswers = if (draftItem != null && draftForm != null) {
-        answerDraftsFor(draftItem, draftForm, answerDrafts)
+        answerDraftsFor(accountKey, draftItem, draftForm, answerDrafts)
     } else {
         emptyMap()
     }
@@ -314,7 +430,7 @@ fun EvaluationScreen(
             PrismRefreshButton(
                 refreshing = loading,
                 contentDescription = "刷新教学评价列表",
-                enabled = !loading,
+                enabled = !loading && !submitting,
                 onClick = ::refreshCourses,
             )
         },
@@ -386,7 +502,8 @@ fun EvaluationScreen(
                                             }
                                             PrismGroupedList {
                                                 roundCourses.sortedBy { it.courseStatusCode }.forEach { course ->
-                                                    val status = if (course.isPending) "评价" else "查看"
+                                                    val pending = evaluationRecoveryKey(accountKey, course) in pendingKeys
+                                                    val status = if (pending) "待核实" else if (course.isPending) "评价" else "查看"
                                                     val subtitle = listOf(
                                                         course.teacher,
                                                         course.credits.takeIf(String::isNotBlank)?.let { "$it 学分" },
@@ -401,6 +518,8 @@ fun EvaluationScreen(
                                                             form = null
                                                             formError = null
                                                             formLoading = true
+                                                            selectedRecoveryKey = evaluationRecoveryKey(accountKey, course)
+                                                            submissionUncertain = pending
                                                             currentCourse = course
                                                         },
                                                     )
@@ -433,6 +552,14 @@ fun EvaluationScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                            }
+
+                            listError?.let { message ->
+                                UiFailureBanner(
+                                    failure = UiFailure(message, isAuth = listNeedsLogin),
+                                    onRetry = ::refreshCourses,
+                                    onLogin = onOpenCredentials,
+                                )
                             }
 
                             AnimatedContent(
@@ -470,14 +597,14 @@ fun EvaluationScreen(
                                                 EvaluationCategoryEditor(
                                                     category = category,
                                                     answers = answers,
-                                                    enabled = editable && !submitting,
+                                                    enabled = editable && !submitting && !submissionUncertain,
                                                     onAnswerChange = { question, answer ->
-                                                        answerDrafts = answerDrafts + (answerKey(item, question) to answer)
+                                                        answerDrafts = answerDrafts + (answerKey(accountKey, item, question) to answer)
                                                     },
                                                 )
                                             }
                                         }
-                                        if (!editable) {
+                                        if (!editable && !submissionUncertain) {
                                             Text("当前不可修改评价。", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         } else if (submissionUncertain) {
                                             Text(
@@ -488,10 +615,11 @@ fun EvaluationScreen(
                                             PrismButton(
                                                 onClick = {
                                                     currentCourse = null
+                                                    selectedRecoveryKey = ""
                                                     refreshCourses()
                                                 },
                                                 modifier = Modifier.fillMaxWidth(),
-                                            ) { Text("重试") }
+                                            ) { Text("核实提交结果") }
                                             Text(SUBMISSION_NOTICE, style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         // 其余情况由页底粘性提交条承载校验提示与提交按钮。
@@ -757,7 +885,8 @@ internal fun EvaluationQuestionEditor(
     }
 }
 
-private fun answerKey(item: EvaluationItem, question: EvaluationQuestion): String = "${item.courseKey}\u001e${question.key}"
+private fun answerKey(account: String, item: EvaluationItem, question: EvaluationQuestion): String =
+    "${evaluationRecoveryKey(account, item)}\u001e${question.key}"
 
 private fun ensureSentencePeriod(text: String): String {
     val trimmed = text.trimEnd()
@@ -765,6 +894,7 @@ private fun ensureSentencePeriod(text: String): String {
 }
 
 private fun answerDraftsFor(
+    account: String,
     item: EvaluationItem,
     form: EvaluationForm,
     drafts: Map<String, String>,
@@ -772,7 +902,7 @@ private fun answerDraftsFor(
     .flatMap { it.categories }
     .flatMap { it.questions }
     .associate { question ->
-        question.key to (drafts[answerKey(item, question)] ?: defaultEvaluationAnswer(question))
+        question.key to (drafts[answerKey(account, item, question)] ?: defaultEvaluationAnswer(question))
     }
 
 private fun defaultEvaluationAnswer(question: EvaluationQuestion): String = when (question.typeCode) {

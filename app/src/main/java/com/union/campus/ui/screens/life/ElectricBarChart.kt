@@ -34,6 +34,11 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -122,7 +127,27 @@ fun ElectricBarChart(
         Column(
             Modifier
                 .fillMaxWidth()
-                .clearAndSetSemantics { contentDescription = chartSummary },
+                .clearAndSetSemantics {
+                    contentDescription = chartSummary
+                    liveRegion = LiveRegionMode.Polite
+                    if (activeBar != null && activeIndex != null) {
+                        stateDescription = "第 ${activeIndex + 1}/${bars.size} 项，${activeBar.label}，${electricChartValue(activeBar.value, valueSuffix, valueFormat)}"
+                    }
+                    customActions = buildList {
+                        if (activeIndex == null || activeIndex > 0) {
+                            add(CustomAccessibilityAction("查看上一项") {
+                                selected = adjacentElectricBar(activeIndex, bars.size, -1)
+                                true
+                            })
+                        }
+                        if (activeIndex == null || activeIndex < bars.lastIndex) {
+                            add(CustomAccessibilityAction("查看下一项") {
+                                selected = adjacentElectricBar(activeIndex, bars.size, 1)
+                                true
+                            })
+                        }
+                    }
+                },
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PrismAnimatedText(
@@ -303,6 +328,12 @@ internal fun electricChartSummary(
 /** 可见数值标签与读屏共用格式：度数空格分隔，费用改用币符前缀。 */
 private fun electricChartValue(value: Double, suffix: String, valueFormat: (Double) -> String): String =
     if (suffix == "元") "¥${valueFormat(value)}" else "${valueFormat(value)} $suffix".trimEnd()
+
+internal fun adjacentElectricBar(current: Int?, count: Int, direction: Int): Int? {
+    if (count <= 0) return null
+    if (current == null) return if (direction < 0) count - 1 else 0
+    return (current + direction).coerceIn(0, count - 1)
+}
 
 private fun indexAt(x: Float, width: Int, count: Int): Int {
     if (width <= 0 || count <= 0) return 0

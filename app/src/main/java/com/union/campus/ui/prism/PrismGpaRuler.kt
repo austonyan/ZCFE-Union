@@ -4,6 +4,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +34,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -106,24 +110,10 @@ fun PrismGpaRuler(
             .clearAndSetSemantics { contentDescription = description },
         contentPadding = PaddingValues(PrismSpace.CardHero),
     ) {
-        Row(Modifier.fillMaxWidth()) {
-            Text(
-                text = gpa?.let { formatGpa(it.toString()) } ?: "—",
-                style = metricStyle(),
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.alignByBaseline(),
-            )
-            Text(
-                text = "加权平均 ${formatGpa(weightedAverage.ifBlank { "—" })}",
-                style = subheadlineStyle(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.End,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 12.dp)
-                    .alignByBaseline(),
-            )
-        }
+        GpaReadouts(
+            gpa?.let { formatGpa(it.toString()) } ?: "—",
+            "加权平均 ${formatGpa(weightedAverage.ifBlank { "—" })}",
+        )
         Spacer(Modifier.height(10.dp))
         RulerTrack(gpa = gpa, pointer = pointer)
         Spacer(Modifier.height(6.dp))
@@ -131,6 +121,45 @@ fun PrismGpaRuler(
             RulerLabel("较差", Modifier.weight(GpaRulerBands.Medium))
             RulerLabel("中等", Modifier.weight(GpaRulerBands.Excellent - GpaRulerBands.Medium))
             RulerLabel("优秀", Modifier.weight(GpaRulerBands.Max - GpaRulerBands.Excellent))
+        }
+    }
+}
+
+/** Isolated from the ruler's merged accessibility summary for synthetic layout tests. */
+@Composable
+internal fun GpaReadouts(gpaText: String, weightedText: String) {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val primaryStyle = metricStyle()
+    val secondaryStyle = subheadlineStyle()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Match Row's integer measurement: padding rounds independently, and the weighted
+        // secondary receives only what remains after measuring the unweighted primary.
+        val primaryPx = measurer.measure(gpaText, primaryStyle, softWrap = false).size.width
+        val secondaryPx = measurer.measure(weightedText, secondaryStyle, softWrap = false).size.width
+        val secondaryAvailablePx = constraints.maxWidth - primaryPx - with(density) { 12.dp.roundToPx() }
+        if (secondaryPx > secondaryAvailablePx) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(gpaText, style = primaryStyle, color = MaterialTheme.colorScheme.onSurface)
+                Text(weightedText, style = secondaryStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else Row(Modifier.fillMaxWidth()) {
+            Text(
+                text = gpaText,
+                style = primaryStyle,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.alignByBaseline(),
+            )
+            Text(
+                text = weightedText,
+                style = secondaryStyle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp)
+                    .alignByBaseline(),
+            )
         }
     }
 }

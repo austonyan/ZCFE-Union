@@ -190,7 +190,7 @@ fun LoginShowerScreen(
         onSubmit = { doLogin() },
         skipLabel = skipLabel,
         skipEnabled = !busy,
-        onSkip = onSkip ?: onNext,
+        onSkip = if (!showProgress && onSkip != null) guardedBack else onSkip ?: onNext,
         afterSubmit = {
             // 「使用短信 / 密码」切换留在次要位置（提交按钮下方），主操作是发送验证码与登录。
             PrismTextButton(

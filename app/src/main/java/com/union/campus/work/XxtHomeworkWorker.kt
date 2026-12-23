@@ -56,6 +56,7 @@ internal suspend fun runXxtReminders(repo: XxtRepository, notify: (HomeworkRemin
     }
     val reminders = XxtHomeworkRules.reminders(
         result.snapshot, result.fresh, System.currentTimeMillis(), repo.journal().keys,
+        freshHomeworkKeys = result.freshHomeworkKeys,
     )
     val delivered = reminders.filter(notify).map { it.key to it.tag }
     repo.markReminded(delivered, result.snapshot)

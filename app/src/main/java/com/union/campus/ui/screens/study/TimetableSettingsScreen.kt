@@ -63,6 +63,7 @@ import com.union.campus.ui.theme.PrismFontScale
 import com.union.campus.ui.prism.caption1Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.IconBadge
+import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 
@@ -204,6 +205,11 @@ fun TimetableSettingsScreen(
                             // 未绑定才给「去登录」；已绑定但列表为空只是暂未获取到，不给登录入口。
                             if (content.unbound) {
                                 GoLoginButton(onClick = onOpenCredentials)
+                            } else {
+                                PrismTextButton(
+                                    onClick = { launchUi { loadSemesters(forceRefresh = true) } },
+                                    enabled = !semesterListRefreshing,
+                                ) { Text("重新加载学期") }
                             }
                         }
                     }

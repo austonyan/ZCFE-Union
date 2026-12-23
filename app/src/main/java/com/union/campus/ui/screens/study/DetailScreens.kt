@@ -98,7 +98,7 @@ private sealed interface ExamCalendarResult {
 private fun addExamToCalendar(exam: Exam): ExamCalendarResult {
     val ctx = UnionApplicationHolder.appContext ?: return ExamCalendarResult.NoCalendarApp
     val range = parseExamTimeRange(exam.time)
-    if (range == null) return ExamCalendarResult.NeedsTime("请补填考试时间后重试")
+    if (range == null) return ExamCalendarResult.NeedsTime("考试时间待确认，暂不能创建日历。请返回考试安排刷新后再试。")
     val location = exam.location.takeIf { it.isNotBlank() && it != "以教务通知为准" }
     val detail = "${exam.time} ${exam.location}" +
         (if (exam.seatNo.isNotBlank()) " · 座位号 ${exam.seatNo}" else "")
@@ -125,12 +125,13 @@ private fun addExamToCalendar(exam: Exam): ExamCalendarResult {
  * 中性卡面 + 左侧 3dp primary 竖条作唯一品牌强调，标题 headline + 副行说明。
  */
 @Composable
-internal fun DetailHeroCard(title: String, subtitle: String, modifier: Modifier = Modifier) {
+internal fun DetailHeroCard(title: String, subtitle: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     PrismCard(
         modifier = modifier.fillMaxWidth(),
         containerColor = surfaceColorOf(SurfaceLevel.Card),
         corner = PrismShapeRole.Hero,
         contentPadding = PaddingValues(PrismSpace.CardHero),
+        onClick = onClick,
     ) {
         Row(
             modifier = Modifier.height(IntrinsicSize.Min),
@@ -299,7 +300,11 @@ fun ExamsScreen(
                     }
                     val heroExam = currentExams.nearest?.exam
                     heroExam?.let { first ->
-                        DetailHeroCard(title = first.courseName, subtitle = examHeroSubtitle(first))
+                        DetailHeroCard(
+                            title = first.courseName,
+                            subtitle = "${examHeroSubtitle(first)}\n查看考试详情",
+                            onClick = { onOpenExam(first) },
+                        )
                     }
                     // 无法确认结束的场次放在备考列表末尾供查阅，不参与最近考试的选择。
                     // Hero 已展示最近一场，列表里排除它，避免同一场考试重复出现。

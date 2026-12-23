@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""WCAG 2.x 对比度检查：ui/theme 下的 8 套预设配色 + 品牌 LightColors/DarkColors。
+"""历史保留色板的 WCAG 2.x 契约检查（不是当前运行期主题的验收）。
+
+当前运行期由 ThemePresets.scheme 使用 MaterialKolor 生成；其权威校验是
+app/src/test/java/com/union/campus/ThemePresetContrastTest.kt。
+本脚本只检查保留的 8 套静态预设 + 品牌 LightColors/DarkColors，不得把其结果
+或静态色值当作 App 当前颜色。壁纸动态配色需 Android 12+ 设备采样，尚未覆盖。
 
 只依赖标准库。直接运行：
     python tools/check-contrast.py
@@ -253,7 +258,7 @@ def main() -> int:
         detail_lines.append("")
 
     print("\n".join(detail_lines))
-    print("== 汇总 ==")
+    print("== 历史保留色板汇总（非运行期主题） ==")
     print(
         f"  {'scheme':<14} {'min text':>9}  {'min outline':>11}  "
         f"{'layer':>6}  {'ordering':>8}  result"
@@ -269,7 +274,7 @@ def main() -> int:
     if total_failures:
         print(f"FAIL: {total_failures} 项未达标")
         return 1
-    print("PASS: 全部配色与层级检查达标")
+    print("PASS: 历史保留色板检查达标；运行期请执行 ThemePresetContrastTest，壁纸配色另需设备采样")
     return 0
 
 

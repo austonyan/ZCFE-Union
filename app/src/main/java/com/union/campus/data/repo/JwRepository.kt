@@ -6,6 +6,7 @@ import com.union.campus.core.AppError
 import com.union.campus.core.runAccountCheck
 import com.union.campus.data.remote.jw.JwClient
 import com.union.campus.data.store.CacheTtl
+import com.union.campus.data.store.CredentialAccess
 import com.union.campus.data.store.CredentialStore
 import com.union.campus.data.store.EntityCache
 import com.union.campus.data.store.EntityStore
@@ -63,12 +64,15 @@ import java.util.Locale
  * 教务仓库：CAS 会话管理 + H5 读接口 + 缓存。
  * 教务在校园网内才可达；本仓库对不可达情形返回明确错误，UI 呈现对应空态。
  */
-class JwRepository constructor(
+class JwRepository internal constructor(
     private val client: JwClient,
-    private val store: EntityStore,
-    private val credentials: CredentialStore,
-    private val settings: SettingsStore,
+    private val store: EntityCache,
+    private val credentials: CredentialAccess,
+    private val settings: JwRepositorySettings,
 ) {
+    constructor(client: JwClient, store: EntityStore, credentials: CredentialStore, settings: SettingsStore) :
+        this(client, store, credentials, JwSettingsStoreAccess(settings))
+
     private val parse = Parse
 
     // 班级课表读取器只接触查询与实体缓存，没有 SettingsStore，不能改写自有周次锚点。
@@ -105,6 +109,11 @@ class JwRepository constructor(
     enum class SessionState { UNKNOWN, VALID, EXPIRED, NOT_BOUND }
 
     private var connected: Boolean = false
+    private val todoSessionIdentity = RepositorySessionIdentity()
+
+    /** 来源身份的一致快照；登录/退登过渡期不可用于待办缓存。 */
+    internal fun todoSessionToken(): RepositorySessionToken? =
+        todoSessionIdentity.snapshot { credentials.load().jwStudentNo }
 
     /**
      * 是否已连接：有学号即可用。启动时的会话恢复可能晚于页面或体检，
@@ -141,7 +150,7 @@ class JwRepository constructor(
     suspend fun captchaImage(studentNo: String): ByteArray = client.fetchCaptchaImage(studentNo)
 
     /** CAS 登录：成功后保存 Cookie + 学号。 */
-    suspend fun login(studentNo: String, password: String, captcha: String = "") {
+    suspend fun login(studentNo: String, password: String, captcha: String = ""): Unit = todoSessionIdentity.transition {
         client.login(studentNo, password, captcha)
         // authserver 与 jw 都可能写 JSESSIONID；持久化教务域上的那个
         val cookie = client.cookieJar.snapshot().firstOrNull {
@@ -161,7 +170,7 @@ class JwRepository constructor(
         runCatching { syncCurrentSemester() }
     }
 
-    suspend fun logout() {
+    suspend fun logout() = todoSessionIdentity.transition {
         credentials.update { it.copy(jwStudentNo = "", jwCookie = "", jwPassword = "") }
         client.cookieJar.clear()
         store.removeByPrefix("jw.")
@@ -591,7 +600,9 @@ class JwRepository constructor(
             val cached = store.read(cacheKey, ListSerializer(JwNotice.serializer()))
             if (cached != null && fresh(cached.updatedAt, CacheTtl.NOTICES)) return cached.data
         }
-        val news = try {
+        // 两路组成同一份通知快照；任一路失败都不能伪装成成功空结果，
+        // 也不能用不完整快照覆盖旧缓存。错误（包括会话失效）交给界面呈现。
+        val news = run {
             val element = client.h5Call("edunews")
             parse.objects(parse.array(element)).mapIndexed { i, n ->
                 JwNotice(
@@ -603,10 +614,8 @@ class JwRepository constructor(
                     body = parse.str(n, "content", "nr", "body"),
                 )
             }
-        } catch (_: AppError) {
-            emptyList()
         }
-        val changes = try {
+        val changes = run {
             val element = client.h5Call("MyTkXx")
             parse.objects(parse.array(element)).mapIndexed { i, n ->
                 val kc = parse.str(n, "kc", "kcmc")
@@ -635,13 +644,10 @@ class JwRepository constructor(
                     body = body,
                 )
             }
-        } catch (_: AppError) {
-            emptyList()
         }
         val result = (news + changes).take(20)
-        if (result.isNotEmpty()) {
-            store.write(cacheKey, ListSerializer(JwNotice.serializer()), result)
-        }
+        // 两路成功的空列表同样是权威结果，不能在下次读缓存时复活旧通知。
+        store.write(cacheKey, ListSerializer(JwNotice.serializer()), result)
         return result
     }
 

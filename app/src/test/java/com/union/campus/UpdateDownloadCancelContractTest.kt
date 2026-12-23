@@ -69,7 +69,13 @@ class UpdateDownloadCancelContractTest {
             download.contains("if (downloadState is UpdateDownloadState.Downloading ||") &&
                 download.contains("downloadState is UpdateDownloadState.Cancelling"),
         )
-        assertTrue("必须把底层 Call 保存到面板状态", download.contains("onCall = { call -> downloadCall = call }"))
+        val onCall = Regex("""onCall\s*=\s*\{\s*(\w+)\s*->([^{}]*)}""")
+            .find(download)
+        assertTrue("下载必须登记底层 Call 回调", onCall != null)
+        val callName = Regex.escape(requireNotNull(onCall).groupValues[1])
+        val callBody = onCall.groupValues[2]
+        assertTrue("必须保存回调中的同一底层 Call", Regex("""downloadCall\s*=\s*$callName\b""").containsMatchIn(callBody))
+        assertTrue("同一底层 Call 必须登记到本轮生命周期取消管理", Regex("""attempt\.attach\(\s*$callName\s*\)""").containsMatchIn(callBody))
         assertTrue(
             "迟到的进度回调在 Cancelling 后不得把状态拉回 Downloading",
             download.contains("if (downloadState !is UpdateDownloadState.Cancelling) {\n                                downloadState = UpdateDownloadState.Downloading(downloaded, total)"),

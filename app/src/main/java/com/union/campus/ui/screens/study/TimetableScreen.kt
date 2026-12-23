@@ -188,6 +188,7 @@ fun TimetableScreen(
 
     var semesters by remember { mutableStateOf<List<Semester>>(emptyList()) }
     var classTimetableMode by rememberSaveable { mutableStateOf(false) }
+    var classWeekInitialized by rememberSaveable { mutableStateOf(false) }
     var selectedClassCode by rememberSaveable { mutableStateOf("") }
     var selectedClassName by rememberSaveable { mutableStateOf("") }
     var classSheetOpen by remember { mutableStateOf(false) }
@@ -436,6 +437,7 @@ fun TimetableScreen(
             serverCurrentWeek = 0
             semesterReady = false
             semesterDm = dm
+            classWeekInitialized = false
             // 换学期 = 换整套周页，旧学期的邻页不能留着。
             weekPages.clear()
             weekUpdatedAt.clear()
@@ -739,7 +741,11 @@ fun TimetableScreen(
         cancelWeekSlide()
         uiScope.launch { weekSlide.stop() }
         weekOffsetState.floatValue = 0f
-        if (nextClassMode) classWeekState.intValue = myWeekState.intValue
+        if (nextClassMode && !classWeekInitialized) {
+            classWeekState.intValue = myWeekState.intValue
+            classWeekInitialized = true
+        }
+        if (!nextClassMode) classWeekInitialized = true
         classTimetableMode = nextClassMode
         weekTransitionToken++
     }

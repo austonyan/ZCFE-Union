@@ -37,23 +37,53 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
+internal interface TodoSettingsAccess {
+    val remindEnabled: Flow<Boolean>
+    val remindEvaluation: Flow<Boolean>
+    val remindExam: Flow<Boolean>
+    val remindAcademicProgress: Flow<Boolean>
+    val remindLowElectric: Flow<Boolean>
+    val remindXxtHomework: Flow<Boolean>
+    val lowElectricSettings: Flow<com.union.campus.domain.LowElectricSettings>
+    val currentSemesterDm: Flow<String>
+}
+
+private class TodoSettingsStoreAccess(private val settings: SettingsStore) : TodoSettingsAccess {
+    override val remindEnabled get() = settings.remindEnabled
+    override val remindEvaluation get() = settings.remindEvaluation
+    override val remindExam get() = settings.remindExam
+    override val remindAcademicProgress get() = settings.remindAcademicProgress
+    override val remindLowElectric get() = settings.remindLowElectric
+    override val remindXxtHomework get() = settings.remindXxtHomework
+    override val lowElectricSettings get() = settings.lowElectricSettings
+    override val currentSemesterDm get() = settings.currentSemesterDm
+}
+
 /**
  * 待办聚合：评教 / 考试倒计时 / 学业进展 / 低电费 / 学习通作业，来源各仓库最近一次落盘结果。
  *
  * 只返回 [TodoSnapshot]：待办项、加载状态和各来源错误分开表达。只有“全部来源都成功且确实
  * 没有待办”才是真空态；某来源失败时保留上一次成功快照，避免把失败显示成“暂无待办”。
  */
-class TodoRepository constructor(
+class TodoRepository private constructor(
     private val jw: JwRepository,
-    private val electric: ElectricRepository,
+    private val electric: ElectricRepository?,
     private val xxt: XxtRepository,
-    private val settings: SettingsStore,
+    private val settings: TodoSettingsAccess,
 ) {
-    /** 评教没有缓存来源，进程内记住最近一次实时结果，供未刷新的聚合复用。 */
-    private var lastEvaluations: List<EvaluationItem>? = null
+    constructor(jw: JwRepository, electric: ElectricRepository, xxt: XxtRepository, settings: SettingsStore) :
+        this(jw, electric, xxt, TodoSettingsStoreAccess(settings))
 
-    /** 进程内最近一次成功快照：刷新失败时回退，避免把已显示的待办清空。 */
-    private var lastGood: TodoSnapshot? = null
+    internal constructor(jw: JwRepository, xxt: XxtRepository, settings: TodoSettingsAccess) :
+        this(jw, null, xxt, settings)
+
+    /** 评教没有缓存来源，进程内记住最近一次实时结果，供同一教务会话未刷新的聚合复用。 */
+    @Volatile
+    private var lastEvaluations: SourceSessionValue<List<EvaluationItem>>? = null
+
+    /** 各来源各自最新的成功结果（含空），按该来源会话隔离，不因别的来源失败停更。 */
+    @Volatile
+    private var lastGoodBySource: Map<TodoSource, SourceSessionValue<List<TodoItem>>> = emptyMap()
 
     private val _changes = MutableSharedFlow<Unit>(
         replay = 0,
@@ -105,19 +135,32 @@ class TodoRepository constructor(
             lowElectric = settings.remindLowElectric.first(),
             homework = settings.remindXxtHomework.first(),
         )
+        // 每次聚合固定一帧来源身份；请求期间换号/退登会让这帧失效，迟到结果不能进入 Todo。
+        val session = todoSession()
+        val jwBound = session.jw != null && jw.isBound()
+        val xxtBound = session.xxt != null && xxt.isBound()
 
         // 评教：待评数（无缓存，显式刷新时实时请求；未刷新时用进程内最近一次结果）。
         // 取数编排保留在本层，计数与成项交给纯函数。
         val evaluations: List<EvaluationItem>? = if (flags.evaluation) {
-            if (refresh && jw.isBound()) {
-                agg.attempt(TodoSource.Evaluation) { jw.pendingEvaluations().also { lastEvaluations = it } }
+            if (refresh && jwBound) {
+                agg.attempt(TodoSource.Evaluation) {
+                    val token = session.jw ?: return@attempt null
+                    val fetched = jw.pendingEvaluations()
+                    if (token == jw.todoSessionToken()) {
+                        lastEvaluations = SourceSessionValue(token, fetched)
+                        fetched
+                    } else {
+                        null
+                    }
+                }
             } else {
-                lastEvaluations
+                lastEvaluations?.takeIf { it.token == session.jw }?.value.takeIf { jwBound }
             }
         } else null
 
         // 刷新失败也按当前时刻重算缓存，不能把上次选中的已结束场次捡回来。
-        val exams: List<Exam> = if (flags.exam && jw.isBound()) {
+        val exams: List<Exam> = if (flags.exam && jwBound) {
             val semesterDm = readSemesterDm(now)
             val fresh = if (refresh) {
                 agg.attempt(TodoSource.Exam) { jw.exams(semesterDm, forceRefresh = true) }
@@ -131,16 +174,15 @@ class TodoRepository constructor(
         var plan: List<TrainingCourse>? = null
         var earnedCourseNames: Set<String>? = null
         var currentTermIndex: Int? = null
-        if (flags.academicProgress && jw.isBound()) {
-            val progressAndPlan = if (refresh) {
+        if (flags.academicProgress && jwBound) {
+            val freshProgressAndPlan = if (refresh) {
                 agg.attempt(TodoSource.Progress) {
                     jw.academicProgress(forceRefresh = true) to jw.trainingPlan(forceRefresh = true)
                 }
-            } else {
-                agg.cached {
-                    val cachedProgress = jw.cachedAcademicProgress() ?: return@cached null
-                    cachedProgress to jw.cachedTrainingPlan()
-                }
+            } else null
+            val progressAndPlan = freshProgressAndPlan ?: agg.cachedSource(TodoSource.Progress) {
+                val cachedProgress = jw.cachedAcademicProgress() ?: return@cachedSource null
+                cachedProgress to jw.cachedTrainingPlan()
             }
             // 已修完整集合只服务于落后判定：取数失败时以「不可用」参与生成（不判落后），
             // 绝不把整个 Progress 源判失败而丢弃已成功的进展/方案，也不抑制必修当前未获兜底。
@@ -162,18 +204,32 @@ class TodoRepository constructor(
         }
 
         // 低电费：只读缓存（今天页刷新电费后写入，待办从同一批数据派生）；已预算项由本层取好交给纯函数。
-        val lowElectric: TodoItem? = if (flags.lowElectric && electric.isBound()) {
-            agg.cached { electric.cachedLowElectricTodo(settings.lowElectricSettings.first(), now) }
+        val lowElectric: TodoItem? = if (flags.lowElectric) {
+            electric?.takeIf { it.isBound() }?.let { source ->
+                agg.cached { source.cachedLowElectricTodo(settings.lowElectricSettings.first(), now) }
+            }
         } else null
 
         // 学习通作业：缓存优先，显式刷新时同步一次（未绑定/失败都保留已有的作业项）
-        val homework: XxtHomeworkSnapshot? = if (flags.homework) {
-            if (refresh && xxt.isBound()) {
+        val homework: XxtHomeworkSnapshot? = if (flags.homework && xxtBound) {
+            val fresh = if (refresh) {
                 agg.attempt(TodoSource.Homework) { xxt.snapshot(refresh = true) }
-            } else {
-                agg.cached { xxt.cached() }
-            }
+            } else null
+            // 作业页/Worker 也会推进缓存。读到有效空快照必须作废旧兜底；
+            // 刷新失败时也重读，不能依赖用户事先返回今天页触发一次缓存聚合。
+            fresh ?: agg.cachedSource(TodoSource.Homework) { xxt.cached() }
         } else null
+
+        // 不把旧主体的局部响应交给聚合或兜底；新的主体应重新请求/读取自己的数据。
+        if (!sameTodoSession(session)) {
+            return TodoSnapshot(
+                loading = false,
+                attempted = agg.attempted,
+                failed = agg.failed,
+                errors = agg.errors,
+                updatedAt = now,
+            )
+        }
 
         // 五源组装、成项文案与过期过滤统一交给纯函数；attempt 统计与 lastGood 回退仍留在本层。
         val result = aggregateTodos(
@@ -200,27 +256,80 @@ class TodoRepository constructor(
             errors = agg.errors,
             updatedAt = now,
         )
-        // 失败但一条待办都没聚合出来时保留上一次成功快照：旧结果不因失败消失。
-        val previous = lastGood
-        return if (visible.isEmpty() && agg.failed > 0 && previous != null && previous.items.isNotEmpty()) {
-            previous.copy(
-                // 电费每次都能从当前选择的缓存得出低/正常/未知，不能因其它来源失败
-                // 把另一间房或已变成未知/正常的旧低电量待办捡回来。
-                // 学业进展只有本来源刷新失败时才沿用旧项；关闭开关、解绑或提醒条件消除后，
-                // 不能被其它来源失败捡回来。
-                items = previous.items.filterNot { item ->
-                    item.source == "electric" || item.type == "exam" ||
-                        (item.type == "progress" && agg.errors.none { it.source == TodoSource.Progress })
-                },
+        // 每个成功来源单独推进基线（含有效缓存读取）；空结果也替换旧值，缓存缺失则不推进。
+        if (agg.successfulSources.isNotEmpty() && sameTodoSession(session)) {
+            val updated = lastGoodBySource.toMutableMap()
+            agg.successfulSources.forEach { source ->
+                val token = sourceToken(source, session) ?: return@forEach
+                updated[source] = SourceSessionValue(
+                    token,
+                    visible.filter { todoSourceOf(it) == source },
+                )
+            }
+            lastGoodBySource = updated
+        }
+
+        // 失败来源各自沿用其最新成功值；其它来源成功（包括空）时不会令旧值复活。
+        return if (agg.failed > 0) {
+            // 取数可能跨过用户关开提醒；兜底提交前重读，不使用请求开始时的旧资格。
+            if (!settings.remindEnabled.first()) return snapshot.copy(items = emptyList())
+            val fallbackFlags = TodoRemindFlags(
+                evaluation = settings.remindEvaluation.first(),
+                exam = settings.remindExam.first(),
+                academicProgress = settings.remindAcademicProgress.first(),
+                lowElectric = settings.remindLowElectric.first(),
+                homework = settings.remindXxtHomework.first(),
+            )
+            val currentJwBound = session.jw != null && jw.isBound()
+            val currentXxtBound = session.xxt != null && xxt.isBound()
+            if (!sameTodoSession(session)) {
+                return TodoSnapshot(
+                    loading = false,
+                    attempted = agg.attempted,
+                    failed = agg.failed,
+                    errors = agg.errors,
+                    updatedAt = now,
+                )
+            }
+            val failedSources = agg.errors.mapNotNull { it.source }.toSet()
+            val retained = failedSources.flatMap { source ->
+                val baseline = lastGoodBySource[source] ?: return@flatMap emptyList()
+                if (baseline.token != sourceToken(source, session)) return@flatMap emptyList()
+                baseline.value.filter { item ->
+                    // 考试保持当前缓存重算口径，不从旧选择场次兜底。
+                    item.type != "exam" &&
+                        todoFallbackMatchesFailure(item, fallbackFlags, currentJwBound, currentXxtBound, now, failedSources)
+                }
+            }
+            snapshot.copy(
+                items = (visible + retained).distinctBy { Triple(it.source, it.type, it.id) },
                 loading = false,
                 attempted = agg.attempted,
                 failed = agg.failed,
                 errors = agg.errors,
             )
         } else {
-            if (agg.failed == 0) lastGood = snapshot
             snapshot
         }
+    }
+
+    private data class TodoSession(
+        val jw: RepositorySessionToken?,
+        val xxt: RepositorySessionToken?,
+    )
+
+    private data class SourceSessionValue<T>(
+        val token: RepositorySessionToken,
+        val value: T,
+    )
+
+    private fun todoSession(): TodoSession = TodoSession(jw.todoSessionToken(), xxt.todoSessionToken())
+
+    private fun sameTodoSession(session: TodoSession): Boolean = todoSession() == session
+
+    private fun sourceToken(source: TodoSource, session: TodoSession): RepositorySessionToken? = when (source) {
+        TodoSource.Homework -> session.xxt
+        TodoSource.Evaluation, TodoSource.Exam, TodoSource.Progress -> session.jw
     }
 
     /**
@@ -234,8 +343,8 @@ class TodoRepository constructor(
      */
     suspend fun cachedTodos(now: Long = System.currentTimeMillis()): TodoSnapshot {
         if (!settings.remindEnabled.first()) return TodoSnapshot(updatedAt = now)
-        // 五开关只读一次供取数门控与纯函数共用；本路径的绑定差异 deliberate 保留：
-        // 考试/低电费/学习通不查绑定（只读缓存），学业进展仍查 jw.isBound()，评教不取数（inputs.evaluations 留空）。
+        // 五开关只读一次供取数门控与纯函数共用；缓存读也避开身份过渡期，防止旧主体快照漏出。
+        // 电费仍按本地房间缓存派生，评教不取数（inputs.evaluations 留空）。
         val flags = TodoRemindFlags(
             evaluation = settings.remindEvaluation.first(),
             exam = settings.remindExam.first(),
@@ -243,9 +352,12 @@ class TodoRepository constructor(
             lowElectric = settings.remindLowElectric.first(),
             homework = settings.remindXxtHomework.first(),
         )
+        val session = todoSession()
+        val jwBound = session.jw != null && jw.isBound()
+        val xxtBound = session.xxt != null && xxt.isBound()
 
         var exams: List<Exam> = emptyList()
-        if (flags.exam) runCatching {
+        if (flags.exam && jwBound) runCatching {
             val semesterDm = readSemesterDm(now)
             exams = jw.cachedExams(semesterDm)?.exams.orEmpty()
         }
@@ -254,7 +366,7 @@ class TodoRepository constructor(
         var plan: List<TrainingCourse>? = null
         var earnedCourseNames: Set<String>? = null
         var currentTermIndex: Int? = null
-        if (flags.academicProgress && jw.isBound()) runCatching {
+        if (flags.academicProgress && jwBound) runCatching {
             // 先在块内取齐再一次性写入外层变量：块内任一读取抛错都与原实现一致地整源放弃，不留部分输入。
             val cachedProgress = jw.cachedAcademicProgress() ?: return@runCatching
             val cachedPlan = jw.cachedTrainingPlan()
@@ -268,13 +380,15 @@ class TodoRepository constructor(
 
         var lowElectric: TodoItem? = null
         if (flags.lowElectric) runCatching {
-            lowElectric = electric.cachedLowElectricTodo(settings.lowElectricSettings.first(), now)
+            lowElectric = electric?.cachedLowElectricTodo(settings.lowElectricSettings.first(), now)
         }
 
         var homework: XxtHomeworkSnapshot? = null
-        if (flags.homework) runCatching {
+        if (flags.homework && xxtBound) runCatching {
             homework = xxt.cached()
         }
+
+        if (!sameTodoSession(session)) return TodoSnapshot(updatedAt = now)
 
         // 末段组装（评教为空、考试、学业进展、低电费、学习通与过期过滤）统一交给纯函数。
         val result = aggregateTodos(
@@ -319,6 +433,43 @@ internal data class TodoRemindFlags(
     val lowElectric: Boolean = true,
     val homework: Boolean = true,
 )
+
+/** 失败快照仍须服从当前资格；旧数据不是绕过退登、开关和截止时间的理由。 */
+internal fun todoFallbackEligible(
+    item: TodoItem,
+    flags: TodoRemindFlags,
+    jwBound: Boolean,
+    xxtBound: Boolean,
+    now: Long,
+): Boolean {
+    if (item.type == "homework" && item.deadlineAt > 0L && item.deadlineAt <= now) return false
+    if (isTodoExpired(item, todayOf(now), now)) return false
+    return when (item.type) {
+        "homework" -> xxtBound && flags.homework
+        "evaluation" -> jwBound && flags.evaluation
+        "progress" -> jwBound && flags.academicProgress
+        "exam" -> jwBound && flags.exam
+        else -> false // 未知来源不从旧快照复活。
+    }
+}
+
+internal fun todoFallbackMatchesFailure(
+    item: TodoItem,
+    flags: TodoRemindFlags,
+    jwBound: Boolean,
+    xxtBound: Boolean,
+    now: Long,
+    failedSources: Set<TodoSource>,
+): Boolean = todoFallbackEligible(item, flags, jwBound, xxtBound, now) &&
+    todoSourceOf(item)?.let { it in failedSources } == true
+
+internal fun todoSourceOf(item: TodoItem): TodoSource? = when (item.type) {
+    "homework" -> TodoSource.Homework
+    "evaluation" -> TodoSource.Evaluation
+    "progress" -> TodoSource.Progress
+    "exam" -> TodoSource.Exam
+    else -> null
+}
 
 /**
  * 待办纯聚合的输入集合，只装编排层已决定好的数据：
@@ -480,6 +631,7 @@ private class TodoAggregation {
     var failed = 0
         private set
     val errors = mutableListOf<TodoSourceError>()
+    val successfulSources = linkedSetOf<TodoSource>()
 
     /** 发起一次真实请求；异常转成来源错误，不中断其它来源。 */
     suspend fun <T> attempt(key: TodoSource, block: suspend () -> T?): T? {
@@ -490,8 +642,12 @@ private class TodoAggregation {
     /** 只读缓存：失败也不算“请求失败”，因为它本来就没发起请求。 */
     suspend fun <T> cached(block: suspend () -> T?): T? = runSource(null, block)
 
+    /** 非 null 表示读到了有效来源快照，内容为空也有权替换旧基线；缺失/读取失败不作权威空。 */
+    suspend fun <T> cachedSource(key: TodoSource, block: suspend () -> T?): T? =
+        cached(block).also { if (it != null) successfulSources += key }
+
     private suspend fun <T> runSource(key: TodoSource?, block: suspend () -> T?): T? = try {
-        block()
+        block().also { if (key != null) successfulSources += key }
     } catch (t: Throwable) {
         if (t is CancellationException) throw t
         if (key != null) {

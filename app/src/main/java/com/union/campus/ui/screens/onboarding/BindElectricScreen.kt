@@ -673,7 +673,7 @@ fun BindElectricScreen(
         onSubmit = ::prepareBind,
         skipLabel = skipLabel,
         skipEnabled = !loading,
-        onSkip = onNext,
+        onSkip = if (showProgress) onNext else guardedBack,
     ) {
         PrismTextField(
             value = account,

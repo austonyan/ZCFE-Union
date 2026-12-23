@@ -86,6 +86,7 @@ fun DeviceDetailScreen(
     val settings = ServiceLocator.settings
     val ops = rememberShowerReservationOps()
     var reserveConfirm by remember { mutableStateOf(false) }
+    var startConfirm by remember { mutableStateOf<Triple<ShowerDevice, String, String>?>(null) }
     var result by remember { mutableStateOf<String?>(null) }
     var buildingName by remember { mutableStateOf("") }
     val activeSession by shower.activeSession.collectAsState(initial = null)
@@ -186,6 +187,42 @@ fun DeviceDetailScreen(
             onDismiss = { reserveConfirm = false },
         )
     }
+    startConfirm?.let { (target, areaText, buildingText) ->
+        PrismAlertDialog(
+            title = "启动设备",
+            body = showerStartConfirmationBody(target.name, buildingText, areaText),
+            confirmText = "启动设备",
+            onConfirm = {
+                if (!ops.busy) {
+                    startConfirm = null
+                    // 确认时重新核对预约；busy 同步置位，连点不会提交第二次。
+                    ops.startFromLocked(
+                        areaNameFor = { areaText },
+                        buildingNameFor = { buildingText },
+                        onResult = { result = it },
+                        onReadyToConfirm = { latest, latestArea, latestBuilding ->
+                            if (latest.deviceUuid != target.uuid) {
+                                result = "预约设备已变化，请核对后重新启动"
+                            } else {
+                                ops.performStart(
+                                    device = target.copy(name = latest.deviceName),
+                                    areaName = latestArea,
+                                    buildingName = latestBuilding,
+                                    onResult = { result = it },
+                                    onOpenSession = onOpenSession,
+                                    onFailure = {
+                                        ops.syncReservation(runCatching { shower.refreshReservation() }.getOrNull())
+                                    },
+                                    refreshOnAnyFailure = true,
+                                )
+                            }
+                        },
+                    )
+                }
+            },
+            onDismiss = { startConfirm = null },
+        )
+    }
     LifeResultDialog(title = "洗浴操作结果", message = result, onDismiss = { result = null })
 
     // 只有当预约的正是当前详情这台设备时才整页切换为全屏锁定页：
@@ -211,19 +248,7 @@ fun DeviceDetailScreen(
                             name = latest.deviceName,
                             state = 2,
                         )
-                        ops.performStart(
-                            device = target,
-                            areaName = areaText,
-                            buildingName = buildingText,
-                            onResult = { result = it },
-                            onOpenSession = onOpenSession,
-                            onFailure = {
-                                ops.syncReservation(
-                                    runCatching { shower.refreshReservation() }.getOrNull(),
-                                )
-                            },
-                            refreshOnAnyFailure = true,
-                        )
+                        startConfirm = Triple(target, areaText, buildingText)
                     },
                 )
             },

@@ -15,12 +15,13 @@ import com.union.campus.work.UnionNotifications
  * 系统通知投递状态：运行时权限 / 应用通知总开关 / 渠道三道关卡的真实状态。
  *
  * 与提醒偏好（`remindEnabled` 等）分开持有：偏好只说明用户想不想要，
- * 这里说明系统放不放行。绑定完成屏与提醒中心共用同一份读取与恢复逻辑，
- * 两处展示的真实状态不会打架；各自的标题/副文案仍留调用点本地拼装。
+ * 这里说明系统放不放行。绑定完成屏与提醒中心默认检查校园提醒，关于页显式检查更新渠道；
+ * 各处共用读取与恢复逻辑，各自的标题/副文案仍留调用点本地拼装。
  */
 class NotificationDeliveryState(
     initialStatus: UnionNotifications.DeliveryStatus,
     initialCanAskPermission: Boolean,
+    private val channelId: String = UnionNotifications.CHANNEL_ID,
 ) {
     var status by mutableStateOf(initialStatus)
         private set
@@ -31,7 +32,7 @@ class NotificationDeliveryState(
 
     /** 重读真实投递状态：权限或系统设置回来后调用（[rememberNotificationDelivery] 已接 ON_RESUME）。 */
     fun refresh(context: Context) {
-        status = UnionNotifications.deliveryStatus(context)
+        status = UnionNotifications.deliveryStatus(context, channelId)
         canAskPermission = UnionNotifications.canRequestPostNotificationPermission(context)
     }
 
@@ -45,7 +46,7 @@ class NotificationDeliveryState(
         context: Context,
         onUnavailable: (Boolean) -> Unit = {},
     ) {
-        status = UnionNotifications.deliveryStatus(context)
+        status = UnionNotifications.deliveryStatus(context, channelId)
         when (status) {
             UnionNotifications.DeliveryStatus.Allowed -> Unit
             UnionNotifications.DeliveryStatus.PermissionMissing -> {
@@ -64,7 +65,7 @@ class NotificationDeliveryState(
                 if (!UnionNotifications.openAppNotificationSettings(context)) onUnavailable(false)
             }
             UnionNotifications.DeliveryStatus.ChannelBlocked -> {
-                if (!UnionNotifications.openChannelNotificationSettings(context)) onUnavailable(true)
+                if (!UnionNotifications.openChannelNotificationSettings(context, channelId)) onUnavailable(true)
             }
         }
     }
@@ -75,12 +76,13 @@ class NotificationDeliveryState(
  * 权限框或系统设置回来后重读，三处开关都可能在那边被改动，权限结果不需要回调。
  */
 @Composable
-fun rememberNotificationDelivery(): NotificationDeliveryState {
+fun rememberNotificationDelivery(channelId: String = UnionNotifications.CHANNEL_ID): NotificationDeliveryState {
     val context = LocalContext.current
-    val state = remember {
+    val state = remember(context, channelId) {
         NotificationDeliveryState(
-            initialStatus = UnionNotifications.deliveryStatus(context),
+            initialStatus = UnionNotifications.deliveryStatus(context, channelId),
             initialCanAskPermission = UnionNotifications.canRequestPostNotificationPermission(context),
+            channelId = channelId,
         )
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {

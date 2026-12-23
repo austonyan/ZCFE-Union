@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,13 +48,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.union.campus.core.TimeText
+import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.JwNotice
 import com.union.campus.domain.SemesterCalc
 import com.union.campus.domain.TimetableData
 import com.union.campus.domain.TimetableSchedule
-import com.union.campus.ui.common.launchUi
+import com.union.campus.ui.common.GoLoginButton
+import com.union.campus.ui.common.UiFailure
+import com.union.campus.ui.common.UiFailureBanner
 import com.union.campus.ui.common.pageWidth
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
@@ -81,6 +85,10 @@ import com.union.campus.ui.prism.rememberPrismMeshPainter
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.subheadlineStyle
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 教务首页：常用功能、学习通与教务事务，最后是最近通知。 */
 @Composable
@@ -89,12 +97,14 @@ fun AcademicsScreen(
     onOpenNotice: (JwNotice) -> Unit,
     onOpenFreeClassrooms: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenCredentials: () -> Unit = {},
 ) {
     val jw = ServiceLocator.jwRepository
     val settings = ServiceLocator.settings
     val entities = ServiceLocator.entities
     val messenger = LocalPrismMessenger.current
     val motion = rememberPrismMotion()
+    val scope = rememberCoroutineScope()
 
     var semesterLabel by remember { mutableStateOf("") }
     // 周次未算出前为 null：副标题不渲染该段，不先闪「第 1 周」。
@@ -103,20 +113,61 @@ fun AcademicsScreen(
     // 首次加载完成标记：此前学期名留空，不用「当前学期」冒充已算出的结果。
     var loaded by remember { mutableStateOf(false) }
     var notices by remember { mutableStateOf<List<JwNotice>>(emptyList()) }
-    // 最近一次通知拉取的失败原因：刷新失败时透传其可读文案，避免一律「请稍后重试」。
+    // 最近一次通知拉取的失败原因：在通知区持久呈现，而不是首载时静默隐藏。
     var noticesError by remember { mutableStateOf<Throwable?>(null) }
+    var noticesLoading by remember { mutableStateOf(true) }
+    var noticesBound by remember { mutableStateOf(false) }
+    var noticesAccount by remember { mutableStateOf("") }
+    var resumedBefore by remember { mutableStateOf(false) }
     // 学习通行只读本地缓存：未绑定或还没同步过时给登录提示，不触发网络。
     var homeworkHint by remember { mutableStateOf(HOMEWORK_UNBOUND_SUMMARY) }
     // 顶栏刷新与下拉刷新共用同一个标记：下拉指示器与顶栏旋转同步显示进度。
     var refreshing by remember { mutableStateOf(false) }
 
+    suspend fun loadNotices(forceRefresh: Boolean): Boolean {
+        noticesLoading = true
+        return try {
+            val account = withContext(Dispatchers.IO) { evaluationAccountKey(ServiceLocator.credentials.load().jwStudentNo) }
+            if (account != noticesAccount) {
+                notices = emptyList()
+                noticesError = null
+                noticesAccount = account
+            }
+            noticesBound = withContext(Dispatchers.IO) { jw.isBound() }
+            if (!noticesBound) {
+                notices = emptyList()
+                noticesError = null
+                true
+            } else {
+                val result = jw.notices(forceRefresh = forceRefresh)
+                if (withContext(Dispatchers.IO) { evaluationAccountKey(ServiceLocator.credentials.load().jwStudentNo) } == account) {
+                    notices = result.take(3)
+                    noticesError = null
+                }
+                true
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            noticesError = e
+            false
+        } finally {
+            noticesLoading = false
+        }
+    }
+
     /** 读本页所需的学期、周次、课次与最近通知；返回网络部分是否全部成功。 */
     suspend fun load(forceRefresh: Boolean): Boolean {
         var ok = true
         val dm = jw.currentSemesterDm()
-        semesterLabel = runCatching { jw.semesterList(forceRefresh = forceRefresh) }
-            .getOrDefault(emptyList())
-            .firstOrNull { it.dm == dm }?.name
+        val semesterList = try {
+            jw.semesterList(forceRefresh = forceRefresh)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+        semesterLabel = semesterList.firstOrNull { it.dm == dm }?.name
             ?: dm
         val currentWeek = SemesterCalc.currentWeek(dm, settings.firstWeekStart.first())
         week = currentWeek
@@ -126,20 +177,10 @@ fun AcademicsScreen(
                     it.startSection <= TimetableSchedule.MAX_SECTION && it.endSection >= 1
                 }
             } ?: 0
-        if (jw.isBound()) {
-            runCatching { jw.notices(forceRefresh = forceRefresh) }.fold(
-                onSuccess = {
-                    notices = it.take(3)
-                    noticesError = null
-                },
-                onFailure = { e ->
-                    ok = false
-                    noticesError = e
-                },
-            )
-        }
-        homeworkHint = runCatching { homeworkSubtitle() }.getOrDefault(HOMEWORK_UNBOUND_SUMMARY)
+        // The page can render its navigation while the independent notice section is loading.
         loaded = true
+        if (!loadNotices(forceRefresh)) ok = false
+        homeworkHint = runCatching { homeworkSubtitle() }.getOrDefault(HOMEWORK_UNBOUND_SUMMARY)
         return ok
     }
 
@@ -147,23 +188,20 @@ fun AcademicsScreen(
 
     /** 顶栏与下拉共用：重新拉学期与最近通知，失败如实提示。 */
     fun refresh() {
-        if (refreshing) return
+        if (refreshing || noticesLoading) return
         if (!jw.isBound()) {
             messenger.info("登录教务后才能刷新教务首页")
             return
         }
         refreshing = true
-        launchUi {
+        scope.launch {
             try {
                 if (load(forceRefresh = true)) {
                     messenger.success("已刷新")
-                } else {
-                    // 透传通知拉取失败的可读原因；无异常对象时退回原兜底文案。
-                    val detail = noticesError?.userFacingMessage()
-                    messenger.error(
-                        if (detail.isNullOrBlank()) "刷新失败：请稍后重试" else "刷新失败：$detail",
-                    )
                 }
+                // Notice failures already have a persistent section banner; do not double-toast.
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 messenger.error("刷新失败：${e.userFacingMessage()}")
             } finally {
@@ -175,6 +213,11 @@ fun AcademicsScreen(
     // 从学习通作业页同步完返回时，这个 tab 页面不会重建；副标题要跟着本地缓存重读一次。
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         homeworkHint = runCatching { homeworkSubtitle() }.getOrDefault(HOMEWORK_UNBOUND_SUMMARY)
+        if (resumedBefore && !noticesLoading && !refreshing) {
+            val force = noticesError is AppError.AuthExpired || !noticesBound
+            scope.launch { loadNotices(forceRefresh = force) }
+        }
+        resumedBefore = true
     }
 
     PrismRefreshContainer(
@@ -206,7 +249,7 @@ fun AcademicsScreen(
                     PrismRefreshButton(
                         refreshing = refreshing,
                         contentDescription = "刷新教务",
-                        enabled = loaded,
+                        enabled = loaded && !noticesLoading,
                         onClick = { refresh() },
                     )
                 },
@@ -249,7 +292,7 @@ fun AcademicsScreen(
             Spacer(Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "本周课表",
+                    "打开课表 · 继续上次浏览",
                     style = subheadlineStyle(),
                     // 完整的 onPrimaryContainer（不叠 alpha），保证在 primaryContainer 上对比度 ≥4.5。
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -348,13 +391,34 @@ fun AcademicsScreen(
         }
 
         Column(Modifier.animateContentSize(motion.defaultSpatial())) {
-            if (notices.isNotEmpty()) {
-                PrismSection(
-                    title = "最近通知",
-                    action = {
-                        PrismTextButton(onClick = { onOpen("notices") }) { Text("全部通知") }
-                    },
-                ) {
+            PrismSection(
+                title = "最近通知",
+                action = {
+                    PrismTextButton(onClick = { onOpen("notices") }) { Text("全部通知") }
+                },
+            ) {
+                if (noticesLoading && notices.isEmpty()) {
+                    repeat(2) { SkeletonRow(leading = true, lines = 2) }
+                } else if (!noticesBound) {
+                    Text("登录教务后查看最近通知", style = subheadlineStyle())
+                    GoLoginButton(onClick = onOpenCredentials)
+                } else if (noticesError != null) {
+                    UiFailureBanner(
+                        failure = UiFailure(
+                            noticesError?.userFacingMessage() ?: "通知加载失败",
+                            isAuth = noticesError is AppError.AuthExpired,
+                        ),
+                        onRetry = { if (!noticesLoading) scope.launch { loadNotices(forceRefresh = true) } },
+                        onLogin = onOpenCredentials,
+                    )
+                } else if (notices.isEmpty()) {
+                    Text("暂无教务通知", style = subheadlineStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    PrismTextButton(
+                        onClick = { if (!noticesLoading) scope.launch { loadNotices(forceRefresh = true) } },
+                        enabled = !noticesLoading,
+                    ) { Text("刷新通知") }
+                }
+                if (notices.isNotEmpty()) {
                     PrismGroupedList {
                         notices.forEach { notice ->
                             PrismRow(
@@ -378,7 +442,7 @@ private const val HOMEWORK_UNBOUND_SUMMARY = "登录学习通后同步作业与�
 /**
  * 教务首页加载骨架：贴合 [AcademicsScreen] 真实排版。
  *
- * 结构自上而下对应——学期 Hero 主卡（学期名 + 图标 + 本周课表入口）→
+ * 结构自上而下对应——学期 Hero 主卡（学期名 + 图标 + 课表入口）→
  * 常用功能 2×2 快捷格（成绩 / 考试 / 选课预览 / 教学评价）→ 学习通 / 教务事务 / 最近通知的分组行。
  * 横向边距由外层 Column 的 [PrismSpace.Page] 统一提供，故此处传 0，避免双层叠加。
  */
