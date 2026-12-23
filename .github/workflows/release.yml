@@ -69,6 +69,9 @@ jobs:
         uses: ./.github/actions/setup-android
 
       - name: Unit test
+        env:
+          # 回环 HTTP 测试需要非空教务配置；仅注入测试步骤。
+          JW_H5_ENCRYPT_KEY: ${{ secrets.JW_H5_ENCRYPT_KEY }}
         run: ./gradlew :app:testDebugUnitTest --stacktrace --console=plain
 
   # ---- 关卡 3/3：静态检查（与单测并行；lint 分析最慢，单独成 job 不拖累其它门槛）----
@@ -146,11 +149,11 @@ jobs:
 
       # 打 tag 发布时，强制 tag 与 APK versionName 一致，防止发错版本
       - name: Guard tag matches version
-        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          TAG="${GITHUB_REF_NAME#v}"
-          if [ "$TAG" != "${{ steps.meta.outputs.version_name }}" ]; then
-            echo "::error::tag v$TAG 与 APK versionName ${{ steps.meta.outputs.version_name }} 不一致"; exit 1
+          if [ "$RELEASE_TAG" != "v${{ steps.meta.outputs.version_name }}" ]; then
+            echo "::error::tag $RELEASE_TAG 与 APK versionName ${{ steps.meta.outputs.version_name }} 不一致"; exit 1
           fi
 
       - name: Create GitHub Release
