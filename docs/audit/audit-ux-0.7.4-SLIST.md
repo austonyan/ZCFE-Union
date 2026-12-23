@@ -1,18 +1,29 @@
+---
+title: ZCFE-Union 0.7.4 · 全 42 页体验走查 · S 级打磨清单（定稿）
+date: 2026-12-20
+status: 已完成
+tags:
+  - 审计
+version: "0.7.4"
+---
+
 # ZCFE-Union 0.7.4 · 全 42 页体验走查 · S 级打磨清单（定稿）
 
+> v0.7.4 已发布。以下批次为当时的安排，实际改动见[更新日志](../../CHANGELOG.md#v074)，待复测项目见[真机验收清单](audit-0.7.4-E3-device-acceptance.md)。
+
 - 来源：三份静态走查（仅读源码、未上机、未改源码）合并去重
-  - `docs/audit/audit-ux-0.7.4-walkthrough-A.md`（绑定 7 + 核心 Tab 4）
-  - `docs/audit/audit-ux-0.7.4-walkthrough-B.md`（学习模块其余 14）
-  - `docs/audit/audit-ux-0.7.4-walkthrough-C.md`（生活 11 + 我的 8）
+  - [`docs/audit/audit-ux-0.7.4-walkthrough-A.md`](audit-ux-0.7.4-walkthrough-A.md)（绑定 7 + 核心 Tab 4）
+  - [`docs/audit/audit-ux-0.7.4-walkthrough-B.md`](audit-ux-0.7.4-walkthrough-B.md)（学习模块其余 14）
+  - [`docs/audit/audit-ux-0.7.4-walkthrough-C.md`](audit-ux-0.7.4-walkthrough-C.md)（生活 11 + 我的 8）
 - 基准：`navigation/Routes.kt` 的 `enum class Screen`；路径相对 `app/src/main/java/com/union/campus/`。
 - 大字号基准：`ui/theme/Theme.kt` 将 `fontScale` 夹在 `[0.8, 2.0]`，2.0× 为上限。
 - 分级：**S 级＝单点、低风险、纯 UI/文案打磨，局部改动，无需产品决策**；「登记」＝需产品/设计决策或高风险，本轮不改。
 - 计数：**S 级 22 条**（大字号/截断 17、触达 1、状态 2、文案/一致性 2）；登记 10 条（含 U5 对比度 4 处）；另有多条源码既有例外不改。
 
-## 一、S 级清单（22 条）
+## 1. S 级清单（22 条）
 
 | # | 页面 | 位置（file:line） | 问题 | 类型 | 建议修改 | 批次 |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | S01 | BindDone | `ui/screens/onboarding/BindDoneScreen.kt:254-268` | 未绑定账号行仍用 primary 徽标，与已绑定无差别 | 状态一致性 | `StatusRow` 按 `ok` 传中性容器/前景给 `IconBadge`，未绑定弱化 | A1 |
 | S02 | Today | `ui/screens/today/TodayScreen.kt:1573-1598` | 生活速览底部说明与两个「去绑定」按钮同行，2.0× 双未绑定下说明被挤没 | 大字号/信息丢失 | 说明独占一行，动作下移（或 `FlowRow`） | A1 |
 | S03 | Timetable | `ui/screens/study/TimetableScreen.kt:1910-1926` | 周切换器中央「第 N 周/共 N 周」2.0× 硬裁（无省略号） | 大字号/截断 | 中央两段补 `overflow = Ellipsis`（彻底：移走「返回本周」） | A1 |
@@ -35,12 +46,12 @@
 | S21 | Credentials | `ui/screens/me/CredentialScreens.kt:416-437`（徽标 `AccountStatus.kt:284-298`） | 平台卡头部单行，2.0× 状态徽标挤压标题/账号 | 大字号/挤压 | 复用 `CheckResultRow` 堆叠判定，`fontScale>=1.5f` 时徽标下移一行 | B1 |
 | S22 | Licenses | `ui/screens/me/LicensesScreen.kt:56-59` | 顶栏副标题过长，2.0× 省略 MiSans 署名（法定署名不可读） | 大字号/文案 | 副标题收短，MiSans 署名移页内脚注（或保留 About 署名） | B1 |
 
-## 二、并入 U3 / U4 的项（非上表）
+## 2. 并入 U3 / U4 的项（非上表）
 
 - **U3 共享组件大字号适配**：`PrismToggleRow`（`ui/prism/PrismComponents.kt:697`）、`NumberWheel`（`ui/prism/PrismWheelPicker.kt`）窄屏/2.0× 布局；并并入 C 组共享组件问题 **`PrismNoticeBanner` 大字号上下布局**（`ui/prism/PrismComponents.kt:652-680`，Shower/DeviceDetail/Electric/UsageDetail/Reminders 共用，动作独占下一行）。
 - **U4 触达与挤压**：Timetable 课程块 ≥48dp 触达（`ui/screens/study/TimetableScreen.kt`，注意不破坏网格密度既有例外）；Homework 作业行/概览「截止」挤压标题（B 组登记 R1，`ui/screens/homework/HomeworkScreen.kt:426-440,528-543`）重排行尾信息。
 
-## 三、登记 / 不改（本轮不动）
+## 3. 登记 / 不改（本轮不动）
 
 - **U5 对比度（浅色 primary ≈4.0:1 < 4.5，只登记不改色值）4 处**：
   1. `ui/screens/today/TodayScreen.kt:1361-1364,1409-1413`（课程时间）
@@ -50,7 +61,7 @@
 - **需设计/产品决策，登记**：进度轨 5 标签 2.0× 换行策略（`ui/prism/PrismProgressRail.kt:94-102`）；Academics 最近通知首载失败无错误/空/重试态（`ui/screens/study/AcademicsScreen.kt:128-138,348-368`）；Progress 三列指标 2.0× 折行（`ui/screens/study/AcademicProgressScreen.kt:437-444`）；StudentRecord 身份卡未走 Hero 语汇（`ui/screens/study/AffairsScreens.kt:242-255`）；ConfirmSelection 疑似残留独立页（`ui/screens/study/CourseSelectScreen.kt:309-334`）。
 - **源码既有例外（不改）**：`PrismRow` 标题/副标题≤2 行省略、`PrismChip/PrismValueChip` 单行省略、课表网格字号按 `PrismFontScale.Grid` 锁死与单节块触达例外、电费自定义行圆角/原生 DropdownMenu、我的页若干已校准边距/圆角。
 
-## 四、落地批次（构建串行，单 checkout）
+## 4. 落地批次（构建串行，单 checkout）
 
 - **批次 A1（学习/今天/绑定 + 共享 + U3 + U4）**：S01–S09 + U3（PrismToggleRow/NumberWheel/PrismNoticeBanner）+ U4（课程块 48dp / 作业截止挤压）。
 - **批次 B1（生活/我的）**：S10–S13、S15–S22（S14=PrismNoticeBanner 已并入 U3）。

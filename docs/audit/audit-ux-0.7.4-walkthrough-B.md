@@ -1,3 +1,12 @@
+---
+title: 体验静态走查（0.7.4）· 学习模块 B 组
+date: 2026-12-20
+status: 已完成
+tags:
+  - 审计
+version: "0.7.4"
+---
+
 # 体验静态走查（0.7.4）· 学习模块 B 组
 
 > 方式：仅静态代码走查（读取 Compose 源码 + grep 定位），**未运行构建、未上机、未做 2.0× 实机渲染、未改任何源码**。
@@ -6,7 +15,7 @@
 ## 1. 范围（负责页面 14 个）
 
 | # | Screen（route） | 主实现文件 | 关键子组件 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1 | Grades（`grades`） | `study/GradesScreen.kt` | `SemesterSelectorRow`、`PrismSegmented`、`PrismGpaRuler`、`PrismRow`、`PrismChip` |
 | 2 | GradeDetail（`grade-detail`） | `study/DetailScreens.kt:174` | `DetailHeroCard`、`PrismSection`、`PrismRow` |
 | 3 | Progress（`academic-progress`） | `study/AcademicProgressScreen.kt` | `PrismScreenStateContent`、`SemesterSelectorRow`、`GradeTrendSection`、`PrismSegmented` |
@@ -27,7 +36,7 @@
 > 「亮/暗」列：本组页面整体**未发现硬编码色值/`copy(alpha)` 压正文/非 token 前景色**，故逐条与亮暗无关者标「亮/暗均（token）」；本文件不提议改任何色值（`#007AFF` 类 issue 属 U5，按约定仅登记不改，本组未出现需登记的色彩实例）。
 
 | 序号 | 页面 | 位置(file:line) | 现象 | 类型 | 亮/暗 | 建议修改 | 级别 |
-|---|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Grades | `study/GradesScreen.kt:721-727` | 学分账本三列（`LedgerRow` 每列 `weight(1f)`，约屏宽 1/3）里 `LedgerCell` 的标签 `maxLines = 1` **未设 `overflow`**（默认 Clip）。2.0× 字号下「课程（门）」「优秀（门）」约 4–5 个全角字宽 > 列宽，会被**硬裁切**（非省略号，直接切字）；数值 `metricSmallStyle` 在长数值时同样易换行。 | 截断 | 亮/暗均（token） | 给标签补 `overflow = TextOverflow.Ellipsis`；更保读法可去掉 `maxLines = 1` 让其换行（三列窄标签 2.0× 需换行才完整）。 | **S** |
 | 2 | GradeDetail | `study/DetailScreens.kt:179-206` | 详情用 `DetailHeroCard` + 两行字段 + 失败提示条；文本无固定高度、无 `maxLines=1` 无省略，2.0× 下正常换行。 | — | 亮/暗均（token） | 无（本页未发现可辩护问题）。 | — |
 | 3 | Progress | `study/AcademicProgressScreen.kt:437-444` | 「入学以来修读情况」主卡内一行并列三项指标（`weight(1f) ×3`）。2.0× 下「当前应修/已获学分/未获学分」四字标签必然换行，`metricSmallStyle` 大数字在三位数（如 `160.0`）时于约 1/3 列宽内也可能折行，观感参差。 | 大字号挤压 | 亮/暗均（token） | 需调整三列布局（如 2.0× 时改两列/纵向排布，或给数值与标签换行策略），属布局调整、非单点，登记后统一评估。 | 登记 |
@@ -57,7 +66,7 @@
 ## 4. 登记 / 不改（本轮不动）
 
 | 编号 | 页面 | 位置 | 原因（为何不改） |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | R1 | Homework | `homework/HomeworkScreen.kt:426-440, 528-543` | 概览右列与作业行尾截止信息在 2.0× 下挤压标题，修复需重排行内信息（改截止位置/权重/换行），属布局调整而非单点打磨，登记后统一评估。 |
 | R2 | Progress | `study/AcademicProgressScreen.kt:437-444` | 三列指标在 2.0× 下数字/四字标签折行参差，修复需改三列布局（列数或换行策略），非单点，登记后统一评估。 |
 | R3 | StudentRecord | `study/AffairsScreens.kt:242-255` | 身份卡未走共享 `DetailHeroCard`（Hero 圆角+主色竖条+heading）。统一会改变标题字阶观感（32sp→18sp），需设计确认是否纳入 Hero 语汇。 |

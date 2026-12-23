@@ -1,20 +1,21 @@
 ---
 title: MotionScheme / Expressive 动效设计与分步计划
 date: 2026-12-11
-status: 现行
+status: 已归档
 tags:
   - 改版方案
 ---
 
 # MotionScheme / Expressive 动效设计与分步计划
 
+> **历史方案**：MotionScheme 已接入主题。桥接实现见 [PrismMotion.kt](../../app/src/main/java/com/union/campus/ui/prism/PrismMotion.kt)，上线范围见[更新日志](../../CHANGELOG.md#v047)。
+
 | 项 | 内容 |
 | --- | --- |
-| 性质 | **设计规划 only**。本文不改任何 Kotlin/Gradle 代码；执行者（GPT-6.1）按 §5 分步落地，验收者（DeepSeek）按 §6 覆盖矩阵逐项勾销、按附录 A 复跑盘点命令 |
 | 基准 | `master` @ `b5619d0`（`fix(electric): 本人学号校验与绑定恢复，统一房间与统计口径`），工作树干净 |
 | 日期 | 2026-12-11（官方页面抓取日同日） |
 | 上游约束 | 继承 `1c562be fix(ui): 优化开关与按钮动效硬切并收口行内展开动画` 的成果，不回退（见 §2.6） |
-| 现行结论 | 项目**已经**在 material3 1.5.0-rc01、且主题已接入 `MotionScheme.expressive()`；真正缺口是自研 `PrismMotion` 是一套**不读 MotionScheme** 的平行 token 体系（§2）。本轮主线是“接桥 + 规格迁移 + 少量 Expressive 组件试点”，不是推倒重做 |
+| 规划时的结论 | 项目**已经**在 material3 1.5.0-rc01、且主题已接入 `MotionScheme.expressive()`；真正缺口是自研 `PrismMotion` 是一套**不读 MotionScheme** 的平行 token 体系（§2）。本轮主线是“接桥 + 规格迁移 + 少量 Expressive 组件试点”，不是推倒重做 |
 
 ---
 

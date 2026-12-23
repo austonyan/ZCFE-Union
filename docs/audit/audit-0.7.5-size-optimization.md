@@ -1,13 +1,24 @@
+---
+title: 0.7.5 包体可优化项量化分析
+date: 2026-12-21
+status: 已完成
+tags:
+  - 审计
+version: "0.7.5"
+---
+
 # 0.7.5 包体可优化项量化分析
+
+> **实施结果**：四张 Hero 底图已转为 WebP，保留 MiSans 和现有依赖。实测与取舍见[第 7 节](#7-落地记录本轮)。
 
 > 审计对象：ZCFE-Union v0.7.4 正式 release APK（已上线，本次**不改动**）。
 > 目的：为下一版（0.7.5）探索包体可优化项，**精确量化**每项收益/风险并给出推荐组合。
-> 边界：**本报告不改任何生产源码 / 字体 / 图片 / build.gradle / version**。所有实验均在 `/tmp/opencode/size-exp/` 的**副本**上完成；仓库除本文件外保持 clean。待拍板后再实施。
+> 评估阶段边界：**本阶段不改任何生产源码 / 字体 / 图片 / build.gradle / version**。所有实验均在 `/tmp/opencode/size-exp/` 的**副本**上完成；仓库除本文件外保持 clean。待拍板后再实施。
 > 日期：2026-12-21　分析基线 APK：`/tmp/opencode/ZCFE-Union-v0.7.4.apk`（5,988,120 B）
 
 ---
 
-## 0. 结论先行（TL;DR）
+## 1. 结论先行（TL;DR）
 
 1. **真正「零视觉变化 + 低风险」可落地的只有一项：4 张 Hero 底图转 WebP**，约省 **104 KiB**（q80），投影 APK ≈ **5,881,426 B（5.61 MiB）**。
 2. **最大单项杠杆是字体**：字体项压缩后 1104.6 KiB，占 APK 18.9%。但它是**产品/视觉决策**——
@@ -19,12 +30,12 @@
 
 ---
 
-## 1. 基线构成
+## 2. 基线构成
 
-### 1.1 APK 分区（压缩后，即真实下载体积构成）
+### 2.1 APK 分区（压缩后，即真实下载体积构成）
 
 | 分区 | 压缩后(B) | KiB | 占压缩条目合计 | 说明 |
-|---|---:|---:|---:|---|
+| --- | --- | --- | --- | --- |
 | dex | 3,602,922 | 3518.5 | 62.44% | `classes.dex` 1,150,918 + `classes2.dex` 2,452,004 |
 | res（含字体） | 1,756,489 | 1715.3 | 30.44% | 其中 `res/9A.ttf`=字体 **1,131,074**；其余 res **625,415** |
 | resources.arsc | 270,284 | 263.9 | 4.68% | 未压缩存储（method 0） |
@@ -38,17 +49,17 @@
 
 > 与已知基线核对一致：`classes.dex`=1123.9 KiB、`classes2.dex`=2394.5 KiB（dex 合计 3.44 MiB）、字体 1104.6 KiB（18.4%）、res 其余 0.60 MiB。
 
-### 1.2 res 细分（按压缩后）
+### 2.2 res 细分（按压缩后）
 
 | 类型 | 压缩后(B) | 说明 |
-|---|---:|---|
+| --- | --- | --- |
 | `.ttf` | 1,131,074 | 唯一字体 `misans_vf.ttf`（raw 1,614,156） |
 | `.xml` | 373,969 | 布局/向量/资源 xml（binary） |
 | `.jpg` | 163,764 | **4 张 Hero 底图，存储不压缩（method 0）** |
 | `.png` | 74,473 | 图标/点九等 |
 | `.json` | 13,209 | `res/M7.json`（aboutlibraries.json，raw 99,448） |
 
-### 1.3 字体基线（`app/src/main/res/font/misans_vf.ttf`）
+### 2.3 字体基线（`app/src/main/res/font/misans_vf.ttf`）
 
 - 文件 raw **1,614,156 B**；zlib level-9 deflate **1,131,074 B = 1104.6 KiB**（与 APK 内 `res/9A.ttf` 压缩条目**完全一致**）。
 - 已是**可变字体子集**：单 `wght` 轴 400–700，`maxp.numGlyphs=4274`，`cmap` 4233 码位，CJK 统一表意 **3765**（≈GB2312 一级 3755）。
@@ -57,15 +68,15 @@
 
 ---
 
-## 2. 各方案量化
+## 3. 各方案量化
 
 > 约定：APK 体积 == zip 项存储/压缩体积差（对资源副本重新 deflate 的字节差即 APK 体积差，无需签名重打包）。
 > dex 压缩率实测 = dex 压缩后/未压 = 3,602,922 / 7,796,244 = **0.4621**（用于 dex 类项估算）。
 
-### 2.1 字体（第一杠杆）
+### 3.1 字体（第一杠杆）
 
 | 方案 | 原始(B) | deflate L9(B) | 预计 APK 节省 | 视觉/功能风险 | 产品决策 |
-|---|---:|---:|---:|---|---|
+| --- | --- | --- | --- | --- | --- |
 | **基线 MiSans VF** | 1,614,156 | 1,131,074（1104.6 KiB） | — | — | — |
 | **F1 弃用 MiSans，改系统字体** | 0 | 0 | **−1,131,074（1104.6 KiB / 1.079 MiB / 18.9%）** | 全站中文字形变系统字体，品牌一致性丢失，各机型不一致 | **是（强视觉/品牌）** |
 | **F2 VF→单静态 `wght=400`** | 979,868 | 675,481（659.6 KiB） | **−455,593（444.9 KiB / 0.434 MiB）** | 丢失 500/600/650/700 真实字重，粗体改合成伪粗，标题/按钮/数字观感变差 | **是（视觉）** |
@@ -85,12 +96,12 @@
 > 含义：F2（单静态）会让上述**所有标题/按钮/标签/数字**失去真实多字重；F3 收窄轴会砍掉 700 或 400 这一整端。二者都是明显的视觉降级。
 > F4 数据说明「已接近 GB2312 一级，再子集不划算」：全 GB2312-1(3755) 在字体中都在，仅多 10 个 CJK；把字面量/符号也纳入后仍保留 3850/4233 码位，只省 31.7 KiB。
 
-### 2.2 图片 WebP（4 张 Hero 底图）
+### 3.2 图片 WebP（4 张 Hero 底图）
 
 4 张底图在 APK 内为 **method 0（存储、不 deflate）**，故「WebP 文件字节」即为「APK 内字节」，节省 = JPG 存储字节 − WebP 字节。
 
 | 图 | 对应 drawable | 分辨率 | APK 内(B) | WebP q80 | WebP q70 | q80 省 | q70 省 |
-|---|---|---:|---:|---:|---:|---:|---:|
+| --- | --- | --- | --- | --- | --- | --- | --- |
 | `res/BJ.jpg` | `hero_jw` | 640×399 | 61,044 | 26,820 | 21,754 | 34,224 | 39,290 |
 | `res/iK.jpg` | `hero_electric` | 640×396 | 39,113 | 10,774 | 8,628 | 28,339 | 30,485 |
 | `res/1t.jpg` | `hero_xxt` | 640×403 | 37,715 | 12,300 | 9,892 | 25,415 | 27,823 |
@@ -98,13 +109,13 @@
 | **合计** | | | **163,764** | **57,070** | **46,026** | **106,694** | **117,738** |
 
 | 方案 | 原始(B) | WebP 后(B) | 预计 APK 节省 | 风险 | 产品决策 |
-|---|---:|---:|---:|---|---|
+| --- | --- | --- | --- | --- | --- |
 | WebP q80 | 163,764 | 57,070 | **−106,694（104.2 KiB）** | 低（照片类；minSdk 26 原生支持 WebP）。**但** `CredentialHeroContrastTest` 会采样 Hero 像素校验文字对比度，lossy 后须复跑该测试 | 否 |
 | WebP q70 | 163,764 | 46,026 | −117,738（115.0 KiB） | 较 q80 更省但 640px 照片在 q70 可能出现块状伪影；对比度测试同样需复跑 | 否（视觉略降） |
 
 > 参考：4 图均为 `CredentialScreens.kt` 凭证页 Hero 底图（白色文字浮于其上），故**推荐 q80** 以尽量不扰动像素；若对比度测试抖动可提到 q85 或对 `hero_jw`（白底最敏感）单独保留原 JPG。
 
-### 2.3 `androidx.appcompat` 冗余（dex 大头）
+### 3.3 `androidx.appcompat` 冗余（dex 大头）
 
 **来源追溯**（`./gradlew :app:dependencies --configuration releaseRuntimeClasspath`）：
 - `androidx.biometric:biometric:1.1.0` → `androidx.appcompat:appcompat:1.2.0 -> 1.7.0`（**实依赖**，MainActivity 用到 BiometricPrompt）
@@ -112,7 +123,7 @@
 - `androidx.core:core-splashscreen:1.2.0` → `androidx.appcompat:appcompat-resources:1.7.0` → 约束到 `appcompat:1.7.0`
 
 | 项 | 值 |
-|---|---|
+| --- | --- |
 | 源码直接引用 | **0 处**（`grep androidx.appcompat app/src/main` 无命中） |
 | 0.7.4 dex 中仍保留的 appcompat 类 | **约 205 个**（widget 114 + view.menu 33 + app 28 + view 12 + 顶层 1 …） |
 | defined-only 未压（含方法/字段/常量引用，前次审计口径） | ~405 KiB（396 KiB） |
@@ -122,10 +133,10 @@
 
 **可行性结论（风险优先）**：R8 `isShrinkResources`/`minify` 早已开启，若 appcompat 真的不可达，R8 会把它删掉；**现在仍保留 ~205 个类，说明它事实上可达**（biometric / lottie / splashscreen 内部链路引用）。因此 **`exclude group:'androidx.appcompat'` 不可盲删**——需同时从 biometric 与 lottie 排除，并做运行时验证；否则一旦 BiometricPrompt 或 Lottie/splash 主题路径触发 AppCompat 类，直接 `NoClassDefFoundError` 崩溃。「0 处源码引用」≠「可删」。**列为技术验证项，不进入安全档。**
 
-### 2.4 特性库（仅报告体积与移除代价，不改）
+### 3.4 特性库（仅报告体积与移除代价，不改）
 
 | 库 | 0.7.4 dex 类数(实测) | defined-only 未压(参考) | `代码+类数据` 实测下界 | 约压缩(×0.462) | 用途（文件数/功能点） | 移除代价 |
-|---|---:|---:|---:|---:|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | **Haze**（含 haze-glass / material3） | 190–197 | ~301 KiB | 151.0 KiB | ~139 KiB（0.136 MiB） | Dock 玻璃质感，2 文件（`PrismHaze.kt`/`PrismDock.kt`） | Dock 失去毛玻璃 → 改纯色/半透明，观感明显变化 |
 | **Lottie**（lottie-compose） | 156–157 | ~115 KiB | 95.5 KiB | ~53 KiB（0.052 MiB） | `PrismLottie.kt` 封装 + `WelcomeScreen`（lottie_welcome）+ `ScreenScaffold`（lottie_empty） | 欢迎页 / 空态装饰动效变静态 |
 | **MaterialKolor**（含 dynamiccolor） | 52–62 | ~147 KiB | 73.2 KiB | ~68 KiB（0.066 MiB） | `ThemePresets.kt` 单文件：种子色→M3 动态配色 | 失去种子色动态配色，退回固定调色板 |
@@ -134,44 +145,44 @@
 
 > 说明：「defined-only 未压」与「代码+类数据下界」口径不同——前者计入每类的方法/字段/类型/字符串引用与调试信息，后者仅 sum(`code_item`+`class_data`)，为**严格下界**（已用 Toolbar 11,457 vs 旧 dump 12,697 校准，误差 ~10%）。两者共同说明**相对量级**：Haze ≳ Lottie ≳ MaterialKolor ≫ Lucide。
 
-### 2.5 其它
+### 3.5 其它
 
 | 项 | 体积 | 结论 |
-|---|---|---|
+| --- | --- | --- |
 | `assets/PublicSuffixDatabase.list`（okhttp，raw 132,737 → comp 42,484 = 41.5 KiB） | 41.5 KiB | **保留**。OkHttp cookie 公有后缀校验依赖它；xxt/shower 登录走 cookie 会话，删除有兼容性风险，收益小 |
 | `res/M7.json`（aboutlibraries.json，raw 99,448 → comp 12,317 = 12.0 KiB） | 12.0 KiB | 收益小（minify 至多省几 KiB），且「开源许可」页依赖；**不动** |
 | R8 进一步收紧 | — | release 已 `isMinifyEnabled=true` + `proguard-android-optimize.txt`；`proguard-rules.pro` 明确 **`-dontobfuscate`**（为可读崩溃栈），未开 `-repackageclasses`/`allowaccessmodification`。开启混淆式重打包可再省少量 dex（类名缩短），但**与「可读堆栈」目标冲突**，属策略取舍；本轮**不建议** |
 
 ---
 
-## 3. 推荐组合
+## 4. 推荐组合
 
 > 基线 APK 文件 = **5,988,120 B（5.71 MiB）**；下表「投影大小」按项字节差直接扣减（未计 zip 结构随少几项产生的数 KB 抖动）。
 
-### A. 零视觉变化 / 安全档（可直接做）
+### 4.1 A. 零视觉变化 / 安全档（可直接做）
 
 **唯一真正「零视觉变化 + 低风险」：4 张 Hero 底图 → WebP q80。**
 
 | 组合 | 合计节省 | 投影 APK 文件 | 前置条件 |
-|---|---:|---:|---|
+| --- | --- | --- | --- |
 | WebP q80（4 张 Hero） | **104.2 KiB** | **5,881,426 B（5.61 MiB）** | 复跑 `CredentialHeroContrastTest` 确认对比度通过 |
 
 - 若想更省一点改用 q70：省 115.0 KiB → 5,870,382 B，但照片轻微伪影，需接受视觉微降。
 - **补充（技术验证项，非零风险）**：`appcompat` 排除若经运行时实测可行，可再省 ~0.18 MiB → 约 **5,694,094 B（5.43 MiB）**。当前判断为「不可盲删」，**先验证后纳入**，不建议与安全档捆绑承诺。
 
-### B. 需拍板的视觉 / 产品档（收益大，但有取舍）
+### 4.2 B. 需拍板的视觉 / 产品档（收益大，但有取舍）
 
 | 组合 | 合计节省 | 投影 APK 文件 | 主要代价 |
-|---|---:|---:|---|
+| --- | --- | --- | --- |
 | **B1** 字体 F2 单静态（`wght=400`，合成粗）+ WebP q80 | **549.1 KiB** | **5,425,833 B（5.17 MiB）** | 所有标题/按钮/数字失去真实字重（500/600/650/700→合成粗），观感下降 |
 | **B2** 字体 F1 弃用 MiSans（改系统字体）+ WebP q80 | **1.21 MiB** | **4,750,352 B（4.53 MiB）** | 全站中文字形改系统字体，品牌一致性丢失；**单项最大杠杆 18.9%** |
 | **B3** 在 B2 基础上再去 Haze + Lottie + MaterialKolor（估） | **≈1.47 MiB** | **≈4,483,946 B（4.28 MiB）** | Dock 失毛玻璃、欢迎/空态动效变静态、动态配色退回固定（三项可按需勾选） |
 
-> 上述特性库三项彼此独立，可按产品取舍逐项开关（各自的约压缩量见 §2.4）。字体 F2 与 F1 二选一，不建议叠加（本身互斥：F1 已无字体）。
+> 上述特性库三项彼此独立，可按产品取舍逐项开关（各自的约压缩量见 §3.4）。字体 F2 与 F1 二选一，不建议叠加（本身互斥：F1 已无字体）。
 
 ---
 
-## 4. 复现命令
+## 5. 复现命令
 
 实验脚本位于 `/tmp/opencode/size-exp/`（均为对副本操作，不触碰仓库）。关键步骤：
 
@@ -225,18 +236,13 @@ PY
 
 ---
 
-## 5. 边界声明与后续
+## 6. 评估范围与数据来源
 
-- **本报告不改动任何生产代码、字体文件、图片、`build.gradle(.kts)` 或版本号**；`app/src/main/res/font/misans_vf.ttf`、4 张 `hero_*.jpg` 均原样保留。
 - 所有测量基于 **v0.7.4 正式 APK** 与资源/字体/图片副本；dex 类项为**估算**（×0.4621 压缩率），字体/图片为**精确字节差**（重 deflate / WebP 实际字节），二者误差来源已在文内标注。
-- **待用户拍板后再实施**：
-  1. 安全档（WebP q80）可直接排期，落地时复跑 `CredentialHeroContrastTest`。
-  2. `appcompat` 排除需先做运行时验证（临时 keystore 出包 + 走 Biometric/Lottie/splash 路径），确认不崩再纳入。
-  3. 字体方案（F1/F2）与特性库移除（Haze/Lottie/MaterialKolor）为**视觉/产品决策**，需产品与设计确认。
 
 ---
 
-### 附录：数据出处
+### 6.1 附录：数据出处
 
 - APK 分区、zip 项字节、Hero JPG method：`/tmp/opencode/size-exp/breakdown.py`
 - 字体表构成 / F2 静态 / F3 收窄 / F4 子集：`/tmp/opencode/size-exp/font_exp.py`、`font_f3f4.py`、`font_f4.py`、`f4b.py`
@@ -247,17 +253,17 @@ PY
 
 ---
 
-## 落地记录（本轮）
+## 7. 落地记录（本轮）
 
 > 日期：2026-12-21　对象：v0.7.5（master，下一版；v0.7.4 已发版不动）。
 > **决策：字体保留 MiSans 不动；特性库（Haze/Lottie/MaterialKolor/Lucide）不动。** 本轮仅落地「安全档」Hero 底图 WebP，并对 appcompat 做溯源＋排除实验（只出结论，不改依赖）。
 
-### 1. Hero 底图 jpg → WebP q80（已实施并提交）
+### 7.1 Hero 底图 jpg → WebP q80（已实施并提交）
 
 Pillow（`method=6, quality=80`，保持原分辨率、保持资源名 `hero_*`）转换，删除对应 `.jpg`。引用点核对：全仓仅 `CredentialScreens.kt` 的 `R.drawable.hero_jw/hero_xxt/hero_shower/hero_electric`（资源 id 只由文件名主体决定，改名 `.jpg→.webp` 后 `R.drawable.hero_*` 不变）；无按扩展名/路径引用；无 jpg 与 webp 并存。
 
 | 图 | 分辨率 | 旧 jpg(B) | 新 webp q80(B) | 节省(B) |
-|---|---|---:|---:|---:|
+| --- | --- | --- | --- | --- |
 | `hero_jw` | 640×399 | 61,044 | 26,820 | 34,224 |
 | `hero_electric` | 640×396 | 39,113 | 10,774 | 28,339 |
 | `hero_xxt` | 640×403 | 37,715 | 12,300 | 25,415 |
@@ -269,7 +275,7 @@ Pillow（`method=6, quality=80`，保持原分辨率、保持资源名 `hero_*`�
   - 说明：`CredentialHeroContrastTest` 以「纯白/纯黑底片极值」数学建模、**不采样实际图片像素**，因此 lossy WebP 不会改变其判定（重跑确认仍全过）；`check-contrast.py` 与 Hero 图片无关，同样不受影响。
 - **提交**：`c59a7c0 perf(assets): Hero 底图转 WebP q80 减小包体`（仅这 4 张图片改动，tree 干净）。
 
-### 2. `androidx.appcompat` 溯源与排除实验（仅验证，**未提交任何依赖/gradle 改动**）
+### 7.2 `androidx.appcompat` 溯源与排除实验（仅验证，**未提交任何依赖/gradle 改动**）
 
 **2.1 依赖来源**（`./gradlew :app:dependencyInsight --configuration releaseRuntimeClasspath --dependency androidx.appcompat:appcompat`）——三方引入，均为**实依赖**：
 
@@ -295,7 +301,8 @@ Pillow（`method=6, quality=80`，保持原分辨率、保持资源名 `hero_*`�
 5. 装 **A 包**走同样路径做对照，排除设备/网络等环境因素。
 6. 复核后如确认删除，需同步从 biometric / lottie / splashscreen 三条链按具体库排除，避免误伤 `appcompat-resources` 资源。
 
-### 3. 本轮边界与残余
+### 7.3 本轮边界与残余
+
 - 未改字体、未去特性库、未改 `versionCode/versionName`；仅提交 4 张 WebP（`c59a7c0`）与本落地记录。
 - 临时 `app/union-release.keystore`、临时 worktree 均已删除，主仓 `git status` 干净。
 - 残余：`CredentialHeroContrastTest` 文件内注释仍写 `hero_jw.jpg`（仅文档字符串，无功能影响，未在本次改动范围）；appcompat 删除仍为未决（待真机签核）。

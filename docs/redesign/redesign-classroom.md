@@ -1,16 +1,16 @@
 ---
-title: 空闲教室改版 + 补考标记（方案，未开工）
+title: 空闲教室改版与补考标记
 date: 2026-11-19
-status: 现行
+status: 已归档
 tags:
   - 改版方案
 ---
 
-# 空闲教室改版 + 补考标记（方案，未开工）
+# 空闲教室改版与补考标记
 
-Date: 2026-11-19
+> **历史方案**：节次筛选和补考标记已有后续实现。参见[空闲教室页面](../../app/src/main/java/com/union/campus/ui/screens/life/FreeClassroomsScreen.kt)和[成绩页面](../../app/src/main/java/com/union/campus/ui/screens/study/GradesScreen.kt)。
+
 依据: `material-3` + `frontend-design` 技能；参考图（翔行楼 S2 · 按节次方块）与 `教务/apidetail.md`
-状态: **等确认后实现**
 
 ---
 

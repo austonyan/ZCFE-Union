@@ -1,17 +1,17 @@
 ---
-title: 成绩页重做方案（v0.2.27 现状）
+title: 成绩页重做方案（v0.2.27）
 date: 2026-11-19
-status: 现行
+status: 已归档
 tags:
   - 改版方案
 version: "0.2.27"
 ---
 
-# 成绩页重做方案（v0.2.27 现状）
+# 成绩页重做方案（v0.2.27）
 
-Date: 2026-11-19
+> **历史方案**：下文的现状描述以 v0.2.27 为准。分组展示和 GPA 读数的后续调整见[学习与教务专题](../audit/audit-ui-improvement-report-study-2026-12-09.md)及[成绩页面](../../app/src/main/java/com/union/campus/ui/screens/study/GradesScreen.kt)。
+
 依据: `material-3` + `frontend-design` 两个技能；现状证据来自 `GradesScreen.kt` 与真机截图
-状态: **只出方案，不动代码**
 
 ---
 

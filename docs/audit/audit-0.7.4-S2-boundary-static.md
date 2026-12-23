@@ -1,3 +1,12 @@
+---
+title: ZCFE-Union 0.7.4 · S2 边界静态复检（只读）
+date: 2026-12-20
+status: 已完成
+tags:
+  - 审计
+version: "0.7.4"
+---
+
 # ZCFE-Union 0.7.4 · S2 边界静态复检（只读）
 
 - 性质：**纯静态复检**。仅阅读源码 + grep 定位，未改源码、未运行 gradle、未 commit。
@@ -9,19 +18,19 @@
 - 原则：只报可辩护、可给 `file:line` 的问题；不臆测。某领域无问题即写「无」。
 - 结论速览：**P1 = 0，P2 = 3，S = 4**。
 
-## 范围与覆盖
+## 1. 范围与覆盖
 
 | 领域 | 覆盖文件（读源码 + grep） | 覆盖结论 |
-|---|---|---|
+| --- | --- | --- |
 | 1 深链 | `navigation/Routes.kt`、`app/UnionApp.kt`、`MainActivity.kt`、`app/AppState.kt`、`work/UnionNotifications.kt`、`work/XxtNotifications.kt`、`work/ReminderWorker.kt`、`widget/*`、`ui/screens/homework/HomeworkScreen.kt` | 参数解析/非法/过期/编码异常均安全降级（见 1.A 覆盖说明）；发现 1 条 P2（配置变更重放）+ 1 条 S（注释计数）。 |
 | 2 预约/洗浴锁定 | `ui/screens/life/ShowerReservationScreen.kt`、`ShowerLockedScaffold.kt`、`ShowerSessionScreens.kt`、`ShowerDeviceScreens.kt`、`ShowerScreens.kt`、`ShowerComponents.kt`、`data/repo/ShowerRepository.kt` | 锁定态不可绕过、重复提交幂等充分；发现 2 条 P2（进程重建后预约锁不恢复、设备详情启动跳过计费确认）+ 1 条 S（`verifyEnded` 脆弱）。 |
 | 3 锁屏恢复 | `ui/lock/LockGate.kt`、`MainActivity.kt` | 进程重建/配置变更的锁定态恢复稳健（`LockSession` + 落盘时间）；发现 1 条 S（时钟回拨）。 |
 | 4 无障碍 TalkBack 语义 | `ui/prism/PrismDock.kt`、`PrismComponents.kt`、`PrismControls.kt`、`ui/screens/today/TodayScreen.kt`、`ui/screens/study/TimetableScreen.kt`、`ui/screens/life/ShowerScreens.kt`、`ShowerComponents.kt`、`ShowerLockedScaffold.kt`、`ShowerReservationScreen.kt`、`ShowerSessionScreens.kt` | 主路径语义完备（role/heading/stateDescription/mergeDescendants/clearAndSetSemantics/selectableGroup 均到位），**无 P 级问题**；1 条 S（标题重复播报）。 |
 
-## 一、问题清单
+## 2. 问题清单
 
 | 编号 | 领域 | 位置（file:line） | 现象 | 级别 | 低风险可修 | 建议 |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | D-01 | 深链 | `MainActivity.kt:97-104`（配合 `:60`、`:91-95`；消费逻辑 `app/UnionApp.kt:184-221`） | 非作业类深链（系统通知/小组件）在 Activity 因配置变更（旋转、深浅色、字号）重建时，`onCreate` 会再次调用 `consumeDeepLink(intent)` 重新读取仍留在 intent 里的 `EXTRA_DEEP_LINK`，`AppState.deepLink` 被重新置入并再次导航；用户已离开通知目标页时会被拽回。仅 homework 链接在 `:102` `removeExtra` 规避，其余（电费/课表/考试/通知/成绩/评价/进度/今天/洗浴/关于）都会重放。 | P2 | 是 | 对所有已消费链接统一 `intent.removeExtra(EXTRA_DEEP_LINK)`（或加「本次 intent 已消费」标记），不要只对 homework 处理；`onNewIntent` 同此。 |
 | S-01 | 深链 | `app/UnionApp.kt:104-105`（集合体 `:107-121`，`:119-120`） | 注释写「十个目标（电费/学习通/课表/考试/通知/成绩/评价/学业进展/今天/洗浴）」，但白名单实际含 11 项（`:119-120` 又加了关于/About）。注释与代码不一致，后续维护易误判白名单范围。 | S | 是 | 更新注释为 11 项并补「关于」，或改为「见下方集合」不硬编码数量。 |
 | R-01 | 预约锁定 | `data/repo/ShowerRepository.kt:72-74`、`:78-83`（仅 `restore` 会话）、`:572-577`；`app/UnionApp.kt:139`、`:174-178`；`ui/screens/life/ShowerScreens.kt:230-237` | 洗浴会话 `activeSession` 落盘并在启动 `restore()` 恢复（冷启动可立即落回洗浴中全屏页），但**预约 `reservation` 只在内存**，且 `refreshReservation()` 仅由洗浴页/设备详情页进入时调用。进程被系统回收后冷启动，应用停在今天页不显示预约锁定，用户可自由浏览其它页，直到主动打开洗浴页才恢复锁定。 | P2 | 否（需设计） | 在启动路径（`UnionApplication` 或 `UnionApp` 首帧）做一次受控的 `refreshReservation`：成功且未过期才落锁定页；网络失败保持现状不误锁。因服务端仍会拒绝「无预约启动 / 重复预约」，非安全绕过，故不列 P1。 |
@@ -30,9 +39,9 @@
 | L-01 | 锁屏恢复 | `ui/lock/LockGate.kt:91-94`（`AutoLockClock.awayTooLong`） | `nowMs - at >= minutes*60_000`：若系统时钟被回拨（`nowMs < at`），差值恒为负，`awayTooLong` 一直返回 false，自动锁定在时钟追平前失效。 | S | 是 | 记录/比较同时容忍回拨：`delta = nowMs - at`，`delta < 0`（异常回拨）时按「已离开」处理或取 `abs`/上限，避免静默放行。 |
 | L-02 | 无障碍 | `ui/screens/life/ShowerReservationScreen.kt:54`（对话框 `title="已预约"`）与 `:68`（`ShowerLockedScaffold(title="已预约")`） | 预约锁定页页面标题与「按返回键」拦截提示对话框标题同为「已预约」，TalkBack 进入页面读一次标题、弹框时再读一次同标题，重复且不说明「为何不能返回」。 | S | 是 | 返回拦截对话框改更明确的标题（如「无法返回」）或直接以正文表达，避免与页面标题重复。 |
 
-## 二、各领域详述（含「无问题」项）
+## 3. 各领域详述（含「无问题」项）
 
-### 1 深链
+### 3.1 深链
 
 **安全降级（无问题）**
 - 作业 key/notice id 编解码：`navigation/Routes.kt:33-49`。`link()` 对 key 做 `URLEncoder.encode`；`parse()` 用 `runCatching { URLDecoder.decode(...) }` 包裹，非法百分号编码返回 null；空串/空白 key 视为无效返回 null；未知参数名（非 `noticeId`/`homeworkKey`）返回 null。均安全降级不崩溃。
@@ -46,7 +55,7 @@
 
 > 说明：`openCredentials`/`finishCredentialLogin` 的 `authReturnRoute` 为进程内存态，但进入凭证中心必先经 `openCredentials` 重设（业务页传 route、我的页传 null），未发现可触发「陈旧回跳」的入口组合，本轮不列问题。
 
-### 2 预约/洗浴锁定
+### 3.2 预约/洗浴锁定
 
 **不可绕过与幂等（无问题）**
 - 应用级锁定守卫：`app/UnionApp.kt:174-178`（`lockedPage`）、`:225-237`（始终回锁定页）、`:243-251`（`onSelect` 忽略 tab 切换）；`navigateToLocked` 去重不叠层 `:925-929`。
@@ -57,7 +66,7 @@
 
 **问题**：R-01（进程重建预约锁不恢复，P2）、R-02（详情启动跳过计费确认，P2）、S-02（`verifyEnded` 脆弱，S）。
 
-### 3 锁屏恢复
+### 3.3 锁屏恢复
 
 **稳健（无问题）**
 - 进程内锁定态 `LockSession` 抵抗配置变更重建，避免「转屏即绕过」：`ui/lock/LockGate.kt:104-108`、`:185-192`。
@@ -68,7 +77,7 @@
 
 **问题**：L-01（时钟回拨，S）。
 
-### 4 无障碍（TalkBack 语义）
+### 3.4 无障碍（TalkBack 语义）
 
 **语义完备（无 P 级问题）** — 抽查主路径：
 - 导航 Tab：`ui/prism/PrismDock.kt:410-442`、`:594-617`（`role = Role.Tab`、`selected`、`Text(tab.title)`；图标 `contentDescription=null` 为装饰）。
@@ -81,7 +90,7 @@
 
 **问题**：L-02（标题重复播报，S）。
 
-## 三、汇总
+## 4. 汇总
 
 - **P1：0 条**（未发现崩溃 / 数据错误 / 安全绕过级边界面）。
 - **P2：3 条**

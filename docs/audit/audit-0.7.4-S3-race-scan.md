@@ -1,3 +1,12 @@
+---
+title: ZCFE-Union 0.7.4 · S3 网络竞态再扫（只读）
+date: 2026-12-20
+status: 已完成
+tags:
+  - 审计
+version: "0.7.4"
+---
+
 # ZCFE-Union 0.7.4 · S3 网络竞态再扫（只读）
 
 - 性质：**只读静态审查**。仅阅读源码 + grep 定位，未改源码、未运行 gradle、未 commit。
@@ -11,19 +20,19 @@
 - 原则：只报可辩护、可给 `file:line` 的问题；不臆测。某领域无问题即写「无」。
 - 结论速览：**P1 = 2，P2 = 10，S = 5**（共 17 条；按领域：电费 3P2+2S，空闲教室 2P2+1S，成绩 1P2+2S，学习通 2P1+4P2）。
 
-## 范围与覆盖
+## 1. 范围与覆盖
 
 | 领域 | 覆盖文件（读源码 + grep） | 覆盖结论 |
-|---|---|---|
+| --- | --- | --- |
 | 1 电费（余额/用量/绑定/充值） | `ui/screens/life/ElectricScreens.kt`（1679 行）、`ui/screens/onboarding/BindElectricScreen.kt`（935 行）、`data/repo/ElectricRepository.kt`（737 行）、`data/remote/electric/ElectricClient.kt`、`ElectricIdentity.kt` | 主查询的代数/请求键与取消重抛基本到位；发现 3 条 P2（解绑重复提交与并发放大、房间查询 `finally` 覆盖新 loading、全局 `launchUi` 离页后收尾）+ 2 条 S（绑定学号查询 `finally` 覆盖、钱包加载吞取消）。 |
 | 2 空闲教室 | `ui/screens/life/FreeClassroomsScreen.kt`（660 行）、`ClassroomFilters.kt`（493 行）、`data/repo/JwRepository.kt:648-670`、`data/remote/HttpBase.kt:108-118` | L08 的日期快照 + 取消不落失败 + 结果按 `(楼栋,日期)` 键缓存已落地，未发现旧结果覆盖新日期；发现 2 条 P2（楼栋加载吞取消、筛选切换导致重复请求）+ 1 条 S（节次时间吞取消）。`ClassroomFilters.kt` 无网络/异步，**无问题**。 |
 | 3 成绩 | `ui/screens/study/GradesScreen.kt`（983 行）、`data/repo/JwRepository.kt:188-223, 388-416`、`test/.../GradesSwitchRaceContractTest.kt` | 学期/口径主加载的 `loadJob` 取消 + `requestKey` 提交校验已到位，未发现旧学期成绩覆盖 `state`；但**补考标记旁路**未走同一请求键，发现 1 条 P2（旧学期补考码回写覆盖当前学期）+ 2 条 S（自动找学期/初始学期列表吞取消）。 |
 | 4 学习通（登录/同步/作业/首页） | `data/remote/xxt/XxtClient.kt`（373 行）、`data/repo/XxtRepository.kt`（421 行）、`ui/screens/homework/HomeworkScreen.kt`、`HomeworkLoginScreen.kt`、`ui/screens/today/TodayScreen.kt:359-493`、`data/repo/TodoRepository.kt`、`work/XxtHomeworkWorker.kt` | 同步提交端有 `syncLock` 与 `isBound()` 复核；但登录换号/退登与 Cookie 会话缺少回滚与互斥，发现 2 条 P1（登录失败/取消后 CookieJar 已切号；退登与在途同步/体检并发回写旧 Cookie 与 VALID 状态）+ 4 条 P2（共享客户端可变状态非线程安全、并发重复全量同步、部分课程失败覆盖完整缓存、退登后待办 `lastGood` 残留学习通旧项）。 |
 
-## 一、问题清单
+## 2. 问题清单
 
 | 编号 | 领域 | 位置（file:line） | 现象 | 级别 | 低风险可修 | 建议 |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | E-01 | 电费 | `ui/screens/life/ElectricScreens.kt:826-854`、`:944-948`；`data/repo/ElectricRepository.kt:598-617` | 解绑二次确认后 `unbindConfirm = false` 并直接 `launchUi { electric.unbindRooms(...) }`；解绑进行中菜单项只判断 `currentRoom != null && session != PENDING`，未禁用以 `unbinding` 状态，也没有等待/防重入。第一次请求未回前可再次打开菜单→解绑，向 `unbindroom` 重复发送写请求；仓储层 `unbindRooms` 无写互斥，且与刷新/房间切换并发时对 `roomsKey` 缓存的读改写相互覆盖。 | P2 | 是 | 页面加 `unbinding` 同步置位（菜单项 `enabled`、确认按钮 loading），仓储层对电费写操作（bind/unbind/select）加同一把写互斥锁，重复解绑按幂等处理。 |
 | E-02 | 电费 | `ui/screens/life/ElectricScreens.kt:742-786`（`:784-786`）、对比余额分支 `:789-818`（`:816-818`） | 房间列表 `LaunchedEffect(roomsTick, refreshKey)` 的 `finally { roomsLoading = false }` 未校验请求键/代数；余额分支已用 `if (currentRoom?.roomVerify == key)` 守卫，房间分支没有。解绑成功（`:847 roomsTick += 1`）或宿主换 `refreshKey` 恰好打断在途房间请求时，旧协程取消后的 `finally` 可晚于新协程的 `roomsLoading = true` 执行，把新查询的 loading 清成 false：顶栏刷新按钮提前可用、`loading` 派生的反馈 `LaunchedEffect(loading)`（`:733-738`）可能提前提示“已刷新”，页面在房间为空且 `error==null` 时闪成“未绑定/暂无绑定房间”。 | P2 | 是 | 与余额分支同样捕获 `tickKey`/`refreshKeyKey`（或 `roomQueryId` 递增代次），`finally` 仅当键仍匹配时清 `roomsLoading`；解绑触发的新查询也应等旧查询收尾。 |
 | E-03 | 电费 | `ui/screens/life/ElectricScreens.kt:828-853`；全局作用域 `ui/common/UiState.kt:16-18` | 解绑提交使用进程级 `launchUi`（`UiScope` 永不随页面销毁取消）。确认后立刻返回离开电费页时，解绑仍会在后台完成，更新已销毁页面的 Compose 状态，并向全局 `LocalPrismMessenger` 弹“已解绑房间”；若用户马上重新进入电费页，新实例的查询可能早于旧解绑收尾完成（看到已解绑的旧房间与余额），且旧实例的 `roomsTick += 1` 不会通知新实例刷新，后续没有任何自动重载。 | P2 | 否（中：需仓库事件/页面恢复刷新，或把写收尾与 UI 状态解耦） | 解绑写请求保留在仓库级幂等操作（可 `NonCancellable` 完成落盘），但 UI 导航与提示改为由仓库状态/事件或返回电费页时重新读取决定；避免向已销毁页面状态和全局 messenger 写结果。 |
@@ -42,9 +51,9 @@
 | X-05 | 学习通 | `data/repo/XxtRepository.kt:295-345`（`:299-312`）、提交 `:238-256` | `syncHomework` 对每门课单独 catch 并跳过失败课程，但只要有一门课成功就把 `updated = true`（`:312`），最终 `items` 只由成功课程拼成；提交时 `work = homework?.takeIf { ... it.updated }` 且 `items = work?.items ?: base.items`（`:252-254`）。因此部分课程拉取失败时，会用**不完整结果整体覆盖**上次完整快照，失败课程原有作业（含截止时间/提醒）从缓存和待办中消失，直到后续同步成功；背景同步同样触发。 | P2 | 是 | 记录失败课程标识，合并时对失败课程保留 `previous.items` 中对应项（并保留其 deadline/detail 元数据），仅用成功课程结果替换对应课程集合；或仅在全部课程成功时整体替换，部分失败走合并。 |
 | X-06 | 学习通 | `data/repo/TodoRepository.kt:203-219`、`:404-424`；`data/repo/XxtRepository.kt:114-121` | `XxtRepository.logout()` 会清磁盘快照，但 `TodoRepository.lastGood` 进程内存快照未清；`localTodos` 的失败兜底把 `previous.items` 保留下来时只排除 `electric`、`exam`、以及部分 `progress`（`:211-214`），没有排除 `source == "xxt"` 的作业项。退登学习通后若今天页聚合时另一来源失败（离线/上游异常常见），旧的 `xxt_homework` 待办会被 `lastGood` 捡回并继续显示在今天页学习通入口上（`TodayScreen.kt:1706-1708` 将其合并进入口），属于退登后旧数据串入。 | P2 | 是 | `lastGood` 兜底过滤同时排除未绑定/已退登来源的项（至少 `item.source == "xxt"`），并在凭证变更/退登事件时清空或重建 `lastGood`；评价等无缓存来源也应按绑定/开关状态统一处理，避免同类残留。 |
 
-## 二、各领域详述（含「无问题」项）
+## 3. 各领域详述（含「无问题」项）
 
-### 1 电费
+### 3.1 电费
 
 **已到位（无 P1）**
 - 房间/余额请求键与取消：`ElectricScreens.kt:696-699` 注释与 `:742-787`、`:791-819` 两条 `LaunchedEffect` 以 `roomsTick`/`balanceTick`/`refreshKey` 和 `roomVerify` 为键，余额写回前校验 `currentRoom?.roomVerify == key`（`:804-816`），取消分支 `:778-779`、`:808-809` 先重抛；`:733-738` 手动刷新反馈只汇总一次。
@@ -55,7 +64,7 @@
 
 **问题**：E-01（解绑可重复/无互斥，P2）、E-02（`roomsLoading` 旧 `finally` 覆盖新查询，P2）、E-03（全局 `launchUi` 解绑离页后收尾与新页不刷新，P2）、E-04（绑定学号 `boundLoading` 旧 `finally`，S）、E-05（钱包加载吞取消，S）。
 
-### 2 空闲教室
+### 3.2 空闲教室
 
 **已到位（无 P1）**
 - 日期快照与结果键：`FreeClassroomsScreen.kt:223-260` 启动时捕获 `queryDate = dateIso`（`:226`），`pending` 按 `(dm to queryDate)`（`:233`），结果/失败全部写回启动日期键位（`:245-253`），不读取可变 `dateIso`；已由 `FreeClassroomCancelContractTest` 锁定。
@@ -65,7 +74,7 @@
 
 **问题**：F-01（楼栋加载吞取消并覆盖新状态，P2）、F-02（节次时间吞取消，S）、F-03（取消不真正中断 OkHttp + 重启导致同键重复请求，P2）。
 
-### 3 成绩
+### 3.3 成绩
 
 **已到位（无 P1）**
 - 主加载竞态：`GradesScreen.kt:150-151` 保存 `loadJob`，`load()`（`:217-225`）先捕获 `requestKey = "$semesterDm/$effective"`、取消旧 Job 再 `launchUi { loadInner(force, requestKey) }`；`loadInner` 成功提交前校验当前键（`:203-205`），未绑定缓存回读校验键（`:195-198`）；`commitFailure` 先校验键（`:177-186`），失败保留快照并带 `failedMessage/failedAuth`。`GradesSwitchRaceContractTest` 已锁定成功/失败/刷新/自动找学期。
@@ -75,7 +84,7 @@
 
 **问题**：G-01（补考标记旁路 stale 回写，P2）、G-02（自动找学期吞取消，S）、G-03（初始学期列表吞取消 + 全局加载，S）。
 
-### 4 学习通
+### 3.4 学习通
 
 **已到位（主同步快照有串行与退登复核）**
 - 同步串行：`XxtRepository.kt:50-51` `syncLock`，`snapshot/sync/syncForReminders`（`:157-182`）在互斥锁内执行，避免手动刷新、待办刷新与后台 Worker 同时写快照。
@@ -85,7 +94,7 @@
 
 **问题**：X-01（登录失败/取消后 CookieJar 已切新账号，P1）、X-02（退登与在途同步/体检并发回写旧会话，P1）、X-03（客户端共享可变状态非线程安全，P2）、X-04（锁外 TTL 检查导致并发重复全量同步，P2）、X-05（部分课程失败覆盖完整缓存，P2）、X-06（退登后待办 `lastGood` 残留旧学习通项，P2）。
 
-## 三、汇总
+## 4. 汇总
 
 - **P1：2 条**（均在学习通会话/账号隔离）
   1. **X-01** 登录失败/取消后共享 CookieJar 已写入新账号 Cookie 且不回滚，旧账号凭证/快照继续使用新账号会话（`XxtClient.kt:207-239`、`XxtRepository.kt:97-112`）。
