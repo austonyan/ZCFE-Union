@@ -637,14 +637,19 @@ fun UnionApp(modifier: Modifier = Modifier) {
                     )
                 }
             }
-            pushRoute(Screen.ShowerSession.route, motion) {
+            pushRoute(Screen.ShowerSession.route, motion) { entry ->
                 val session = activeSession
+                // 清会话与成功回调可能先后到达；转场中的旧 entry 也仍会重组。
+                // 导航只能在副作用中执行，且只能退出当前这一个会话 entry。
+                LaunchedEffect(session == null, entry.id) {
+                    if (session == null) finishShowerSession(navController, entry.id)
+                }
                 if (session == null) {
-                    navController.popBackStack()
+                    BrandLaunchScreen()
                 } else {
                     ShowerSessionScreen(
                         session = session,
-                        onBack = { navController.popBackStack() },
+                        onBack = { finishShowerSession(navController, entry.id) },
                     )
                 }
             }
