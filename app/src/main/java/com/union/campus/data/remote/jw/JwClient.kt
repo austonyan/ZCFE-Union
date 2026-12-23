@@ -7,6 +7,7 @@ import com.union.campus.core.crypto.JwCrypto
 import com.union.campus.data.remote.HttpBase
 import com.union.campus.data.remote.executeText
 import com.union.campus.data.remote.executeTextString
+import com.union.campus.data.remote.readCancellable
 import com.union.campus.data.remote.formBody
 import com.union.campus.data.remote.noReplayClient
 import com.union.campus.data.remote.oneShotBody
@@ -292,7 +293,9 @@ class JwClient internal constructor(
                 .header("Referer", "$jwUrl/h5/index.html")
                 .post(if (!allowRetry) oneShotBody(form) else form)
                 .build()
-            val body = (if (allowRetry) client else singleAttemptClient).executeText(req) { resp ->
+            val body = if (allowRetry && (action == "getJsxx" || action == "GetJxlbyXQ")) {
+                client.readCancellable(req)
+            } else (if (allowRetry) client else singleAttemptClient).executeText(req) { resp ->
                 if (!allowRetry && !resp.isSuccessful) throw java.io.IOException("HTTP ${resp.code}")
                 resp.body.string()
             }

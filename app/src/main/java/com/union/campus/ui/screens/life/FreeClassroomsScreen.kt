@@ -25,6 +25,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -66,10 +67,10 @@ import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.headlineStyle
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.time.Instant
@@ -140,11 +141,10 @@ fun FreeClassroomsScreen(
     var buildingReloadTick by remember { mutableIntStateOf(0) }
 
     // 查询结果按 (楼栋, 日期) 缓存在页面内，切回来不重复请求；状态 Map 可被 Compose 观察。
-    val results = remember { mutableStateMapOf<Pair<String, String>, List<FreeClassroom>>() }
-    val failures = remember { mutableStateMapOf<Pair<String, String>, String>() }
-    var loading by remember { mutableStateOf(false) }
+    val rooms = remember(jw.todoSessionToken()) { ClassroomResults() }
+    val results = rooms.results
+    val failures = rooms.failures
     var refreshing by remember { mutableStateOf(false) }
-    var roomReloadTick by remember { mutableIntStateOf(0) }
 
     var mySections by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var sectionTimes by remember { mutableStateOf<List<SectionTime>>(emptyList()) }
@@ -229,44 +229,17 @@ fun FreeClassroomsScreen(
             .orEmpty()
     }
 
-    // 全部楼栋时按 6 并发分批查询，单栋失败不阻塞整体。
-    LaunchedEffect(dateIso, buildingId, buildings, roomReloadTick) {
-        // 查询用启动时的日期快照：切日期/楼栋会取消旧请求，结果与失败都必须落回旧日期键位，
-        // 否则取消后的写入会让新日期的 pending 跳过未完成楼栋。
-        val queryDate = dateIso
-        if (buildings.isEmpty()) {
-            // 楼栋列表在查询途中被清空（如刷新失败）时，别让 loading 卡在 true。
-            loading = false
-            return@LaunchedEffect
-        }
-        val targets = if (buildingId.isBlank()) buildings else buildings.filter { it.dm == buildingId }
-        val pending = targets.filter { (it.dm to queryDate) !in results && (it.dm to queryDate) !in failures }
-        if (pending.isEmpty()) {
-            loading = false
-            return@LaunchedEffect
-        }
-        loading = true
-        val semaphore = Semaphore(QueryConcurrency)
-        coroutineScope {
-            pending.forEach { building ->
-                launch {
-                    semaphore.withPermit {
-                        try {
-                            results[building.dm to queryDate] = jw.freeClassrooms(queryDate, building.dm)
-                            failures.remove(building.dm to queryDate)
-                        } catch (e: CancellationException) {
-                            // 取消不落失败记录：正常取消不能被当成这栋楼查询失败。
-                            throw e
-                        } catch (e: AppError) {
-                            failures[building.dm to queryDate] = e.userMessage
-                        } catch (e: Exception) {
-                            failures[building.dm to queryDate] = "教室查询失败：${e.userFacingMessage()}"
-                        }
-                    }
-                }
+    // 保留筛选前后共有的楼栋任务。加载态直接由当前筛选推导，旧任务不能将其重置。
+    val queryDate = dateIso
+    val targets = buildings.map { it.dm }.distinct().filter { buildingId.isBlank() || it == buildingId }
+    val pending = rooms.pending(queryDate, targets)
+    val loading = pending.isNotEmpty()
+    if (!buildingsLoading) {
+        pending.forEach { dm ->
+            key(rooms, queryDate, dm) {
+                LaunchedEffect(Unit) { rooms.load(queryDate, dm, jw::freeClassrooms) }
             }
         }
-        loading = false
     }
 
     // 手动刷新的转圈在楼栋列表与教室结果都结束后收起。
@@ -274,19 +247,14 @@ fun FreeClassroomsScreen(
         if (refreshing && !buildingsLoading && !loading) refreshing = false
     }
 
-    val retryFailed: () -> Unit = {
-        failures.keys.toList().filter { it.second == dateIso }.forEach { failures.remove(it) }
-        roomReloadTick++
-    }
-
     /** 手动刷新：清掉当前日期的结果与失败记录，连楼栋列表一起重新查询。 */
     val refreshAll: () -> Unit = {
         if (!refreshing && !buildingsLoading && !loading) {
             refreshing = true
+            buildingsLoading = true
             results.keys.toList().filter { it.second == dateIso }.forEach { results.remove(it) }
             failures.keys.toList().filter { it.second == dateIso }.forEach { failures.remove(it) }
             buildingReloadTick++
-            roomReloadTick++
         }
     }
 
@@ -419,6 +387,7 @@ fun FreeClassroomsScreen(
                 val shownFailures = failures.filterKeys { (dm, date) ->
                     date == shownDate && (buildingId.isBlank() || dm == buildingId)
                 }
+                val retryFailed: () -> Unit = { rooms.retry(shownFailures.keys) }
                 val targetBuildings = if (buildingId.isBlank()) {
                     buildings
                 } else {
@@ -658,6 +627,34 @@ internal fun ClassroomDateFilterSheet(
 
 private const val DateRangeDays = 30
 private const val QueryConcurrency = 6
+
+internal class ClassroomResults {
+    val results = mutableStateMapOf<Pair<String, String>, List<FreeClassroom>>()
+    val failures = mutableStateMapOf<Pair<String, String>, String>()
+    private val semaphore = Semaphore(QueryConcurrency)
+
+    fun pending(date: String, targets: List<String>) = targets.filter {
+        (it to date) !in results && (it to date) !in failures
+    }
+
+    fun retry(keys: Set<Pair<String, String>>) = keys.forEach { failures.remove(it) }
+
+    suspend fun load(date: String, dm: String, fetch: suspend (String, String) -> List<FreeClassroom>) {
+        semaphore.withPermit {
+            val key = dm to date
+            try {
+                val value = fetch(date, dm)
+                currentCoroutineContext().ensureActive()
+                results[key] = value
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                failures[key] = if (e is AppError) e.userMessage else "教室查询失败：${e.userFacingMessage()}"
+            }
+        }
+    }
+}
 private const val QueryLoadingSuffix = "（查询中…）"
 
 /** 节次筛选跨页面返回保存。 */
