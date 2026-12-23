@@ -70,8 +70,8 @@ jobs:
 
       - name: Unit test
         env:
-          # 回环 HTTP 测试需要非空教务配置；仅注入测试步骤。
-          JW_H5_ENCRYPT_KEY: ${{ secrets.JW_H5_ENCRYPT_KEY }}
+          # 回环 HTTP 测试只需非空配置；发布环境密钥不可用时使用非敏感兜底值。
+          JW_H5_ENCRYPT_KEY: ${{ secrets.JW_H5_ENCRYPT_KEY || 'loopback-test-only' }}
         run: ./gradlew :app:testDebugUnitTest --stacktrace --console=plain
 
   # ---- 关卡 3/3：静态检查（与单测并行；lint 分析最慢，单独成 job 不拖累其它门槛）----
