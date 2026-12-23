@@ -132,8 +132,8 @@ class XxtClient(
 
     private val json = AppJson.instance
 
-    private var minGapMs = 600L
-    private var lastRequestAt = 0L
+    // 仓库 syncLock 串行访问会话、签名和节流状态；单调时钟避免系统校时拉长等待。
+    private var lastRequestAt: Long? = null
 
     /** 课程页签名与 cookie 绑定，缓存到本次会话结束。 */
     private val signatureCache = mutableMapOf<String, CachedSignatures>()
@@ -176,9 +176,8 @@ class XxtClient(
     // ---------------------------------------------------------------- 请求基础设施
 
     private suspend fun throttle() {
-        val wait = minGapMs - (System.currentTimeMillis() - lastRequestAt)
-        if (wait > 0) delay(wait)
-        lastRequestAt = System.currentTimeMillis()
+        lastRequestAt?.let { delay(600L - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - it)) }
+        lastRequestAt = System.nanoTime()
     }
 
     /**

@@ -100,11 +100,12 @@ class XxtRepository internal constructor(
     }
 
     /** 冷启动恢复 cookie；cookie 失效时不主动登录，等用户操作或后台同步再处理。 */
-    fun restoreSession() {
+    suspend fun restoreSession() = syncLock.withLock {
+        if (_sessionState.value != SessionState.UNKNOWN) return@withLock
         val cred = credentials.load()
         if (cred.xxtAccount.isBlank()) {
             _sessionState.value = SessionState.NOT_BOUND
-            return
+            return@withLock
         }
         if (cred.xxtCookies.isNotBlank()) client.restoreCookies(cred.xxtCookies)
         _sessionState.value = SessionState.UNKNOWN
@@ -146,8 +147,7 @@ class XxtRepository internal constructor(
                 ) }
                 _sessionState.value = SessionState.VALID
             }
-            store.remove(KEY_SNAPSHOT)
-            store.remove(KEY_JOURNAL)
+            clearAccountCache()
         } finally {
             todoSessionIdentity.end()
         }
@@ -165,8 +165,7 @@ class XxtRepository internal constructor(
                 sessionGeneration++
                 client.clearSession()
                 credentials.update { it.copy(xxtAccount = "", xxtPassword = "", xxtCookies = "") }
-                store.remove(KEY_SNAPSHOT)
-                store.remove(KEY_JOURNAL)
+                clearAccountCache()
                 _sessionState.value = SessionState.NOT_BOUND
             }
         } finally {
@@ -222,37 +221,97 @@ class XxtRepository internal constructor(
     @Synchronized
     fun cached(): XxtHomeworkSnapshot? = store.read(KEY_SNAPSHOT, XxtHomeworkSnapshot.serializer())?.data
 
-    /** 有缓存先用缓存（页面首次进入不空窗）；refresh=true 强制拉取，同步时透传阶段进度。 */
+    @Synchronized
+    private fun clearAccountCache() {
+        store.remove(KEY_SNAPSHOT)
+        store.remove(KEY_JOURNAL)
+    }
+
+    private fun freshCache() = cached()?.takeIf {
+        System.currentTimeMillis() - it.syncedAt in 0L until CacheTtl.XXT_HOMEWORK
+    }
+
+    private enum class Trigger { LOAD, REFRESH, REMINDER }
+    private data class Scope(val homework: Boolean, val notices: Boolean)
+
+    // 排队前留住本轮引用。结果只由持锁者读写；完成即换轮，后续独立刷新不会复用旧结果。
+    private class Round {
+        var result: Result<SyncResult>? = null
+        var skippedNotices = false
+        var remainingNotices: SyncResult? = null
+    }
+
+    @Volatile
+    private var rounds = listOf(Scope(true, true), Scope(true, false), Scope(false, true)).associateWith { Round() }
+
     suspend fun snapshot(
         refresh: Boolean = false,
         onProgress: (String) -> Unit = {},
     ): XxtHomeworkSnapshot {
-        // 单路刷新或重置基线都会重写缓存文件，文件修改时间不能代表两路同步时间。
-        val cached = cached()
-        if (!refresh && cached != null && System.currentTimeMillis() - cached.syncedAt < CacheTtl.XXT_HOMEWORK) {
-            return cached
-        }
-        return sync(onProgress)
+        return requireNotNull(request(if (refresh) Trigger.REFRESH else Trigger.LOAD, onProgress)).snapshot
     }
 
     /** 手动刷新仍请求两路，课程请求失败照旧向今天页报告失败。 */
-    suspend fun sync(onProgress: (String) -> Unit = {}): XxtHomeworkSnapshot = syncLock.withLock {
-        syncSources(background = null, onProgress = onProgress).snapshot
-    }
+    suspend fun sync(onProgress: (String) -> Unit = {}): XxtHomeworkSnapshot = snapshot(true, onProgress)
 
     internal data class SyncResult(
         val snapshot: XxtHomeworkSnapshot,
         val fresh: XxtReminderSettings,
         /** 仅来自本轮成功课程，绝不从合并了失败旧项的展示快照反推。 */
         val freshHomeworkKeys: Set<String> = emptySet(),
+        val foregroundError: Exception? = null,
     )
 
-    internal suspend fun syncForReminders(): SyncResult? = syncLock.withLock {
-        if (!isBound()) return@withLock null
-        val enabled = reminderSettings()
-        resetDisabledBaselines(enabled)
-        if (!enabled.anyEnabled) return@withLock null
-        syncSources(background = enabled, onProgress = {})
+    internal suspend fun syncForReminders(deliver: (SyncResult) -> Unit = {}): SyncResult? =
+        request(Trigger.REMINDER, {}, deliver)
+
+    private suspend fun request(
+        trigger: Trigger,
+        onProgress: (String) -> Unit,
+        deliver: (SyncResult) -> Unit = {},
+    ): SyncResult? {
+        val session = todoSessionToken()
+        val queued = rounds
+        if (trigger == Trigger.LOAD && session != null) {
+            freshCache()?.let {
+                if (session == todoSessionToken()) return SyncResult(it, XxtReminderSettings(false, false, false))
+            }
+        }
+        return syncLock.withLock {
+            if (session == null || session != todoSessionToken()) {
+                if (trigger == Trigger.REMINDER) return@withLock null
+                throw AppError.AuthExpired(AppError.Module.XXT)
+            }
+            // 以两路同步时间为准；等锁期间其它请求可能已填充缓存。
+            if (trigger == Trigger.LOAD) {
+                freshCache()?.let { return@withLock SyncResult(it, XxtReminderSettings(false, false, false)) }
+            }
+            val enabled = if (trigger == Trigger.REMINDER) reminderSettings() else XxtReminderSettings(true, true, true)
+            if (trigger == Trigger.REMINDER) resetDisabledBaselines(enabled)
+            if (!enabled.anyEnabled) return@withLock null
+            val scope = Scope(enabled.homework, enabled.notices)
+            val round = queued.getValue(scope)
+            val outcome = round.result ?: try {
+                Result.success(syncSources(enabled, trigger, round, onProgress))
+            } catch (e: CancellationException) {
+                throw e // 取消只影响发起者，排队者可接手本轮。
+            } catch (e: Exception) {
+                Result.failure(e)
+            }.also {
+                round.result = it
+                rounds = rounds + (scope to Round())
+            }
+            // 前台遇到课程目录异常立即退出，不改缓存；同轮后台只补未请求的通知。
+            val result = if (trigger == Trigger.REMINDER && round.skippedNotices) {
+                round.remainingNotices ?: syncSources(
+                    XxtReminderSettings(true, false, true), trigger, round, onProgress,
+                ).also { round.remainingNotices = it }
+            } else outcome.getOrThrow()
+            if (trigger != Trigger.REMINDER) result.foregroundError?.let { throw it }
+            // 投递与日志更新也持有会话锁，避免并发 Worker 重发或换号后写回。
+            deliver(result)
+            result
+        }
     }
 
     /** 开启前调用，覆盖两次 Worker 之间的关→开、撤销暂停和恢复默认值。 */
@@ -272,7 +331,9 @@ class XxtRepository internal constructor(
     }
 
     private suspend fun syncSources(
-        background: XxtReminderSettings?,
+        sources: XxtReminderSettings,
+        trigger: Trigger,
+        round: Round,
         onProgress: (String) -> Unit,
     ): SyncResult {
         val generation = sessionGeneration
@@ -282,18 +343,23 @@ class XxtRepository internal constructor(
         val now = System.currentTimeMillis()
         val previous = cached() ?: XxtHomeworkSnapshot()
         val errors = mutableListOf<String>()
-        val homework = if (background == null || background.homework) {
+        var foregroundError: Exception? = null
+        val homework = if (sources.homework) {
             try {
                 syncHomework(previous, now, errors, onProgress)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (background == null) throw e
+                if (trigger != Trigger.REMINDER) {
+                    round.skippedNotices = true
+                    throw e
+                }
+                foregroundError = e
                 errors += "作业列表未更新"
                 null
             }
         } else null
-        val notices = if (background == null || background.notices) {
+        val notices = if (sources.notices) {
             onProgress("正在同步学习通通知…")
             try {
                 val prev = previous.notices.associateBy { it.noticeId }
@@ -303,7 +369,10 @@ class XxtRepository internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (background == null && e is AppError.AuthExpired) throw e
+                if (e is AppError.AuthExpired) {
+                    if (trigger != Trigger.REMINDER) throw e
+                    if (foregroundError == null) foregroundError = e
+                }
                 errors += if (e is AppError) "通知：${e.userMessage}" else "学习通通知未更新"
                 null
             }
@@ -312,17 +381,17 @@ class XxtRepository internal constructor(
         // 网络请求可能跨过一次关开或解绑。落盘前重读开关与基线，失败/跳过的来源不参与投递。
         val enabled = reminderSettings()
         return synchronized(this) {
-            // 登录/退登在 syncLock 外也可能推进代次（体检路径不持锁），落盘前再校验一次。
+            // 落盘前再校验一次会话和账号。
             if (generation != sessionGeneration) throw AppError.AuthExpired(AppError.Module.XXT)
-            if (!isBound()) throw AppError.AuthExpired(AppError.Module.XXT)
+            if (credentials.load().xxtAccount != account) throw AppError.AuthExpired(AppError.Module.XXT)
             val base = cached() ?: XxtHomeworkSnapshot()
             val fresh = XxtReminderSettings(
                 enabled = true,
                 homework = enabled.homework && homework?.updated == true,
                 notices = enabled.notices && notices != null,
             )
-            if (background != null && homework?.updated != true && notices == null) {
-                return@synchronized SyncResult(base, fresh)
+            if (trigger == Trigger.REMINDER && homework?.updated != true && notices == null) {
+                return@synchronized SyncResult(base, fresh, foregroundError = foregroundError)
             }
             val updatedAt = System.currentTimeMillis()
             // 总体时间只代表完整同步；部分成功的逐项新鲜度另经 SyncResult 传给提醒编排。
@@ -353,7 +422,7 @@ class XxtRepository internal constructor(
             seedJournal(base, snapshot, freshKeys)
             store.write(KEY_SNAPSHOT, XxtHomeworkSnapshot.serializer(), snapshot)
             commitSession(generation, account, SessionState.VALID, persistCookies = true)
-            SyncResult(snapshot, fresh, freshKeys)
+            SyncResult(snapshot, fresh, freshKeys, foregroundError)
         }
     }
 

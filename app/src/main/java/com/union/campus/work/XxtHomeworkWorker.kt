@@ -48,17 +48,18 @@ class XxtHomeworkWorker(context: Context, params: WorkerParameters) :
 /** 返回作业缓存是否更新，供现有待办刷新链使用。系统未放行的条目不记为已送达。 */
 internal suspend fun runXxtReminders(repo: XxtRepository, notify: (HomeworkReminder) -> Boolean): Boolean {
     val result = try {
-        repo.syncForReminders() ?: return false
+        repo.syncForReminders { result ->
+            val reminders = XxtHomeworkRules.reminders(
+                result.snapshot, result.fresh, System.currentTimeMillis(), repo.journal().keys,
+                freshHomeworkKeys = result.freshHomeworkKeys,
+            )
+            val delivered = reminders.filter(notify).map { it.key to it.tag }
+            repo.markReminded(delivered, result.snapshot)
+        } ?: return false
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
         return false // 登录或网络失败，等下一轮
     }
-    val reminders = XxtHomeworkRules.reminders(
-        result.snapshot, result.fresh, System.currentTimeMillis(), repo.journal().keys,
-        freshHomeworkKeys = result.freshHomeworkKeys,
-    )
-    val delivered = reminders.filter(notify).map { it.key to it.tag }
-    repo.markReminded(delivered, result.snapshot)
     return result.fresh.homework
 }

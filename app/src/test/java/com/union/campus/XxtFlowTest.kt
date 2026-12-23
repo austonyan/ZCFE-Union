@@ -10,6 +10,9 @@ import com.union.campus.data.store.CredentialStore
 import com.union.campus.domain.XxtHomeworkSnapshot
 import com.union.campus.domain.XxtReminderSettings
 import com.union.campus.work.runXxtReminders
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -159,6 +162,83 @@ class XxtFlowTest {
             allowed
         }
         return sent
+    }
+
+    @Test
+    fun concurrentLoadsRefreshAndWorkersShareOneRoundThenExplicitRefreshStartsAnother() = runBlocking {
+        val repo = repository()
+        val loads = List(4) { async(start = CoroutineStart.UNDISPATCHED) { repo.snapshot() } }
+        val refresh = async(start = CoroutineStart.UNDISPATCHED) { repo.sync() }
+        val baseline = async(start = CoroutineStart.UNDISPATCHED) { poll(repo) }
+        val first = refresh.await()
+        assertEquals(List(4) { first }, loads.awaitAll())
+        assertTrue(baseline.await().isEmpty())
+        assertTrue("2001:3001:999|new" in repo.journal())
+        assertEquals(first, repo.snapshot())
+        assertEquals(1, requests.count { it == "/courselistdata" })
+        assertEquals(1, requests.count { it == "/notice" })
+
+        responses["/mooc2/work/list"] = 200 to workHtml(server.port).replace("workId=999", "workId=1001")
+        notices("new", "n1")
+        val manual = async(start = CoroutineStart.UNDISPATCHED) { repo.snapshot(refresh = true) }
+        val sent = List(3) { async(start = CoroutineStart.UNDISPATCHED) { poll(repo) } }.awaitAll().flatten()
+        assertEquals(listOf("2001:3001:1001|new", "new|notice"), sent.sorted())
+        assertEquals(manual.await(), repo.cached())
+        assertEquals(2, requests.count { it == "/courselistdata" })
+        assertEquals(2, requests.count { it == "/notice" })
+    }
+
+    @Test
+    fun noticeOnlyRoundCannotSatisfyFullRefresh() = runBlocking {
+        settings = XxtReminderSettings(true, false, true)
+        val repo = repository()
+        val worker = async(start = CoroutineStart.UNDISPATCHED) { poll(repo) }
+        val full = repo.snapshot(refresh = true)
+        assertTrue(worker.await().isEmpty())
+        assertTrue(full.items.isNotEmpty())
+        assertEquals(2, requests.count { it == "/notice" })
+        assertEquals(1, requests.count { it == "/courselistdata" })
+    }
+
+    @Test
+    fun concurrentDirectoryFailureStillDeliversNoticesAndReportsForegroundError() = runBlocking {
+        val repo = repository()
+        responses["/courselistdata"] = 200 to ""
+        repo.sync()
+        responses["/courselistdata"] = 503 to "offline"
+        notices("fresh")
+        val worker = async(start = CoroutineStart.UNDISPATCHED) { poll(repo) }
+        assertTrue(runCatching { repo.sync() }.exceptionOrNull() is AppError.Network)
+        assertEquals(listOf("fresh|notice"), worker.await())
+        assertEquals(2, requests.count { it == "/courselistdata" })
+
+        notices("later")
+        val manual = async(start = CoroutineStart.UNDISPATCHED) { runCatching { repo.sync() }.exceptionOrNull() }
+        assertEquals(listOf("later|notice"), poll(repo))
+        assertTrue(manual.await() is AppError.Network)
+        assertEquals(3, requests.count { it == "/courselistdata" })
+        assertEquals(3, requests.count { it == "/notice" })
+    }
+
+    @Test
+    fun queuedRequestsCannotReuseResultsAfterLogoutOrRebind() = runBlocking {
+        val repo = repository()
+        responses["/courselistdata"] = 200 to ""
+        val owner = async(start = CoroutineStart.UNDISPATCHED) { repo.sync() }
+        val logout = async(start = CoroutineStart.UNDISPATCHED) { repo.logout() }
+        val worker = async(start = CoroutineStart.UNDISPATCHED) { poll(repo) }
+        val login = async(start = CoroutineStart.UNDISPATCHED) { repo.login("another", "fixture", false) }
+        val stale = runCatching { repo.sync() }.exceptionOrNull()
+        owner.await()
+        logout.await()
+        login.await()
+        assertTrue(stale is AppError.AuthExpired)
+        assertTrue(worker.await().isEmpty())
+        assertTrue(repo.journal().isEmpty())
+        assertEquals(null, repo.cached())
+        assertEquals(1, requests.count { it == "/notice" })
+        notices("other")
+        assertEquals("other", repo.snapshot().notices.single().noticeId)
     }
 
     @Test

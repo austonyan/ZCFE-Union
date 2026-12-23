@@ -35,7 +35,7 @@ object ServiceLocator {
     val jwClient by lazy { JwClient() }
     val showerClient by lazy { ShowerClient() }
     val electricClient by lazy { ElectricClient() }
-    val xxtClient by lazy { XxtClient() }
+    private val xxtClient by lazy { XxtClient() }
 
     val jwRepository by lazy {
         JwRepository(jwClient, entities, credentials, settings)
