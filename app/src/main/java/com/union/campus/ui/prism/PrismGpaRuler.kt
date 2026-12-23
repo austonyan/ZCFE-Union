@@ -74,6 +74,7 @@ fun PrismGpaRuler(
     val motion = rememberPrismMotion()
     val animations = motion.enabled
     val targetFraction = gpa
+        ?.takeIf { it.isFinite() }
         ?.let { (it / GpaRulerBands.Max.toDouble()).coerceIn(0.0, 1.0).toFloat() }
         ?: 0f
     var landing by remember { mutableFloatStateOf(0f) }
@@ -96,7 +97,7 @@ fun PrismGpaRuler(
 
     val weighted = weightedAverage.takeIf { it.isNotBlank() && it != "—" }
     val description = buildString {
-        if (gpa == null) {
+        if (gpa == null || !gpa.isFinite()) {
             append("暂无绩点数据")
         } else {
             append("绩点 ${formatGpa(gpa)}，满分 4.0，等级：${GpaRulerBands.labelOf(gpa)}")
@@ -111,11 +112,11 @@ fun PrismGpaRuler(
         contentPadding = PaddingValues(PrismSpace.CardHero),
     ) {
         GpaReadouts(
-            gpa?.let { formatGpa(it.toString()) } ?: "—",
+            gpa?.let { formatGpa(it) } ?: "—",
             "加权平均 ${formatGpa(weightedAverage.ifBlank { "—" })}",
         )
         Spacer(Modifier.height(10.dp))
-        RulerTrack(gpa = gpa, pointer = pointer)
+        RulerTrack(gpa = gpa?.takeIf { it.isFinite() }, pointer = pointer)
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth()) {
             RulerLabel("较差", Modifier.weight(GpaRulerBands.Medium))
@@ -238,6 +239,10 @@ private fun RulerLabel(text: String, modifier: Modifier = Modifier) {
  * 供绩点尺大读数与「加权平均」共用；其它组也依赖此 internal 入口。
  */
 internal fun formatGpa(raw: String): String =
-    raw.trim().toDoubleOrNull()?.let { String.format(java.util.Locale.ROOT, "%.2f", it) } ?: raw
+    raw.trim().toDoubleOrNull()?.let { formatGpa(it) } ?: raw
 
-private fun formatGpa(value: Double): String = String.format(Locale.ROOT, "%.2f", value)
+private fun formatGpa(value: Double): String = when {
+    !value.isFinite() -> "—"
+    kotlin.math.abs(value) >= 1e6 -> String.format(Locale.ROOT, "%.2e", value)
+    else -> String.format(Locale.ROOT, "%.2f", value).let { if (it == "-0.00") "0.00" else it }
+}

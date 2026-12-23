@@ -2,6 +2,9 @@ package com.union.campus
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import com.union.campus.ui.prism.PrismMesh
+import com.union.campus.ui.prism.prismMeshText
 import androidx.compose.ui.graphics.toArgb
 import com.union.campus.ui.theme.ThemePresets
 import org.junit.Assert.assertTrue
@@ -93,6 +96,34 @@ class ThemePresetContrastTest {
         "onTertiaryFixed" -> scheme.onTertiaryFixed
         "onTertiaryFixedVariant" -> scheme.onTertiaryFixedVariant
         else -> throw IllegalArgumentException("unknown role $name")
+    }
+
+    @Test
+    fun prismTextOnCardsAndLayeredContainers() {
+        for (dark in listOf(false, true)) {
+            val schemes = presetIds.map { ThemePresets.scheme(it, dark) }
+            fun meshMinimum(highContrast: Boolean) = schemes.minOf { s ->
+                val alpha = if (highContrast) PrismMesh.TextContainerAlpha else PrismMesh.SurfaceAlpha
+                // 渐变各端点与径向高光峰值同时叠加，保守估算最不利底色。
+                val seeds = listOf(s.primary, s.tertiary, s.secondary, s.primaryContainer, s.secondaryContainer, s.tertiaryContainer)
+                listOf(s.primaryContainer to s.onPrimaryContainer, s.errorContainer to s.onErrorContainer).minOf { (bg, fg) ->
+                    seeds.minOf { seed ->
+                        val linear = seed.copy(alpha = alpha).compositeOver(bg)
+                        ratio(if (highContrast) prismMeshText(dark) else fg, s.primary.copy(alpha = alpha / 2).compositeOver(linear))
+                    }
+                }
+            }
+            fun card(s: ColorScheme) = if (dark) s.surfaceContainer else s.surfaceContainerLowest
+            val before = schemes.minOf { ratio(it.onSurfaceVariant, card(it)) }
+            val after = schemes.minOf { ratio(it.onSurface, card(it)) }
+            fun faint(alpha: Float) = schemes.minOf { s ->
+                val page = if (dark) s.surfaceDim else s.surfaceContainerHigh
+                ratio(s.onSurfaceVariant.copy(alpha = alpha).compositeOver(page), page)
+            }
+            val mesh = meshMinimum(true)
+            println("dark=$dark card=$before -> $after faint=${faint(0.85f)} -> ${faint(1f)} mesh=${meshMinimum(false)} -> $mesh")
+            assertTrue(minOf(after, faint(1f), mesh) >= minText)
+        }
     }
 
     @Test

@@ -23,7 +23,7 @@ import com.union.campus.ui.theme.PrismType
  * 图标-文字横距三档语义：徽标/行内动作 4-6、标准图文 8、标题引用 12。
  * 透明度只用于非文字元素（分隔线 / 描边 / 容器底 / 骨架 / 图表网格与柱体）。
  * 文字不再叠第二层 alpha：次要文字走 [prismTextMuted]（onSurfaceVariant 1.0），
- * 第三层注记走 [prismTextFaint]（只压一档 0.85，仍 ≥4.5:1）。
+ * 第三层注记走 [prismTextFaint]，通过字阶区分。
  */
 
 object PrismSpace {
@@ -59,12 +59,6 @@ object PrismSpace {
 object PrismAlpha {
     /** 旧提示档位：文字层请改用 [prismTextFaint]；这里保留给图表网格/柱体等非文字用途。 */
     const val Hint = 0.55f
-
-    /**
-     * 第三层文字（注记、轴标签）的唯一 alpha：压在 onSurfaceVariant 上的一层。
-     * 实测亮色 9 套预设最差 5.21:1（surfaceContainerHigh）/ 6.02:1（纯白），暗色 ≥6.80:1。
-     */
-    const val Faint = 0.85f
 
     /** 禁用。 */
     const val Disabled = 0.38f
@@ -316,21 +310,24 @@ fun prismTextMuted(base: Color = MaterialTheme.colorScheme.onSurface): Color =
         base
     }
 
+/** 轴标签等注记沿用完整副文字色；TonalSpot 浅色页叠 0.85 后最低仅 3.83:1。 */
+@Composable
+fun prismTextFaint(base: Color = MaterialTheme.colorScheme.onSurface): Color = prismTextMuted(base)
+
 /**
- * 第三层文字色（轴标签、占位说明、极弱注记）：onSurfaceVariant 只压一档
- * [PrismAlpha.Faint]（0.85）。
+ * 高对比度文字语义色：使用完整的 onSurface，不叠加透明度。
  *
- * 实测（WCAG 2.x）：亮色默认主题 6.08:1（页面）/ 7.08:1（卡片）；9 套预设最差
- * 5.21:1 / 6.02:1；暗色默认主题 9.27 / 8.36，预设最差 8.09 / 6.80 —— 全部 ≥4.5。
- * 彩色容器不适用（onXContainer 再压会掉到约 3.5），此时返回 [base] 原色。
+ * 适用于身份卡、关键状态等需要跨页面 Surface 层级保持清晰的副信息。
+ * 普通层级文字仍应优先使用 [prismTextMuted] 或 [prismTextFaint]，避免破坏信息层级。
  */
 @Composable
-fun prismTextFaint(base: Color = MaterialTheme.colorScheme.onSurface): Color =
-    if (base == MaterialTheme.colorScheme.onSurface) {
-        MaterialTheme.colorScheme.onSurfaceVariant.withAlpha(PrismAlpha.Faint)
-    } else {
-        base
-    }
+fun prismTextHighContrast(): Color = MaterialTheme.colorScheme.onSurface
+
+/** 彩色渐变底会压缩文字对比度，按当前亮暗模式取最大反差。 */
+internal fun prismMeshText(dark: Boolean): Color = if (dark) Color.White else Color.Black
+
+@Composable
+internal fun prismMeshText(): Color = prismMeshText(LocalPrismDark.current)
 
 /** 分组头间距（T24 B8）。 */
 val PrismSectionHeaderPadding = PaddingValues(

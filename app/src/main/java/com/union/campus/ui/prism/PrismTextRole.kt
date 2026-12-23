@@ -18,8 +18,11 @@ enum class PrismTextRole {
     /** 副标题、说明文字。 */
     Secondary,
 
-    /** 仅 ≤12sp 的注记（footer 之外的极弱信息）：一层 0.85，仍 ≥4.5:1。 */
+    /** 注记和轴标签，使用完整副文字色。 */
     Tertiary,
+
+    /** 需要在各种 Surface 层级上保持最强可读性的关键副信息。 */
+    HighContrast,
 
     Disabled,
 
@@ -33,6 +36,7 @@ fun PrismTextRole.color(): Color = when (this) {
     PrismTextRole.Primary -> MaterialTheme.colorScheme.onSurface
     PrismTextRole.Secondary -> prismTextMuted()
     PrismTextRole.Tertiary -> prismTextFaint()
+    PrismTextRole.HighContrast -> prismTextHighContrast()
     PrismTextRole.Disabled -> MaterialTheme.colorScheme.onSurface.withAlpha(PrismAlpha.Disabled)
     PrismTextRole.Accent -> MaterialTheme.colorScheme.primary
     PrismTextRole.Danger -> MaterialTheme.colorScheme.error

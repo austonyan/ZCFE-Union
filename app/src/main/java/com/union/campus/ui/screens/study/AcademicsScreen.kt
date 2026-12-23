@@ -64,6 +64,7 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismMesh
+import com.union.campus.ui.prism.prismMeshText
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.LocalPrismBottomInset
@@ -266,7 +267,7 @@ fun AcademicsScreen(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             corner = PrismShapeRole.Hero,
             contentPadding = PaddingValues(PrismSpace.CardHero),
-            meshPainter = rememberPrismMeshPainter(alpha = PrismMesh.SurfaceAlpha),
+            meshPainter = rememberPrismMeshPainter(alpha = PrismMesh.TextContainerAlpha),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -275,7 +276,7 @@ fun AcademicsScreen(
                 Text(
                     semesterLabel.ifBlank { "当前学期" },
                     style = headlineStyle(),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = prismMeshText(),
                     modifier = Modifier.weight(1f),
                 )
                 // 48dp Hero 图标盒为登记例外（尺寸大于标准 IconBadge 40dp），图标补 24dp。
@@ -294,8 +295,7 @@ fun AcademicsScreen(
                 Text(
                     "打开课表 · 继续上次浏览",
                     style = subheadlineStyle(),
-                    // 完整的 onPrimaryContainer（不叠 alpha），保证在 primaryContainer 上对比度 ≥4.5。
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = prismMeshText(),
                     modifier = Modifier.weight(1f),
                 )
                 Icon(

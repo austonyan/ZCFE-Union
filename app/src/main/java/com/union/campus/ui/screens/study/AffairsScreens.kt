@@ -62,6 +62,7 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismButton
 import com.union.campus.ui.prism.PrismCard
+import com.union.campus.ui.prism.prismTextHighContrast
 import com.union.campus.ui.prism.PrismChip
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRefreshButton
@@ -240,17 +241,16 @@ fun StudentRecordScreen(
                         )
                     }
                     PrismCard {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(r.name.ifBlank { "—" }, style = pageTitleStyle())
-                            Text(
-                                listOfNotNull(
-                                    r.grade.takeIf { it.isNotBlank() }?.let { "$it 级" },
-                                    r.major.takeIf { it.isNotBlank() },
-                                    r.className.takeIf { it.isNotBlank() },
-                                ).joinToString(" · "),
-                                style = subheadlineStyle(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            val details = listOfNotNull(
+                                r.grade.takeIf { it.isNotBlank() }?.let { "$it 级" },
+                                r.major.takeIf { it.isNotBlank() },
+                                r.className.takeIf { it.isNotBlank() },
+                            ).joinToString(" · ")
+                            if (details.isNotEmpty()) {
+                                Text(details, style = subheadlineStyle(), color = prismTextHighContrast())
+                            }
                         }
                     }
                     PrismGroupedList {
