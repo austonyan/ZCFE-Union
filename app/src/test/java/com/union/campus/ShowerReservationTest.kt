@@ -55,6 +55,22 @@ class ShowerReservationTest {
     }
 
     @Test
+    fun explicitExpiryOverridesStillOpenAbsoluteWindow() {
+        for (seconds in listOf(0, -1)) {
+            val state = buildJsonObject {
+                put("userState", "reserved")
+                put("remainTime", seconds)
+                put("deviceInfo", buildJsonObject {
+                    put("device_key", "device")
+                    put("reserve_time", System.currentTimeMillis() / 1000)
+                    put("reserve_expires", 300)
+                })
+            }
+            assertNull(parseShowerReservation(state))
+        }
+    }
+
+    @Test
     fun fallsBackToReserveTimeAndWindow() {
         val nowSec = System.currentTimeMillis() / 1000
         val state = buildJsonObject {
