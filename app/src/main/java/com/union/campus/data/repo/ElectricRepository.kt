@@ -8,7 +8,6 @@ import com.union.campus.core.toAccountCheck
 import com.union.campus.data.remote.electric.ElectricBindResult
 import com.union.campus.data.remote.electric.ElectricBindSnapshot
 import com.union.campus.data.remote.electric.ElectricGateway
-import com.union.campus.data.remote.electric.ElectricPendingBinding
 import com.union.campus.data.remote.electric.ElectricRequestContext
 import com.union.campus.data.store.CacheTtl
 import com.union.campus.data.store.CredentialAccess
@@ -38,7 +37,6 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonObject
 import java.time.Clock
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 电费仓库：绑定房间（四级向导）、余额、用量、充值引导。
@@ -62,10 +60,8 @@ class ElectricRepository constructor(
     private val issued = mutableSetOf<String>()
     private val inFlightSubjects = mutableSetOf<String>()
     private val results = mutableMapOf<String, ElectricBindResult>()
-    // 即使最终原子保存已发生、但 fsync/读回报错，也要在本进程保留待核实入口。
-    private val uncertainPending = ConcurrentHashMap<String, ElectricPendingBinding>()
 
-    enum class SessionState { UNVERIFIED, VERIFIED_NO_ROOMS, ROOM_NO_BALANCE, READY, PENDING, READ_FAILED_RETAINED }
+    enum class SessionState { UNVERIFIED, VERIFIED_NO_ROOMS, ROOM_NO_BALANCE, READY, READ_FAILED_RETAINED }
 
     fun restore() {
         currentContext()
@@ -97,8 +93,7 @@ class ElectricRepository constructor(
     /** 纯本机退出/清除数据，不是上游解绑；即使教务已退出也不能阻塞其余模块退出。 */
     suspend fun clearLocalAccount() {
         credentials.update { it.copy(electricAccount = "", electricSelectedRoom = "",
-            electricGeneration = UUID.randomUUID().toString(), electricPendingBindings = emptyList()) }
-        uncertainPending.clear()
+            electricGeneration = UUID.randomUUID().toString()) }
         store.removeByPrefix("electric.")
         settings.setLastElectricRoom("")
         activeContext = null
@@ -159,8 +154,7 @@ class ElectricRepository constructor(
         withCurrent(context) { cred ->
             store.write(cacheKey, ListSerializer(ElectricRoom.serializer()), list)
             if (cred.electricAccount == context.account && cred.electricSelectedRoom.isNotBlank() &&
-                list.none { it.roomVerify == cred.electricSelectedRoom } &&
-                pendingFor(cred, context) == null) {
+                list.none { it.roomVerify == cred.electricSelectedRoom }) {
                 // 明确读到已解绑，不再把残留的本地房间标识算作“已绑定”；失败响应不会走到这里。
                 val saved = store.read(selectionKey(context), String.serializer())?.data
                 credentials.save(cred.copy(electricSelectedRoom = pickElectricRoom(list, saved)?.roomVerify.orEmpty()))
@@ -186,7 +180,6 @@ class ElectricRepository constructor(
     /** 切换已有房间不是上游绑定写操作；验证仍在该账号的绑定列表内再保存隔离选择。 */
     suspend fun selectCurrentRoom(roomVerify: String) = writeMutex.withLock {
         val context = requireContext()
-        if (pendingBinding() != null) throw AppError.Validation("请先核对待核实绑定")
         val room = roomsFor(context, false).firstOrNull { it.roomVerify == roomVerify }
             ?: throw AppError.Validation("房间已变化，请重新选择")
         withCurrent(context) { cred ->
@@ -444,7 +437,6 @@ class ElectricRepository constructor(
         val context = requestContext(account)
         if (context.account.isBlank()) throw AppError.Validation("学号不能为空")
         if (listOf(zone, build, floor, room).any { it.id.isBlank() }) throw AppError.Validation("请完整选择园区、楼栋、楼层和房间")
-        if (pendingBinding(context.account) != null) throw AppError.Validation("上次绑定结果待核实，请先只读核对")
         // 四级父子路径在同一上下文内回源验证，恢复的旧选择不能抢在选项加载完之前提交。
         suspend fun checked(cmd: String, extra: Map<String, String>, wanted: BindWizardNode, idKeys: Array<String>, nameKeys: Array<String>): BindWizardNode {
             val body = read(context, cmd, extra)
@@ -459,93 +451,41 @@ class ElectricRepository constructor(
         return ElectricBindSnapshot(UUID.randomUUID().toString(), context, z, b, f, r)
     }
 
-    fun pendingBinding(account: String? = null): ElectricPendingBinding? {
-        val context = requestContext(account)
-        return withCurrent(context) { cred -> pendingFor(cred, context) }
-    }
-
     /** 只接受确认快照；同一快照/同一主体重复调用至多一次 bindroom。 */
     suspend fun submitBinding(snapshot: ElectricBindSnapshot): ElectricBindResult {
-        synchronized(submissionLock) { results[snapshot.requestId]?.let { return it } }
-        withCurrent(snapshot.context) { }
         val subjectKey = "${snapshot.context.customerCode}:${snapshot.context.command}:${snapshot.context.account}"
         synchronized(submissionLock) {
             results[snapshot.requestId]?.let { return it }
             if (snapshot.requestId in issued || subjectKey in inFlightSubjects) return ElectricBindResult.InProgress
-            pendingBinding(snapshot.context.account)?.let { return ElectricBindResult.Pending(it.snapshot.description) }
             issued += snapshot.requestId
             inFlightSubjects += subjectKey
         }
-        val pending = ElectricPendingBinding(snapshot)
-        // 必须先保证恢复凭据已落盘；此步失败时没有发上游写请求。
-        try {
-            withCurrent(snapshot.context) { cred ->
-                if (pendingFor(cred, snapshot.context) != null) {
-                    throw AppError.Validation("已有待核实绑定，仅可只读核对")
-                }
-                credentials.save(cred.copy(electricPendingBindings = cred.electricPendingBindings + pending))
-            }
-        } catch (e: Exception) {
-            synchronized(submissionLock) {
-                issued.remove(snapshot.requestId)
-                inFlightSubjects.remove(subjectKey)
-            }
-            throw e
-        }
-        // 页面离开不取消一次性写入后的收尾；进程终止则由已落盘的 pending 恢复。
-        val result = withContext(NonCancellable) {
-            var recovery = pending
-            try {
-                setState(snapshot.context, SessionState.PENDING)
-                withCurrent(snapshot.context) { }
+        return try {
+            withCurrent(snapshot.context) { }
+            // 页面离开不取消一次性写入后的收尾；写请求本身不重放。
+            val result = withContext(NonCancellable) {
                 val body = client.request(snapshot.context, "bindroom", mapOf(
                     "zoneid" to snapshot.zone.id, "buildid" to snapshot.build.id,
                     "floorid" to snapshot.floor.id, "roomnum" to snapshot.room.id,
                 ), write = true)
-                val verify = parse.str(body, "roomverify")
-                // bindroom 必须明确 result=0；没有 verify 时不能凭名称猜成功。
-                if (parse.str(body, "result") != "0" || verify.isBlank()) {
-                    ElectricBindResult.Pending(snapshot.description)
-                } else {
-                    val room = ElectricRoom(verify, parse.str(body, "roomfullname").ifBlank { snapshot.description },
-                        snapshot.zone.id, snapshot.build.id, snapshot.floor.id, snapshot.room.id)
-                    recovery = pending.copy(confirmedRoom = room)
-                    rememberConfirmed(recovery)
-                    commitBinding(snapshot.context, snapshot.requestId, room)
-                    ElectricBindResult.Complete(room)
-                }
-            } catch (_: Exception) {
-                // 业务拒绝/断网/本地失败均保守保留恢复记录；不重发、不自动解绑回滚。
-                retainUncertain(recovery)
-                ElectricBindResult.Pending(snapshot.description)
+                // 实测 bindroom 成功响应通常只有 result=0，不保证带 roomverify/roomfullname；
+                // 用已确认的完整路径拼出上游固定格式 roomverify，避免把成功误判成待核实。
+                val verify = parse.str(body, "roomverify").ifBlank { snapshot.derivedRoomVerify }
+                val room = ElectricRoom(
+                    verify,
+                    parse.str(body, "roomfullname").ifBlank { snapshot.description },
+                    snapshot.zone.id, snapshot.build.id, snapshot.floor.id, snapshot.room.id,
+                )
+                commitBinding(snapshot.context, room)
+                ElectricBindResult.Complete(room)
             }
-        }
-        synchronized(submissionLock) {
-            results[snapshot.requestId] = result
-            inFlightSubjects.remove(subjectKey)
-        }
-        return result
-    }
-
-    /** 恢复只调用 getbindroom；四级 ID 精确匹配，或之前明确返回的 roomverify 精确相等。 */
-    suspend fun recoverPendingBinding(account: String? = null): ElectricBindResult {
-        val context = requestContext(account)
-        val pending = pendingBinding(context.account) ?: throw AppError.Validation("没有待核实的绑定")
-        synchronized(submissionLock) {
-            if (pending.snapshot.requestId in issued && pending.snapshot.requestId !in results) return ElectricBindResult.InProgress
-        }
-        val list = roomsFor(context, forceRefresh = true)
-        val matched = list.firstOrNull {
-            pending.confirmedRoom?.roomVerify?.let { verify -> it.roomVerify == verify } == true || pending.snapshot.matches(it)
-        } ?: return ElectricBindResult.Pending(pending.snapshot.description)
-        return try {
-            commitBinding(context, pending.snapshot.requestId, matched)
-            ElectricBindResult.Complete(matched).also {
-                synchronized(submissionLock) { results[pending.snapshot.requestId] = it }
-            }
-        } catch (_: Exception) {
-            retainUncertain(pending)
-            ElectricBindResult.Pending(pending.snapshot.description)
+            synchronized(submissionLock) { results[snapshot.requestId] = result }
+            result
+        } catch (e: Exception) {
+            synchronized(submissionLock) { issued.remove(snapshot.requestId) }
+            throw e
+        } finally {
+            synchronized(submissionLock) { inFlightSubjects.remove(subjectKey) }
         }
     }
 
@@ -553,56 +493,29 @@ class ElectricRepository constructor(
     suspend fun selectBoundRoom(roomVerify: String, account: String? = null) {
         val context = requestContext(account)
         if (context.account.isBlank()) throw AppError.Validation("学号不能为空")
-        if (pendingBinding(context.account) != null) throw AppError.Validation("请先核对待核实绑定")
         val room = roomsFor(context, true).firstOrNull { it.roomVerify == roomVerify }
             ?: throw AppError.Validation("房间已变化，请重新选择")
-        commitBinding(context, null, room)
+        commitBinding(context, room)
     }
 
-    private fun rememberConfirmed(pending: ElectricPendingBinding) {
-        credentials.update { cred -> cred.copy(electricPendingBindings = cred.electricPendingBindings.map {
-            if (it.snapshot.requestId == pending.snapshot.requestId) pending else it
-        }) }
-    }
-
-    private fun retainUncertain(pending: ElectricPendingBinding) {
-        uncertainPending[pending.snapshot.requestId] = pending
-        // 如果失败发生在“原子写成了但确认读取失败”，尽力恢复持久化日志；磁盘仍不可写时，
-        // 不丢失本进程入口。重启后以最后一次成功的原子文件为准，绝不自动重发写操作。
-        runCatching { credentials.update { cred -> cred.copy(electricPendingBindings =
-            cred.electricPendingBindings.filterNot { it.snapshot.requestId == pending.snapshot.requestId } + pending,
-        ) } }
-        currentContext()
-    }
-
-    private fun pendingFor(cred: CredentialStore.Credentials, context: ElectricRequestContext): ElectricPendingBinding? =
-        uncertainPending.values.firstOrNull { it.snapshot.context.sameSubject(context) }
-            ?: cred.electricPendingBindings.firstOrNull { it.snapshot.context.sameSubject(context) }
-
-    private suspend fun commitBinding(context: ElectricRequestContext, requestId: String?, room: ElectricRoom) {
-        withCurrent(context) { }
-        // 先写兼容镜像，最后一个 AtomicFile 事务才切换正式配置并清 pending。
-        // 任一步失败时恢复日志仍在，不会将“仅发出了写请求”标记为已绑定。
-        settings.setLastElectricRoom(room.roomVerify)
+    private suspend fun commitBinding(context: ElectricRequestContext, room: ElectricRoom) {
         withCurrent(context) { cred ->
             credentials.save(cred.copy(
                 electricAccount = context.account,
                 electricGeneration = if (cred.electricAccount == context.account) cred.electricGeneration else UUID.randomUUID().toString(),
                 electricSelectedRoom = room.roomVerify,
-                electricPendingBindings = if (requestId == null) cred.electricPendingBindings
-                    else cred.electricPendingBindings.filterNot { it.snapshot.requestId == requestId },
             ))
             store.write(selectionKey(context), String.serializer(), room.roomVerify)
             store.remove(roomsKey(context))
         }
-        if (requestId != null) uncertainPending.remove(requestId)
+        // 全局镜像只作兼容，写失败不影响已确认的主配置。
+        runCatching { settings.setLastElectricRoom(room.roomVerify) }
         currentContext()?.let { setState(it, SessionState.ROOM_NO_BALANCE) }
     }
 
     /** 解绑房间（写，二次确认后调用）。重复解绑已不在已绑定列表的房间按幂等成功处理。 */
     suspend fun unbindRooms(roomVerifies: List<String>) = writeMutex.withLock {
         val context = requireContext()
-        if (pendingBinding() != null) throw AppError.Validation("绑定结果待核实，仅可只读核对")
         if (roomVerifies.isEmpty()) throw AppError.Validation("请选择已绑定的房间")
         val owned = roomsFor(context, false).map { it.roomVerify }.toSet()
         val toUnbind = roomVerifies.filter { it in owned }
@@ -633,9 +546,7 @@ class ElectricRepository constructor(
 
     private fun requestContext(account: String? = null): ElectricRequestContext = credentials.withSnapshot { cred ->
         ElectricRequestContext(
-            account = account?.trim() ?: cred.electricAccount.ifBlank {
-                cred.electricPendingBindings.firstOrNull()?.snapshot?.context?.account.orEmpty()
-            },
+            account = account?.trim() ?: cred.electricAccount,
             customerCode = cred.electricCustomerCode, command = cred.electricCommand,
             generation = cred.electricGeneration, configuredAccount = cred.electricAccount,
         )
@@ -644,7 +555,6 @@ class ElectricRepository constructor(
     private fun currentContext(): ElectricRequestContext? = credentials.withSnapshot { cred ->
         val context = requestContext().takeIf { it.account.isNotBlank() }
         if (context == null) _sessionState.value = SessionState.UNVERIFIED
-        else if (pendingFor(cred, context) != null) _sessionState.value = SessionState.PENDING
         else if (context != activeContext) _sessionState.value =
             if (cred.electricAccount == context.account && cred.electricSelectedRoom.isNotBlank()) SessionState.ROOM_NO_BALANCE
             else SessionState.VERIFIED_NO_ROOMS
@@ -673,16 +583,12 @@ class ElectricRepository constructor(
 
     private fun setState(context: ElectricRequestContext, state: SessionState) {
         // 状态写回也必须按代数丢弃；不让旧请求的错误处理覆盖新主体状态。
-        runCatching { withCurrent(context) { cred ->
-            _sessionState.value = if (pendingFor(cred, context) != null) SessionState.PENDING else state
-        } }
+        runCatching { withCurrent(context) { _sessionState.value = state } }
     }
 
     private fun roomsKey(context: ElectricRequestContext) = "electric.rooms.${context.account}.${context.generation}.${context.customerCode}.${context.command}"
     private fun balanceKey(context: ElectricRequestContext, room: String) = "electric.balance.${context.account}.${context.generation}.${context.customerCode}.${context.command}.$room"
     private fun selectionKey(context: ElectricRequestContext) = "electric.selection.${context.account}.${context.customerCode}.${context.command}"
-    private fun ElectricRequestContext.sameSubject(other: ElectricRequestContext) =
-        account == other.account && customerCode == other.customerCode && command == other.command
 }
 
 /**

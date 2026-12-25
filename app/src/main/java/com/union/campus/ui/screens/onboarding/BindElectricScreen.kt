@@ -46,7 +46,6 @@ import com.union.campus.core.AppError
 import com.union.campus.core.maskAccount
 import com.union.campus.data.remote.electric.ElectricBindResult
 import com.union.campus.data.remote.electric.ElectricBindSnapshot
-import com.union.campus.data.remote.electric.ElectricPendingBinding
 import com.union.campus.data.remote.electric.electricAccountPrefill
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.BindWizardNode
@@ -140,7 +139,6 @@ fun BindElectricScreen(
     val accountFocus = remember { FocusRequester() }
     var account by rememberSaveable { mutableStateOf("") }
     var prefilledAccount by rememberSaveable { mutableStateOf("") }
-    var pending by remember { mutableStateOf<ElectricPendingBinding?>(null) }
     var loading by remember { mutableStateOf(false) }
     var requestError by rememberSaveable { mutableStateOf<String?>(null) }
     var accountError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -150,7 +148,7 @@ fun BindElectricScreen(
     var roomError by rememberSaveable { mutableStateOf<String?>(null) }
     var helpVisible by rememberSaveable { mutableStateOf(false) }
     var confirmBind by remember { mutableStateOf<ElectricBindSnapshot?>(null) }
-    // 首帧本地凭证 / 待核实绑定读取期间显示表单骨架，避免先闪一个空学号框。
+    // 首帧本地凭证读取期间显示表单骨架，避免先闪一个空学号框。
     var initializing by remember { mutableStateOf(true) }
 
     // 四级选择：只保存 ID/名称，进程重建后路径仍在，再按父子顺序重取校验。
@@ -181,7 +179,7 @@ fun BindElectricScreen(
     // 这样选中某一级后面板不会直接消失、也不会在退场途中变成空白。
     var pickerVisible by remember { mutableStateOf(false) }
     val accountReady = account.isNotBlank()
-    val canEdit = accountReady && !loading && pending == null && confirmBind == null
+    val canEdit = accountReady && !loading && confirmBind == null
 
     /** 换到另一个父级时只清下级；同一父级重选走各级自己的重试，不静默清掉未恢复的错误。 */
     fun clearBelow(level: BindPick) {
@@ -221,17 +219,12 @@ fun BindElectricScreen(
 
     LaunchedEffect(Unit) {
         try {
-            val (credentials, unresolved) = withContext(Dispatchers.IO) {
-                ServiceLocator.credentials.load() to electric.pendingBinding()
-            }
+            val credentials = withContext(Dispatchers.IO) { ServiceLocator.credentials.load() }
             if (account.isBlank()) {
-                // 有待核实写入时优先恢复其学号；普通带入沿用父版的教务 → 电费顺序。
-                val filled = unresolved?.snapshot?.context?.account ?: credentials.electricAccountPrefill()
+                // 普通带入沿用父版的教务 → 电费顺序。
+                val filled = credentials.electricAccountPrefill()
                 account = filled
                 prefilledAccount = filled
-            }
-            if (unresolved?.snapshot?.context?.account == account.trim()) {
-                pending = unresolved
             }
         } finally {
             // 无论读取是否成功都要结束骨架，避免异常时整页卡在加载态。
@@ -409,15 +402,10 @@ fun BindElectricScreen(
     fun handleResult(result: ElectricBindResult) {
         when (result) {
             is ElectricBindResult.Complete -> {
-                pending = null
                 messenger.feedback(PrismMessageTone.Success)
                 onNext()
             }
-            is ElectricBindResult.Pending -> {
-                pending = electric.pendingBinding(account.trim())
-                requestError = "绑定待核实，请勿重复提交"
-            }
-            ElectricBindResult.InProgress -> requestError = "核实中"
+            ElectricBindResult.InProgress -> requestError = "正在绑定，请稍候"
         }
     }
 
@@ -435,30 +423,11 @@ fun BindElectricScreen(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AppError) {
-                pending = electric.pendingBinding(account.trim())
                 messenger.feedback(PrismMessageTone.Error)
                 requestError = e.userMessage
             } catch (_: Exception) {
-                pending = electric.pendingBinding(account.trim())
                 messenger.feedback(PrismMessageTone.Error)
-                requestError = "绑定失败"
-            } finally {
-                loading = false
-            }
-        }
-    }
-
-    fun recoverBinding() {
-        if (loading) return
-        loading = true
-        requestError = null
-        scope.launch {
-            try {
-                handleResult(electric.recoverPendingBinding(account.trim()))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                requestError = "核对失败，请勿重复绑定"
+                requestError = "绑定失败，请稍后重试"
             } finally {
                 loading = false
             }
@@ -528,10 +497,10 @@ fun BindElectricScreen(
         pickerVisible = false
     }
 
-    // 未提交的房间路径返回时确认放弃；待核实日志不会随离开页面丢失。
+    // 未提交的房间路径返回时确认放弃。
     val guardedBack = rememberDiscardInputGuard(
         // 已确认并提交时不再用“未提交内容不会保存”的放弃弹窗误导，仓库自行落盘收尾。
-        hasInput = !loading && pending == null && (
+        hasInput = !loading && (
             (account.isNotBlank() && account.trim() != prefilledAccount.trim()) ||
                 zone != null || build != null || floor != null || room != null),
         onBack = onBack,
@@ -540,7 +509,7 @@ fun BindElectricScreen(
     if (helpVisible) {
         PrismAlertDialog(
             title = "绑定说明",
-            body = "核对学号与房间。待核实时勿重复绑定。",
+            body = "核对学号与房间后再绑定。",
             confirmText = "关闭",
             dismissText = null,
             onConfirm = { helpVisible = false },
@@ -639,7 +608,7 @@ fun BindElectricScreen(
         }
     }
 
-    // 首帧读取本地凭证 / 待核实绑定期间：整页用贴合表单的骨架占位（保留返回手势）。
+    // 首帧读取本地凭证期间：整页用贴合表单的骨架占位（保留返回手势）。
     if (initializing) {
         UnionScreenScaffold(
             onBack = guardedBack,
@@ -690,18 +659,12 @@ fun BindElectricScreen(
             },
             label = "学号",
             modifier = Modifier.focusRequester(accountFocus),
-            enabled = !loading && pending == null && confirmBind == null,
+            enabled = !loading && confirmBind == null,
             isError = accountError != null,
             errorText = accountError,
             leadingIcon = Lucide.User,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
         )
-        pending?.let { unresolved ->
-            Text("待核实 · ${unresolved.snapshot.description}", style = subheadlineStyle())
-            PrismButton(onClick = ::recoverBinding, loading = loading, modifier = Modifier.fillMaxWidth()) {
-                Text("核对绑定")
-            }
-        }
         if (boundLoading) {
             Text(
                 PrismCopy.Loading,

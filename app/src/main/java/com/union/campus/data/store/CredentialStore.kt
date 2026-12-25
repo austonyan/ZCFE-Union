@@ -5,7 +5,6 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import com.union.campus.core.AppJson
-import com.union.campus.data.remote.electric.ElectricPendingBinding
 import kotlinx.serialization.Serializable
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -43,7 +42,6 @@ class CredentialStore(private val context: Context) : CredentialAccess {
         val electricCommand: String = "JBSWaterElecService",
         val electricGeneration: String = "",
         val electricSelectedRoom: String = "",
-        val electricPendingBindings: List<ElectricPendingBinding> = emptyList(),
         // 学习通（超星）：账号密码与会话 cookie 都只在本机 Keystore 加密保存
         val xxtAccount: String = "",
         val xxtPassword: String = "",
@@ -132,7 +130,7 @@ class CredentialStore(private val context: Context) : CredentialAccess {
         try {
             stream.write(out)
             // AtomicFile.finishWrite 的平台实现可能只记录 sync/rename 失败；显式 sync + 读回，
-            // 让调用方确实收到本地失败，绑定流程才能保持“结果待核实”。
+            // 让调用方确实收到本地失败，不会把未落盘的配置当成已绑定。
             stream.fd.sync()
             atomic.finishWrite(stream)
             finalized = true

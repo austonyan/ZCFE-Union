@@ -70,7 +70,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.union.campus.core.AppError
 import com.union.campus.core.TimeText
 import com.union.campus.core.userFacingMessage
-import com.union.campus.data.repo.ElectricRepository.SessionState
 import com.union.campus.data.repo.ShowerRecordsPage
 import com.union.campus.data.repo.dedupeKey
 import com.union.campus.di.ServiceLocator
@@ -701,7 +700,6 @@ fun ElectricScreen(
     val motion = rememberPrismMotion()
     val haptics = rememberPrismHaptics()
     val lowThreshold by settings.lowElectricThreshold.collectAsState(initial = ElectricLowState.DefaultThreshold)
-    val session by electric.sessionState.collectAsState()
     var rooms by remember { mutableStateOf<List<ElectricRoom>>(emptyList()) }
     var currentRoom by remember { mutableStateOf<ElectricRoom?>(null) }
     var balance by remember { mutableStateOf<ElectricBalance?>(null) }
@@ -987,7 +985,7 @@ fun ElectricScreen(
                 // 解绑进行中同样禁用，避免请求未回前重复发起写请求。
                 DropdownMenuItem(
                     text = { Text("解绑房间") },
-                    enabled = currentRoom != null && session != SessionState.PENDING && !unbinding,
+                    enabled = currentRoom != null && !unbinding,
                     onClick = { haptics.tap(); menuOpen = false; unbindConfirm = true },
                 )
             }
@@ -1049,26 +1047,18 @@ fun ElectricScreen(
                 phaseState is LifeContentPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     NullStatus(
                         Lucide.Zap,
-                        if (!bound) "电费未绑定" else if (session == SessionState.PENDING) "绑定待核实" else "暂无绑定房间",
-                        subtitle = if (!bound) ELECTRIC_UNBOUND_SUBTITLE
-                            else if (session == SessionState.PENDING) "请核对" else ELECTRIC_UNBOUND_SUBTITLE,
+                        if (!bound) "电费未绑定" else "暂无绑定房间",
+                        subtitle = ELECTRIC_UNBOUND_SUBTITLE,
                     )
                     PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
                         Icon(Lucide.Link, null, modifier = Modifier.size(PrismIconSize.Row))
-                        Text(if (session == SessionState.PENDING) "核对绑定" else BIND_ROOM_LABEL)
+                        Text(BIND_ROOM_LABEL)
                     }
                 }
                 phaseState is LifeContentPhase.NoData -> NullStatus(
                     Lucide.Zap,
                     "暂无余额",
-                    // 绑定待核实给核对入口；已绑定却没有数据给重试，语义各归其位。
-                    action = {
-                        if (session == SessionState.PENDING) {
-                            PrismButton(onClick = onOpenBind) { Text("核对绑定") }
-                        } else {
-                            PrismButton(onClick = { refresh() }) { Text("重试") }
-                        }
-                    },
+                    action = { PrismButton(onClick = { refresh() }) { Text("重试") } },
                 )
                 else -> {
                     val b = balance
@@ -1076,14 +1066,6 @@ fun ElectricScreen(
                     // AnimatedContent 的内容层是层叠容器，不继承外层 Column 的排版：
                     // ready 态的多张卡片必须自己用 Column 串起来，否则全部叠在同一位置。
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
-                    if (session == SessionState.PENDING) {
-                        PrismNoticeBanner(
-                            title = "绑定待核实",
-                            tone = PrismNoticeTone.Warning,
-                            actionLabel = "只读核对",
-                            onAction = onOpenBind,
-                        )
-                    }
                     if (ElectricLowState.of(b, lowThreshold) == ElectricLowState.State.UNKNOWN) {
                         PrismNoticeBanner(title = "余额未知")
                     }
@@ -1328,7 +1310,6 @@ fun UsageDetailScreen(
     val electric = ServiceLocator.electricRepository
     val messenger = LocalPrismMessenger.current
     val motion = rememberPrismMotion()
-    val session by electric.sessionState.collectAsState()
     var identityVerified by remember { mutableStateOf(false) }
     var loadedIdentity by remember { mutableStateOf<String?>(null) }
     // 可用数据区间 = 截至今天的最近 MaxDays 天（产品查询上限）。双滑块两端映射到这个区间。
@@ -1485,14 +1466,6 @@ fun UsageDetailScreen(
         ) {
         ScrollablePageColumn(padding = PaddingValues(0.dp)) {
             // L07：明确标出这份用量属于哪间房——与首页指标、明细导航是同一间。
-            if (session == SessionState.PENDING && onOpenBind != null) {
-                PrismNoticeBanner(
-                    title = "绑定待核实",
-                    tone = PrismNoticeTone.Warning,
-                    actionLabel = "只读核对",
-                    onAction = onOpenBind,
-                )
-            }
             currentRoom?.let { room ->
                 Text(
                     room.fullName.ifBlank { "当前房间" },
@@ -1547,13 +1520,13 @@ fun UsageDetailScreen(
                 LifeContentPhase.Unbound -> Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     NullStatus(
                         Lucide.Zap,
-                        if (!identityVerified) "电费未绑定" else if (session == SessionState.PENDING) "绑定待核实" else "暂无绑定房间",
+                        if (!identityVerified) "电费未绑定" else "暂无绑定房间",
                         subtitle = ELECTRIC_UNBOUND_SUBTITLE,
                     )
                     if (onOpenBind != null) {
                         PrismButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth()) {
                             Icon(Lucide.Link, null, modifier = Modifier.size(PrismIconSize.Row))
-                            Text(if (session == SessionState.PENDING) "核对绑定" else BIND_ROOM_LABEL)
+                            Text(BIND_ROOM_LABEL)
                         }
                     }
                 }

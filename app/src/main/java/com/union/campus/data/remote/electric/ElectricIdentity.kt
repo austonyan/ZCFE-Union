@@ -14,7 +14,6 @@ fun CredentialStore.Credentials.hasConfirmedElectricRoom(): Boolean =
     electricAccount.isNotBlank() && electricSelectedRoom.isNotBlank()
 
 fun CredentialStore.Credentials.electricSetupDescription(): String = when {
-    electricPendingBindings.isNotEmpty() -> "绑定结果待核实，请只读核对"
     hasConfirmedElectricRoom() -> "房间已绑定"
     electricAccount.isNotBlank() -> "请选择绑定房间"
     else -> "未绑定"
@@ -41,21 +40,17 @@ data class ElectricBindSnapshot internal constructor(
 ) {
     val description: String get() = listOf(zone.name, build.name, floor.name, room.name).joinToString(" / ")
 
-    /** 只允许完整路径 ID 精确匹配，绝不使用显示名称或子串推断写成功。 */
-    fun matches(candidate: ElectricRoom): Boolean = candidate.zoneId == zone.id &&
-        candidate.buildingId == build.id && candidate.floorId == floor.id && candidate.roomNum == room.id
-}
+    /** 上游 roomverify 固定为 `<zoneid>-<buildid>--<floorid>-<roomid>`；bindroom 成功响应可能不带该字段。 */
+    val derivedRoomVerify: String get() = "${zone.id}-${build.id}--${floor.id}-${room.id}"
 
-/** 发写请求前先持久化；进程退出、响应丢失或本地保存失败后只能只读核对。 */
-@Serializable
-data class ElectricPendingBinding(
-    val snapshot: ElectricBindSnapshot,
-    val confirmedRoom: ElectricRoom? = null,
-)
+    /** 只允许完整路径 ID 或同格式 roomverify 精确匹配，绝不使用显示名称或子串推断写成功。 */
+    fun matches(candidate: ElectricRoom): Boolean = candidate.roomVerify == derivedRoomVerify ||
+        (candidate.zoneId == zone.id && candidate.buildingId == build.id &&
+            candidate.floorId == floor.id && candidate.roomNum == room.id)
+}
 
 sealed interface ElectricBindResult {
     data class Complete(val room: ElectricRoom) : ElectricBindResult
-    data class Pending(val description: String) : ElectricBindResult
     data object InProgress : ElectricBindResult
 }
 

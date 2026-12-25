@@ -50,7 +50,6 @@ class ElectricReadyLayoutTest {
             electricAccount = account,
             electricSelectedRoom = roomVerify,
             electricGeneration = generation,
-            electricPendingBindings = emptyList(),
         ))
         ServiceLocator.entities.write(
             "electric.rooms.$contextKey",
