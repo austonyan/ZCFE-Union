@@ -60,6 +60,7 @@ import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismSnapSheet
 import com.union.campus.ui.prism.PrismSpec
+import com.union.campus.ui.prism.RefreshFeedbackMode
 import com.union.campus.ui.prism.SnapSheetDefaults
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.PrismTextButton
@@ -292,6 +293,7 @@ fun FreeClassroomsScreen(
         },
     ) { padding ->
         PrismRefreshContainer(
+            feedbackMode = if (jw.isBound()) RefreshFeedbackMode.Toolbar else RefreshFeedbackMode.PullIndicator,
             refreshing = refreshing,
             onRefresh = refreshAll,
             modifier = Modifier.padding(padding),

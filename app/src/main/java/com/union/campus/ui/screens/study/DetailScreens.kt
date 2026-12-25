@@ -72,6 +72,7 @@ import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
+import com.union.campus.ui.prism.RefreshFeedbackMode
 import com.union.campus.ui.prism.SkeletonCard
 import com.union.campus.ui.prism.SkeletonPage
 import com.union.campus.ui.prism.SkeletonRow
@@ -240,6 +241,7 @@ fun ExamsScreen(
         },
     ) { padding ->
         PrismRefreshContainer(
+            feedbackMode = RefreshFeedbackMode.Toolbar,
             refreshing = refreshing,
             onRefresh = onRetry,
             modifier = Modifier.padding(padding),

@@ -1,11 +1,21 @@
 package com.union.campus.ui.prism
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
 import com.union.campus.ui.common.StateContent
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.dataOrNull
@@ -65,27 +75,49 @@ fun <T> PrismScreenStateContent(
     )
 }
 
-/**
- * 刷新容器：提供下拉刷新，必须与顶栏 [PrismRefreshButton] 共用同一个 refreshing。
- * 下拉时呈现 M3 默认指示器（与此前今日页直用 M3 原生下拉刷新容器的默认参数一致，
- * 不自定义颜色/偏移/阈值）；顶栏按钮的旋转与忙碌语义读同一份 refreshing，两处进度同步。
- * 内容自带的滚动/列表照旧，骨架与错误态由 [PrismScreenStateContent] 处理。
- *
- * 原生 M3 减少动效例外（10-M7）：默认 indicator 与原生下拉刷新容器的手势/回位
- * 实现均未接入 [PrismMotionConfig]；系统动画缩放为零及运行期切换待真机验证。
- */
+/** 容器和按钮共用同一策略和 refreshing。只有按钮始终可见时才选 Toolbar。 */
+enum class RefreshFeedbackMode { PullIndicator, Toolbar }
+
+/** 保留原签名（包括按位置传入 content 的调用），默认适合无按钮或滚动页头。 */
 @Composable
 fun PrismRefreshContainer(
     refreshing: Boolean,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
+) = PrismRefreshContainer(refreshing, onRefresh, modifier, RefreshFeedbackMode.PullIndicator, content)
+
+@Composable
+fun PrismRefreshContainer(
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+    feedbackMode: RefreshFeedbackMode,
+    content: @Composable BoxScope.() -> Unit,
 ) {
+    val state = rememberPullToRefreshState()
+    val motion = rememberPrismMotion()
     PullToRefreshBox(
         isRefreshing = refreshing,
-        onRefresh = onRefresh,
+        onRefresh = { if (!refreshing) onRefresh() },
         modifier = modifier.fillMaxSize(),
-    ) {
-        content()
-    }
+        state = state,
+        indicator = {
+            // 拖拽仍由 M3 驱动；刷新期间仅主反馈节点提供进度语义。
+            if (!refreshing || feedbackMode == RefreshFeedbackMode.PullIndicator) {
+                Box(Modifier.align(Alignment.TopCenter).clearAndSetSemantics {
+                    if (refreshing) refreshingSemantics()
+                }) {
+                    if (refreshing && !motion.enabled) {
+                        Surface(Modifier.padding(top = 12.dp), shape = CircleShape, shadowElevation = 2.dp) {
+                            Text(RefreshingLabel, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                        }
+                    } else {
+                        PullToRefreshDefaults.Indicator(state = state, isRefreshing = refreshing)
+                    }
+                }
+            }
+        },
+        content = content,
+    )
 }

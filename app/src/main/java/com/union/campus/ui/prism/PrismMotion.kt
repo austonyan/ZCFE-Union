@@ -57,7 +57,6 @@ object PrismMotion {
     const val Instant = 90
     const val Fast = 140
     const val Quick = 180
-    const val NavEnter = 210
     const val Standard = 220
     const val Shimmer = 1500
     // Material3 1.5.0 LoadingIndicator.kt 原周期/弹簧：共享驱动，不改变原生形变手感。
@@ -95,7 +94,7 @@ object PrismMotion {
         androidx.compose.animation.core.tween(durationMillis = durationMillis, easing = easing)
 
     /** 手势例外：TimetableScreen、sheetIn/wheelSettle 保留原参数，调用方仍须经配置 spec 闸。 */
-    fun <T> springSmooth(stiffness: Float = 380f): FiniteAnimationSpec<T> =
+    fun <T> springSmooth(stiffness: Float): FiniteAnimationSpec<T> =
         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = stiffness)
 
     /**
@@ -135,6 +134,7 @@ object PrismSpec {
     private const val PressDownStiffness = 900f
     private const val PressUpDampingRatio = 0.9f
     private const val PressUpStiffness = 500f
+    private const val SheetInStiffness = 420f
     private const val WheelSettleStiffness = Spring.StiffnessMediumLow
 
     /** 课表跟手松手吸附例外（§4.4）：与手势时序耦合，只命名原刚度，不离散入格。 */
@@ -212,7 +212,7 @@ object PrismSpec {
         if (motion.enabled) motion.transitions.predictivePopExit else ExitTransition.None
 
     /** 面板：临界阻尼，避免过冲露出底部缝隙。进场与拖拽吸附共用此规格。 */
-    val sheetIn: FiniteAnimationSpec<Float> = PrismMotion.springSmooth(420f)
+    val sheetIn: FiniteAnimationSpec<Float> = PrismMotion.springSmooth(SheetInStiffness)
 
     /** 滚轮松手吸附：保留原中低刚度与无回弹阻尼，组件不再透传 Compose 刚度常量。 */
     val wheelSettle: FiniteAnimationSpec<Float> = PrismMotion.springSmooth(WheelSettleStiffness)
@@ -349,10 +349,7 @@ private val FallbackPrismMotionScheme = MotionScheme.expressive()
  *   DefaultEffects / FastSpatial，无公开 spec 参数，继续保留原生例外。
  * - [PrismDropdownField] 的 `ExposedDropdownMenu`：101 展开仍有过渡；内部 Menu 的 scale / alpha
  *   使用 FastSpatial / FastEffects，公开参数不提供过渡 spec，继续保留（不含已销账的尾部图标）。
- * - [PrismRefreshContainer] 默认下拉指示器 / 回位：101 仍转动且回位有过渡；内部 Crossfade、
- *   无限 CircularProgressIndicator 与默认 state.animateTo 均未暴露 spec。运行中 111 → 000 → 111
- *   观察到转动停止 / 恢复，但不证明所有回位已 snap；与 [PrismRefreshButton] 同读 refreshing
- *   不等于原生指示器、手势 / 回位接入本配置，继续保留例外。
+ * - [PrismRefreshContainer] 减少动效时使用静态忙碌提示；下拉手势与回位仍由 M3 控制。
  * - `Checkbox` / `RadioButton`：101 勾选 / 选中仍有过渡；内部状态几何 / 颜色使用原生 spec，
  *   无公开 spec 参数，继续保留，不能由主题共用 scheme 推断已适配。
  * - `OutlinedTextField`：101 聚焦变化仍保留原生过渡；内部 label / border / color 无公开 spec 参数。

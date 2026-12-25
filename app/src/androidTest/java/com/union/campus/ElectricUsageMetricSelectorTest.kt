@@ -17,7 +17,6 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -77,21 +76,24 @@ class ElectricUsageMetricSelectorTest(private val windowDp: Int, private val fon
     }
 
     private fun assertGeometryAndLabels() {
-        // ButtonGroup always composes its overflow button, even when both choices fit inline.
-        // Its presence is not overflow: it must remain zero-sized and undisplayed, including on press.
-        // The unplaced slot has no density (Dp.Unspecified in dp assertions); inspect pixel bounds.
-        val overflow = rule.onNodeWithTag("electric-metric-overflow").assertIsNotDisplayed()
-            .fetchSemanticsNode().boundsInRoot
-        assertEquals(0f, overflow.width, 0f)
-        assertEquals(0f, overflow.height, 0f)
+        // PrismSegmented 不再创建溢出槽，按下前后都只能有两个完整可点击的选项。
+        rule.onNodeWithTag("electric-metric-overflow", useUnmergedTree = true).assertDoesNotExist()
+        rule.onAllNodes(hasClickAction()).assertCountEquals(2)
         val group = rule.onNodeWithTag("metrics").fetchSemanticsNode().boundsInRoot
         val bounds = listOf("用量", "费用").map { label ->
             rule.onNodeWithText(label)
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
                 .assert(hasClickAction())
                 .assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
-            val option = rule.onNodeWithText(label).fetchSemanticsNode().boundsInRoot
-            val text = rule.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val optionNode = rule.onNodeWithText(label).fetchSemanticsNode()
+            val option = optionNode.boundsInRoot
+            val textNode = rule.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode()
+            val text = textNode.boundsInRoot
+            // 按压缩放整段。先确认文字与按钮等比例缩放且未裁切，再在布局坐标中检查行宽。
+            val scaleX = option.width / optionNode.size.width
+            val scaleY = option.height / optionNode.size.height
+            assertEquals(textNode.size.width * scaleX, text.width, 1f)
+            assertEquals(textNode.size.height * scaleY, text.height, 1f)
             assertTrue(text.left >= option.left - 1f && text.right <= option.right + 1f)
             assertTrue(text.top >= option.top - 1f && text.bottom <= option.bottom + 1f)
             val layouts = mutableListOf<TextLayoutResult>()
@@ -104,8 +106,8 @@ class ElectricUsageMetricSelectorTest(private val windowDp: Int, private val fon
                 // but retains the smaller rendered size (e.g. 111px vs 26px at 320dp/1x).
                 // didOverflowWidth compares those unlike widths; check the visible line span instead.
                 assertTrue("$label clips at ${windowDp}dp/${fontScale}x",
-                    it.getLineRight(0) - it.getLineLeft(0) <= text.width + 1f)
-                assertTrue(it.getLineBottom(0) - it.getLineTop(0) <= text.height + 1f)
+                    it.getLineRight(0) - it.getLineLeft(0) <= textNode.size.width + 1f)
+                assertTrue(it.getLineBottom(0) - it.getLineTop(0) <= textNode.size.height + 1f)
                 assertFalse(it.isLineEllipsized(0))
                 assertEquals(label.length, it.getLineEnd(0, visibleEnd = true))
             }

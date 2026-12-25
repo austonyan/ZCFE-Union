@@ -61,6 +61,7 @@ import com.union.campus.ui.prism.MetaChip
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
+import com.union.campus.ui.prism.RefreshFeedbackMode
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
@@ -808,6 +809,7 @@ fun ShowerScreen(
         },
     ) { padding ->
         PrismRefreshContainer(
+            feedbackMode = if (shower.isBound()) RefreshFeedbackMode.Toolbar else RefreshFeedbackMode.PullIndicator,
             refreshing = refreshing,
             onRefresh = { refresh() },
             modifier = Modifier.padding(padding),

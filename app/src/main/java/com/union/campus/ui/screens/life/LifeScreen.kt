@@ -40,6 +40,7 @@ import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.LocalPrismBottomInset
 import com.union.campus.ui.prism.PrismStatus
+import com.union.campus.ui.prism.RefreshFeedbackMode
 import com.union.campus.ui.prism.SurfaceLevel
 import com.union.campus.ui.prism.rememberPrismMeshPainter
 import com.union.campus.ui.prism.surfaceColorOf
@@ -239,7 +240,7 @@ fun LifeScreen(
                 subtitle = "剩余电量与洗浴状态",
                 actions = {
                     PrismRefreshButton(
-                        // 与下拉容器共用状态，下拉指示器与顶栏旋转同步显示同一份进度。
+                        feedbackMode = RefreshFeedbackMode.PullIndicator,
                         refreshing = refreshing,
                         enabled = !refreshing && !initialLoading,
                         contentDescription = "刷新生活",
@@ -293,21 +294,23 @@ private fun ElectricServiceCard(
         val container = if (low) PrismStatus.warningContainer() else surfaceColorOf(SurfaceLevel.Card)
         val onContainer = if (low) PrismStatus.onWarningContainer() else MaterialTheme.colorScheme.onSurface
         val roomName = b.fullName.takeIf { it.isNotBlank() } ?: "当前房间"
-        val todayText = ElectricStats.useValue(b.todayUse)
-            ?.let { "今日 ${ElectricStats.formatKwh(it)} 度" } ?: "今日 -- 度"
-        // 单价缺失时按现有「未知/--」约定显示 --，不再拼一长串估算说明。
+        val todayText = ElectricStats.formatTodayUse(b.todayUse)
         val priceText = ElectricStats.unitPrice(b)
-            ?.let { "单价 ¥${ElectricStats.formatMoney(it)}/度" } ?: "单价 --"
+            ?.let { "单价 ¥${ElectricStats.formatMoney(it)}/度" } ?: "单价 —"
         // D4：主数值回落为「—」，解析失败/待同步只在下方状态行说明一次，避免主值与状态行重复。
         val kwhValue = ElectricNumbers.value(b.kwh)?.let { "${ElectricStats.formatKwh(it)} 度" } ?: "—"
         LifeServiceReadyContent(
             location = roomName,
             value = kwhValue,
-            detail = "$todayText　$priceText",
+            detail = "$todayText · $priceText",
             status = when (state) {
                 ElectricLowState.State.LOW -> "剩余电量低于 $lowThreshold 度"
                 ElectricLowState.State.NORMAL -> null
-                ElectricLowState.State.UNKNOWN -> if (ElectricNumbers.parse(b.kwh) == ElectricNumber.Invalid) "余额异常，状态未知" else "余额待同步，状态未知"
+                ElectricLowState.State.UNKNOWN -> if (ElectricNumbers.parse(b.kwh) == ElectricNumber.Invalid) {
+                    "剩余电量异常，状态未知"
+                } else {
+                    "剩余电量待同步，状态未知"
+                }
             },
             statusIcon = Lucide.TriangleAlert,
             container = container,

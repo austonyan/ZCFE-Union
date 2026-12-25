@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.semantics
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.Search
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,6 +67,7 @@ import com.union.campus.domain.computeGpa
 import com.union.campus.domain.formatCredits
 import com.union.campus.domain.gradeBandOf
 import com.union.campus.ui.common.GoLoginButton
+import com.union.campus.ui.common.expansionStateLabel
 import com.union.campus.ui.common.prismSharedBounds
 import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.StateContent
@@ -93,6 +96,7 @@ import com.union.campus.ui.prism.PrismSegmented
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismPillRadius
+import com.union.campus.ui.prism.RefreshFeedbackMode
 import com.union.campus.ui.prism.SectionFooter
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.SkeletonCard
@@ -393,6 +397,7 @@ fun GradesScreen(
         },
     ) { padding ->
         PrismRefreshContainer(
+            feedbackMode = RefreshFeedbackMode.Toolbar,
             refreshing = refreshing,
             onRefresh = { refresh() },
             modifier = Modifier.padding(padding),
@@ -673,7 +678,8 @@ private fun GradesContent(
                                 haptics.tap()
                                 collapsedGroups = if (expanded) collapsedGroups + title else collapsedGroups - title
                             },
-                        ),
+                        )
+                            .semantics { stateDescription = expansionStateLabel(expanded) },
                 )
                 // 高度动画只保留 AnimatedVisibility 一套（去掉外层 animateContentSize），避免两套高度动画竞争。
                 AnimatedVisibility(

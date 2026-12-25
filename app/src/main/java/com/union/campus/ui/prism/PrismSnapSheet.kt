@@ -76,6 +76,10 @@ object SnapSheetDefaults {
     const val Full = 0.9f
 }
 
+private class SheetSettle(val target: Float) {
+    var job: Job? = null
+}
+
 @Composable
 fun PrismSnapSheet(
     visible: Boolean,
@@ -120,7 +124,12 @@ fun PrismSnapSheet(
     // 退出动画播放期间保持组合，播完再真正移除。
     var mounted by remember { mutableStateOf(visible) }
     // 吸附动画句柄：拖动期间只取消、不重启，避免每个增量都重跑一次弹簧。
-    var settleJob by remember { mutableStateOf<Job?>(null) }
+    var activeSettle by remember { mutableStateOf<SheetSettle?>(null) }
+    fun cancelSettle() {
+        val previous = activeSettle ?: return
+        activeSettle = null
+        previous.job?.cancel()
+    }
     // 本次手势内面板的净高度变化（px）：松手时据此选档位，吸附方向始终与拖动/惯性一致。
     var gestureNetPx by remember { mutableFloatStateOf(0f) }
     val currentOnHidden by rememberUpdatedState(onHidden)
@@ -128,10 +137,15 @@ fun PrismSnapSheet(
     LaunchedEffect(visible, motion.enabled) {
         if (visible) {
             if (!mounted) {
-                settleJob?.cancel()
-                settleJob = null
+                cancelSettle()
                 gestureNetPx = 0f
                 fraction.floatValue = startAt.coerceIn(SnapSheetDefaults.Half, SnapSheetDefaults.Full)
+            } else if (!motion.enabled) {
+                // 仅完成仍有效的吸附。拖动接管后已清空目标，保留手指所在高度。
+                activeSettle?.let { pending ->
+                    cancelSettle()
+                    fraction.floatValue = pending.target
+                }
             }
             mounted = true
             // §4.4 手势例外：进场与吸附共用 sheetIn，保留无过冲弹簧并经 spec 关闭动效。
@@ -139,8 +153,7 @@ fun PrismSnapSheet(
             else progress.snapTo(1f)
         } else if (mounted) {
             // 冻结当前高度：退出过程中不再按 fraction 重新测量，避免吸附与下滑叠加造成的卡顿。
-            settleJob?.cancel()
-            settleJob = null
+            cancelSettle()
             if (motion.enabled) {
                 // 遮罩/面板共用手势面板进度，保留具名退场时序，避免拆开后卸载不同步。
                 progress.animateTo(0f, motion.tween(PrismMotion.Quick, PrismMotion.Accelerate))
@@ -167,8 +180,7 @@ fun PrismSnapSheet(
         val target = (current + deltaPx).coerceIn(minPx, maxPx)
         val consumed = target - current
         if (consumed != 0f) {
-            settleJob?.cancel()
-            settleJob = null
+            cancelSettle()
             fraction.floatValue = target / rootHeight
             gestureNetPx += consumed
         }
@@ -180,19 +192,26 @@ fun PrismSnapSheet(
         // 退场已经在跑：退出路径只取消了旧弹簧，这里再拦一次，避免退场途中又启动新的吸附。
         if (!visible) return
         val destination = target.coerceIn(SnapSheetDefaults.Half, SnapSheetDefaults.Full)
-        settleJob?.cancel()
-        settleJob = null
+        cancelSettle()
         if (!motion.enabled || fraction.floatValue == destination) {
             fraction.floatValue = destination
             return
         }
-        settleJob = scope.launch {
-            animate(
-                initialValue = fraction.floatValue,
-                targetValue = destination,
-                // §4.4 吸附与拖动时序耦合，不入离散格；保留具名弹簧并过 snap 闸。
-                animationSpec = motion.spec(PrismSpec.sheetIn),
-            ) { value, _ -> fraction.floatValue = value }
+        val pending = SheetSettle(destination)
+        activeSettle = pending
+        pending.job = scope.launch {
+            try {
+                animate(
+                    initialValue = fraction.floatValue,
+                    targetValue = destination,
+                    // §4.4 吸附与拖动时序耦合，不入离散格；保留具名弹簧并过 snap 闸。
+                    animationSpec = motion.spec(PrismSpec.sheetIn),
+                ) { value, _ ->
+                    if (activeSettle === pending) fraction.floatValue = value
+                }
+            } finally {
+                if (activeSettle === pending) activeSettle = null
+            }
         }
     }
 
@@ -326,14 +345,14 @@ fun PrismSnapSheet(
                     orientation = Orientation.Vertical,
                     // delta > 0 是向下拖：直接减高度，松手再吸附。
                     state = rememberDraggableState { delta -> dragBy(-delta) },
+                    onDragStarted = { cancelSettle() },
                     onDragStopped = { velocity ->
                         val v = velocity / rootHeight
                         // 手柄拖动自己按速度选档，别把手势净变化留给下一次嵌套滚动。
                         gestureNetPx = 0f
                         if (v > 1.2f) {
                             haptics.tap()
-                            settleJob?.cancel()
-                            settleJob = null
+                            cancelSettle()
                             onDismiss()
                         } else {
                             val target = if (v < -0.05f || fraction.floatValue > midpoint) {

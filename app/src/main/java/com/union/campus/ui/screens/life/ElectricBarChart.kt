@@ -130,8 +130,14 @@ fun ElectricBarChart(
                 .clearAndSetSemantics {
                     contentDescription = chartSummary
                     liveRegion = LiveRegionMode.Polite
-                    if (activeBar != null && activeIndex != null) {
-                        stateDescription = "第 ${activeIndex + 1}/${bars.size} 项，${activeBar.label}，${electricChartValue(activeBar.value, valueSuffix, valueFormat)}"
+                    if (activeBar != null) {
+                        // 日期和读数已在摘要中；极值只需指明对应哪一项。
+                        val point = when (activeBar) {
+                            bars.maxByOrNull { it.value } -> "，峰值"
+                            bars.minByOrNull { it.value } -> "，最低"
+                            else -> ""
+                        }
+                        stateDescription = "第 ${activeIndex + 1}/${bars.size} 项$point"
                     }
                     customActions = buildList {
                         if (activeIndex == null || activeIndex > 0) {
@@ -319,7 +325,7 @@ internal fun electricChartSummary(
         text.append("，最低 ${electricChartValue(low.value, valueSuffix, valueFormat)}（${low.label}）")
     }
     val active = activeIndex?.let { bars.getOrNull(it) }
-    if (active != null && active !== peak) {
+    if (active != null && active !== peak && active !== low) {
         text.append("，当前 ${active.label} ${electricChartValue(active.value, valueSuffix, valueFormat)}")
     }
     return text.toString()

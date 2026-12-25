@@ -6,23 +6,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import com.composables.icons.lucide.Hourglass
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RefreshCw
 
 /**
- * 顶栏刷新按钮：刷新进行中时，按钮内的刷新图标自己无限旋转。
- *
- * 按钮只旋转自身图标，不额外叠加加载指示；减少动效时保持静态，忙碌状态改由语义承担：
- * 刷新中统一附带「正在刷新」状态描述和不确定进度，读屏不会只听到一个被禁用的按钮；
- * 刷新结束后随状态一起撤销，恢复成普通「刷新」动作。
- *
- * [contentDescription] 传稳定的动作标签（如「刷新成绩」），不要自己按 refreshing 改文案，
- * 否则忙碌状态会被读两遍。
- * 与 [PrismRefreshContainer] 共用 refreshing 时，本按钮与下拉刷新时出现的 M3 默认
- * 指示器同步显示同一份刷新进度。
+ * 独立或固定顶栏按钮默认承担进度，减少动效时改用沙漏。滚动页头指定 PullIndicator，
+ * 由容器承担进度，按钮只禁用。始终传入稳定的 [contentDescription]（如「刷新成绩」）。
  */
 @Composable
 fun PrismRefreshButton(
@@ -30,9 +24,11 @@ fun PrismRefreshButton(
     onClick: () -> Unit,
     contentDescription: String,
     enabled: Boolean = true,
+    feedbackMode: RefreshFeedbackMode = RefreshFeedbackMode.Toolbar,
 ) {
     val motion = rememberPrismMotion()
-    val angle = if (refreshing && motion.enabled) {
+    val showProgress = refreshing && feedbackMode == RefreshFeedbackMode.Toolbar
+    val angle = if (showProgress && motion.enabled) {
         val transition = rememberInfiniteTransition(label = "prism-refresh")
         transition.animateFloat(
             initialValue = 0f,
@@ -45,19 +41,20 @@ fun PrismRefreshButton(
     }
 
     PrismIconButton(
-        icon = Lucide.RefreshCw,
+        icon = if (showProgress && !motion.enabled) Lucide.Hourglass else Lucide.RefreshCw,
         contentDescription = contentDescription,
         modifier = Modifier
             // State 直到图层阶段才读取，不在 if 表达式里提前解包成每帧重组的 Float。
             .graphicsLayer { rotationZ = angle?.value ?: 0f }
-            .then(if (refreshing) Modifier.refreshingSemantics() else Modifier),
-        onClick = onClick,
+            .then(if (showProgress) Modifier.semantics { refreshingSemantics() } else Modifier),
+        onClick = { if (enabled && !refreshing) onClick() },
         enabled = enabled && !refreshing,
     )
 }
 
-/** 忙碌语义：状态描述 + 不确定进度；关闭动效时这是唯一的「正在刷新」反馈。 */
-private fun Modifier.refreshingSemantics(): Modifier = semantics {
-    stateDescription = "正在刷新"
+internal const val RefreshingLabel = "正在刷新"
+
+internal fun SemanticsPropertyReceiver.refreshingSemantics() {
+    stateDescription = RefreshingLabel
     progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
 }

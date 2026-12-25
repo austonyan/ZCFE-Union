@@ -132,6 +132,7 @@ import com.union.campus.ui.prism.PrismMotion
 import com.union.campus.ui.prism.PrismShape
 import com.union.campus.ui.prism.PrismSkeleton
 import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.RefreshFeedbackMode
 import com.union.campus.ui.prism.SkeletonChipRow
 import com.union.campus.ui.prism.SkeletonGrid
 import com.union.campus.ui.prism.SkeletonRow
@@ -225,7 +226,6 @@ fun TimetableScreen(
     // 组合分支与点击处理都只读内存值，不再同步读凭证（A16）。null = 还没读出来。
     var bound by remember { mutableStateOf<Boolean?>(null) }
     var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    // 顶栏刷新与下拉刷新共用同一个标记：下拉指示器与顶栏旋转同步显示进度。
     var refreshing by remember { mutableStateOf(false) }
     // 横向拖动位移：0 表示当前周居中，-一页宽表示已滑到下一周。放在这里是因为
     // 标题栏的周次和日期也要跟着它走，不能藏在拖动区内部。
@@ -761,6 +761,7 @@ fun TimetableScreen(
     }
 
     PrismRefreshContainer(
+        feedbackMode = RefreshFeedbackMode.Toolbar,
         refreshing = refreshing,
         onRefresh = { refresh() },
         modifier = modifier,
@@ -1904,14 +1905,14 @@ internal fun WeekSwitcher(
         measurer.measure("返回本周", style = labelStyle, maxLines = 1, softWrap = false).size.width
     }
     val returnWidth = maxOf(88.dp, with(density) { labelWidth.toDp() } + 26.dp)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    val weekWidth = remember(measurer, density, labelStyle, week) {
+        measurer.measure(weekLabel(week), style = labelStyle, maxLines = 1, softWrap = false).size.width
+    }
+
+    @Composable
+    fun WeekPill(modifier: Modifier) {
         Surface(
-            modifier = Modifier.weight(1f),
+            modifier = modifier,
             shape = pill,
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -1953,6 +1954,10 @@ internal fun WeekSwitcher(
                 )
             }
         }
+    }
+
+    @Composable
+    fun ReturnAction() {
         Box(Modifier.width(returnWidth), contentAlignment = Alignment.Center) {
             if (week == currentWeek) {
                 Text(
@@ -1967,11 +1972,32 @@ internal fun WeekSwitcher(
             }
         }
     }
-    Text(
-        "左右滑动也可切换周次",
-        style = footnoteStyle(),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // 左右两个 48dp 点击区、行间隔和文字取整余量。
+            val required = returnWidth + 96.dp + 8.dp + with(density) { weekWidth.toDp() } + 2.dp
+            if (maxWidth < required) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                    WeekPill(Modifier.fillMaxWidth())
+                    ReturnAction()
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    WeekPill(Modifier.weight(1f))
+                    ReturnAction()
+                }
+            }
+        }
+        Text(
+            "左右滑动也可切换周次",
+            style = footnoteStyle(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

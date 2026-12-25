@@ -1,5 +1,6 @@
 package com.union.campus.widget
 
+import com.union.campus.domain.ElectricStats
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpSize
@@ -111,7 +112,7 @@ private fun ElectricCard(electric: WidgetElectric?, compact: Boolean, modifier: 
             )
         } else {
             Text(
-                text = "${electric.kwhText} 度",
+                text = if (electric.kwhValue == null) "—" else "${electric.kwhText} 度",
                 style = TextStyle(
                     color = if (electric.isLow) GlanceTheme.colors.error
                     else GlanceTheme.colors.onSurface,
@@ -134,7 +135,7 @@ private fun ElectricCard(electric: WidgetElectric?, compact: Boolean, modifier: 
             }
             if (!compact) {
                 Text(
-                    text = if (electric.kwhValue == null) "余额未知，打开应用同步" else formatWidgetTodayUse(electric.todayUse) + "（未结算）",
+                    text = if (electric.kwhValue == null) "剩余电量未知，打开应用同步" else ElectricStats.formatTodayUse(electric.todayUse) + "（未结算）",
                     style = textStyleSecondary(9.sp),
                     maxLines = 1,
                 )

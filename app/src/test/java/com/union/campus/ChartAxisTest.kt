@@ -103,6 +103,15 @@ class ChartAxisTest {
     }
 
     @Test
+    fun selectedMinimumIsReadOnlyOnce() {
+        val bars = listOf(ElectricBar("07-02", 12.3), ElectricBar("07-01", 0.0))
+        assertEquals(
+            "柱状图，共 2 项，峰值 12.3 度（07-02），最低 0.0 度（07-01）",
+            electricChartSummary(bars, "度", { it.toString() }, activeIndex = 1),
+        )
+    }
+
+    @Test
     fun chartSummaryKeepsSingleBarShort() {
         // 只有一个数据点时峰谷是同一根，只念一次。
         val bars = listOf(ElectricBar("07-01", 4.0))

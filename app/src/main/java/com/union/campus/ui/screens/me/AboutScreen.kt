@@ -79,6 +79,7 @@ import com.union.campus.ui.prism.CardHeader
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismButton
+import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismGroupedList
@@ -217,7 +218,7 @@ fun AboutScreen(
     }
 
     fun openUrl(url: String) {
-        openExternalLinkOrError(url, messenger, "链接未打开，检查浏览器是否可用后请稍后重试")
+        openExternalLinkOrError(url, messenger, "链接未打开，请检查浏览器是否可用后重试")
     }
 
     fun checkUpdate() {
@@ -230,7 +231,7 @@ fun AboutScreen(
                 }
                 when (result) {
                     is UpdateCheckResult.UpToDate ->
-                        messenger.info("已是最新版本 · v${result.currentVersion}")
+                        messenger.info("已是最新版本 · v${normalizeVersion(result.currentVersion)}")
                     is UpdateCheckResult.NewerAvailable -> {
                         downloadState = UpdateDownloadState.Idle
                         shownRelease = result.release
@@ -369,7 +370,7 @@ fun AboutScreen(
                     updateSheetVisible = false
                 }
             },
-            paneTitle = "发现新版本 v${release.version}",
+            paneTitle = "发现新版本 v${normalizeVersion(release.version)}",
             // 更新说明可能很长：默认直接展开整页，避免半屏里只露出前几条、还要先上滑。
             startAt = SnapSheetDefaults.Full,
             // 退场播完才清发布信息与下载状态：退场途中继续用「下载完成」渲染，
@@ -698,7 +699,7 @@ private fun UpdateReleaseSheet(
         release.apkUrl.isNullOrBlank() -> "暂无安装包"
         downloading -> "正在下载"
         cancelling -> "正在取消"
-        failureReason != null -> "重试"
+        failureReason != null -> PrismCopy.Retry
         else -> "下载并安装"
     }
 
@@ -711,7 +712,7 @@ private fun UpdateReleaseSheet(
         // 面板自己的标题：页面内所有 SnapSheet 都在内容顶部放 pageTitle，
         // paneTitle 只服务读屏；此前只剩「更新说明」一行，打开面板不知道是哪个版本。
         Column {
-            Text("发现新版本 v${release.version}", style = pageTitleStyle())
+            Text("发现新版本 v${normalizeVersion(release.version)}", style = pageTitleStyle())
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     // 发布日期走统一时间格式（2026.09.30），缺失或解析不了就退回「更新说明」。

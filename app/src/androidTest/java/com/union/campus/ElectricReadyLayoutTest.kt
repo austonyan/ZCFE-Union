@@ -90,7 +90,7 @@ class ElectricReadyLayoutTest {
             composeRule.waitForIdle()
 
             val order = listOf(
-                "剩余电量", "费用估算", "用量趋势", "近 6 个月",
+                "剩余电量", "估算费用", "用量趋势", "近 6 个月",
                 "用量明细", "线路状态",
             )
             val measured = order.map { title ->

@@ -74,6 +74,7 @@ import com.union.campus.ui.prism.PrismScreenStateContent
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.LocalPrismBottomInset
+import com.union.campus.ui.prism.RefreshFeedbackMode
 import com.union.campus.ui.prism.SectionFooter
 import com.union.campus.ui.prism.SkeletonCard
 import com.union.campus.ui.prism.SkeletonChartCard
@@ -323,6 +324,7 @@ fun AcademicProgressScreen(
         },
     ) { padding ->
         PrismRefreshContainer(
+            feedbackMode = RefreshFeedbackMode.Toolbar,
             refreshing = screen.refreshing,
             onRefresh = { load(forceRefresh = true) },
             modifier = Modifier.padding(padding),

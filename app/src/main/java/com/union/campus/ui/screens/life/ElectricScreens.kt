@@ -100,9 +100,11 @@ import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.openExternalLink
 import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.NullStatus
+import com.union.campus.ui.prism.RefreshFeedbackMode
 import com.union.campus.ui.prism.rememberPrismMotion
 import com.union.campus.ui.prism.PrismAlertDialog
 import com.union.campus.ui.prism.PrismButton
+import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismActionRow
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismErrorState
@@ -166,8 +168,12 @@ private fun parseServerNumber(raw: String?): Double? =
 // Q02：只给可解析的纯数值加币符/单位；已带 ¥、元、度或其它不可解析文本只去空格，避免重复。
 internal fun formatLifeMoney(raw: String?): String {
     val text = compactServerValue(raw)
-    return parseServerNumber(raw)?.let { "¥${ElectricStats.formatMoney(it)}" } ?: text.ifEmpty { "—" }
+    return parseServerNumber(raw)?.let { "¥${ElectricStats.formatMoney(it)}" }
+        ?: if (text.isEmpty() || text == "--") "—" else text
 }
+
+internal fun formatEstimatedElectricCost(kwh: Double?, price: Double?): String? =
+    ElectricStats.cost(kwh, price)?.let { "估算 ¥${ElectricStats.formatMoney(it)}" }
 
 internal fun formatElectricKwh(raw: String?): String {
     return ElectricNumbers.value(raw)?.let { "${ElectricStats.formatKwh(it)} 度" }
@@ -575,7 +581,7 @@ private fun <T> ShowerRecordsScreen(
                                 loading = pager.loading,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(if (pager.moreError == null) "加载更多" else "重试")
+                                Text(if (pager.moreError == null) "加载更多" else PrismCopy.Retry)
                             }
                         }
                     }
@@ -964,7 +970,6 @@ fun ElectricScreen(
         modifier = modifier,
         actions = {
             PrismRefreshButton(
-                // 保留内容时顶栏旋转与下拉指示器同步显示进度，首屏只显示骨架。
                 refreshing = loading && balance != null,
                 enabled = !loading,
                 contentDescription = "刷新电费",
@@ -992,6 +997,7 @@ fun ElectricScreen(
         },
     ) { padding ->
         PrismRefreshContainer(
+            feedbackMode = RefreshFeedbackMode.Toolbar,
             refreshing = loading && balance != null,
             onRefresh = { refresh() },
             modifier = Modifier.padding(padding),
@@ -1057,8 +1063,8 @@ fun ElectricScreen(
                 }
                 phaseState is LifeContentPhase.NoData -> NullStatus(
                     Lucide.Zap,
-                    "暂无余额",
-                    action = { PrismButton(onClick = { refresh() }) { Text("重试") } },
+                    "暂无剩余电量数据",
+                    action = { PrismButton(onClick = { refresh() }) { Text(PrismCopy.Refresh) } },
                 )
                 else -> {
                     val b = balance
@@ -1067,7 +1073,7 @@ fun ElectricScreen(
                     // ready 态的多张卡片必须自己用 Column 串起来，否则全部叠在同一位置。
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                     if (ElectricLowState.of(b, lowThreshold) == ElectricLowState.State.UNKNOWN) {
-                        PrismNoticeBanner(title = "余额未知")
+                        PrismNoticeBanner(title = "剩余电量未知")
                     }
                     val price = ElectricStats.unitPrice(b)
                     val prediction = ElectricStats.prediction(b)
@@ -1100,7 +1106,7 @@ fun ElectricScreen(
                         value = formatElectricKwh(b.kwh),
                         detail = buildString {
                             if (prediction != null) append("预计 ${"%.0f".format(prediction.availableDays)} 天 · ")
-                            append("今日 ${formatElectricKwh(b.todayUse)} · 未结算")
+                            append("${ElectricStats.formatTodayUse(b.todayUse)} · 未结算")
                             if (price != null) {
                                 append("\n单价 ¥${ElectricStats.formatMoney(price)}/度 · ")
                                 append(remainingValue?.let { "估值 ¥${ElectricStats.formatMoney(it)}" } ?: "估值未知")
@@ -1155,7 +1161,7 @@ fun ElectricScreen(
 
                     if (price != null) {
                         PrismCard(modifier = Modifier.fillMaxWidth()) {
-                            CardHeader("费用估算", icon = Lucide.CreditCard)
+                            CardHeader("估算费用", icon = Lucide.CreditCard)
                             Spacer(Modifier.height(8.dp))
                             // 三张指标卡等高：行高锁定为最高一张的内容高度，卡片统一 fillMaxHeight，
                             // 标签固定两行、数值自适应缩字号，避免「今日未结算」换行把其中一张撑高。
@@ -1172,16 +1178,14 @@ fun ElectricScreen(
 
                     PrismSection(title = "用量趋势") {
                         PrismCard(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                "本周用量",
-                                style = headlineStyle(),
-                            )
+                            val weekLabel = if (effectiveMetric == "cost") "本周估算费用" else "本周用电量"
+                            Text(weekLabel, style = headlineStyle())
                             if (price != null) {
                                 Spacer(Modifier.height(8.dp))
                                 ElectricUsageMetricSelector(
                                     selectedIndex = if (effectiveMetric == "cost") 1 else 0,
                                     onSelect = { index -> metric = if (index == 0) "use" else "cost" },
-                                    groupLabel = "本周用量",
+                                    groupLabel = weekLabel,
                                 )
                             }
                             Spacer(Modifier.height(8.dp))
@@ -1200,7 +1204,7 @@ fun ElectricScreen(
                             Text(TimeText.range(weekRange.start.toString(), weekRange.end.toString()), style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (weekTotal != null) {
                                 Spacer(Modifier.height(4.dp))
-                                // A1：只保留用量合计；本周费用已在「费用估算·本周」给出，不再重复。
+                                // A1：只保留用量合计；本周费用已在「估算费用·本周」给出，不再重复。
                                 Text(
                                     "有效合计 ${ElectricStats.formatKwh(weekTotal)} 度",
                                     style = footnoteStyle(),
@@ -1460,6 +1464,7 @@ fun UsageDetailScreen(
         },
     ) { padding ->
         PrismRefreshContainer(
+            feedbackMode = RefreshFeedbackMode.Toolbar,
             refreshing = loading && hasRangeData,
             onRefresh = { refresh() },
             modifier = Modifier.padding(padding),
@@ -1540,8 +1545,7 @@ fun UsageDetailScreen(
                 LifeContentPhase.NoData -> NullStatus(
                     Lucide.ChartColumn,
                     "暂无用量数据",
-                    // 本页自带刷新入口，空态给「重新加载」比「返回」更贴合上下文。
-                    action = { PrismButton(onClick = { refresh() }) { Text("重新加载") } },
+                    action = { PrismButton(onClick = { refresh() }) { Text(PrismCopy.Refresh) } },
                 )
                 LifeContentPhase.Ready -> {
                     val u = usage ?: return@AnimatedContent
@@ -1551,7 +1555,7 @@ fun UsageDetailScreen(
                     val validDays = stats.validRecords
                     val totalUse = stats.total
                     val avg = stats.average
-                    val totalCost = ElectricStats.cost(totalUse, price)
+                    val totalCost = formatEstimatedElectricCost(totalUse, price)
                     val maxDay = validDays.maxByOrNull { it.value!! }
 
                     // C07：标题由通用横幅生成，用量失败原因与成功更新时间分两行。
@@ -1573,8 +1577,8 @@ fun UsageDetailScreen(
                     // （指标卡 subtitle 限两行，全量塞入会截断覆盖说明，故拆到卡外脚注）。
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         PrismMetricCard(
-                            label = "有效用电",
-                            value = totalUse?.let { "${ElectricStats.formatKwh(it)} 度" } ?: "用电未知",
+                            label = "有效用电量",
+                            value = totalUse?.let { "${ElectricStats.formatKwh(it)} 度" } ?: "—",
                             subtitle = avg?.let { "有效日均 ${ElectricStats.formatKwh(it)} 度" } ?: "日均未知",
                             modifier = Modifier.fillMaxWidth(),
                             compact = true,
@@ -1587,7 +1591,7 @@ fun UsageDetailScreen(
                             buildString {
                                 append("有效 ${stats.validDayCount} 天")
                                 if (totalCost != null) {
-                                    append(" · 估算 ¥${ElectricStats.formatMoney(totalCost)}")
+                                    append(" · $totalCost")
                                 } else if (price == null) {
                                     append(" · $NO_ELECTRIC_PRICE")
                                 }
@@ -1637,7 +1641,7 @@ fun UsageDetailScreen(
                         // S7a：固定两个短标签独占整行；ButtonGroup 试点不影响其他 PrismSegmented。
                         // 320dp / 2x 字号及按压压缩的完整标签、48dp 目标由专项契约覆盖。
                         Text(
-                            "每日用量",
+                            if (effectiveMetric == "cost") "每日估算费用" else "每日用电量",
                             style = headlineStyle(),
                         )
                         if (price != null) {
@@ -1663,7 +1667,7 @@ fun UsageDetailScreen(
                         action = {
                             if (stats.records.size > 7) {
                                 PrismTextButton(onClick = { showAll = !showAll }) {
-                                    Text(if (showAll) "收起" else "展开全部")
+                                    Text(if (showAll) PrismCopy.Collapse else PrismCopy.ExpandAll)
                                 }
                             }
                         },
@@ -1677,7 +1681,6 @@ fun UsageDetailScreen(
                         ) {
                         PrismRecordTable(
                             entries = visible.map { d ->
-                                val dayCost = ElectricStats.cost(d.value, price)
                                 PrismRecordEntry(
                                     title = TimeText.normalize(d.date.toString()) + if (d.date == stats.today) " · 未结算" else "",
                                     detail = buildString {
@@ -1688,7 +1691,7 @@ fun UsageDetailScreen(
                                             else -> "${ElectricStats.formatKwh(d.value!!)} 度"
                                         })
                                     },
-                                    amount = dayCost?.let { "¥${ElectricStats.formatMoney(it)}" },
+                                    amount = formatEstimatedElectricCost(d.value, price),
                                 )
                             },
                             leading = Lucide.ChartColumn,

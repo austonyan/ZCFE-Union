@@ -55,8 +55,9 @@ class NotificationTruncationContractTest {
         assertTrue("列表通过 previewNotices 控制 5 条预览", source.contains("previewNotices(visibleNotices, noticeAll, noticesExpanded)"))
         assertTrue(
             "剩余通知必须给出带数量的展开全部入口",
-            source.contains("if (!noticeAll && (hiddenNoticeCount > 0 || noticesExpanded))") &&
-                source.contains("else \"展开全部（还有 \$hiddenNoticeCount 条）\""),
+            source.contains("val canExpandNotices = canExpandPreview(visibleNotices.size, NoticePreviewLimit, noticeAll)") &&
+                source.contains("if (canExpandNotices)") &&
+                source.contains("else \"\${PrismCopy.ExpandAll}（还有 \$hiddenNoticeCount 条）\""),
         )
         assertTrue("折叠预览正文按 48 字规则截断", row.contains("notice.content.take(48).takeIf { it.isNotBlank() && !expanded }"))
         assertTrue("展开详情展示全文，不再二次截断", detail.contains("Text(\n                notice.content,"))

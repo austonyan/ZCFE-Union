@@ -58,10 +58,6 @@ internal fun weekDayShort(day: Int): String =
     listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
         .getOrElse(day - 1) { "周一" }
 
-/** 今日用量统一为「今日 X 度」；缺值明确显示未知，不伪装成更新时间。 */
-internal fun formatWidgetTodayUse(todayUse: String): String =
-    todayUse.trim().takeIf { it.isNotEmpty() }?.let { "今日 $it 度" } ?: "今日用量未知"
-
 /** 当前课程剩余时间，与今日页采用相同的倒计时话术。 */
 internal fun formatWidgetRemainingMinutes(minutes: Int): String =
     if (minutes > 0) "距下课 $minutes 分钟" else "距下课不足 1 分钟"

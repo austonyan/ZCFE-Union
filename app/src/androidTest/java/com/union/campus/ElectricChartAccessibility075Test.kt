@@ -34,15 +34,21 @@ class ElectricChartAccessibility075Test {
             compose.runOnIdle { action.action() }
             compose.waitForIdle()
         }
+        fun assertSelection(state: String, summary: String) {
+            val config = node().config
+            assertEquals(state, config[SemanticsProperties.StateDescription])
+            assertEquals(listOf(summary), config[SemanticsProperties.ContentDescription])
+        }
+        val extremes = "柱状图，共 3 项，峰值 3 度（01.03），最低 1 度（01.01）"
         action("查看下一项")
-        assertEquals("第 1/3 项，01.01，1 度", node().config[SemanticsProperties.StateDescription])
+        assertSelection("第 1/3 项，最低", extremes)
         assertFalse(node().config[SemanticsActions.CustomActions].any { it.label == "查看上一项" })
         action("查看下一项")
-        assertEquals("第 2/3 项，01.02，2 度", node().config[SemanticsProperties.StateDescription])
+        assertSelection("第 2/3 项", "$extremes，当前 01.02 2 度")
         action("查看下一项")
-        assertEquals("第 3/3 项，01.03，3 度", node().config[SemanticsProperties.StateDescription])
+        assertSelection("第 3/3 项，峰值", extremes)
         assertFalse(node().config[SemanticsActions.CustomActions].any { it.label == "查看下一项" })
         action("查看上一项")
-        assertEquals("第 2/3 项，01.02，2 度", node().config[SemanticsProperties.StateDescription])
+        assertSelection("第 2/3 项", "$extremes，当前 01.02 2 度")
     }
 }

@@ -63,6 +63,7 @@ import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -94,6 +95,8 @@ import com.union.campus.domain.TodoItem
 import com.union.campus.domain.XxtHomeworkRules
 import com.union.campus.domain.XxtHomeworkSnapshot
 import com.union.campus.navigation.Screen
+import com.union.campus.ui.common.canExpandPreview
+import com.union.campus.ui.common.expansionStateLabel
 import com.union.campus.ui.common.formatUpdatedAt
 import com.union.campus.ui.common.launchUi
 import com.union.campus.ui.common.pageWidth
@@ -101,6 +104,7 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismAlpha
 import com.union.campus.ui.prism.PrismCard
+import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismLoadingBlock
@@ -108,6 +112,7 @@ import com.union.campus.ui.prism.PrismNoticeBanner
 import com.union.campus.ui.prism.PrismNoticeTone
 import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismMesh
+import com.union.campus.ui.prism.RefreshFeedbackMode
 import com.union.campus.ui.prism.rememberPrismMeshPainter
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
@@ -144,7 +149,6 @@ import com.union.campus.ui.screens.study.CourseInfoDialog
 import com.union.campus.ui.screens.study.displayLocation
 import com.union.campus.widget.UnionWidgetRefreshWorker
 import com.union.campus.widget.formatWidgetRemainingMinutes
-import com.union.campus.widget.formatWidgetTodayUse
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -737,8 +741,8 @@ fun TodayScreen(
                             onClick = onOpenReminders,
                         )
                         PrismRefreshButton(
+                            feedbackMode = RefreshFeedbackMode.PullIndicator,
                             refreshing = refreshing,
-                            // 只给动作标签；「正在刷新」由按钮自己在忙碌时播报，避免读两遍。
                             contentDescription = "刷新今日",
                             onClick = { refresh() },
                         )
@@ -1574,18 +1578,18 @@ private fun TodayLifeSection(
                     icon = Lucide.Zap,
                     label = "电费",
                     accent = if (low) warn else MaterialTheme.colorScheme.onSurfaceVariant,
-                    value = balance?.let { "${todayKwhText(it.kwh)} 度" } ?: "—",
+                    value = ElectricNumbers.value(balance?.kwh)?.let { "${ElectricStats.formatKwh(it)} 度" } ?: "—",
                     valueColor = if (low) warn else MaterialTheme.colorScheme.onSurface,
                     subtitle = when {
                         balance != null -> {
                             buildString {
                                 if (low) append("剩余电量低于 $lowElectricThreshold 度 · 及时充值 · ")
-                                if (ElectricLowState.of(balance, lowElectricThreshold) == ElectricLowState.State.UNKNOWN) append("余额未知/待同步 · ")
-                                append(formatWidgetTodayUse(todayKwhText(balance.todayUse)))
+                                if (ElectricLowState.of(balance, lowElectricThreshold) == ElectricLowState.State.UNKNOWN) append("剩余电量待同步 · ")
+                                append(ElectricStats.formatTodayUse(balance.todayUse))
                             }
                         }
-                        electricLoading -> "正在读取余额"
-                        else -> "查看余额与用量"
+                        electricLoading -> "正在读取剩余电量"
+                        else -> "查看剩余电量与用量"
                     },
                     onClick = if (electricLoading) null else onOpenElectric,
                 )
@@ -1782,6 +1786,7 @@ private fun TodayTodoSection(
     }
     val shown = remember(rows, expanded) { if (expanded) rows else rows.take(TODO_PREVIEW_LIMIT) }
     val hiddenCount = rows.size - shown.size
+    val canExpand = canExpandPreview(rows.size, TODO_PREVIEW_LIMIT)
     val errorText = remember(todos.errors) {
         todos.errors.joinToString("；") { it.message }.takeIf { it.isNotBlank() }
     }
@@ -1829,14 +1834,19 @@ private fun TodayTodoSection(
                         )
                         RowDivider(horizontal = PrismSpace.RowHorizontal)
                     }
-                    if (hiddenCount > 0 || expanded) {
+                    if (canExpand) {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = PrismSpace.RowHorizontal),
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = PrismSpace.RowHorizontal),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Spacer(Modifier.weight(1f))
-                            PrismTextButton(onClick = { expanded = !expanded }) {
-                                Text(if (expanded) "收起" else "展开全部（还有 $hiddenCount 项）")
+                            PrismTextButton(
+                                onClick = { expanded = !expanded },
+                                modifier = Modifier.semantics { stateDescription = expansionStateLabel(expanded) },
+                            ) {
+                                Text(if (expanded) PrismCopy.Collapse else "${PrismCopy.ExpandAll}（还有 $hiddenCount 项）")
                             }
                         }
                         RowDivider(horizontal = PrismSpace.RowHorizontal)
@@ -2014,11 +2024,6 @@ private fun todaySectionsText(raw: String): String? {
         .replace(todaySectionSeparatorRegex, "、")
     return "第 $normalized 节"
 }
-
-/** 度数保留一位小数；缺失或不可解析时保留单位前的占位，不把未知量冒充 0。 */
-private fun todayKwhText(value: String?): String = ElectricNumbers.value(value)
-    ?.let { ElectricStats.formatKwh(it) }
-    ?: "—"
 
 private fun todayWeekLabel(day: Int): String {
     val chars = listOf("一", "二", "三", "四", "五", "六", "日")

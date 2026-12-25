@@ -40,6 +40,7 @@ import com.union.campus.ui.prism.PrismScreenState
 import com.union.campus.ui.prism.PrismScreenStateContent
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.LocalPrismBottomInset
+import com.union.campus.ui.prism.RefreshFeedbackMode
 import com.union.campus.ui.prism.SectionFooter
 import com.union.campus.ui.prism.SkeletonPage
 import com.union.campus.ui.prism.SkeletonRow
@@ -186,6 +187,7 @@ fun SchoolCalendarScreen(
         },
     ) { padding ->
         PrismRefreshContainer(
+            feedbackMode = RefreshFeedbackMode.Toolbar,
             refreshing = screen.refreshing,
             onRefresh = { load(selectedDm, forceRefresh = true) },
             modifier = Modifier.padding(padding),

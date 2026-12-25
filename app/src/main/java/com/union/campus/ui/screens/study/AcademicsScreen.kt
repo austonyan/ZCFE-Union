@@ -64,6 +64,7 @@ import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismMesh
+import com.union.campus.ui.prism.RefreshFeedbackMode
 import com.union.campus.ui.prism.prismMeshText
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismSpace
@@ -125,7 +126,6 @@ fun AcademicsScreen(
     var resumedBefore by remember { mutableStateOf(false) }
     // 学习通行只读本地缓存：未绑定或还没同步过时给登录提示，不触发网络。
     var homeworkHint by remember { mutableStateOf(HOMEWORK_UNBOUND_SUMMARY) }
-    // 顶栏刷新与下拉刷新共用同一个标记：下拉指示器与顶栏旋转同步显示进度。
     var refreshing by remember { mutableStateOf(false) }
 
     suspend fun loadNotices(forceRefresh: Boolean): Boolean {
@@ -274,6 +274,7 @@ fun AcademicsScreen(
                 ).joinToString(" · "),
                 actions = {
                     PrismRefreshButton(
+                        feedbackMode = RefreshFeedbackMode.PullIndicator,
                         refreshing = refreshing,
                         contentDescription = "刷新教务",
                         enabled = loaded && !noticesLoading,

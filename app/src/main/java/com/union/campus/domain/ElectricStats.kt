@@ -103,6 +103,10 @@ object ElectricStats {
     fun unitPrice(balance: ElectricBalance?): Double? = parseUnitPrice(balance?.price)
     fun useValue(text: String?): Double? = ElectricNumbers.value(text)
 
+    /** 今日、生活、电费详情和桌面组件共用同一用量口径。 */
+    fun formatTodayUse(raw: String?): String =
+        useValue(raw)?.let { "今日用量 ${formatKwh(it)} 度" } ?: "今日用量未知"
+
     fun summarize(
         days: List<ElectricUsageDay>,
         range: ElectricDateRange? = null,

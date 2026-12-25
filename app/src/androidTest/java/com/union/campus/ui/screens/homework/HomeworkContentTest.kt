@@ -2,6 +2,14 @@ package com.union.campus.ui.screens.homework
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.captureToImage
@@ -77,7 +85,7 @@ class HomeworkContentTest {
         compose.onNodeWithText("24 小时内 · 1").assertExists()
         compose.onNodeWithText("3 天内 · 1").assertExists()
         // 倒计时徽标：5 小时（单位用中文，不再用 h）
-        compose.onNodeWithText("5小时").assertExists()
+        compose.onNodeWithText("第一次作业").assert(hasText("5 小时"))
         // 默认只看未交，已交作业不占位置
         compose.onNodeWithText("已完成作业").assertDoesNotExist()
         capture("xxt-homework-ready.png")
@@ -120,7 +128,31 @@ class HomeworkContentTest {
             ),
         )
         compose.onNodeWithText("截止未知 · 1").assertExists()
-        compose.onNodeWithText("截止未知").assertExists()
+        compose.onAllNodesWithText("截止未知").assertCountEquals(2)
+        val row = compose.onNodeWithText("没有时间的作业")
+        row.assert(hasText("截止未知"))
+        row.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "已收起"))
+        row.performClick().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "已展开"))
+    }
+
+    @Test
+    fun expandedNoticesLoseControlWhenFilteredOrReducedToFive() {
+        val notices = (1..6).map { XxtNotice("n$it", "通知 $it", content = "正文 $it", sender = "学院") }
+        val snapshot = mutableStateOf(XxtHomeworkSnapshot(items = emptyList(), notices = notices, syncedAt = now, courseCount = 1))
+        compose.setContent {
+            UnionTheme {
+                HomeworkReadyContent(snapshot = snapshot.value, showAll = false, syncing = false, progress = "", onShowAllChange = {})
+            }
+        }
+        compose.onNodeWithText("展开全部（还有 1 条）").performScrollTo().performClick()
+        compose.onNodeWithText("收起").assertExists()
+        compose.onNodeWithText("全部通知").performScrollTo().performClick()
+        compose.onNodeWithText("收起").assertDoesNotExist()
+        compose.onNodeWithText("未读通知").performClick()
+        compose.onNodeWithText("收起").assertExists()
+        compose.runOnIdle { snapshot.value = snapshot.value.copy(notices = notices.take(5)) }
+        compose.onNodeWithText("收起").assertDoesNotExist()
+        compose.onNodeWithText("通知 5").assertExists()
     }
 
     /** A01：没有作业但有通知时，通知、课程数与同步时间都还在（不再传空快照进空态）。 */

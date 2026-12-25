@@ -145,16 +145,24 @@ class PrismMotionConfigTest {
     @Test
     fun retainedTweenOverloadsPreserveTimingAndSnapGate() {
         val enabled = PrismMotionConfig(enabled = true)
-        val timed = enabled.tween<Float>(PrismMotion.NavEnter, PrismMotion.StaggerStep) as TweenSpec<*>
-        assertEquals(PrismMotion.NavEnter, timed.durationMillis)
+        val timed = enabled.tween<Float>(PrismMotion.Standard, PrismMotion.StaggerStep) as TweenSpec<*>
+        assertEquals(PrismMotion.Standard, timed.durationMillis)
         assertEquals(PrismMotion.StaggerStep, timed.delay)
         assertEquals(PrismMotion.StandardEasing, timed.easing)
         val explicit = enabled.tween<Float>(PrismMotion.Quick, PrismMotion.Accelerate) as TweenSpec<*>
         assertEquals(PrismMotion.Quick, explicit.durationMillis)
         assertEquals(PrismMotion.Accelerate, explicit.easing)
         val disabled = PrismMotionConfig(enabled = false)
-        assertTrue(disabled.tween<Float>(PrismMotion.NavEnter, PrismMotion.StaggerStep) is SnapSpec<*>)
+        assertTrue(disabled.tween<Float>(PrismMotion.Standard, PrismMotion.StaggerStep) is SnapSpec<*>)
         assertTrue(disabled.tween<Float>(PrismMotion.Quick, PrismMotion.Accelerate) is SnapSpec<*>)
+    }
+
+    @Test
+    fun sheetSpringKeepsCriticalDampingAndOriginalStiffness() {
+        val spring = PrismSpec.sheetIn as SpringSpec<Float>
+        assertEquals(1f, spring.dampingRatio, 0f)
+        assertEquals(420f, spring.stiffness, 0f)
+        assertTrue(PrismMotionConfig(false).spec(spring) is SnapSpec<*>)
     }
 
     @Test

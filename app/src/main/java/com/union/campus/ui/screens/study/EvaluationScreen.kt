@@ -84,6 +84,7 @@ import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSpace
 import com.union.campus.ui.prism.PrismSpec
+import com.union.campus.ui.prism.RefreshFeedbackMode
 import com.union.campus.ui.prism.SectionHeader
 import com.union.campus.ui.prism.prismEdge
 import com.union.campus.ui.prism.PrismSection
@@ -631,6 +632,7 @@ fun EvaluationScreen(
                     }
                     if (item == null) {
                         PrismRefreshContainer(
+                            feedbackMode = RefreshFeedbackMode.Toolbar,
                             refreshing = loading,
                             onRefresh = ::refreshCourses,
                         ) {

@@ -34,6 +34,7 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismButton
+import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismIconButton
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRow
@@ -147,7 +148,7 @@ private val HelpTopics = listOf(
             ),
             HelpQa(
                 "为什么没有金额，只显示度数？",
-                "未获取到电价时只显示度数，不估算金额。点右上角刷新余额与用量。",
+                "未获取到电价时只显示度数，无法估算费用。点右上角刷新剩余电量与今日用量。",
             ),
         ),
     ),
@@ -304,7 +305,7 @@ fun HelpScreen(
                     )
                     if (visibleTopics.isNotEmpty()) {
                         PrismTextButton(onClick = ::toggleAll) {
-                            Text(if (allExpanded) "全部收起" else "全部展开", maxLines = 1)
+                            Text(if (allExpanded) PrismCopy.Collapse else PrismCopy.ExpandAll, maxLines = 1)
                         }
                     }
                 }

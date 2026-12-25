@@ -34,6 +34,7 @@ import com.union.campus.core.AppError
 import com.union.campus.core.userFacingMessage
 import com.union.campus.di.ServiceLocator
 import com.union.campus.domain.ShowerDevice
+import com.union.campus.ui.prism.RefreshFeedbackMode
 import kotlinx.coroutines.flow.first
 import com.union.campus.ui.common.ScrollablePageColumn
 import com.union.campus.ui.common.UnionScreenScaffold
@@ -270,6 +271,7 @@ fun DeviceDetailScreen(
         },
     ) { padding ->
         PrismRefreshContainer(
+            feedbackMode = if (shower.isBound()) RefreshFeedbackMode.Toolbar else RefreshFeedbackMode.PullIndicator,
             refreshing = refreshing,
             onRefresh = { refreshDeviceStatus() },
             modifier = Modifier.padding(padding),

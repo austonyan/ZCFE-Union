@@ -31,6 +31,7 @@ fun ExpandChevron(
     modifier: Modifier = Modifier,
     tint: Color? = null,
     icon: ImageVector = Lucide.ChevronDown,
+    exposeStateSemantics: Boolean = true,
 ) {
     val motion = rememberPrismMotion()
     val arrowAngle by animateFloatAsState(
@@ -43,8 +44,15 @@ fun ExpandChevron(
         contentDescription = null,
         tint = tint ?: PrismTextRole.Secondary.color(),
         modifier = modifier
-            .semantics { stateDescription = if (expanded) "已展开" else "已收起" }
+            .semantics {
+                if (exposeStateSemantics) stateDescription = expansionStateLabel(expanded)
+            }
             .size(PrismIconSize.Chevron)
             .rotate(arrowAngle),
     )
 }
+
+internal fun canExpandPreview(itemCount: Int, previewLimit: Int, showAll: Boolean = false): Boolean =
+    !showAll && itemCount > previewLimit
+
+internal fun expansionStateLabel(expanded: Boolean): String = if (expanded) "已展开" else "已收起"

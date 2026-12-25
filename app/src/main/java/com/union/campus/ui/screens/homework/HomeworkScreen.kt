@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Bell
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +69,8 @@ import com.union.campus.ui.common.UiFailure
 import com.union.campus.ui.common.UiFailureBanner
 import com.union.campus.ui.common.UiState
 import com.union.campus.ui.common.UnionScreenScaffold
+import com.union.campus.ui.common.canExpandPreview
+import com.union.campus.ui.common.expansionStateLabel
 import com.union.campus.ui.common.failWith
 import com.union.campus.ui.common.formatUpdatedAt
 import com.union.campus.ui.common.ExpandChevron
@@ -77,6 +80,7 @@ import com.union.campus.ui.prism.IconBadge
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.PrismCard
 import com.union.campus.ui.prism.PrismChip
+import com.union.campus.ui.prism.PrismCopy
 import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismMesh
 import com.union.campus.ui.prism.PrismRefreshButton
@@ -94,6 +98,7 @@ import com.union.campus.ui.prism.LocalPrismBottomInset
 import com.union.campus.ui.prism.PrismStatus
 import com.union.campus.ui.prism.PrismTextButton
 import com.union.campus.ui.prism.PrismTextRole
+import com.union.campus.ui.prism.RefreshFeedbackMode
 import com.union.campus.ui.prism.SkeletonCard
 import com.union.campus.ui.prism.SkeletonChipRow
 import com.union.campus.ui.prism.SkeletonPage
@@ -273,6 +278,7 @@ fun HomeworkScreen(
                 },
             ) { snapshot ->
                 PrismRefreshContainer(
+                    feedbackMode = if (bound) RefreshFeedbackMode.Toolbar else RefreshFeedbackMode.PullIndicator,
                     refreshing = screen.refreshing,
                     onRefresh = { load(refresh = true) },
                 ) {
@@ -563,6 +569,7 @@ private fun HomeworkRow(item: XxtHomework, expanded: Boolean, onToggle: () -> Un
     PrismRow(
         title = item.title,
         subtitle = subtitle,
+        modifier = Modifier.semantics { stateDescription = expansionStateLabel(expanded) },
         leading = { DeadlineBadge(item) },
         onClick = onToggle,
         trailing = {
@@ -580,7 +587,7 @@ private fun HomeworkRow(item: XxtHomework, expanded: Boolean, onToggle: () -> Un
                     )
                     Spacer(Modifier.width(4.dp))
                 }
-                ExpandChevron(expanded = expanded)
+                ExpandChevron(expanded = expanded, exposeStateSemantics = false)
             }
         },
         subtitleMaxLines = if (largeFont) 2 else 1,
@@ -692,9 +699,7 @@ private fun DeadlineBadge(item: XxtHomework) {
         else -> prismTextMuted(MaterialTheme.colorScheme.onSecondaryContainer)
     }
     val label = deadlineBadgeLabel(item.deadlineAt, remain, item.done)
-    // 读屏文案与可见标签逐字一致时不再重复播报（可见 Text + stateDescription 会读两遍）；
-    // 只有「未知 → 截止时间未知」这类补充说明才额外挂 stateDescription。
-    val spoken = deadlineBadgeSpoken(item.deadlineAt, remain, item.done)
+    // 未知截止已由行尾或大字号副标题说明，避免重复读出左侧「未知」。
     // 徽标形态登记（P22/D7）：倒计时方角徽标用 PressedControl 半径，与账号胶囊、MetaChip 并存三档。
     Surface(
         shape = prismShape(PrismShapeRole.PressedControl),
@@ -703,7 +708,7 @@ private fun DeadlineBadge(item: XxtHomework) {
         modifier = Modifier
             .widthIn(min = 44.dp)
             .heightIn(min = 44.dp)
-            .semantics { if (spoken != label) stateDescription = spoken },
+            .then(if (label == "未知") Modifier.clearAndSetSemantics {} else Modifier),
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
@@ -853,6 +858,7 @@ internal fun HomeworkReadyContent(
         previewNotices(visibleNotices, noticeAll, noticesExpanded)
     }
     val hiddenNoticeCount = visibleNotices.size - renderedNotices.size
+    val canExpandNotices = canExpandPreview(visibleNotices.size, NoticePreviewLimit, noticeAll)
     val motion = rememberPrismMotion()
     // 同页换目标时直接测量最终高度，避免过渡中的预览高度限制滚动范围。
     val resize = if (anchor == null) Modifier.animateContentSize(motion.defaultSpatial()) else Modifier
@@ -1061,16 +1067,20 @@ internal fun HomeworkReadyContent(
                             }
                         }
                         // 预览之外还有通知时给出带剩余数量的入口，标题统计和列表可见数量才对得上。
-                        if (!noticeAll && (hiddenNoticeCount > 0 || noticesExpanded)) {
+                        if (canExpandNotices) {
                             PrismTextButton(
                                 onClick = {
                                     contentState.noticesExpanded.value = !contentState.noticesExpanded.value
                                 },
-                                modifier = Modifier.padding(horizontal = 8.dp),
+                                modifier = Modifier
+                                    .padding(horizontal = 8.dp)
+                                    .semantics {
+                                        stateDescription = expansionStateLabel(noticesExpanded)
+                                    },
                             ) {
                                 Text(
-                                    if (noticesExpanded) "收起"
-                                    else "展开全部（还有 $hiddenNoticeCount 条）",
+                                    if (noticesExpanded) PrismCopy.Collapse
+                                    else "${PrismCopy.ExpandAll}（还有 $hiddenNoticeCount 条）",
                                 )
                             }
                         }
@@ -1112,6 +1122,9 @@ private fun LazyItemScope.homeworkAnimateItem(
 private fun NoticeRow(notice: XxtNotice, expanded: Boolean, onToggle: () -> Unit) {
     PrismRow(
         title = notice.title,
+        modifier = Modifier.semantics {
+            stateDescription = expansionStateLabel(expanded)
+        },
         subtitle = listOfNotNull(
             notice.sender.takeIf { it.isNotBlank() },
             formatNoticeTime(notice.publishTime).takeIf { it.isNotBlank() },
@@ -1130,7 +1143,7 @@ private fun NoticeRow(notice: XxtNotice, expanded: Boolean, onToggle: () -> Unit
                     )
                     Spacer(Modifier.width(4.dp))
                 }
-                ExpandChevron(expanded = expanded)
+                ExpandChevron(expanded = expanded, exposeStateSemantics = false)
             }
         },
         subtitleMaxLines = if (expanded) 1 else 2,
