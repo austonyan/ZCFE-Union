@@ -305,9 +305,11 @@ fun TodayScreen(
                 electricBalance = TodaySource(TodaySourceStatus.Ready, cached, cached.fetchedAt)
             }
         }
-        if (electricBalance.data == null) {
-            electricBalance = electricBalance.copy(status = TodaySourceStatus.Loading)
-        }
+        // 有缓存时也明确标成旧数据更新中，避免把旧数值伪装成已完成；没有缓存时进入纯加载态。
+        electricBalance = electricBalance.copy(
+            status = if (electricBalance.data == null) TodaySourceStatus.Loading
+            else TodaySourceStatus.Stale,
+        )
         val result = runCatching {
             if (!withContext(Dispatchers.IO) { electric.isBound() }) {
                 electricBalance = electricBalance.copy(status = TodaySourceStatus.Unbound, error = "")
@@ -339,7 +341,10 @@ fun TodayScreen(
 
     /** 洗浴来源：没选过区域算未选区域（账号状态未知），失败只标自己的状态。 */
     suspend fun loadShower(force: Boolean): LoadOutcome {
-        if (showerArea.data == null) showerArea = showerArea.copy(status = TodaySourceStatus.Loading)
+        showerArea = showerArea.copy(
+            status = if (showerArea.data == null) TodaySourceStatus.Loading
+            else TodaySourceStatus.Stale,
+        )
         val result = runCatching {
             val orgArea = withContext(Dispatchers.IO) { settings.lastShowerOrgArea.first() }
             val areaId = withContext(Dispatchers.IO) { settings.lastShowerAreaId.first() }
@@ -347,9 +352,17 @@ fun TodayScreen(
                 showerArea = showerArea.copy(status = TodaySourceStatus.Unbound, error = "")
                 return@runCatching LoadOutcome.NotAttempted
             }
+            if (areaId.isBlank()) {
+                showerArea = TodaySource(status = TodaySourceStatus.Empty)
+                return@runCatching LoadOutcome.NotAttempted
+            }
             val list = shower.areasWithState(orgArea, forceRefresh = force)
-            val area = list.firstOrNull { it.id == areaId } ?: list.firstOrNull()
-            showerArea = TodaySource(TodaySourceStatus.Ready, area, System.currentTimeMillis())
+            val area = list.firstOrNull { it.id == areaId }
+            showerArea = if (area == null) {
+                TodaySource(status = TodaySourceStatus.Empty)
+            } else {
+                TodaySource(TodaySourceStatus.Ready, area, System.currentTimeMillis())
+            }
             LoadOutcome.Success
         }
         return result.getOrElse {
@@ -364,7 +377,10 @@ fun TodayScreen(
      * 避免这里再打一次请求），未绑定/未同步/失败都不隐藏入口。
      */
     suspend fun loadXxt() {
-        if (xxtSource.data == null) xxtSource = xxtSource.copy(status = TodaySourceStatus.Loading)
+        xxtSource = xxtSource.copy(
+            status = if (xxtSource.data == null) TodaySourceStatus.Loading
+            else TodaySourceStatus.Stale,
+        )
         val result = runCatching {
             if (!withContext(Dispatchers.IO) { xxt.isBound() }) {
                 xxtSource = xxtSource.copy(status = TodaySourceStatus.Unbound, error = "")
@@ -385,7 +401,8 @@ fun TodayScreen(
 
     /** 待办：仓库返回项 + 加载状态 + 来源错误；失败时保留上一份快照。 */
     suspend fun loadTodos(refresh: Boolean) {
-        if (todos.items.isEmpty()) todos = todos.copy(loading = true)
+        // 有旧快照时也保留 loading 标记；渲染层会同时保留旧行并说明正在更新。
+        todos = todos.copy(loading = true)
         val result = runCatching {
             withContext(Dispatchers.IO) {
                 todoRepository.localTodos(refresh = refresh, now = System.currentTimeMillis())
@@ -772,7 +789,7 @@ fun TodayScreen(
             } else if (!timetableLoading && timetable.status == TodaySourceStatus.Failed) {
                 item(key = "timetableFailed") {
                     PrismNoticeBanner(
-                        title = "课表更新失败",
+                        title = "更新失败",
                         message = listOfNotNull(
                             timetable.error.ifBlank { "请稍后重试" },
                             formatUpdatedAt(timetable.updatedAt).takeIf { it.isNotBlank() },
@@ -950,7 +967,7 @@ private fun TodaySkeleton(modifier: Modifier = Modifier) {
 // ---------------- 来源状态 ----------------
 
 /** 每个来源独立的状态。 */
-private enum class TodaySourceStatus { Unbound, Loading, Ready, Failed }
+private enum class TodaySourceStatus { Unbound, Loading, Ready, Empty, Stale, Failed }
 
 /**
  * 一个来源的状态 + 数据 + 最近成功时间 + 失败原因。
@@ -967,13 +984,17 @@ private data class TodaySource<T>(
     val hasData: Boolean get() = data != null
 
     /**
-     * 需要就地提示的问题：按来源区分的未绑定文案 / 更新失败（〈对象〉更新失败 · 原因 · HH:mm 更新）；
-     * 正常加载与就绪返回空串。
+     * 需要就地提示的问题：未绑定 / 空态 / 旧数据更新中 / 更新失败；正常就绪返回空串。
      */
-    fun problemNote(unboundText: String, failedObject: String): String = when (status) {
+    fun problemNote(
+        unboundText: String,
+        emptyText: String = "暂无数据",
+    ): String = when (status) {
         TodaySourceStatus.Unbound -> unboundText
+        TodaySourceStatus.Empty -> emptyText
+        TodaySourceStatus.Stale -> "正在更新 · ${formatUpdatedAt(updatedAt).takeIf { it.isNotBlank() } ?: "已有旧数据"}"
         TodaySourceStatus.Failed -> listOfNotNull(
-            "${failedObject}更新失败",
+            "更新失败",
             error.ifBlank { "请稍后重试" },
             formatUpdatedAt(updatedAt).takeIf { it.isNotBlank() },
         ).joinToString(" · ")
@@ -1523,10 +1544,16 @@ private fun TodayLifeSection(
     // 卡片保持中性底，所以低电量强调色用「中性底上可读」的 warning() 前景色，
     // 而不是只适合配 warningContainer 底色的 onWarningContainer()。
     val warn = PrismStatus.warning()
-    val electricLoading = electricBalance.status == TodaySourceStatus.Loading && electricBalance.data == null
-    val showerLoading = showerArea.status == TodaySourceStatus.Loading && showerArea.data == null
-    val electricNote = electricBalance.problemNote(unboundText = "未绑定房间", failedObject = "电费")
-    val showerNote = showerArea.problemNote(unboundText = "未连接账号或未选区域", failedObject = "洗浴")
+    val electricLoading = electricBalance.status == TodaySourceStatus.Loading
+    val showerLoading = showerArea.status == TodaySourceStatus.Loading
+    val electricNote = electricBalance.problemNote(
+        unboundText = "未绑定房间",
+        emptyText = "暂无电费数据",
+    )
+    val showerNote = showerArea.problemNote(
+        unboundText = "未连接洗浴账号",
+        emptyText = "未选择洗浴区域",
+    )
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PrismSpace.SectionHeaderBottom)) {
         TodaySectionLabel("生活速览")
         PrismCard(
@@ -1592,6 +1619,8 @@ private fun TodayLifeSection(
         // 只有加载失败才「重试」；未绑定状态下绝不出现「重试」，避免误以为整页刷新就能恢复。
         val electricUnbound = electricBalance.status == TodaySourceStatus.Unbound
         val showerUnbound = showerArea.status == TodaySourceStatus.Unbound
+        val electricEmpty = electricBalance.status == TodaySourceStatus.Empty
+        val showerEmpty = showerArea.status == TodaySourceStatus.Empty
         val electricFailed = electricBalance.status == TodaySourceStatus.Failed
         val showerFailed = showerArea.status == TodaySourceStatus.Failed
         if (electricNote.isNotEmpty() || showerNote.isNotEmpty()) {
@@ -1607,7 +1636,8 @@ private fun TodayLifeSection(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 val bothUnbound = electricUnbound && showerUnbound
-                val hasAction = electricUnbound || showerUnbound || electricFailed || showerFailed
+                val hasAction = electricUnbound || showerUnbound || electricEmpty || showerEmpty ||
+                    electricFailed || showerFailed
                 if (hasAction) {
                     Row(
                         Modifier.fillMaxWidth(),
@@ -1624,6 +1654,12 @@ private fun TodayLifeSection(
                             PrismTextButton(onClick = onOpenShower) {
                                 Text(if (bothUnbound) "洗浴去绑定" else "去绑定")
                             }
+                        }
+                        if (electricEmpty) {
+                            PrismTextButton(onClick = onOpenElectric) { Text("查看电费") }
+                        }
+                        if (showerEmpty) {
+                            PrismTextButton(onClick = onOpenShower) { Text("选择区域") }
                         }
                         if (electricFailed || showerFailed) {
                             PrismTextButton(onClick = onRetry) { Text("重试") }
@@ -1751,7 +1787,7 @@ private fun TodayTodoSection(
     }
     val todoFailureText = errorText?.let { reason ->
         listOfNotNull(
-            "待办更新失败",
+            "更新失败",
             reason,
             formatUpdatedAt(todos.updatedAt).takeIf { it.isNotBlank() },
         ).joinToString(" · ")
@@ -1774,7 +1810,7 @@ private fun TodayTodoSection(
             containerColor = surfaceColorOf(SurfaceLevel.Card),
             contentPadding = PaddingValues(0.dp),
         ) {
-when {
+            when {
                 shown.isNotEmpty() -> {
                     shown.forEachIndexed { index, todo ->
                         TodayTodoRow(
@@ -1807,7 +1843,7 @@ when {
                     }
                 }
                 todos.loading -> {
-                    PrismLoadingBlock(label = "正在读取待办")
+                    PrismLoadingBlock(label = "正在加载待办…")
                     RowDivider(horizontal = PrismSpace.RowHorizontal)
                 }
                 todoFailureText != null -> {
@@ -1852,6 +1888,15 @@ when {
                 )
                 RowDivider(horizontal = PrismSpace.RowHorizontal)
             }
+            if (shown.isNotEmpty() && todos.loading) {
+                Text(
+                    text = "正在更新待办…",
+                    style = footnoteStyle(),
+                    color = prismTextMuted(),
+                    modifier = Modifier.padding(horizontal = PrismSpace.RowHorizontal, vertical = 8.dp),
+                )
+                RowDivider(horizontal = PrismSpace.RowHorizontal)
+            }
             TodayStudyTongRow(
                 xxt = xxt,
                 homeworkTodo = homeworkTodo,
@@ -1876,12 +1921,13 @@ private fun TodayStudyTongRow(
     val subtitle = when {
         xxt.status == TodaySourceStatus.Unbound -> "未绑定学习通 · 登录后查看通知"
         xxt.status == TodaySourceStatus.Loading && !xxt.hasData -> "正在读取学习通通知…"
+        xxt.status == TodaySourceStatus.Stale -> "正在更新通知 · ${formatUpdatedAt(xxt.updatedAt).ifBlank { "已有旧数据" }}"
         xxt.status == TodaySourceStatus.Failed -> listOfNotNull(
-            "学习通通知更新失败",
+            "更新失败",
             xxt.error.ifBlank { "请稍后重试" },
             formatUpdatedAt(xxt.updatedAt).takeIf { it.isNotBlank() },
         ).joinToString(" · ")
-        snapshot == null -> "通知未同步 · 点此查看"
+        snapshot == null -> "通知尚未同步 · 点此查看"
         else -> buildString {
             append("未读通知 $unread")
             if (pending > 0) append(" · 作业 $pending 项待交")

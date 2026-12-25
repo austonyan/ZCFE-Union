@@ -79,6 +79,7 @@ import com.union.campus.ui.prism.PrismPageHeader
 import com.union.campus.ui.prism.PrismRow
 import com.union.campus.ui.prism.PrismSection
 import com.union.campus.ui.prism.PrismTextButton
+import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.headlineStyle
 import com.union.campus.ui.prism.prismShape
@@ -110,7 +111,7 @@ fun AcademicsScreen(
     var semesterLabel by remember { mutableStateOf("") }
     // 周次未算出前为 null：副标题不渲染该段，不先闪「第 1 周」。
     var week by remember { mutableStateOf<Int?>(null) }
-    var courseCount by remember { mutableIntStateOf(0) }
+    var courseCount by remember { mutableStateOf<Int?>(null) }
     // 首次加载完成标记：此前学期名留空，不用「当前学期」冒充已算出的结果。
     var loaded by remember { mutableStateOf(false) }
     var notices by remember { mutableStateOf<List<JwNotice>>(emptyList()) }
@@ -118,6 +119,8 @@ fun AcademicsScreen(
     var noticesError by remember { mutableStateOf<Throwable?>(null) }
     var noticesLoading by remember { mutableStateOf(true) }
     var noticesBound by remember { mutableStateOf(false) }
+    var bound by remember { mutableStateOf<Boolean?>(null) }
+    var homeError by remember { mutableStateOf<String?>(null) }
     var noticesAccount by remember { mutableStateOf("") }
     var resumedBefore by remember { mutableStateOf(false) }
     // 学习通行只读本地缓存：未绑定或还没同步过时给登录提示，不触发网络。
@@ -159,25 +162,41 @@ fun AcademicsScreen(
 
     /** 读本页所需的学期、周次、课次与最近通知；返回网络部分是否全部成功。 */
     suspend fun load(forceRefresh: Boolean): Boolean {
+        bound = withContext(Dispatchers.IO) { jw.isBound() }
+        if (bound != true) {
+            semesterLabel = ""
+            week = null
+            courseCount = null
+            notices = emptyList()
+            noticesError = null
+            noticesLoading = false
+            loaded = true
+            homeworkHint = HOMEWORK_UNBOUND_SUMMARY
+            return true
+        }
         var ok = true
-        val dm = jw.currentSemesterDm()
-        val semesterList = try {
-            jw.semesterList(forceRefresh = forceRefresh)
+        try {
+            val dm = jw.currentSemesterDm()
+            val semesterList = jw.semesterList(forceRefresh = forceRefresh)
+            semesterLabel = semesterList.firstOrNull { it.dm == dm }?.name.orEmpty()
+            val currentWeek = SemesterCalc.currentWeek(dm, settings.firstWeekStart.first())
+            week = currentWeek
+            courseCount = entities.read("jw.timetable.$dm.w$currentWeek", TimetableData.serializer())
+                ?.data?.days?.sumOf { day ->
+                    day.cells.count {
+                        it.startSection <= TimetableSchedule.MAX_SECTION && it.endSection >= 1
+                    }
+                }
+            homeError = null
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            emptyList()
+        } catch (e: Exception) {
+            semesterLabel = ""
+            week = null
+            courseCount = null
+            homeError = e.userFacingMessage()
+            ok = false
         }
-        semesterLabel = semesterList.firstOrNull { it.dm == dm }?.name
-            ?: dm
-        val currentWeek = SemesterCalc.currentWeek(dm, settings.firstWeekStart.first())
-        week = currentWeek
-        courseCount = entities.read("jw.timetable.$dm.w$currentWeek", TimetableData.serializer())
-            ?.data?.days?.sumOf { day ->
-                day.cells.count {
-                    it.startSection <= TimetableSchedule.MAX_SECTION && it.endSection >= 1
-                }
-            } ?: 0
         // The page can render its navigation while the independent notice section is loading.
         loaded = true
         if (!loadNotices(forceRefresh)) ok = false
@@ -215,8 +234,15 @@ fun AcademicsScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         homeworkHint = runCatching { homeworkSubtitle() }.getOrDefault(HOMEWORK_UNBOUND_SUMMARY)
         if (resumedBefore && !noticesLoading && !refreshing) {
-            val force = noticesError is AppError.AuthExpired || !noticesBound
-            scope.launch { loadNotices(forceRefresh = force) }
+            scope.launch {
+                val currentBound = withContext(Dispatchers.IO) { jw.isBound() }
+                if (currentBound != bound) {
+                    load(forceRefresh = false)
+                } else {
+                    val force = noticesError is AppError.AuthExpired || !noticesBound
+                    loadNotices(forceRefresh = force)
+                }
+            }
         }
         resumedBefore = true
     }
@@ -244,7 +270,7 @@ fun AcademicsScreen(
             PrismPageHeader(
                 subtitle = listOfNotNull(
                     week?.let { "第 $it 周" },
-                    "本周 $courseCount 次课".takeIf { courseCount > 0 },
+                    courseCount?.takeIf { it > 0 }?.let { "本周 $it 次课" },
                 ).joinToString(" · "),
                 actions = {
                     PrismRefreshButton(
@@ -258,8 +284,31 @@ fun AcademicsScreen(
 
         if (!loaded) {
             AcademicsSkeleton()
+        } else if (bound != true) {
+            NullStatus(
+                icon = Lucide.School,
+                title = "登录教务后查看教务首页",
+                subtitle = "登录后才能加载学期、课表和教务通知",
+                action = { GoLoginButton(onClick = onOpenCredentials) },
+            )
+            PrismSection(title = "学习通") {
+                PrismGroupedList {
+                    PrismRow(
+                        title = "学习通作业",
+                        subtitle = homeworkHint,
+                        leading = { IconBadge(Lucide.ClipboardList) },
+                        onClick = { onOpen("homework") },
+                    )
+                }
+            }
         } else {
-        PrismCard(
+        if (homeError != null) {
+            UiFailureBanner(
+                failure = UiFailure("教务首页加载失败：${homeError}", isAuth = false),
+                onRetry = { refresh() },
+                onLogin = onOpenCredentials,
+            )
+        } else PrismCard(
             modifier = Modifier.fillMaxWidth(),
             onClick = { onOpen("timetable") },
             // 学期主卡走 tonal Hero：primaryContainer 底 + 低透明 Mesh 气韵，
@@ -274,7 +323,7 @@ fun AcademicsScreen(
                 horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item),
             ) {
                 Text(
-                    semesterLabel.ifBlank { "当前学期" },
+                    semesterLabel,
                     style = headlineStyle(),
                     color = prismMeshText(),
                     modifier = Modifier.weight(1f),
@@ -307,6 +356,7 @@ fun AcademicsScreen(
             }
         }
 
+        // 教务首页数据失败时仍保留其它功能入口；只有学期主卡属于失败区域。
         PrismSection(title = "常用功能") {
             Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
@@ -341,17 +391,6 @@ fun AcademicsScreen(
                         onClick = { onOpen("evaluation") },
                     )
                 }
-            }
-        }
-
-        PrismSection(title = "学习通") {
-            PrismGroupedList {
-                PrismRow(
-                    title = "学习通作业",
-                    subtitle = homeworkHint,
-                    leading = { IconBadge(Lucide.ClipboardList) },
-                    onClick = { onOpen("homework") },
-                )
             }
         }
 
@@ -432,6 +471,18 @@ fun AcademicsScreen(
                 }
             }
         }
+        }
+        if (loaded) {
+            PrismSection(title = "学习通") {
+                PrismGroupedList {
+                    PrismRow(
+                        title = "学习通作业",
+                        subtitle = homeworkHint,
+                        leading = { IconBadge(Lucide.ClipboardList) },
+                        onClick = { onOpen("homework") },
+                    )
+                }
+            }
         }
         }
     }

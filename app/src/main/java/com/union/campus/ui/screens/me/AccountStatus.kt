@@ -84,9 +84,8 @@ internal enum class AccountStatusStyle { Short, Full }
 /**
  * 账号状态文案唯一映射：徽标用短档，结论行/toast 用全档。
  *
- * Idle 两档统一为「已保存」：该状态只表示本地凭证已保存、尚未体检，
- * 是唯一能确定的本地事实；过程说法描述的是体检流程而非账号状态，
- * 徽标与结论行同词可避免同一状态两种说法。
+ * 短文用于空间有限的徽标，长文用于结论行。没有体检详情时，两档都从这里取固定兜底，
+ * 避免同一个状态在我的页、凭证中心和帮助页出现不同说法。
  * Unavailable 全档必须透传非空 [detail]，为空/空白时才兜底。
  */
 internal fun accountStatusText(
@@ -95,8 +94,8 @@ internal fun accountStatusText(
     style: AccountStatusStyle,
 ): String = when (state) {
     AccountCheckUi.Idle -> "已保存"
-    AccountCheckUi.Checking -> "检查中"
-    AccountCheckUi.Ok -> "正常"
+    AccountCheckUi.Checking -> if (style == AccountStatusStyle.Full) "正在检查" else "检查中"
+    AccountCheckUi.Ok -> if (style == AccountStatusStyle.Full) "账号正常" else "正常"
     AccountCheckUi.Unbound -> "未绑定"
     AccountCheckUi.Expired -> if (style == AccountStatusStyle.Full) {
         "登录已失效，重新登录"
@@ -104,7 +103,7 @@ internal fun accountStatusText(
         "登录已失效"
     }
     AccountCheckUi.Unavailable -> if (style == AccountStatusStyle.Full) {
-        detail?.takeIf { it.isNotBlank() } ?: "网络或服务暂不可用，请稍后重试"
+        detail?.takeIf { it.isNotBlank() } ?: "暂时无法验证，请稍后重试"
     } else {
         "暂不可用"
     }

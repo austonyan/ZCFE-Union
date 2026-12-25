@@ -247,6 +247,9 @@ fun AboutScreen(
         }
     }
 
+    fun updateErrorMessage(prefix: String, error: Throwable): String =
+        "$prefix${error.userFacingMessage().ifBlank { "请稍后重试" }}"
+
     fun downloadAndInstall(release: AppRelease) {
         // 取消/下载中都不允许再次发起：等待旧任务真正结束（Cancelling → Idle）后再开放重试。
         if (downloadState is UpdateDownloadState.Downloading ||
@@ -294,7 +297,7 @@ fun AboutScreen(
                     updateSheetVisible = false
                 } catch (e: Exception) {
                     downloadState = UpdateDownloadState.InstallStartupFailed(
-                        "安装启动失败：${e.userFacingMessage().takeIf { it.isNotBlank() } ?: "请稍后重试"}",
+                        updateErrorMessage("安装启动失败：", e),
                     )
                 }
             } catch (e: CancellationException) {
@@ -303,7 +306,7 @@ fun AboutScreen(
                 // 取消驱动也会抛出 IOException，此时不要误报为下载失败。
                 if (downloadState !is UpdateDownloadState.Cancelling) {
                     downloadState = UpdateDownloadState.DownloadFailed(
-                        "更新下载失败：${e.userFacingMessage().takeIf { it.isNotBlank() } ?: "请稍后重试"}",
+                        updateErrorMessage("更新下载失败：", e),
                     )
                 }
             } finally {

@@ -93,9 +93,9 @@ fun PrivacyScreen(
 
     if (confirmClearCache) {
         PrismAlertDialog(
-            title = "清除缓存",
-            body = "删除课表、成绩、洗浴会话等本机缓存；凭证、设置和当天上课提醒记录会保留。",
-            confirmText = "清除缓存",
+            title = "确认清除缓存",
+            body = "删除课表、成绩、洗浴会话等本机缓存，此操作不可撤销；凭证、设置和当天上课提醒记录会保留。",
+            confirmText = "确认清除缓存",
             destructive = true,
             onConfirm = {
                 confirmClearCache = false
@@ -111,10 +111,10 @@ fun PrivacyScreen(
     }
     if (confirmWipe) {
         PrismAlertDialog(
-            title = "清除全部数据",
-            body = "删除四个平台的凭证、本机业务缓存和设置，并回到欢迎页，不可撤销。" +
+            title = "确认清除全部数据",
+            body = "删除四个平台的凭证、本机业务缓存和设置，并回到欢迎页，此操作不可撤销。" +
                 "当天已发过的上课提醒记录仍保留；不会停止洗浴，也不会取消预约或排队。",
-            confirmText = "清除全部数据", destructive = true,
+            confirmText = "确认清除全部数据", destructive = true,
             onConfirm = {
                 confirmWipe = false
                 launchUi {

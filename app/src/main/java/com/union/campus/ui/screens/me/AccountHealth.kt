@@ -37,7 +37,9 @@ private suspend fun safely(block: suspend () -> AccountCheck): AccountCheck = tr
     AccountCheck(AccountCheckState.UNAVAILABLE)
 }
 
-/** 体检结论的展示文案（全档）；未绑定与登录失效不再共用同一句话，Unavailable 透传 [detail]。 */
+/** 体检结论的展示文案（全档）；状态使用统一映射，不把异常原文直接展示给用户。 */
 internal val AccountCheck.displayText: String
-    get() = if (identityVerified != null) detail ?: accountStatusText(toUiState(), detail, AccountStatusStyle.Full)
-        else accountStatusText(toUiState(), detail, AccountStatusStyle.Full)
+    get() = when {
+        identityVerified != null && detail?.isNotBlank() == true -> detail
+        else -> accountStatusText(toUiState(), detail, AccountStatusStyle.Full)
+    }

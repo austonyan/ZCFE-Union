@@ -277,14 +277,18 @@ fun ExamsScreen(
             StateContent(
                 state = examsState,
                 emptyIcon = Lucide.Calendar,
-                emptyTitle = "暂无考试安排",
+                emptyTitle = if (isAuth) "登录教务后查看考试安排" else "暂无考试安排",
                 // A19：正常空态也暴露刷新入口，加载期间禁用重复触发。
-                emptyAction = {
-                    PrismButton(
-                        onClick = onRetry,
-                        enabled = !loading && !refreshing,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("刷新考试安排") }
+                emptyAction = if (isAuth && loginAction != null) {
+                    loginAction
+                } else {
+                    {
+                        PrismButton(
+                            onClick = onRetry,
+                            enabled = !loading && !refreshing,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("刷新考试安排") }
+                    }
                 },
                 authAction = loginAction,
                 onRetry = onRetry,

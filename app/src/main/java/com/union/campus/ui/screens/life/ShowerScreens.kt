@@ -592,6 +592,7 @@ fun ShowerScreen(
                     return@launchUi
                 }
                 queueInfo = queue
+                var reminderFailed = false
                 if (joiningSession != null && showerQueueAtArea(queue, joiningArea, selectedArea?.name) != null) {
                     // 调度失败不能把成功的排队写操作报成失败，也不能重提 queueUp。
                     try {
@@ -601,11 +602,15 @@ fun ShowerScreen(
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (_: Exception) {
-                        messenger.warning("已加入排队，后台提醒未能开启，请在本页查看进度")
+                        reminderFailed = true
                     }
                 }
                 queueCounts = runCatching { shower.queueCounts(orgAreaId) }.getOrDefault(queueCounts)
-                messenger.success("已加入排队，到号后可在本页预约设备")
+                if (reminderFailed) {
+                    messenger.warning("已加入排队，后台提醒未能开启，请在本页查看进度")
+                } else {
+                    messenger.success("已加入排队，到号后可在本页预约设备")
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: AppError) {

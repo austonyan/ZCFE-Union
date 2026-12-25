@@ -203,6 +203,25 @@ class ElectricIdentityRepositoryTest {
         assertTrue(f.repo.isBound())
     }
 
+    @Test fun failedBindResponseDoesNotCommitLocalConfiguration() = runBlocking {
+        val f = Fixture(verified().copy(electricAccount = "fixture-A", electricSelectedRoom = "old-R"))
+        val snapshot = f.repo.prepareBinding(zone, build, floor, room)
+        f.gateway.handler = { call ->
+            if (call.write) jsonObjectOf("""{"result":"-1","message":"绑定失败"}""")
+            else defaultElectricBody(call)
+        }
+
+        try {
+            f.repo.submitBinding(snapshot)
+            fail("Expected business write failure")
+        } catch (_: AppError.Upstream) { }
+
+        assertEquals("fixture-A", f.credentials.value.electricAccount)
+        assertEquals("old-R", f.credentials.value.electricSelectedRoom)
+        assertTrue(f.repo.isBound())
+        assertEquals(1, f.gateway.writes)
+    }
+
     @Test fun localCredentialSaveFailureAfterUpstreamSuccessKeepsOldConfigAndAllowsSelectionFromRooms() = runBlocking {
         val f = Fixture(verified().copy(electricAccount = "fixture-A", electricSelectedRoom = "old-R"))
         val snapshot = f.repo.prepareBinding(zone, build, floor, room)

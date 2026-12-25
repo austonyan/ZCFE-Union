@@ -141,6 +141,7 @@ fun GradesScreen(
         mutableStateOf<List<Semester>>(emptyList())
     }
     var semesterDm by rememberSaveable { mutableStateOf("") }
+    var semesterLoadError by remember { mutableStateOf<String?>(null) }
     var effective by rememberSaveable { mutableStateOf(true) }
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var state by remember { mutableStateOf<UiState<GradesData>>(UiState.Loading) }
@@ -319,6 +320,12 @@ fun GradesScreen(
     }
 
     LaunchedEffect(Unit) {
+        if (!jw.isBound()) {
+            semesterDm = ""
+            semesters = emptyList()
+            state = UiState.Empty("我的 → 凭证中心")
+            return@LaunchedEffect
+        }
         if (semesterDm.isBlank()) semesterDm = jw.currentSemesterDm()
         if (semesters.isEmpty()) {
             val list = if (jw.isBound()) {
@@ -333,10 +340,11 @@ fun GradesScreen(
             } else {
                 emptyList()
             }
-            semesters = if (list.isNotEmpty()) {
-                list
-            } else {
-                listOf(Semester(semesterDm, semesterDm, true))
+            semesters = list
+            if (list.isEmpty()) {
+                semesterLoadError = "暂时没有可用学期，请稍后重试"
+                state = UiState.Failed(semesterLoadError!!)
+                return@LaunchedEffect
             }
         }
         if (semesters.none { it.dm == semesterDm }) {

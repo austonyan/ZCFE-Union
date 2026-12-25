@@ -468,6 +468,13 @@ class ElectricRepository constructor(
                     "zoneid" to snapshot.zone.id, "buildid" to snapshot.build.id,
                     "floorid" to snapshot.floor.id, "roomnum" to snapshot.room.id,
                 ), write = true)
+                // ElectricClient normally maps business failures before returning. Keep this
+                // guard here as well so an alternate gateway cannot turn a failed bind into a
+                // locally confirmed room.
+                val result = parse.str(body, "result")
+                if (result.isNotBlank() && result != "0") {
+                    throw AppError.Upstream("bindroom: ${parse.str(body, "message", "_message").ifBlank { "绑定失败" }}")
+                }
                 // 实测 bindroom 成功响应通常只有 result=0，不保证带 roomverify/roomfullname；
                 // 用已确认的完整路径拼出上游固定格式 roomverify，避免把成功误判成待核实。
                 val verify = parse.str(body, "roomverify").ifBlank { snapshot.derivedRoomVerify }

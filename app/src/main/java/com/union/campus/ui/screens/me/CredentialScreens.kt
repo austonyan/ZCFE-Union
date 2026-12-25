@@ -132,11 +132,11 @@ fun CredentialsCenterScreen(
 
     if (confirmLogout) {
         PrismAlertDialog(
-            title = "退出全部账号",
-            body = "退出四个平台并清除缓存与登录状态，不可撤销。" +
+            title = "确认退出全部账号",
+            body = "退出四个平台并清除缓存与登录状态，此操作不可撤销。" +
                 "不会停止洗浴或取消预约/排队；洗浴密码与当天上课提醒记录仍保留。" +
                 "要连同设置一并清除，请用「隐私与安全 → 清除全部数据」。",
-            confirmText = "退出全部账号",
+            confirmText = "确认退出全部账号",
             destructive = true,
             onConfirm = {
                 confirmLogout = false
@@ -164,13 +164,13 @@ fun CredentialsCenterScreen(
         // 电费与「绑定/重新绑定」成对，单平台退出改称「解绑」；正文保留与房间级解绑的区分句。
         val isElectric = target == AccountPlatform.Electric
         PrismAlertDialog(
-            title = if (isElectric) "解绑电费账号" else "退出${target.label}账号",
+            title = if (isElectric) "确认解绑电费账号" else "确认退出${target.label}账号",
             body = if (isElectric) {
-                "只解绑电费账号，其他平台不受影响。$platformImpact"
+                "只解绑电费账号，此操作不可撤销，其他平台不受影响。$platformImpact"
             } else {
-                "只退出${target.label}，其他平台不受影响。$platformImpact"
+                "只退出${target.label}，此操作不可撤销，其他平台不受影响。$platformImpact"
             },
-            confirmText = if (isElectric) "解绑" else "退出${target.label}账号",
+            confirmText = if (isElectric) "确认解绑电费账号" else "确认退出${target.label}账号",
             destructive = true,
             onConfirm = {
                 logoutTarget = null
