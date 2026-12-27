@@ -96,7 +96,7 @@ private const val NOTICES_CACHE_KEY = "jw.notices.v2"
  * 仅固定顶栏显示进度；内容仍是可滚动的 Column，刷新失败时原样保留。
  */
 @Composable
-private fun AffairRefreshColumn(
+internal fun AffairRefreshColumn(
     refreshing: Boolean,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
@@ -241,29 +241,50 @@ fun StudentRecordScreen(
                             onLogin = onOpenCredentials,
                         )
                     }
-                    PrismCard {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(r.name.ifBlank { "—" }, style = pageTitleStyle())
-                            val details = listOfNotNull(
-                                r.grade.takeIf { it.isNotBlank() }?.let { "$it 级" },
-                                r.major.takeIf { it.isNotBlank() },
-                                r.className.takeIf { it.isNotBlank() },
-                            ).joinToString(" · ")
-                            if (details.isNotEmpty()) {
-                                Text(details, style = subheadlineStyle(), color = prismTextHighContrast())
-                            }
-                        }
-                    }
-                    PrismGroupedList {
-                        PrismRow(title = "学号", subtitle = r.studentNo.ifBlank { "—" }, leading = { IconBadge(Lucide.Tag) })
-                        PrismRow(title = "院系", subtitle = r.college.ifBlank { "—" }, leading = { IconBadge(Lucide.Landmark) })
-                        PrismRow(title = "专业", subtitle = r.major.ifBlank { "—" }, leading = { IconBadge(Lucide.School) })
-                        PrismRow(title = "学籍状态", subtitle = r.status, leading = { IconBadge(Lucide.CircleCheck) })
-                        PrismRow(title = "身份证", subtitle = r.idCardMasked.ifBlank { "未提供" }, leading = { IconBadge(Lucide.Lock) })
-                    }
+                    StudentIdentityContent(r)
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun StudentIdentityContent(r: StudentRecord) {
+    PrismCard {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(r.name.ifBlank { "—" }, style = pageTitleStyle())
+            val details = listOfNotNull(
+                r.grade.takeIf { it.isNotBlank() }?.let { "$it 级" },
+                r.major.takeIf { it.isNotBlank() },
+                r.className.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            if (details.isNotEmpty()) {
+                Text(details, style = subheadlineStyle(), color = prismTextHighContrast())
+            }
+        }
+    }
+    PrismGroupedList {
+        // 学籍详情需完整展示字段值，允许大字号在滚动列内继续换行。
+        PrismRow(
+            title = "学号", subtitle = r.studentNo.ifBlank { "—" },
+            subtitleMaxLines = Int.MAX_VALUE, leading = { IconBadge(Lucide.Tag) },
+        )
+        PrismRow(
+            title = "院系", subtitle = r.college.ifBlank { "—" },
+            subtitleMaxLines = Int.MAX_VALUE, leading = { IconBadge(Lucide.Landmark) },
+        )
+        PrismRow(
+            title = "专业", subtitle = r.major.ifBlank { "—" },
+            subtitleMaxLines = Int.MAX_VALUE, leading = { IconBadge(Lucide.School) },
+        )
+        PrismRow(
+            title = "学籍状态", subtitle = r.status,
+            subtitleMaxLines = Int.MAX_VALUE, leading = { IconBadge(Lucide.CircleCheck) },
+        )
+        PrismRow(
+            title = "身份证", subtitle = r.idCardMasked.ifBlank { "未提供" },
+            subtitleMaxLines = Int.MAX_VALUE, leading = { IconBadge(Lucide.Lock) },
+        )
     }
 }
 

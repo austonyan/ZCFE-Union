@@ -390,7 +390,7 @@ internal class PrismGroupPathCache<T>(private val create: (Float, Int, Float, Fl
 
 /**
  * 分组行：高 ≥56、水平 16、标题 17/副标题 15、ink 按压。
- * 已知截断登记：标题/副标题各至多 2 行省略号，2.0 倍字号下长文案会截断（本轮不改行为）。
+ * 标题和副标题默认各限两行；[belowSubtitle] 在同一文字列内独立排版，不占副标题行数。
  */
 @Composable
 fun PrismRow(
@@ -402,6 +402,7 @@ fun PrismRow(
     onClick: (() -> Unit)? = null,
     subtitleMaxLines: Int = 2,
     titleMaxLines: Int = 2,
+    belowSubtitle: @Composable (() -> Unit)? = null,
 ) {
     // 有点击动作的行补齐缩放与 tap 触觉；无 onClick 的行不触发反馈。
     val interaction = remember { MutableInteractionSource() }
@@ -459,6 +460,7 @@ fun PrismRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                belowSubtitle?.invoke()
             }
             if (trailing != null) {
                 trailing()

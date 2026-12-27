@@ -8,7 +8,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
@@ -436,7 +440,9 @@ fun EvaluationScreen(
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        // 在滚动区和提交条分配高度前统一避让；imePadding 只补足导航栏未消费的部分。
+        val insets = if (currentCourse != null) Modifier.navigationBarsPadding().imePadding() else Modifier
+        EvaluationViewport(Modifier.fillMaxSize().padding(padding).then(insets)) { compact ->
             AnimatedContent(
                     targetState = currentCourse,
                     contentKey = { it?.courseKey ?: "evaluation-list" },
@@ -450,8 +456,7 @@ fun EvaluationScreen(
                         Modifier
                             .fillMaxSize()
                             .verticalScroll(key(item?.courseKey) { rememberScrollState() })
-                            .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom)
-                            .then(if (item != null) Modifier.imePadding() else Modifier),
+                            .padding(start = PrismSpace.Page, end = PrismSpace.Page, bottom = PrismSpace.Bottom),
                         verticalArrangement = Arrangement.spacedBy(PrismSpace.Item),
                     ) {
                         if (item == null) {
@@ -598,6 +603,7 @@ fun EvaluationScreen(
                                                 EvaluationCategoryEditor(
                                                     category = category,
                                                     answers = answers,
+                                                    compact = compact,
                                                     enabled = editable && !submitting && !submissionUncertain,
                                                     onAnswerChange = { question, answer ->
                                                         answerDrafts = answerDrafts + (answerKey(accountKey, item, question) to answer)
@@ -623,10 +629,11 @@ fun EvaluationScreen(
                                             ) { Text("核实提交结果") }
                                             Text(SUBMISSION_NOTICE, style = footnoteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        // 其余情况由页底粘性提交条承载校验提示与提交按钮。
                                     }
                                 }
                             }
+                            // 高度不足时提示随问卷滚动，避免挤掉输入区；提交操作仍固定。
+                            if (compact && showSubmitBar) EvaluationSubmitHint(draftValidation)
                         }
                     }
                     }
@@ -652,10 +659,23 @@ fun EvaluationScreen(
                 EvaluationSubmitBar(
                     validation = draftValidation,
                     submitting = submitting,
+                    compact = compact,
                     onConfirm = { confirmSubmit = true },
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun EvaluationViewport(
+    modifier: Modifier,
+    content: @Composable ColumnScope.(compact: Boolean) -> Unit,
+) {
+    BoxWithConstraints(modifier) {
+        // 以扣除顶栏、导航栏和键盘后的可用高度为准，窗口恢复时自动回到常规布局。
+        val compact = maxHeight < 300.dp
+        Column(Modifier.fillMaxSize()) { content(compact) }
     }
 }
 
@@ -710,9 +730,20 @@ private fun EvaluationFormSkeleton() {
 }
 
 @Composable
+private fun EvaluationSubmitHint(validation: String?) {
+    Text(
+        validation ?: SUBMISSION_NOTICE,
+        style = footnoteStyle(),
+        color = if (validation != null) MaterialTheme.colorScheme.error
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
 private fun EvaluationSubmitBar(
     validation: String?,
     submitting: Boolean,
+    compact: Boolean,
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -724,17 +755,13 @@ private fun EvaluationSubmitBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = PrismSpace.Page, vertical = 8.dp),
+                .padding(horizontal = PrismSpace.Page, vertical = if (compact) 4.dp else 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                validation ?: SUBMISSION_NOTICE,
-                style = footnoteStyle(),
-                color = if (validation != null) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (!compact) EvaluationSubmitHint(validation)
             PrismButton(
                 onClick = onConfirm,
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = if (compact) 4.dp else 12.dp),
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !submitting && validation == null,
                 loading = submitting,
@@ -749,6 +776,7 @@ private fun EvaluationSubmitBar(
 private fun EvaluationCategoryEditor(
     category: EvaluationCategory,
     answers: Map<String, String>,
+    compact: Boolean,
     enabled: Boolean,
     onAnswerChange: (EvaluationQuestion, String) -> Unit,
 ) {
@@ -759,6 +787,7 @@ private fun EvaluationCategoryEditor(
                 answer = answers[question.key] ?: defaultEvaluationAnswer(question),
                 enabled = enabled,
                 position = index + 1,
+                compact = compact,
                 onAnswer = { onAnswerChange(question, it) },
             )
         }
@@ -784,6 +813,7 @@ internal fun EvaluationQuestionEditor(
     answer: String,
     enabled: Boolean,
     position: Int? = null,
+    compact: Boolean = false,
     onAnswer: (String) -> Unit,
 ) {
     PrismCard(modifier = Modifier.fillMaxWidth()) {
@@ -873,8 +903,8 @@ internal fun EvaluationQuestionEditor(
                     onValueChange = onAnswer,
                     label = "评价内容",
                     singleLine = false,
-                    minLines = 3,
-                    maxLines = 8,
+                    minLines = if (compact) 1 else 3,
+                    maxLines = if (compact) 1 else 8,
                     enabled = enabled,
                 )
             }

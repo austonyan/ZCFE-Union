@@ -20,7 +20,9 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -128,16 +130,26 @@ class PrismExpressiveComponentsTest {
     }
 
     @Test
-    fun selectedChip_doesNotChangeWidth_whenCheckAppears() {
+    fun selectedChip_expandsByCheckAndGap_thenRestoresWidthWhenDeselected() {
         var selected by mutableStateOf(false)
         composeRule.setContent {
             UnionTheme(dynamicColor = false) {
                 PrismChip("已选课程", selected, { selected = true }, Modifier.testTag("chip"))
             }
         }
-        val width = composeRule.onNodeWithTag("chip").fetchSemanticsNode().boundsInRoot.width
-        composeRule.onNodeWithTag("chip").performClick().assertIsSelected()
-        assertEquals(width, composeRule.onNodeWithTag("chip").fetchSemanticsNode().boundsInRoot.width, 0.5f)
+        val chip = composeRule.onNodeWithTag("chip")
+        chip.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assertIsNotSelected().assertTextEquals("已选课程")
+        val width = chip.fetchSemanticsNode().boundsInRoot.width
+        // 图标尺寸和末端间距分别取整，非整数密度下相加可能与 20.dp.roundToPx() 不同。
+        val slotPx = with(composeRule.density) { 14.dp.roundToPx() + 6.dp.roundToPx() }
+        chip.performClick().assertIsSelected().assertTextEquals("已选课程")
+        assertEquals(width + slotPx, chip.fetchSemanticsNode().boundsInRoot.width, 0.5f)
+
+        // 单选项再次点击不会取消选择，由外部筛选状态切换回未选中。
+        composeRule.runOnIdle { selected = false }
+        chip.assertIsNotSelected().assertTextEquals("已选课程")
+        assertEquals(width, chip.fetchSemanticsNode().boundsInRoot.width, 0.5f)
     }
 
     @Test

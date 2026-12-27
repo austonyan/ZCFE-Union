@@ -550,8 +550,6 @@ internal fun homeworkGroups(items: List<XxtHomework>, now: Long = System.current
 
 @Composable
 private fun HomeworkRow(item: XxtHomework, expanded: Boolean, onToggle: () -> Unit) {
-    // 倒计时在徽标与顶部概览里已经各有一份，行尾只保留“什么时候截止”，
-    // 副标题只留课程名，避免 “高等数学 · 截止 11-2…” 被 ellipsis 截断。
     val remain = XxtHomeworkRules.remainHours(item.deadlineAt)
     val deadlineText = when {
         item.done -> null
@@ -559,16 +557,9 @@ private fun HomeworkRow(item: XxtHomework, expanded: Boolean, onToggle: () -> Un
         else -> "截止 ${XxtHomeworkRules.formatDeadline(item.deadlineAt)}"
     }
     val largeFont = LocalDensity.current.fontScale >= 1.5f
-    // 2.0× 下「截止 日期 时间」+ 箭头 + 左侧 44dp 徽标会一起把标题挤到只剩一两个字：
-    // 把截止信息移到副标题第二行（副标题允许两行），行尾只留箭头，标题拿到完整宽度。
-    val subtitle = if (largeFont && deadlineText != null) {
-        "${item.courseName.ifBlank { "课程名称未知" }} · $deadlineText"
-    } else {
-        item.courseName.ifBlank { "课程名称未知" }
-    }
     PrismRow(
         title = item.title,
-        subtitle = subtitle,
+        subtitle = item.courseName.ifBlank { "课程名称未知" },
         modifier = Modifier.semantics { stateDescription = expansionStateLabel(expanded) },
         leading = { DeadlineBadge(item) },
         onClick = onToggle,
@@ -591,6 +582,16 @@ private fun HomeworkRow(item: XxtHomework, expanded: Boolean, onToggle: () -> Un
             }
         },
         subtitleMaxLines = if (largeFont) 2 else 1,
+        // 长课程名可省略，截止日期和时间单独换行，仍属于同一个可展开的作业行。
+        belowSubtitle = {
+            if (largeFont && deadlineText != null) {
+                Text(
+                    text = deadlineText,
+                    style = footnoteStyle(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
     )
 }
 
@@ -699,7 +700,7 @@ private fun DeadlineBadge(item: XxtHomework) {
         else -> prismTextMuted(MaterialTheme.colorScheme.onSecondaryContainer)
     }
     val label = deadlineBadgeLabel(item.deadlineAt, remain, item.done)
-    // 未知截止已由行尾或大字号副标题说明，避免重复读出左侧「未知」。
+    // 未知截止已由行尾或课程名下方说明，避免重复读出左侧「未知」。
     // 徽标形态登记（P22/D7）：倒计时方角徽标用 PressedControl 半径，与账号胶囊、MetaChip 并存三档。
     Surface(
         shape = prismShape(PrismShapeRole.PressedControl),

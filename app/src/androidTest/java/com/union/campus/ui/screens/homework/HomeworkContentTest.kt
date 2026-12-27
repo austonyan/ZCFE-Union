@@ -1,26 +1,41 @@
 package com.union.campus.ui.screens.homework
 
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.union.campus.domain.XxtHomework
+import com.union.campus.domain.XxtHomeworkRules
 import com.union.campus.domain.XxtHomeworkSnapshot
 import com.union.campus.domain.XxtNotice
 import com.union.campus.ui.theme.UnionTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -116,6 +131,62 @@ class HomeworkContentTest {
         compose.onNodeWithText("全部 2").assertExists()
         compose.onNodeWithText("已完成作业").assertExists()
         compose.onNodeWithText("已交 · 1").assertExists()
+    }
+
+    @Test
+    fun collapsedPendingRowShowsFullDeadlineWithLongCourseAt320dpAnd2x() {
+        // 概览只显示最近一项，给目标行不同的截止时间，防止误测概览或展开详情。
+        val nearest = hw("near", "随堂练习", 3.0)
+        val target = hw("long", "期末报告", 50.0).copy(
+            courseId = "3",
+            courseName = "跨学科数据分析与智能决策方法综合实践专题（双语教学实验班）".repeat(3),
+        )
+        val snapshot = XxtHomeworkSnapshot(items = listOf(nearest, target), syncedAt = now, courseCount = 2)
+        val deadline = XxtHomeworkRules.formatDeadline(target.deadlineAt)
+        assertTrue(deadline, Regex("""\d{4}\.\d{2}\.\d{2} \d{2}:\d{2}""").matches(deadline))
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                UnionTheme(darkTheme = false, dynamicColor = false, presetColor = "teal") {
+                    HomeworkReadyContent(
+                        snapshot = snapshot,
+                        showAll = false,
+                        syncing = false,
+                        progress = "",
+                        onShowAllChange = {},
+                        modifier = Modifier.requiredWidth(320.dp),
+                    )
+                }
+            }
+        }
+
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(target.title))
+        compose.onNodeWithText(target.title).performScrollTo()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "已收起"))
+        // 独立 Text 和带课程名前缀的副标题都允许换行；语义文本本身无法证明末尾可见。
+        val node = compose.onNodeWithText(deadline, substring = true, useUnmergedTree = true)
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.performScrollTo().assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals("截止时间应对应唯一文字布局", 1, layouts.size)
+        val layout = layouts.single()
+        val text = layout.layoutInput.text.text
+        val bounds = node.fetchSemanticsNode().boundsInRoot
+        val details = "deadline=$deadline text=$text lines=${layout.lineCount} size=${layout.size} bounds=$bounds"
+        assertTrue(details, text.contains(deadline))
+        assertTrue(details, layout.lineCount > 0)
+        assertEquals(details, text.trimEnd().length, layout.getLineEnd(layout.lineCount - 1, visibleEnd = true))
+        assertFalse(details, layout.didOverflowHeight)
+        assertTrue(details, bounds.width + 1f >= layout.size.width && bounds.height + 1f >= layout.size.height)
+        val lastDigit = layout.getBoundingBox(text.indexOf(deadline) + deadline.lastIndex)
+        assertTrue(details, lastDigit.width > 0f && lastDigit.height > 0f)
+        assertTrue(details, lastDigit.left >= -1f && lastDigit.right <= layout.size.width + 1f)
+        assertTrue(details, lastDigit.top >= -1f && lastDigit.bottom <= layout.size.height + 1f)
+        // Clip 可能保留完整逻辑行尾；逐行核对实际边界，允许像素取整的 1px 误差。
+        for (line in 0 until layout.lineCount) {
+            assertFalse(details, layout.isLineEllipsized(line))
+            assertTrue(details, layout.getLineLeft(line) >= -1f && layout.getLineRight(line) <= layout.size.width + 1f)
+            assertTrue(details, layout.getLineTop(line) >= -1f && layout.getLineBottom(line) <= layout.size.height + 1f)
+        }
     }
 
     @Test
