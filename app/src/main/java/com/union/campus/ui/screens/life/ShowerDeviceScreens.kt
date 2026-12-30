@@ -178,24 +178,31 @@ fun DeviceDetailScreen(
         )
     }
     startConfirm?.let { (target, areaText, buildingText) ->
+        val confirmation = remember(target) { ShowerStartConfirmation(target) { startConfirm = null } }
         PrismAlertDialog(
             title = "启动设备",
             body = showerStartConfirmationBody(target.name, buildingText, areaText),
             confirmText = "启动设备",
             onConfirm = {
-                if (!ops.busy) {
-                    startConfirm = null
+                confirmation.confirm {
                     // 确认时重新核对预约；busy 同步置位，连点不会提交第二次。
-                    ops.startFromLocked(
+                    if (!ops.busy) ops.startFromLocked(
                         areaNameFor = { areaText },
                         buildingNameFor = { buildingText },
                         onResult = { result = it },
                         onReadyToConfirm = { latest, latestArea, latestBuilding ->
-                            if (latest.deviceUuid != target.uuid) {
-                                result = "预约设备已变化，请核对后重新启动"
-                            } else {
+                            confirmation.startIfValid(
+                                reservation = latest,
+                                onInvalid = {
+                                    result = if (latest.deviceUuid != target.uuid) {
+                                        "预约设备已变化，请核对后重新启动"
+                                    } else {
+                                        "预约已超时或取消，请重新预约"
+                                    }
+                                },
+                            ) { verified ->
                                 ops.performStart(
-                                    device = target.copy(name = latest.deviceName),
+                                    device = verified.copy(name = latest.deviceName),
                                     areaName = latestArea,
                                     buildingName = latestBuilding,
                                     onResult = { result = it },
@@ -210,7 +217,7 @@ fun DeviceDetailScreen(
                     )
                 }
             },
-            onDismiss = { startConfirm = null },
+            onDismiss = confirmation::dismiss,
         )
     }
     LifeResultDialog(title = "洗浴操作结果", message = result, onDismiss = { result = null })

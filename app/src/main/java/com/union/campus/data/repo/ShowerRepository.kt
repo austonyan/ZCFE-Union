@@ -73,25 +73,22 @@ class ShowerRepository constructor(
     private val reservations = ShowerReservations()
     val reservation = reservations.current
     val reservationNotice = reservations.notice
-    private val restored = kotlinx.coroutines.CompletableDeferred<Unit>()
+    private val recovery = ShowerReservationRecovery(
+        reservations, writeMutex, { _activeSession.value != null }, ::isBound,
+    ) { client.stateByDeviceType() }
 
     val sessionFileKey = "shower.activeSession"
 
     fun restore() {
-        try {
+        recovery.restoreLocal {
             store.read(sessionFileKey, ShowerSessionState.serializer())?.let {
                 _activeSession.value = it.data
             }
             if (!syncClientAuth()) _sessionState.value = SessionState.NOT_BOUND
-        } finally {
-            restored.complete(Unit)
         }
     }
 
-    suspend fun recoverReservation() {
-        restored.await()
-        if (_activeSession.value == null) refreshReservation()
-    }
+    suspend fun recoverReservation() = recovery.recover()
 
     fun expireReservation(expected: ShowerReservation) = reservations.expire(expected)
 
@@ -573,13 +570,7 @@ class ShowerRepository constructor(
     }
 
     /** 读取当前预约（服务端为准）；未预约或已超时返回 null。 */
-    suspend fun refreshReservation(): ShowerReservation? = writeMutex.withLock {
-        if (_activeSession.value != null || !isBound()) {
-            reservations.reset()
-            return@withLock null
-        }
-        reservations.query { client.stateByDeviceType() }
-    }
+    suspend fun refreshReservation(): ShowerReservation? = recovery.refresh()
 
     suspend fun cancelReserve(expected: ShowerReservation) = writeMutex.withLock {
         if (_activeSession.value != null || reservation.value != expected) {

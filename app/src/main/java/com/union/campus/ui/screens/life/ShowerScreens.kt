@@ -680,6 +680,13 @@ fun ShowerScreen(
     }
     if (startConfirm != null) {
         val device = startConfirm!!
+        val confirmation = remember(device) {
+            ShowerStartConfirmation(device) {
+                startConfirm = null
+                startConfirmArea = ""
+                startConfirmBuilding = ""
+            }
+        }
         // 确认文案使用预约位置，而不是当前浏览区域。
         val areaText = startConfirmArea.ifBlank { selectedArea?.name ?: "当前区域" }
         val buildingText = startConfirmBuilding.ifBlank {
@@ -692,37 +699,43 @@ fun ShowerScreen(
             onConfirm = {
                 // 确认提交时同步置 busy，整段启动请求 finally 才释放；
                 // 请求在途时再次确认会被忽略，不再重复发起 turnOn。
-                if (!ops.busy) {
-                    startConfirm = null
+                confirmation.confirm {
+                    if (ops.busy) return@confirm
                     ops.beginBusy()
                     launchUi {
                         try {
-                            ops.performStart(
-                                device = device,
-                                areaName = areaText,
-                                buildingName = buildingText,
-                                onResult = { result = it },
-                                onOpenSession = onOpenSession,
-                                onFailure = { shower.refreshReservation() },
-                                afterStartShower = {
-                                    if (queueInfo != null && queueCancelAreaId.isNotBlank()) {
-                                        runCatching { shower.cancelQueue(queueCancelAreaId) }
-                                    }
+                            confirmation.startIfValid(
+                                reservation = shower.reservation.value,
+                                onInvalid = {
+                                    result = showerStartFailureMessage("请先核验当前设备的预约")
+                                    shower.refreshReservation()
                                 },
-                                afterCleared = {
-                                    queueInfo = null
-                                    result = null
-                                },
-                            )
+                            ) { target ->
+                                ops.performStart(
+                                    device = target,
+                                    areaName = areaText,
+                                    buildingName = buildingText,
+                                    onResult = { result = it },
+                                    onOpenSession = onOpenSession,
+                                    onFailure = { shower.refreshReservation() },
+                                    afterStartShower = {
+                                        if (queueInfo != null && queueCancelAreaId.isNotBlank()) {
+                                            runCatching { shower.cancelQueue(queueCancelAreaId) }
+                                        }
+                                    },
+                                    afterCleared = {
+                                        queueInfo = null
+                                        result = null
+                                    },
+                                )
+                            }
                         } finally {
                             ops.endBusy()
-                            startConfirmArea = ""
-                            startConfirmBuilding = ""
                         }
                     }
                 }
             },
-            onDismiss = { startConfirm = null; startConfirmArea = ""; startConfirmBuilding = "" },
+            onDismiss = confirmation::dismiss,
         )
     }
     if (cancelQueueConfirm) {

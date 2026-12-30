@@ -3,9 +3,44 @@ package com.union.campus.data.repo
 import com.union.campus.core.AppError
 import com.union.campus.domain.ShowerReservation
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
+
+/** 前台恢复等待本地会话；手动刷新只需在仓库写锁内重新核对会话和绑定。 */
+internal class ShowerReservationRecovery(
+    private val reservations: ShowerReservations,
+    private val writeMutex: Mutex,
+    private val hasSession: () -> Boolean,
+    private val isBound: () -> Boolean,
+    private val fetch: suspend () -> JsonObject?,
+) {
+    private val restored = CompletableDeferred<Unit>()
+
+    fun restoreLocal(load: () -> Unit) {
+        try {
+            load()
+        } finally {
+            restored.complete(Unit)
+        }
+    }
+
+    suspend fun recover() {
+        restored.await()
+        if (!hasSession()) refresh()
+    }
+
+    suspend fun refresh(): ShowerReservation? = writeMutex.withLock {
+        if (hasSession() || !isBound()) {
+            reservations.reset()
+            return@withLock null
+        }
+        reservations.query(fetch = fetch)
+    }
+}
 
 /** 账号变更和网络操作由仓库写锁串行化。倒计时不等待网络，只能释放它开始时的预约。 */
 internal class ShowerReservations {

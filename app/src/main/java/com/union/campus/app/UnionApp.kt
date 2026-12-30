@@ -129,6 +129,21 @@ private val notificationDeepLinkScreens: Set<Screen> = setOf(
 internal fun notificationDeepLinkTarget(link: String): Screen? =
     Screen.fromRoute(link)?.takeIf { it in notificationDeepLinkScreens }
 
+internal fun showerLockedPage(hasSession: Boolean, hasReservation: Boolean): Screen? = when {
+    hasSession -> Screen.ShowerSession
+    hasReservation -> Screen.Shower
+    else -> null
+}
+
+/** 仓库和组合状态可能相差一帧，两边都解锁后才能消费通知。 */
+internal fun showerAllowsDeepLink(
+    resumed: Boolean,
+    recovered: Boolean,
+    hasSession: Boolean,
+    hasReservation: Boolean,
+    lockedPage: Screen?,
+) = resumed && recovered && !hasSession && !hasReservation && lockedPage == null
+
 /**
  * 页面转场：详情页走 24dp 短位移 push/pop（[PrismSpec]），
  * 五个 tab 走 fade-through 微缩放；导航按窗口宽度切换 Dock / Rail。
@@ -191,11 +206,7 @@ fun UnionApp(modifier: Modifier = Modifier) {
     // 应用级锁定页：洗浴进行中落唯一的会话全屏页，存在预约落洗浴页承载的预约锁定页。
     // 这两页都靠「页面在组合里」维持服务端剩余时间、倒计时与到期处理，所以任何入口
     // （通知深链、进程恢复、普通导航）在锁定时都必须回到对应锁定页，不能停在别的页面上。
-    val lockedPage = when {
-        activeSession != null -> Screen.ShowerSession
-        reservation != null -> Screen.Shower
-        else -> null
-    }
+    val lockedPage = showerLockedPage(activeSession != null, reservation != null)
 
     // 点系统通知进入时按 deepLink 落到对应页面。未完成引导时先保留、不丢弃；
     // 引导完成（起始页已是今天页，或本次会话里已离开引导流程）后，无论用户当前停在
@@ -212,18 +223,17 @@ fun UnionApp(modifier: Modifier = Modifier) {
         reservation,
     ) {
         val link = pendingDeepLink ?: return@LaunchedEffect
-        if (!resumed || !recovered || showerRepo.activeSession.value != null ||
-            showerRepo.reservation.value != null
-        ) return@LaunchedEffect
+        val unlocked = showerAllowsDeepLink(
+            resumed, recovered, showerRepo.activeSession.value != null,
+            showerRepo.reservation.value != null, lockedPage,
+        )
+        if (!unlocked) return@LaunchedEffect
         // 返回栈还没就绪（起始页判定中或 NavHost 尚未挂载）时不动，避免在没设图的控制器上导航。
         val screen = currentScreen ?: return@LaunchedEffect
         val onboardingDone = startRoute.value == Screen.Today.route ||
             screen.route !in OnboardingRoutes
         // 仍在引导/绑定流程里：继续暂存，等进入主界面后再消费。
         if (!onboardingDone) return@LaunchedEffect
-        // 预约/会话锁定中：先让锁定页接住，深链留在 AppState 里等解锁后再消费。
-        // 否则预约全屏页会被深链顶掉，倒计时与到期处理失去承载。
-        if (lockedPage != null) return@LaunchedEffect
         AppState.deepLink = null
         // 和电费页的 reload 一样，事件交给对应的返回栈项。已在作业页也能打开另一条。
         if (link.startsWith("${HomeworkTarget.Route}?")) {
