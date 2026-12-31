@@ -2,6 +2,7 @@ package com.union.campus.ui.prism
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
@@ -88,14 +89,18 @@ fun Modifier.prismInset(
     val resolved = insetAlpha ?: if (dark) PrismShadow.InsetAlphaDark else PrismShadow.InsetAlphaLight
     val color = shadowColor.copy(alpha = resolved.coerceIn(0f, 1f))
     // 轮廓与线宽只随尺寸变化：drawWithCache 复用，避免每个重绘帧重建 Outline/Stroke。
-    return drawWithCache {
-        val stroke = Stroke(width = Dp.Hairline.toPx())
-        val outline = shape.createOutline(size, layoutDirection, this)
-        onDrawWithContent {
-            drawContent()
-            drawOutlineHairline(outline, color, stroke)
+    // 记住 drawWithCache modifier 元素本身，宿主重组时保持缓存节点；键覆盖形状/亮暗/颜色。
+    val insetModifier = remember(shape, dark, color) {
+        Modifier.drawWithCache {
+            val stroke = Stroke(width = Dp.Hairline.toPx())
+            val outline = shape.createOutline(size, layoutDirection, this)
+            onDrawWithContent {
+                drawContent()
+                drawOutlineHairline(outline, color, stroke)
+            }
         }
     }
+    return then(insetModifier)
 }
 
 /** Outline 没有内置描边 API，这里按三种形态各画一次极细边。 */

@@ -45,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -163,6 +164,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.math.abs
 
 /*
@@ -225,7 +227,9 @@ fun TimetableScreen(
     // 是否已登录教务（含 Cookie 恢复与 Keystore 解密）：IO 预读一次放进内存，
     // 组合分支与点击处理都只读内存值，不再同步读凭证（A16）。null = 还没读出来。
     var bound by remember { mutableStateOf<Boolean?>(null) }
-    var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // 分钟时钟保留状态对象本身，不在页面根作用域读取值：只有当前周网格自己读它，
+    // 分钟 tick 不会重建 visiblePages，也不会让根/邻周内容跟着重组。
+    val nowTickState = remember { mutableLongStateOf(System.currentTimeMillis()) }
     var refreshing by remember { mutableStateOf(false) }
     // 横向拖动位移：0 表示当前周居中，-一页宽表示已滑到下一周。放在这里是因为
     // 标题栏的周次和日期也要跟着它走，不能藏在拖动区内部。
@@ -240,6 +244,11 @@ fun TimetableScreen(
     // 按钮翻周的动画任务槽：普通字段，任务起停不触发整屏重组。
     // 新手势一按下就取消它，旧动画不会继续写位移或提交换周（拖动/吸附互斥）。
     val weekSlideJob = remember { WeekSlideSlot() }
+    // 邻周网格按需组合门控：静止时只组合当前周，拖动/吸附/相邻按钮翻周期间才让邻周进入组合。
+    // 这里只在事件/动画起止写布尔值，不读取 weekOffsetState，所以拖动每帧不会触发重组。
+    var neighborPagesActive by remember { mutableStateOf(false) }
+    // 班级模式的展示数据复制按完整输入键缓存，避免每次重组 copy 整周数据，并限制条目增长。
+    val classDisplayCache = remember { ClassTimetableDisplayCache() }
     // 松手吸附、按钮翻周都从这里取弹簧规格：减少动效时位移直接落位。
     val motion = rememberPrismMotion()
     var pageWidthPx by remember { mutableIntStateOf(0) }
@@ -266,11 +275,8 @@ fun TimetableScreen(
         SemesterCalc.currentWeek(semesterDm, firstWeekStartMs).coerceIn(1, maxWeek.coerceAtLeast(1))
 
     /** 他班的 qssj 不能成为新的日期锚点；班级网格与本周标记统一沿用我的课表开学日。 */
-    fun classDataForDisplay(data: TimetableData, w: Int): TimetableData {
-        val startMs = firstWeekStartMs.takeIf { it > 0 } ?: SemesterCalc.estimateStart(semesterDm)
-        val monday = localDateOf(startMs).plusWeeks((w - 1).toLong())
-        return data.copy(week = w, weekStart = monday.toString())
-    }
+    fun classDataForDisplay(data: TimetableData, w: Int): TimetableData =
+        classTimetableDisplayData(data, w, firstWeekStartMs, semesterDm, classDisplayCache)
 
     /** 当前周的数据；页头副标题、周末列数等都以它为准。 */
     fun pageOf(w: Int): TimetableData? =
@@ -519,7 +525,7 @@ fun TimetableScreen(
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 val now = System.currentTimeMillis()
-                if (now / 60_000L != nowTick / 60_000L) nowTick = now
+                if (now / 60_000L != nowTickState.longValue / 60_000L) nowTickState.longValue = now
                 kotlinx.coroutines.delay(60_000L - now % 60_000L)
             }
         }
@@ -545,6 +551,8 @@ fun TimetableScreen(
      */
     // §4.4 跟手例外：保留具名刚度与手势时序，不入离散格；经 spec 保留 snap 闸与逐帧镜像。
     suspend fun animateSlideTo(dest: Float, stiffness: Float = PrismSpec.TimetableSettleStiffness): Boolean {
+        // 任何滑动/吸附动画都会让邻页进入画面：开始时就打开邻周组合门控，而不是等位移跨过半页。
+        if (!neighborPagesActive) neighborPagesActive = true
         if (!motion.enabled) {
             // 减少动效：停掉可能还在跑的旧动画，位移与页号直接落位。
             weekSlide.stop()
@@ -582,6 +590,8 @@ fun TimetableScreen(
             cancelWeekSlide()
             uiScope.launch { weekSlide.stop() }
             weekOffsetState.floatValue = 0f
+            // 跨多周走整层淡变，只需新旧两张当前周网格，不组合邻周。
+            neighborPagesActive = false
             weekTransitionToken++
             changeWeek(dest - week)
             return
@@ -589,11 +599,14 @@ fun TimetableScreen(
         val direction = dest - week
         // 同一时刻只允许一个翻周动画：后一次操作取消前一次，避免两套动画交替写位移。
         cancelWeekSlide()
+        // 相邻按钮翻周和手势拖动共用同一套滑动路径，同样需要邻页在滑入前就位。
+        neighborPagesActive = true
         weekSlideJob.job = uiScope.launch {
             if (animateSlideTo(-direction * pageWidthPx.toFloat())) {
                 // 和拖动一样：滑到位后同一帧换页 + 归零。
                 weekOffsetState.floatValue = 0f
                 changeWeek(direction)
+                neighborPagesActive = false
             }
         }
     }
@@ -608,19 +621,7 @@ fun TimetableScreen(
 
     val currentPage = pageOf(week)
     // 周末不设开关：哪边有课就显示到哪一列，周六没课时不硬留一个空列。
-    // 列数按周各自算——3 页同时画，邻周有周六课时不能被当前周的 5 列裁掉。
-    fun dayCountOf(data: TimetableData?): Int {
-        if (data == null) return 5
-        fun has(day: Int) = data.days.firstOrNull { it.day == day }?.cells
-            ?.any { it.startSection <= TimetableSchedule.MAX_SECTION && it.endSection >= 1 }
-            ?: false
-        return when {
-            has(7) -> 7
-            has(6) -> 6
-            else -> 5
-        }
-    }
-
+    // 列数按周各自缓存（WeekPage.Ready.dayCount），邻周有周六课时不会被当前周的 5 列裁掉。
     val semesterLabel = currentPage?.semesterName?.takeIf { it.isNotBlank() }
         ?: semesters.firstOrNull { it.dm == semesterDm }?.name
         ?: semesterDm
@@ -645,12 +646,16 @@ fun TimetableScreen(
     val weekStartDate = remember(livePage?.weekStart) {
         runCatching { LocalDate.parse(livePage?.weekStart.orEmpty()) }.getOrNull()
     }
-    val weekRange = weekStartDate?.let {
-        "${TimeText.monthDay(it)}–${TimeText.monthDay(it.plusDays(4))}"
-    }.orEmpty()
+    val weekRange = remember(weekStartDate) {
+        weekStartDate?.let {
+            "${TimeText.monthDay(it)}–${TimeText.monthDay(it.plusDays(4))}"
+        }.orEmpty()
+    }
     // 当前显示那一周的缓存更新时间；没有缓存条目不显示，也不随时钟刷新。
     val updatedAt = if (classTimetableMode) livePage?.fetchedAt else weekUpdatedAt[liveWeek]
-    val weekUpdatedText = updatedAt?.takeIf { it > 0 }?.let { formatUpdatedAt(it) }.orEmpty()
+    val weekUpdatedText = remember(updatedAt) {
+        updatedAt?.takeIf { it > 0 }?.let { formatUpdatedAt(it) }.orEmpty()
+    }
 
     /**
      * 返回本周：向教务要一次 `week = 0`。响应里的周次是权威值，用它校正“当前周”，
@@ -664,6 +669,7 @@ fun TimetableScreen(
         cancelWeekSlide()
         uiScope.launch { weekSlide.stop() }
         weekOffsetState.floatValue = 0f
+        neighborPagesActive = false
         if (classTimetableMode) {
             val target = currentWeek
             if (week != target) weekTransitionToken++
@@ -741,6 +747,7 @@ fun TimetableScreen(
         cancelWeekSlide()
         uiScope.launch { weekSlide.stop() }
         weekOffsetState.floatValue = 0f
+        neighborPagesActive = false
         if (nextClassMode && !classWeekInitialized) {
             classWeekState.intValue = myWeekState.intValue
             classWeekInitialized = true
@@ -750,14 +757,30 @@ fun TimetableScreen(
         weekTransitionToken++
     }
 
-    val visiblePages = if (classTimetableMode) {
-        classWeekPages.entries
-            .filter { it.key.semesterDm == semesterDm && it.key.classCode == selectedClassCode }
-            .associate { (key, page) ->
-                key.week to if (page is WeekPage.Ready) page.copy(data = classDataForDisplay(page.data, key.week)) else page
+    // 周页快照 Map 只在真实源变化时重建：derivedStateOf 内直接读 SnapshotStateMap，
+    // 以建立快照订阅；返回的普通 Map 作为 AnimatedContent targetState 的值快照，
+    // 退场层继续持有自己那份旧 Map/旧 pages，不会读到被清空或新写入的周页。
+    val visiblePages by remember(
+        classTimetableMode,
+        semesterDm,
+        selectedClassCode,
+        firstWeekStartMs,
+    ) {
+        derivedStateOf {
+            if (classTimetableMode) {
+                classWeekPages.entries
+                    .filter { it.key.semesterDm == semesterDm && it.key.classCode == selectedClassCode }
+                    .associate { (key, page) ->
+                        key.week to if (page is WeekPage.Ready) {
+                            page.copy(data = classDataForDisplay(page.data, key.week))
+                        } else {
+                            page
+                        }
+                    }
+            } else {
+                weekPages.toMap()
             }
-    } else {
-        weekPages.toMap()
+        }
     }
 
     PrismRefreshContainer(
@@ -868,7 +891,12 @@ fun TimetableScreen(
                             axis = Orientation.Horizontal,
                             bounds = dragBounds,
                             // 手指一按下就开始备邻周：多数情况滑到一半数据已经回来了。
-                            onDragStart = { uiScope.launch { prefetchNeighbors() } },
+                            // 同时打开邻周组合门控；状态写在下一帧生效，拖动最开头一帧邻周可能仍是空容器，
+                            // 从随后的帧起邻周网格就进入组合，不会整段拖动都空白。
+                            onDragStart = {
+                                if (!neighborPagesActive) neighborPagesActive = true
+                                uiScope.launch { prefetchNeighbors() }
+                            },
                             onCommit = { velocity ->
                                 val target = settleTarget(weekOffsetState.floatValue, widthPx, velocity)
                                 val canMove = when (target) {
@@ -879,11 +907,14 @@ fun TimetableScreen(
                                 // 回位/翻页都走同一条弹簧，手感和 NumberWheel 一致。
                                 if (canMove) haptics.select()
                                 val settled = animateSlideTo(if (canMove) -target * widthPx else 0f)
-                                if (settled && canMove) {
-                                    // 动画正好停在一页边界：这一帧把 week 和位移一起改掉，
-                                    // 屏幕上连续，看不出换页。同帧写入是关键。
-                                    weekOffsetState.floatValue = 0f
-                                    changeWeek(target)
+                                if (settled) {
+                                    if (canMove) {
+                                        // 动画正好停在一页边界：这一帧把 week 和位移一起改掉，
+                                        // 屏幕上连续，看不出换页。同帧写入是关键。
+                                        weekOffsetState.floatValue = 0f
+                                        changeWeek(target)
+                                    }
+                                    neighborPagesActive = false
                                 }
                             },
                         ),
@@ -899,7 +930,6 @@ fun TimetableScreen(
                             classSelected = selectedClassCode.isNotBlank(),
                             currentWeek = currentWeek,
                             config = scheduleConfig,
-                            nowTick = nowTick,
                         ),
                         // 相邻滑页与周数据回填不另播整屏动画，只有显式跳周才换键。
                         contentKey = { it.transitionToken },
@@ -931,8 +961,17 @@ fun TimetableScreen(
                                                 translationX = (index - 1) * widthPx + offset
                                             },
                                     ) {
+                                        val composeGrid = shouldComposeTimetableGrid(
+                                            pageWeek = pageWeek,
+                                            contentWeek = content.week,
+                                            isLiveContent = isLiveContent,
+                                            neighborPagesActive = neighborPagesActive,
+                                        )
                                         when {
                                             pageWeek !in 1..content.maxWeek -> Unit
+                                            // 静止时邻周只留空占位容器，不组合/测量整张网格；
+                                            // 退场层只保自己的当前周，跨周淡变最多只有新旧两张网格。
+                                            !composeGrid -> Unit
                                             else -> when (val state = content.pages[pageWeek]) {
                                                 // 邻周还没就位：给一块轻骨架，别拿上一周的课顶替。
                                                 null, WeekPage.Loading -> TimetablePagePlaceholder()
@@ -957,11 +996,11 @@ fun TimetableScreen(
                                                 } else {
                                                     TimetableGrid(
                                                         timetable = state.data,
-                                                        dayCount = remember(state.data) { dayCountOf(state.data) },
+                                                        dayCount = state.dayCount,
                                                         config = content.config,
-                                                        // 分钟时钟只喂当前周：邻周 today=0/nowY=null，不消费 nowTick，
-                                                        // 传 0L 让邻周网格不随每分钟 tick 重组。
-                                                        nowTick = if (pageWeek == content.currentWeek) content.nowTick else 0L,
+                                                        // 分钟时钟只传给真正需要「今天/现在线」的当前周网格；
+                                                        // 这里只传状态对象引用，不在根/邻周读取它的值。
+                                                        nowTickState = if (pageWeek == content.currentWeek) nowTickState else null,
                                                         isCurrentWeek = pageWeek == content.currentWeek,
                                                         onOpenCourse = { courseInfo = it },
                                                         modifier = Modifier.fillMaxSize(),
@@ -991,6 +1030,7 @@ fun TimetableScreen(
             cancelWeekSlide()
             uiScope.launch { weekSlide.stop() }
             weekOffsetState.floatValue = 0f
+            neighborPagesActive = false
             selectedClassCode = entry.code
             selectedClassName = entry.name
             classSheetOpen = false
@@ -1675,7 +1715,10 @@ private sealed interface WeekPage {
     data object Loading : WeekPage
 
     /** 这一周已就绪（网络结果或本地缓存），页面直接显示课表。 */
-    data class Ready(val data: TimetableData, val failure: UiFailure? = null) : WeekPage
+    data class Ready(val data: TimetableData, val failure: UiFailure? = null) : WeekPage {
+        /** 周末列数只随本周数据变化：随 Ready 一次性缓存，避免每次内容重组重新扫描 days。 */
+        val dayCount: Int = dayCountOf(data)
+    }
 
     /** 请求失败且本地也没有这一周：显示原因与重试，鉴权失效再给登录入口。 */
     data class Failed(val message: String, val isAuth: Boolean = false) : WeekPage
@@ -1692,8 +1735,76 @@ private data class TimetableWeekContent(
     val classSelected: Boolean,
     val currentWeek: Int,
     val config: TimetableScheduleConfig,
-    val nowTick: Long,
 )
+
+/** 班级课表展示数据的缓存键：覆盖 data/week/开学日/学期及本地时区等全部计算输入。 */
+internal data class ClassTimetableDisplayKey(
+    val data: TimetableData,
+    val week: Int,
+    val firstWeekStartMs: Long,
+    val semesterDm: String,
+    val zoneId: String = ZoneId.systemDefault().id,
+)
+
+/** 有界缓存：按周/输入去重整周 copy，最多保留 [maxEntries] 条，避免切班/刷新后无限增长。 */
+internal class ClassTimetableDisplayCache(private val maxEntries: Int = 32) {
+    init {
+        require(maxEntries > 0) { "maxEntries must be positive" }
+    }
+
+    private val entries = LinkedHashMap<ClassTimetableDisplayKey, TimetableData>()
+
+    val size: Int get() = entries.size
+
+    fun getOrPut(key: ClassTimetableDisplayKey, compute: () -> TimetableData): TimetableData {
+        entries[key]?.let { return it }
+        val value = compute()
+        if (entries.size >= maxEntries) {
+            val iterator = entries.keys.iterator()
+            if (iterator.hasNext()) {
+                iterator.next()
+                iterator.remove()
+            }
+        }
+        entries[key] = value
+        return value
+    }
+}
+
+/** 班级周展示数据：只把周次与按我的课表开学日推得的周一日期写回，缓存命中时不重复复制。 */
+internal fun classTimetableDisplayData(
+    data: TimetableData,
+    week: Int,
+    firstWeekStartMs: Long,
+    semesterDm: String,
+    cache: ClassTimetableDisplayCache,
+): TimetableData {
+    val key = ClassTimetableDisplayKey(
+        data = data,
+        week = week,
+        firstWeekStartMs = firstWeekStartMs,
+        semesterDm = semesterDm,
+        zoneId = ZoneId.systemDefault().id,
+    )
+    return cache.getOrPut(key) {
+        val startMs = firstWeekStartMs.takeIf { it > 0 } ?: SemesterCalc.estimateStart(semesterDm)
+        val monday = localDateOf(startMs).plusWeeks((week - 1).toLong())
+        data.copy(week = week, weekStart = monday.toString())
+    }
+}
+
+/** 周末不设开关：哪边有课就显示到哪一列，周六没课时不硬留一个空列。 */
+private fun dayCountOf(data: TimetableData?): Int {
+    if (data == null) return 5
+    fun has(day: Int) = data.days.firstOrNull { it.day == day }?.cells
+        ?.any { it.startSection <= TimetableSchedule.MAX_SECTION && it.endSection >= 1 }
+        ?: false
+    return when {
+        has(7) -> 7
+        has(6) -> 6
+        else -> 5
+    }
+}
 
 /** 这一周可显示的课表；没有就返回 null。 */
 private val WeekPage?.readyData: TimetableData?
@@ -1710,6 +1821,17 @@ private fun weekFailureOf(error: Throwable?): WeekPage.Failed {
     val message = error?.userFacingMessage()?.takeIf { it.isNotBlank() } ?: "课表加载失败，请稍后重试。"
     return WeekPage.Failed(message, isAuth = error is AppError.AuthExpired)
 }
+
+/**
+ * TT-1 组合门控：当前层始终组合自己的周网格；邻周只在实时层且拖动/吸附/翻周门控打开时组合。
+ * 退场层只保留自己的当前周，所以跨周淡变最多只有新旧两张网格而不是六张。
+ */
+internal fun shouldComposeTimetableGrid(
+    pageWeek: Int,
+    contentWeek: Int,
+    isLiveContent: Boolean,
+    neighborPagesActive: Boolean,
+): Boolean = pageWeek == contentWeek || (isLiveContent && neighborPagesActive)
 
 /** 这一周实际画到第几节：有晚课就画满 10 节，否则画到晚饭前。 */
 private fun visibleEndOf(data: TimetableData?, dayCount: Int): Int {
@@ -1905,7 +2027,7 @@ internal fun WeekSwitcher(
         measurer.measure("返回本周", style = labelStyle, maxLines = 1, softWrap = false).size.width
     }
     val returnWidth = maxOf(88.dp, with(density) { labelWidth.toDp() } + 26.dp)
-    val weekWidth = remember(measurer, density, labelStyle, week) {
+    val weekWidth = remember(measurer, density, density.fontScale, labelStyle, week) {
         measurer.measure(weekLabel(week), style = labelStyle, maxLines = 1, softWrap = false).size.width
     }
 
@@ -2001,6 +2123,57 @@ internal fun WeekSwitcher(
     }
 }
 
+/**
+ * 网格几何一次算清并缓存：行高、休息带高度、时间栏宽、各节 top 与总高，
+ * 只在可用高度/缩放/可见节次等输入变化时重建；课程块高度直接 O(1) 查表。
+ */
+internal class TimetableGridGeometry(
+    val rowHeight: Dp,
+    val breakHeight: Dp,
+    val headerHeight: Dp,
+    val timeWidth: Dp,
+    private val sectionTops: List<Dp>,
+) {
+    val totalHeight: Dp = (sectionTops.lastOrNull() ?: 0.dp) + rowHeight
+
+    fun sectionTop(section: Int): Dp = sectionTops[section - 1]
+
+    fun blockHeight(start: Int, end: Int): Dp {
+        val height = sectionTop(end) + rowHeight - sectionTop(start) - 2.dp
+        return maxOf(height, 1.dp)
+    }
+}
+
+internal fun buildTimetableGridGeometry(
+    maxHeight: Dp,
+    gridScale: Float,
+    visibleEnd: Int,
+    isCompact: Boolean,
+): TimetableGridGeometry {
+    val gridPadding = 4.dp
+    val breakHeight = 18.dp * gridScale
+    val headerHeight = 40.dp * gridScale
+    val timeWidth = if (isCompact) 33.dp else 38.dp
+    val breakCount = (if (visibleEnd > TimetableSchedule.LUNCH_AFTER_SECTION) 1 else 0) +
+        (if (visibleEnd > TimetableSchedule.DINNER_AFTER_SECTION) 1 else 0)
+    val rowsRoom = maxHeight - gridPadding * 2 - headerHeight - 4.dp - breakHeight * breakCount
+    // 8 节以内按可用高度均分；有 9、10 节或大字号时保底行高，卡片内部滚动。
+    val minRowHeight = 42.dp * gridScale
+    val rowHeight = (rowsRoom / visibleEnd).coerceIn(minRowHeight, 56.dp * gridScale)
+    val sectionTops = ArrayList<Dp>(visibleEnd)
+    var y = 0.dp
+    for (section in 1..visibleEnd) {
+        sectionTops.add(y)
+        y += rowHeight
+        if (section == TimetableSchedule.LUNCH_AFTER_SECTION ||
+            section == TimetableSchedule.DINNER_AFTER_SECTION
+        ) {
+            y += breakHeight
+        }
+    }
+    return TimetableGridGeometry(rowHeight, breakHeight, headerHeight, timeWidth, sectionTops)
+}
+
 /** 单个课程块的预计算展示数据：配色/地点/读屏描述，供网格按表渲染，避免每块每次重组重复解析。 */
 private data class CellPresentation(
     val bg: Color,
@@ -2014,7 +2187,7 @@ private fun TimetableGrid(
     timetable: TimetableData,
     dayCount: Int,
     config: TimetableScheduleConfig,
-    nowTick: Long,
+    nowTickState: State<Long>?,
     isCurrentWeek: Boolean,
     onOpenCourse: (CourseCell) -> Unit,
     modifier: Modifier = Modifier,
@@ -2084,6 +2257,8 @@ private fun TimetableGrid(
         baseCaption2.copy(fontSize = fixedSp(10f))
     }
 
+    // 分钟时钟只在这里（当前周网格组合作用域）读取：邻周传 null 不会建立快照订阅、不随 tick 重组。
+    val nowTick = nowTickState?.value ?: 0L
     // 只有显示本周时才有「今天」；翻到其他周不沿用今天的列高亮。
     // 高亮还要和列上的实际日期核对：开学日/周次被教务校正后，星期几可能已经对不上（A12）。
     val weekStart = remember(timetable.weekStart) {
@@ -2099,7 +2274,9 @@ private fun TimetableGrid(
             SemesterCalc.dayOfWeek(nowTick).takeIf { it <= dayCount } ?: 0
         }
     }
-    val nowMinutes = remember(nowTick) { minutesOfDay(nowTick) }
+    val nowMinutes = remember(nowTick, isCurrentWeek) {
+        if (isCurrentWeek) minutesOfDay(nowTick) else 0
+    }
     val maxSection = TimetableSchedule.MAX_SECTION
 
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -2125,42 +2302,41 @@ private fun TimetableGrid(
             }
         }
 
-        val breakHeight = 18.dp * gridScale
-        val headerHeight = 40.dp * gridScale
+        // 几何缓存 key 覆盖所有输入：可用高度、行高缩放、原始字号缩放、可见节次、
+        // 可见天数据与紧凑列数，避免旋转/分屏/字号变化后沿用旧几何。
+        val geometry = remember(
+            maxHeight,
+            gridScale,
+            fontScale,
+            density.fontScale,
+            visibleEnd,
+            displayedDays,
+            isCompact,
+        ) {
+            buildTimetableGridGeometry(
+                maxHeight = maxHeight,
+                gridScale = gridScale,
+                visibleEnd = visibleEnd,
+                isCompact = isCompact,
+            )
+        }
+        val breakHeight = geometry.breakHeight
+        val timeWidth = geometry.timeWidth
+        val rowHeight = geometry.rowHeight
+        val totalHeight = geometry.totalHeight
         val gridPadding = 4.dp
-        val timeWidth = if (isCompact) 33.dp else 38.dp
-        val breakCount = (if (visibleEnd > TimetableSchedule.LUNCH_AFTER_SECTION) 1 else 0) +
-            (if (visibleEnd > TimetableSchedule.DINNER_AFTER_SECTION) 1 else 0)
-        val rowsRoom = maxHeight - gridPadding * 2 - headerHeight - 4.dp - breakHeight * breakCount
-        // 8 节以内按可用高度均分；有 9、10 节或大字号时保底行高，卡片内部滚动。
-        val minRowHeight = 42.dp * gridScale
-        val rowHeight = (rowsRoom / visibleEnd).coerceIn(minRowHeight, 56.dp * gridScale)
 
-        fun isBreakAfter(section: Int): Boolean =
-            section == TimetableSchedule.LUNCH_AFTER_SECTION ||
-                section == TimetableSchedule.DINNER_AFTER_SECTION
-
-        fun sectionTop(section: Int): Dp {
-            var y = 0.dp
-            for (i in 1 until section) {
-                y += rowHeight
-                if (isBreakAfter(i)) y += breakHeight
+        // 按天取课程只做一次：渲染循环里不再逐列 firstOrNull 扫描；同日重复时保持先出现者优先。
+        val cellsByDay = remember(displayedDays) {
+            val map = HashMap<Int, List<CourseCell>>()
+            displayedDays.forEach { day ->
+                if (day.day !in map) map[day.day] = day.cells
             }
-            return y
+            map
         }
 
-        fun blockHeight(start: Int, end: Int): Dp {
-            var h = 0.dp
-            for (i in start..end) {
-                h += rowHeight
-                if (i < end && isBreakAfter(i)) h += breakHeight
-            }
-            return maxOf(h - 2.dp, 1.dp)
-        }
-
-        val totalHeight = sectionTop(visibleEnd) + rowHeight
-        // 「现在」线位置只随分钟/可见节次/行高变化：缓存，避免每次重组重复逐节解析时间。
-        val nowY: Dp? = remember(today, nowMinutes, times, rowHeight, breakHeight, visibleEnd) {
+        // 「现在」线位置只随分钟/可见节次/几何变化：缓存，避免每次重组重复逐节解析时间。
+        val nowY: Dp? = remember(today, nowMinutes, times, geometry) {
             if (today <= 0) return@remember null
             var result: Dp? = null
             // 只有列上的实际日期就是今天时才画“现在”：周次估算偏了一周时不能把线画在别的周里。
@@ -2170,11 +2346,11 @@ private fun TimetableGrid(
                 val end = parseMinutesOfDay(time.end) ?: continue
                 if (nowMinutes in start..end) {
                     val fraction = (nowMinutes - start).toFloat() / (end - start).coerceAtLeast(1)
-                    result = sectionTop(section) + rowHeight * fraction
+                    result = geometry.sectionTop(section) + rowHeight * fraction
                     break
                 }
                 if (nowMinutes < start) {
-                    result = sectionTop(section)
+                    result = geometry.sectionTop(section)
                     break
                 }
             }
@@ -2274,7 +2450,7 @@ private fun TimetableGrid(
                         for (section in 1..visibleEnd) {
                             Column(
                                 Modifier
-                                    .offset(y = sectionTop(section))
+                                    .offset(y = geometry.sectionTop(section))
                                     .height(rowHeight)
                                     .fillMaxWidth()
                                     .padding(horizontal = 1.dp)
@@ -2311,7 +2487,7 @@ private fun TimetableGrid(
 
                     Row(Modifier.weight(1f).fillMaxHeight()) {
                         (1..dayCount).forEach { day ->
-                            val cells = displayedDays.firstOrNull { it.day == day }?.cells.orEmpty()
+                            val cells = cellsByDay[day].orEmpty()
                             Box(
                                 Modifier
                                     .weight(1f)
@@ -2327,7 +2503,7 @@ private fun TimetableGrid(
                                 for (section in 1..visibleEnd) {
                                     Box(
                                         Modifier
-                                            .offset(y = sectionTop(section))
+                                            .offset(y = geometry.sectionTop(section))
                                             .fillMaxWidth()
                                             .height(1.dp)
                                             .background(MaterialTheme.colorScheme.outlineVariant.withAlpha(PrismAlpha.Divider)),
@@ -2345,7 +2521,7 @@ private fun TimetableGrid(
                                     if (cell.startSection > visibleEnd) return@forEach
                                     val start = cell.startSection.coerceIn(1, visibleEnd)
                                     val end = cell.endSection.coerceIn(start, visibleEnd)
-                                    val blockH = blockHeight(start, end)
+                                    val blockH = geometry.blockHeight(start, end)
                                     val presentation = presentations[cell] ?: return@forEach
                                     val bg = presentation.bg
                                     val onBg = presentation.onBg
@@ -2358,7 +2534,7 @@ private fun TimetableGrid(
                                     }
                                     Box(
                                         Modifier
-                                            .offset(y = sectionTop(start))
+                                            .offset(y = geometry.sectionTop(start))
                                             .height(blockH)
                                             .fillMaxWidth()
                                             .padding(horizontal = 0.5.dp, vertical = 1.dp)
@@ -2445,15 +2621,14 @@ private fun TimetableGrid(
                     val lunchEnd = times[TimetableSchedule.LUNCH_AFTER_SECTION]?.end.orEmpty()
                     BreakBand(
                         label = "午休 $lunchEnd 起",
-                        y = sectionTop(TimetableSchedule.LUNCH_AFTER_SECTION) + rowHeight,
+                        y = geometry.sectionTop(TimetableSchedule.LUNCH_AFTER_SECTION) + rowHeight,
                         height = breakHeight,
                     )
                 }
                 if (visibleEnd > TimetableSchedule.DINNER_AFTER_SECTION) {
-                    val (start, end) = TimetableSchedule.dinnerRange()
                     BreakBand(
-                        label = "晚休 $start–$end",
-                        y = sectionTop(TimetableSchedule.DINNER_AFTER_SECTION) + rowHeight,
+                        label = timetableDinnerBandLabel,
+                        y = geometry.sectionTop(TimetableSchedule.DINNER_AFTER_SECTION) + rowHeight,
                         height = breakHeight,
                     )
                 }
@@ -2529,6 +2704,11 @@ private val cjkRegex = Regex("""[\u3400-\u4dbf\u4e00-\u9fa5]""")
 
 /** 连续多空格归一：提升为顶层常量，避免 `displayLocation` 每块/每行每次调用都编译 Regex。 */
 private val multiSpaceRegex = Regex("""\s{2,}""")
+
+/** 晚休区间固定不变：顶层算一次，避免每次网格重组再走 sectionTimes 列表复制。 */
+private val timetableDinnerBandLabel: String = TimetableSchedule.dinnerRange().let { (start, end) ->
+    "晚休 $start–$end"
+}
 
 /**
  * 课表与今天页共用的地点过滤：只显示教务地点方括号内的教室号。

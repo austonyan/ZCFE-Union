@@ -1,11 +1,6 @@
 package com.union.campus.ui.screens.study
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,13 +14,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.CollectionInfo
+import androidx.compose.ui.semantics.CollectionItemInfo
+import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.semantics
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.ChevronDown
@@ -39,7 +42,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
@@ -79,6 +81,7 @@ import com.union.campus.ui.common.UnionScreenScaffold
 import com.union.campus.ui.common.dataOrNull
 import com.union.campus.ui.common.formatUpdatedAt
 import com.union.campus.ui.common.launchUi
+import com.union.campus.ui.prism.LocalPrismBottomInset
 import com.union.campus.ui.prism.LocalPrismMessenger
 import com.union.campus.ui.prism.NullStatus
 import com.union.campus.ui.prism.PrismAlpha
@@ -90,7 +93,6 @@ import com.union.campus.ui.prism.PrismIconSize
 import com.union.campus.ui.prism.PrismShapeRole
 import com.union.campus.ui.prism.PrismMesh
 import com.union.campus.ui.prism.PrismMeshSurface
-import com.union.campus.ui.prism.PrismGroupedList
 import com.union.campus.ui.prism.PrismRefreshButton
 import com.union.campus.ui.prism.PrismRefreshContainer
 import com.union.campus.ui.prism.PrismSegmented
@@ -111,6 +113,7 @@ import com.union.campus.ui.prism.caption2Style
 import com.union.campus.ui.prism.footnoteStyle
 import com.union.campus.ui.prism.formatGpa
 import com.union.campus.ui.prism.metricSmallStyle
+import com.union.campus.ui.prism.prismConnectedShape
 import com.union.campus.ui.prism.prismPressChain
 import com.union.campus.ui.prism.prismShape
 import com.union.campus.ui.prism.rememberPrismHaptics
@@ -403,84 +406,157 @@ fun GradesScreen(
             onRefresh = { refresh() },
             modifier = Modifier.padding(padding),
         ) {
-        ScrollablePageColumn(padding = PaddingValues(0.dp)) {
-            SemesterRow(
-                semesterName = semesterName,
-                effective = effective,
-                pickerOpen = sheetOpen,
-                onPickSemester = { if (semesters.isNotEmpty()) sheetOpen = true },
-                // 只改口径状态：对外请求统一由 LaunchedEffect(semesterDm, effective) 触发一次，
-                // 避免回调里再 load() 造成的同一份成绩并发加载。
-                onToggleMode = { effective = !effective },
-            )
-
-            // 列表非空才给搜索/筛选入口，避免成绩还没出就摆一排无用控件。
-            if (allGrades.isNotEmpty()) {
-                GradesFilterBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    scoreFilter = scoreFilter,
-                    onScoreFilterChange = { scoreFilter = it },
-                )
-            }
-
-            StateContent(
-                state = state,
-                emptyIcon = Lucide.Star,
-                emptyTitle = "登录教务后查看成绩",
-                // 此页的 Empty 只会在“未绑定且无缓存”时出现，直接引导去登录。
-                emptyAction = { GoLoginButton(onClick = onOpenCredentials) },
-                authAction = { GoLoginButton(onClick = onOpenCredentials) },
-                onRetry = { load() },
-                loadingContent = { GradesSkeleton() },
-            ) { current ->
-                Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
+            val readyData = state.dataOrNull()
+            val drift = (state as? UiState.Ready)?.failedMessage
+            // 会话过期后 isBound() 仍为真，登录失效要看那次失败的类型，不能看当前绑定状态。
+            val driftAuth = (state as? UiState.Ready)?.failedAuth == true
+            if (readyData != null && readyData.grades.isNotEmpty()) {
+                // 就绪长列表：整页只保留一个 LazyColumn，学期/筛选/摘要/分段/行/分布都作为 lazy item。
+                // 外层不能再套 ScrollablePageColumn，否则同向嵌套滚动会给 LazyColumn 无限高度约束。
+                val summary = remember(readyData.grades) { computeGpa(readyData.grades) }
+                val groupedGrades = remember(visibleGrades) { groupGrades(visibleGrades) }
+                val sectionStates = rememberGradeSectionStates(groupedGrades)
+                // 在组合作用域读取各分段展开状态：折叠变化会重组列表宿主并更新 item 结构，
+                // 折叠分段直接不发射成绩行 item，而不是依赖 Lazy 内容 lambda 里的状态订阅。
+                val expandedSections = sectionStates.mapValues { (_, state) -> state.value }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .semantics { collectionInfo = CollectionInfo(visibleGrades.size, 1) },
+                    contentPadding = PaddingValues(
+                        start = PrismSpace.Page,
+                        end = PrismSpace.Page,
+                        bottom = PrismSpace.Bottom + LocalPrismBottomInset.current,
+                    ),
+                ) {
+                    item(key = "semester") {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = PrismSpace.Item),
+                        ) {
+                            SemesterRow(
+                                semesterName = semesterName,
+                                effective = effective,
+                                pickerOpen = sheetOpen,
+                                onPickSemester = { if (semesters.isNotEmpty()) sheetOpen = true },
+                                // 只改口径状态：对外请求统一由 LaunchedEffect(semesterDm, effective) 触发一次，
+                                // 避免回调里再 load() 造成的同一份成绩并发加载。
+                                onToggleMode = { effective = !effective },
+                            )
+                        }
+                    }
+                    item(key = "filters") {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = PrismSpace.Item),
+                        ) {
+                            GradesFilterBar(
+                                query = searchQuery,
+                                onQueryChange = { searchQuery = it },
+                                scoreFilter = scoreFilter,
+                                onScoreFilterChange = { scoreFilter = it },
+                            )
+                        }
+                    }
                     // C23：刷新失败但保留了上次成绩时，在内容上方叠加失败横幅，不整页替换。
-                    val drift = (state as? UiState.Ready)?.failedMessage
-                    // 会话过期后 isBound() 仍为真，登录失效要看那次失败的类型，不能看当前绑定状态。
-                    val driftAuth = (state as? UiState.Ready)?.failedAuth == true
                     if (drift != null) {
-                        UiFailureBanner(
-                            failure = UiFailure(message = drift, isAuth = driftAuth),
-                            onRetry = { refresh() },
-                            onLogin = { onOpenCredentials() },
+                        item(key = "failure") {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = PrismSpace.Item),
+                            ) {
+                                UiFailureBanner(
+                                    failure = UiFailure(message = drift, isAuth = driftAuth),
+                                    onRetry = { refresh() },
+                                    onLogin = { onOpenCredentials() },
+                                )
+                            }
+                        }
+                    }
+                    gradesContentItems(
+                        data = readyData,
+                        summary = summary,
+                        rawFailCodes = rawFailCodes,
+                        visibleGrades = visibleGrades,
+                        filtering = filtering,
+                        onClearFilters = {
+                            searchQuery = ""
+                            scoreFilter = GradeScoreFilter.All
+                        },
+                        onOpenGrade = onOpenGrade,
+                        groupedGrades = groupedGrades,
+                        sectionStates = sectionStates,
+                        expandedSections = expandedSections,
+                    )
+                }
+            } else {
+                ScrollablePageColumn(padding = PaddingValues(0.dp)) {
+                    SemesterRow(
+                        semesterName = semesterName,
+                        effective = effective,
+                        pickerOpen = sheetOpen,
+                        onPickSemester = { if (semesters.isNotEmpty()) sheetOpen = true },
+                        // 只改口径状态：对外请求统一由 LaunchedEffect(semesterDm, effective) 触发一次，
+                        // 避免回调里再 load() 造成的同一份成绩并发加载。
+                        onToggleMode = { effective = !effective },
+                    )
+
+                    // 列表非空才给搜索/筛选入口，避免成绩还没出就摆一排无用控件。
+                    if (allGrades.isNotEmpty()) {
+                        GradesFilterBar(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            scoreFilter = scoreFilter,
+                            onScoreFilterChange = { scoreFilter = it },
                         )
                     }
-                    if (current.grades.isEmpty()) {
-                        // 当前学期确实没有成绩：停留在该学期，显式空态；不静默换成别的学期。
-                        val canRevealLatest = semesters.any { it.dm != semesterDm }
-                        val revealAction: (@Composable () -> Unit)? = if (canRevealLatest) {
-                            {
-                                PrismTextButton(onClick = { openLatestGradedSemester() }) {
-                                    Text("查看最近有成绩的学期")
-                                }
+
+                    StateContent(
+                        state = state,
+                        emptyIcon = Lucide.Star,
+                        emptyTitle = "登录教务后查看成绩",
+                        // 此页的 Empty 只会在“未绑定且无缓存”时出现，直接引导去登录。
+                        emptyAction = { GoLoginButton(onClick = onOpenCredentials) },
+                        authAction = { GoLoginButton(onClick = onOpenCredentials) },
+                        onRetry = { load() },
+                        loadingContent = { GradesSkeleton() },
+                    ) { current ->
+                        Column(verticalArrangement = Arrangement.spacedBy(PrismSpace.Item)) {
+                            if (drift != null) {
+                                UiFailureBanner(
+                                    failure = UiFailure(message = drift, isAuth = driftAuth),
+                                    onRetry = { refresh() },
+                                    onLogin = { onOpenCredentials() },
+                                )
                             }
-                        } else {
-                            null
+                            // 当前学期确实没有成绩：停留在该学期，显式空态；不静默换成别的学期。
+                            // 有成绩的 Ready 已在上面的 LazyColumn 分支渲染，这里只处理空成绩与
+                            // Loading/Failed/Empty 状态。
+                            if (current.grades.isEmpty()) {
+                                val canRevealLatest = semesters.any { it.dm != semesterDm }
+                                val revealAction: (@Composable () -> Unit)? = if (canRevealLatest) {
+                                    {
+                                        PrismTextButton(onClick = { openLatestGradedSemester() }) {
+                                            Text("查看最近有成绩的学期")
+                                        }
+                                    }
+                                } else {
+                                    null
+                                }
+                                NullStatus(
+                                    icon = Lucide.Star,
+                                    title = "本学期暂无成绩",
+                                    subtitle = semesterName,
+                                    action = revealAction,
+                                )
+                            }
                         }
-                        NullStatus(
-                            icon = Lucide.Star,
-                            title = "本学期暂无成绩",
-                            subtitle = semesterName,
-                            action = revealAction,
-                        )
-                    } else {
-                        GradesContent(
-                            data = current,
-                            summary = remember(current.grades) { computeGpa(current.grades) },
-                            rawFailCodes = rawFailCodes,
-                            visibleGrades = visibleGrades,
-                            filtering = filtering,
-                            onClearFilters = {
-                                searchQuery = ""
-                                scoreFilter = GradeScoreFilter.All
-                            },
-                            onOpenGrade = onOpenGrade,
-                        )
                     }
                 }
             }
-        }
         }
     }
 
@@ -601,6 +677,11 @@ private fun GradesFilterBar(
     }
 }
 
+/**
+ * 成绩内容整页惰性列表：自带 [LazyColumn]、页面横边距与底部安全留白。
+ * 调用方不要再外套同向滚动容器（verticalScroll / ScrollablePageColumn），否则会给出无限高度约束；
+ * [GradesScreen] 就绪分支把页头 item 与这里共用 [gradesContentItems] 拼成一个 LazyColumn。
+ */
 @Composable
 internal fun GradesContent(
     data: GradesData,
@@ -611,129 +692,283 @@ internal fun GradesContent(
     onClearFilters: () -> Unit,
     onOpenGrade: (Grade) -> Unit,
 ) {
-    PrismGpaRuler(
-        gpa = summary.gpa.toDoubleOrNull(),
-        weightedAverage = summary.weightedAverage,
-    )
-    LedgerMeshCard(summary)
-    if (filtering) {
-        Text(
-            text = "匹配 ${visibleGrades.size} 门 · 共 ${data.grades.size} 门",
-            style = footnoteStyle(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-    // 每个分段标题独立持有展开状态：只在对应 GradeSection 内读取，切换时不会重组 GradesContent。
-    // 普通 Map 由 remember 持有，避免组合期读取 Snapshot 状态；过滤掉再恢复同一标题时仍保留原状态。
-    val sectionExpandedStates = remember { mutableMapOf<String, MutableState<Boolean>>() }
     // 分组结果只随可见成绩变化重算，避免每次重组都重新分组排序。
     val groupedGrades = remember(visibleGrades) { groupGrades(visibleGrades) }
-    if (visibleGrades.isEmpty()) {
-        // 与“未绑定/本学期无成绩”区分开：这里只是筛选没命中。
-        NullStatus(
-            icon = Lucide.Search,
-            title = "没有匹配的课程",
-            subtitle = "换个关键词",
-            action = {
-                PrismTextButton(onClick = onClearFilters) { Text("清除筛选") }
-            },
+    // 每个分段标题独立持有展开状态；过滤掉再恢复同一标题时仍保留原状态。
+    val sectionStates = rememberGradeSectionStates(groupedGrades)
+    // 组合作用域读取展开状态，折叠变化会重组列表宿主并更新 item 结构。
+    val expandedSections = sectionStates.mapValues { (_, state) -> state.value }
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .semantics { collectionInfo = CollectionInfo(visibleGrades.size, 1) },
+        contentPadding = PaddingValues(
+            start = PrismSpace.Page,
+            end = PrismSpace.Page,
+            bottom = PrismSpace.Bottom + LocalPrismBottomInset.current,
+        ),
+    ) {
+        gradesContentItems(
+            data = data,
+            summary = summary,
+            rawFailCodes = rawFailCodes,
+            visibleGrades = visibleGrades,
+            filtering = filtering,
+            onClearFilters = onClearFilters,
+            onOpenGrade = onOpenGrade,
+            groupedGrades = groupedGrades,
+            sectionStates = sectionStates,
+            expandedSections = expandedSections,
         )
-        return
     }
-    groupedGrades.forEach { (title, grades) ->
-        key(title) {
-            val expandedState = remember(title) {
-                sectionExpandedStates.getOrPut(title) { mutableStateOf(true) }
-            }
-            GradeSection(
-                title = title,
-                grades = grades,
-                expandedState = expandedState,
-                rawFailCodes = rawFailCodes,
-                onOpenGrade = onOpenGrade,
+}
+
+/**
+ * 每个分段标题的展开状态：状态 Map 由 remember 持有，分组列表变化时按标题复用，
+ * 因此过滤掉再恢复同一分段仍保留原折叠状态，也不会在组合期创建未记住的状态对象。
+ */
+@Composable
+private fun rememberGradeSectionStates(
+    groupedGrades: List<Pair<String, List<Grade>>>,
+): Map<String, MutableState<Boolean>> {
+    val states = remember { mutableMapOf<String, MutableState<Boolean>>() }
+    return remember(groupedGrades) {
+        groupedGrades.associate { (title, _) ->
+            title to states.getOrPut(title) { mutableStateOf(true) }
+        }
+    }
+}
+
+/**
+ * 成绩页的惰性 item 集合：页头摘要、分段头、成绩行、分布与脚注全部按稳定 key 独立成项。
+ * 页面 LazyColumn 与独立渲染的 [GradesContent] 共用这一份定义，避免两套排版/key 漂移。
+ */
+private fun LazyListScope.gradesContentItems(
+    data: GradesData,
+    summary: GpaSummary,
+    rawFailCodes: Set<String>,
+    visibleGrades: List<Grade>,
+    filtering: Boolean,
+    onClearFilters: () -> Unit,
+    onOpenGrade: (Grade) -> Unit,
+    groupedGrades: List<Pair<String, List<Grade>>>,
+    sectionStates: Map<String, MutableState<Boolean>>,
+    expandedSections: Map<String, Boolean>,
+) {
+    item(key = "grades-gpa", contentType = "grades-header") {
+        PrismGpaRuler(
+            gpa = summary.gpa.toDoubleOrNull(),
+            weightedAverage = summary.weightedAverage,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = PrismSpace.Item),
+        )
+    }
+    item(key = "grades-ledger", contentType = "grades-header") {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = PrismSpace.Item),
+        ) {
+            LedgerMeshCard(summary)
+        }
+    }
+    if (filtering) {
+        item(key = "grades-match-count", contentType = "grades-header") {
+            Text(
+                text = "匹配 ${visibleGrades.size} 门 · 共 ${data.grades.size} 门",
+                style = footnoteStyle(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = PrismSpace.Item),
             )
         }
     }
-    GradeDistribution(data.grades)
-    SectionFooter(
-        buildString {
-            append("汇总统计仅供参考，以教务为准")
-            if (summary.excludedCount > 0) {
-                append("\n${summary.excludedCount} 门成绩无法折算，未计入汇总绩点")
-            }
-        },
-    )
-}
+    if (visibleGrades.isEmpty()) {
+        // 与“未绑定/本学期无成绩”区分开：这里只是筛选没命中。
+        item(key = "grades-empty-match", contentType = "grades-empty") {
+            NullStatus(
+                icon = Lucide.Search,
+                title = "没有匹配的课程",
+                subtitle = "换个关键词",
+                action = {
+                    PrismTextButton(onClick = onClearFilters) { Text("清除筛选") }
+                },
+            )
+        }
+        return
+    }
 
-/** 单个成绩分段：读取自己的展开状态，点击只触发本分段重组，其它分段与 GradesContent 不受影响。 */
-@Composable
-private fun GradeSection(
-    title: String,
-    grades: List<Grade>,
-    expandedState: MutableState<Boolean>,
-    rawFailCodes: Set<String>,
-    onOpenGrade: (Grade) -> Unit,
-) {
-    val expanded = expandedState.value
-    val motion = rememberPrismMotion()
-    val haptics = rememberPrismHaptics()
-    val interaction = remember { MutableInteractionSource() }
-    Column(
-        Modifier
-            .fillMaxWidth(),
-    ) {
-        SectionHeader(
-            title,
-            action = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        "${grades.size} 门",
-                        style = footnoteStyle(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    var flattenedIndex = 0
+    groupedGrades.forEach { (title, grades) ->
+        val sectionKey = "grades-section-$title"
+        val expandedState = sectionStates.getValue(title)
+        item(key = "$sectionKey-header", contentType = "grades-section-header") {
+            val expanded = expandedSections[title] ?: true
+            val motion = rememberPrismMotion()
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .animateItem(
+                        fadeInSpec = motion.defaultEffects(),
+                        placementSpec = motion.defaultSpatial(),
+                        fadeOutSpec = motion.defaultEffects(),
                     )
-                    GroupArrow(expanded = expanded)
-                }
-            },
-            modifier = Modifier
-                .prismPressChain(
-                    interaction,
-                    prismShape(PrismShapeRole.GroupInner),
-                    clipShape = null,
+                    // 折叠后下一分段头与前一分段头之间保留原 Column 的 12dp 节距；
+                    // 展开时紧凑衔接首行（SectionHeader 自带底部 8dp）。
+                    .padding(bottom = if (expanded) 0.dp else PrismSpace.Item),
+            ) {
+                GradeSectionHeader(
+                    title = title,
+                    count = grades.size,
+                    expandedState = expandedState,
                 )
-                .clickable(
-                    interactionSource = interaction,
-                    indication = LocalIndication.current,
-                    role = Role.Button,
-                    onClickLabel = if (expanded) "收起分段" else "展开分段",
-                    onClick = {
-                        haptics.tap()
-                        expandedState.value = !expandedState.value
-                    },
-                )
-                .semantics { stateDescription = expansionStateLabel(expanded) },
-        )
-        // 高度动画只保留 AnimatedVisibility 一套（去掉外层 animateContentSize），避免两套高度动画竞争。
-        AnimatedVisibility(
-            visible = expanded,
-            enter = expandVertically(animationSpec = motion.defaultSpatial()) +
-                fadeIn(animationSpec = motion.defaultEffects()),
-            exit = shrinkVertically(animationSpec = motion.defaultSpatial()) +
-                fadeOut(animationSpec = motion.defaultEffects()),
-        ) {
-            PrismGroupedList {
-                grades.forEach { grade ->
-                    GradeRow(
+            }
+        }
+        // 只发射当前展开分段的成绩行；折叠分段不占 LazyColumn 项，也不会组合屏外行。
+        if (expandedSections[title] == true) {
+            val seenKeys = HashSet<String>(grades.size)
+            grades.forEachIndexed { index, grade ->
+                val baseKey = gradeSharedKey(grade)
+                // 同一门课重复出现时用组内下标兜底，避免 LazyColumn 重复 key 崩溃。
+                val stableRowKey = if (seenKeys.add(baseKey)) baseKey else "$baseKey#$index"
+                item(
+                    key = "$sectionKey-row-$stableRowKey",
+                    contentType = "grades-row",
+                ) {
+                    GradeRowItem(
                         grade = grade,
                         makeup = grade.courseCode in rawFailCodes &&
                             gradeBandOf(grade.score, grade.gpa) != GradeBand.Fail,
+                        rowIndex = flattenedIndex + index,
+                        isFirst = index == 0,
+                        isLast = index == grades.lastIndex,
                         onClick = { onOpenGrade(grade) },
                     )
                 }
             }
         }
+        flattenedIndex += grades.size
+    }
+
+    item(key = "grades-distribution", contentType = "grades-footer") {
+        val motion = rememberPrismMotion()
+        GradeDistribution(
+            grades = data.grades,
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateItem(
+                    fadeInSpec = motion.defaultEffects(),
+                    placementSpec = motion.defaultSpatial(),
+                    fadeOutSpec = motion.defaultEffects(),
+                )
+                .padding(bottom = PrismSpace.Item),
+        )
+    }
+    item(key = "grades-footer", contentType = "grades-footer") {
+        val motion = rememberPrismMotion()
+        SectionFooter(
+            buildString {
+                append("汇总统计仅供参考，以教务为准")
+                if (summary.excludedCount > 0) {
+                    append("\n${summary.excludedCount} 门成绩无法折算，未计入汇总绩点")
+                }
+            },
+            modifier = Modifier.animateItem(
+                fadeInSpec = motion.defaultEffects(),
+                placementSpec = motion.defaultSpatial(),
+                fadeOutSpec = motion.defaultEffects(),
+            ),
+        )
+    }
+}
+
+/** 单个成绩分段头：读取自己的展开状态，点击只触发本分段与对应行集合更新。 */
+@Composable
+private fun GradeSectionHeader(
+    title: String,
+    count: Int,
+    expandedState: MutableState<Boolean>,
+) {
+    val expanded = expandedState.value
+    val haptics = rememberPrismHaptics()
+    val interaction = remember(title) { MutableInteractionSource() }
+    SectionHeader(
+        title,
+        action = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    "${count} 门",
+                    style = footnoteStyle(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                GroupArrow(expanded = expanded)
+            }
+        },
+        modifier = Modifier
+            .prismPressChain(
+                interaction,
+                prismShape(PrismShapeRole.GroupInner),
+                clipShape = null,
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClickLabel = if (expanded) "收起分段" else "展开分段",
+                onClick = {
+                    haptics.tap()
+                    expandedState.value = !expandedState.value
+                },
+            )
+            .semantics { stateDescription = expansionStateLabel(expanded) },
+    )
+}
+
+/**
+ * 惰性成绩行：逐项复刻 PrismGroupedList 的首/中/末连接圆角、2dp 行间隙与容器底色，
+ * 同时把按压缩放、ink、共享元素与合并读屏语义留在行本体上。
+ */
+@Composable
+private fun LazyItemScope.GradeRowItem(
+    grade: Grade,
+    makeup: Boolean,
+    rowIndex: Int,
+    isFirst: Boolean,
+    isLast: Boolean,
+    onClick: () -> Unit,
+) {
+    val motion = rememberPrismMotion()
+    val shape = prismConnectedShape(first = isFirst, last = isLast)
+    val container = surfaceColorOf(SurfaceLevel.Card)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .animateItem(
+                fadeInSpec = motion.defaultEffects(),
+                placementSpec = motion.defaultSpatial(),
+                fadeOutSpec = motion.defaultEffects(),
+            )
+            // 与 PrismRecordRow 的惰性分组口径一致：行间 2dp 用上下各 1dp 留缝，
+            // 分段末行底部追加 12dp 节距，与下一个分段头/分布区保持原 Column 间距。
+            .padding(
+                top = if (isFirst) 0.dp else 1.dp,
+                bottom = if (isLast) PrismSpace.Item else 1.dp,
+            ),
+    ) {
+        GradeRow(
+            grade = grade,
+            makeup = makeup,
+            rowIndex = rowIndex,
+            onClick = onClick,
+            modifier = Modifier
+                .clip(shape)
+                .background(container, shape),
+        )
     }
 }
 
@@ -813,15 +1048,25 @@ private fun LedgerCell(value: String, label: String, modifier: Modifier = Modifi
 
 /** 课程行：3dp 等级色标 + 课名/元信息（可带补考标签）+ 右对齐分数。 */
 @Composable
-private fun GradeRow(grade: Grade, makeup: Boolean, onClick: () -> Unit) {
+private fun GradeRow(
+    grade: Grade,
+    makeup: Boolean,
+    rowIndex: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val band = gradeBandOf(grade.score, grade.gpa)
     val haptics = rememberPrismHaptics()
     val interaction = remember { MutableInteractionSource() }
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             // 与成绩详情 DetailHeroCard 同 key：列表行是共享元素的入口一端。
             .prismSharedBounds(gradeSharedKey(grade))
+            // 整行合并成一个读屏节点，并保留列表项位置信息（CollectionInfo 在列表容器上）。
+            .semantics(mergeDescendants = true) {
+                collectionItemInfo = CollectionItemInfo(rowIndex, 1, 0, 1)
+            }
             .prismPressChain(
                 interaction,
                 prismShape(PrismShapeRole.GroupInner),
@@ -895,7 +1140,7 @@ private fun MakeupBadge() {
 
 /** 成绩分布：按学分加权的堆叠条 + 图例。 */
 @Composable
-private fun GradeDistribution(grades: List<Grade>) {
+private fun GradeDistribution(grades: List<Grade>, modifier: Modifier = Modifier) {
     val entries = remember(grades) {
         DistributionBands
             .map { band ->
@@ -907,7 +1152,7 @@ private fun GradeDistribution(grades: List<Grade>) {
     }
     if (entries.isEmpty()) return
 
-    Column(Modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth()) {
         SectionHeader("成绩分布")
         Row(
             Modifier

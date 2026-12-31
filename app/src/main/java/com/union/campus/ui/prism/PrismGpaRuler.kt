@@ -168,6 +168,7 @@ internal fun GpaReadouts(gpaText: String, weightedText: String) {
 /** 8dp 圆头轨道 + 三段中性色带；指针圆点 12dp、竖线 2dp。 */
 @Composable
 private fun RulerTrack(gpa: Double?, pointer: () -> Float) {
+    val pill = prismShape(Float.MAX_VALUE)
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
@@ -178,7 +179,7 @@ private fun RulerTrack(gpa: Double?, pointer: () -> Float) {
                 .fillMaxWidth()
                 .height(8.dp)
                 .align(Alignment.Center)
-                .clip(PrismShape(Float.MAX_VALUE)),
+                .clip(pill),
         ) {
             val surface = MaterialTheme.colorScheme.onSurface
             // 段宽按阈值比例：0–2.0 占一半，2.0–3.0 与 3.0–4.0 各占四分之一。

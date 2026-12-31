@@ -1,13 +1,8 @@
 package com.union.campus
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -41,17 +36,16 @@ class GradesSection080Test {
         val summary = computeGpa(grades)
         compose.setContent {
             UnionTheme(darkTheme = false, dynamicColor = false) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    GradesContent(
-                        data = GradesData("20241", true, grades, 0L),
-                        summary = summary,
-                        rawFailCodes = emptySet(),
-                        visibleGrades = visible,
-                        filtering = false,
-                        onClearFilters = {},
-                        onOpenGrade = {},
-                    )
-                }
+                // GradesContent 自身已是整页 LazyColumn，不能再套 verticalScroll（同向滚动会给它无限高度约束）。
+                GradesContent(
+                    data = GradesData("20241", true, grades, 0L),
+                    summary = summary,
+                    rawFailCodes = emptySet(),
+                    visibleGrades = visible,
+                    filtering = false,
+                    onClearFilters = {},
+                    onOpenGrade = {},
+                )
             }
         }
         compose.onNodeWithText("高等数学").fetchSemanticsNode()

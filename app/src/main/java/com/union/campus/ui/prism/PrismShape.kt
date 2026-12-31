@@ -63,6 +63,26 @@ class PrismShape(
     private val corners: FloatArray? = null,
 ) : Shape {
 
+    // 防御性复制：调用方若复用/修改传入数组，实例参数仍不可变，实例内缓存不会与参数脱节。
+    private val perCorner: FloatArray? = corners?.copyOf()
+
+    /**
+     * 实例内单条几何缓存：只保存构建好的三次贝塞尔坐标（不可变 FloatArray，绝不对外暴露），
+     * 命中时仍为每次调用新建 Path，避免把可被绘制/调用方修改的共享 Path 返回出去。
+     * 条目本身构造后只读，@Volatile 发布保证跨线程可见；竞争未命中最多重复构建一次。
+     */
+    private class CachedCubics(
+        val width: Float,
+        val height: Float,
+        val layoutDirection: LayoutDirection,
+        val density: Float,
+        val fontScale: Float,
+        val coords: FloatArray,
+    )
+
+    @Volatile
+    private var cachedCubics: CachedCubics? = null
+
     override fun createOutline(
         size: Size,
         layoutDirection: LayoutDirection,
@@ -73,11 +93,24 @@ class PrismShape(
         if (w <= 0f || h <= 0f) return Outline.Rectangle(Rect(0f, 0f, w, h))
         val pillRadius = minOf(w, h) / 2f
         val isPill = radius >= pillRadius - 0.5f
-        val perCorner = corners
-        if (radius <= 0f && perCorner == null) return Outline.Rectangle(Rect(0f, 0f, w, h))
+        val cornerRadii = perCorner
+        if (radius <= 0f && cornerRadii == null) return Outline.Rectangle(Rect(0f, 0f, w, h))
+
+        val densityValue = density.density
+        val fontScaleValue = density.fontScale
+        val cached = cachedCubics
+        if (cached != null &&
+            cached.width == w &&
+            cached.height == h &&
+            cached.layoutDirection == layoutDirection &&
+            cached.density == densityValue &&
+            cached.fontScale == fontScaleValue
+        ) {
+            return Outline.Generic(cubicsToPath(cached.coords))
+        }
 
         val smoothingValue = if (isPill) 0f else smoothing
-        val roundings: List<CornerRounding> = perCorner?.map {
+        val roundings: List<CornerRounding> = cornerRadii?.map {
             if (it <= 0f) CornerRounding.Unrounded else CornerRounding(it, smoothingValue)
         } ?: run {
             val r = radius.coerceAtMost(pillRadius)
@@ -92,7 +125,21 @@ class PrismShape(
                 centerX = w / 2f,
                 centerY = h / 2f,
             )
-            Outline.Generic(polygon.toComposePath(w, h))
+            val cubics = polygon.cubics
+            val coords = FloatArray(cubics.size * 8)
+            cubics.forEachIndexed { index, c ->
+                val offset = index * 8
+                coords[offset] = c.anchor0X
+                coords[offset + 1] = c.anchor0Y
+                coords[offset + 2] = c.control0X
+                coords[offset + 3] = c.control0Y
+                coords[offset + 4] = c.control1X
+                coords[offset + 5] = c.control1Y
+                coords[offset + 6] = c.anchor1X
+                coords[offset + 7] = c.anchor1Y
+            }
+            cachedCubics = CachedCubics(w, h, layoutDirection, densityValue, fontScaleValue, coords)
+            Outline.Generic(cubicsToPath(coords))
         } catch (_: Exception) {
             // 退化：极小尺寸下多边形构建失败时回退直角
             Outline.Rectangle(Rect(0f, 0f, w, h))
@@ -100,16 +147,18 @@ class PrismShape(
     }
 }
 
-private fun RoundedPolygon.toComposePath(w: Float, h: Float): Path {
+/** 由缓存的不可变坐标重建一条新 Path；调用方对 Path 的任何修改都不会污染缓存。 */
+private fun cubicsToPath(coords: FloatArray): Path {
     val path = Path()
-    val cubics = cubics
-    if (cubics.isEmpty()) return path
-    path.moveTo(cubics.first().anchor0X, cubics.first().anchor0Y)
-    for (c in cubics) {
+    val cubicCount = coords.size / 8
+    if (cubicCount == 0) return path
+    path.moveTo(coords[0], coords[1])
+    for (index in 0 until cubicCount) {
+        val offset = index * 8
         path.cubicTo(
-            c.control0X, c.control0Y,
-            c.control1X, c.control1Y,
-            c.anchor1X, c.anchor1Y,
+            coords[offset + 2], coords[offset + 3],
+            coords[offset + 4], coords[offset + 5],
+            coords[offset + 6], coords[offset + 7],
         )
     }
     path.close()

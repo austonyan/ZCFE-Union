@@ -153,19 +153,27 @@ fun rememberPrismMeshPainter(
  * 仅对绘制做 clipPath），不裁剪子树——否则会给子树加裁剪层，把子卡片阴影裁掉。
  * 可选 [containerColor] 打底也在这里绘制。供已有容器就地加一层 Mesh，不必换组件。
  */
+@Composable
 fun Modifier.prismMeshBackground(
     painter: Painter,
     shape: Shape = RectangleShape,
     containerColor: Color = Color.Unspecified,
-): Modifier = drawWithCache {
-    val shapePath = buildShapePath(shape, size, layoutDirection, this)
-    val hasContainer = containerColor != Color.Unspecified
-    onDrawBehind {
-        if (hasContainer) drawPath(shapePath, containerColor)
-        clipPath(shapePath) {
-            with(painter) { draw(size) }
+): Modifier {
+    // 记住 drawWithCache modifier 元素本身：宿主重组（如 Hero 每秒 tick）不再使
+    // CacheDrawModifierNode 失效，从而复用已构建的 shapePath；键覆盖 painter/shape/底色。
+    val meshModifier = remember(painter, shape, containerColor) {
+        Modifier.drawWithCache {
+            val shapePath = buildShapePath(shape, size, layoutDirection, this)
+            val hasContainer = containerColor != Color.Unspecified
+            onDrawBehind {
+                if (hasContainer) drawPath(shapePath, containerColor)
+                clipPath(shapePath) {
+                    with(painter) { draw(size) }
+                }
+            }
         }
     }
+    return then(meshModifier)
 }
 
 /** 把任意 [Shape] 的 Outline 折成 [Path]，供 clipPath / drawPath 复用。 */

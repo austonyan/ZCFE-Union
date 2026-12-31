@@ -2,6 +2,7 @@ package com.union.campus.ui.prism
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -38,19 +39,25 @@ fun Modifier.prismEdge(shape: Shape, dark: Boolean = LocalPrismDark.current): Mo
     // Outline / 渐变 Brush / Stroke 都是只随尺寸与主题变化的纯几何。放进 drawWithCache：
     // 尺寸与主题不变时（滚动、拖动、按压缩放等每帧重绘）复用同一份，只在真正变化时重建。
     // 此前在 drawWithContent 里每帧 createOutline + 新建渐变 Shader，是卡片边缘的绘制热点。
-    return drawWithCache {
-        val stroke = Stroke(width = Dp.Hairline.toPx())
-        val brush = Brush.linearGradient(
-            colors = listOf(bright.withAlpha(brightAlpha), faint.withAlpha(faintAlpha)),
-            start = Offset.Zero,
-            end = Offset(size.width, size.height),
-        )
-        val outline = shape.createOutline(size, layoutDirection, this)
-        onDrawWithContent {
-            drawContent()
-            drawOutlineStroke(outline, brush, stroke)
+    // drawWithCache 的 modifier 元素本身也记住：宿主重组时若重建 lambda，CacheDrawModifierNode
+    // 会失效并在下一次绘制重建 Outline/Brush；键覆盖形状与全部颜色/alpha，主题或深色切换会更新。
+    val edgeModifier = remember(shape, dark, bright, faint, brightAlpha, faintAlpha) {
+        Modifier.drawWithCache {
+            val stroke = Stroke(width = Dp.Hairline.toPx())
+            val brush = Brush.linearGradient(
+                colors = listOf(bright.withAlpha(brightAlpha), faint.withAlpha(faintAlpha)),
+                start = Offset.Zero,
+                end = Offset(size.width, size.height),
+            )
+            val outline = shape.createOutline(size, layoutDirection, this)
+            onDrawWithContent {
+                drawContent()
+                drawOutlineStroke(outline, brush, stroke)
+            }
         }
     }
+    // 仅记住绘制元素，保留调用方链接在当前 Modifier 上的其余节点（尺寸/布局等）。
+    return then(edgeModifier)
 }
 
 /** Outline 没有内置的描边 API，这里按三种形态各画一次（渐变版本）。 */
