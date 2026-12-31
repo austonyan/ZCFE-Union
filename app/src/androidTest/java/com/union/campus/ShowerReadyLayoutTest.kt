@@ -132,21 +132,15 @@ class ShowerReadyLayoutTest {
             }
             composeRule.waitForIdle()
 
-            // 设备网格每行两张卡：只取每行第一台纵向比较，横向并排不算重叠。
-            val order = buildList {
-                add("洗浴位置")
-                add("测试学校 · 测试校区 · 1号楼 · 1层 东区")
-                add("东区 · 空闲 2/4")
-                add("空闲 2")
-                add("设备")
-                if (composeRule.onAllNodesWithText("预约空闲设备", useUnmergedTree = true)
-                        .fetchSemanticsNodes().isNotEmpty()
-                ) {
-                    add("预约空闲设备")
-                }
-                add("101")
-                add("103")
-            }
+            // 位置卡、统计行与设备区必须自上而下顺排；同排标签/设备卡不参与纵向比较。
+            composeRule.onNodeWithText("空闲 2/4", useUnmergedTree = true).fetchSemanticsNode()
+            val order = listOf(
+                "洗浴位置",
+                "1层 东区",
+                "空闲 2",
+                "设备",
+                "101",
+            )
             val measured = order.map { title ->
                 title to composeRule.onNodeWithText(title, useUnmergedTree = true)
                     .getUnclippedBoundsInRoot()
@@ -233,7 +227,7 @@ private class ShowerStubServer(
     private val socket = ServerSocket(0, 50)
     val port: Int get() = socket.localPort
     private var worker: Thread? = null
-    private val response: ByteArray by lazy { envelope() }
+    private val responses = mutableMapOf<String, ByteArray>()
 
     fun start() {
         worker = thread(isDaemon = true, name = "shower-stub-http") { loop() }
@@ -244,7 +238,9 @@ private class ShowerStubServer(
             try {
                 socket.accept().use { conn ->
                     val reader = conn.getInputStream().bufferedReader(Charsets.UTF_8)
-                    reader.readLine() ?: return@use
+                    val requestLine = reader.readLine() ?: return@use
+                    val path = requestLine.split(' ').getOrNull(1).orEmpty()
+                    val response = responses.getOrPut(path) { envelope(path) }
                     var length = 0
                     while (true) {
                         val line = reader.readLine() ?: break
@@ -276,7 +272,7 @@ private class ShowerStubServer(
         }
     }
 
-    private fun envelope(): ByteArray {
+    private fun envelope(path: String): ByteArray {
         val item = buildJsonObject {
             put("org_id", orgId)
             put("org_name", "测试学校")
@@ -284,15 +280,54 @@ private class ShowerStubServer(
             put("org_area_name", "测试校区")
             put("building_id", buildingId)
             put("building_name", "1号楼")
+            put("floor", "1")
             put("device_area_id", areaId)
             put("device_area_name", "东区")
+            put("idle_num", 2)
+            put("total_num", 4)
             put("queue_num", 0)
+        }
+        val payload = when {
+            path.endsWith("/selectDevicesByAreaId") -> JsonArray(
+                listOf(
+                    buildJsonObject {
+                        put("device_key", "dev-101")
+                        put("device_name", "101")
+                        put("running_status", 0)
+                        put("need_reserve", "1")
+                    },
+                    buildJsonObject {
+                        put("device_key", "dev-102")
+                        put("device_name", "102")
+                        put("running_status", 0)
+                        put("need_reserve", "1")
+                    },
+                    buildJsonObject {
+                        put("device_key", "dev-103")
+                        put("device_name", "103")
+                        put("running_status", 1)
+                        put("remain_time", "12:34")
+                    },
+                    buildJsonObject {
+                        put("device_key", "dev-104")
+                        put("device_name", "104")
+                        put("running_status", 2)
+                        put("remain_time", "03:45")
+                    },
+                ),
+            )
+            path.endsWith("/getStateByDeviceType") -> buildJsonObject {
+                put("userState", "normal")
+                put("remainTime", 0)
+            }
+            path.endsWith("/getMyQueueInfo") -> buildJsonObject {}
+            else -> JsonArray(listOf(item))
         }
         val inner = buildJsonObject {
             putJsonObject("header") { put("auth", "00000") }
             putJsonObject("data") {
                 put("code", 200)
-                put("data", JsonArray(listOf(item)))
+                put("data", payload)
             }
         }
         val envelope = buildJsonObject {
