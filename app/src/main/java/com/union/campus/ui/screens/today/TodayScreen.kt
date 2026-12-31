@@ -709,6 +709,10 @@ fun TodayScreen(
     // 页头日期文案只按「天」变化：用按天稳定的 todayDate 做键缓存，避免每分钟重组都重新格式化日期。
     val todaySubtitleText = remember(todayDate, today) { todaySubtitle(today, nowTick) }
     val timetableLoading = timetable.status == TodaySourceStatus.Loading && timetable.data == null
+    // 稳定回调：避免根重组时课程行拿到新的点击 lambda，破坏行级跳过。
+    val openCourse: (CourseCell) -> Unit = remember {
+        { cell -> courseInfo = cell }
+    }
 
     PrismRefreshContainer(
         refreshing = refreshing,
@@ -909,7 +913,7 @@ fun TodayScreen(
                             scheduleOf = scheduleOf,
                             current = current,
                             nowTick = nowTick,
-                            onOpenCourse = { courseInfo = it },
+                            onOpenCourse = openCourse,
                         )
                     }
                 }
@@ -1293,7 +1297,7 @@ private fun HeroCountdown(countdown: String, color: Color) {
 // ---------------- 今日课程：按上午 / 下午 / 晚上分组 ----------------
 
 @Composable
-private fun TodayCourseGroup(
+internal fun TodayCourseGroup(
     label: String,
     cells: List<CourseCell>,
     scheduleOf: Map<String, CourseScheduleInfo?>,
@@ -1305,30 +1309,55 @@ private fun TodayCourseGroup(
         // 左对齐小胶囊做组标题，只占左侧、不拉满（与生活/待办共用同一组件）。
         TodaySectionLabel(label)
         Spacer(Modifier.height(PrismSpace.SectionHeaderBottom))
-        PrismCard(
-            // 分组本身是集合节点：读屏进入时先报「共 N 门课」，每行再报行位置。
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { collectionInfo = CollectionInfo(rowCount = cells.size, columnCount = 1) },
-            containerColor = surfaceColorOf(SurfaceLevel.Card),
-            contentPadding = PaddingValues(0.dp),
-        ) {
-            cells.forEachIndexed { index, cell ->
-                TodayCourseRow(
-                    cell = cell,
-                    info = scheduleOf[cell.id],
-                    isCurrent = current?.id == cell.id,
-                    nowTick = nowTick,
-                    onClick = { onOpenCourse(cell) },
-                    modifier = Modifier.semantics {
-                        collectionItemInfo = CollectionItemInfo(index, 1, 0, 1)
-                    },
-                )
-                if (index < cells.lastIndex) {
-                    RowDivider(horizontal = PrismSpace.RowHorizontal)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // 与原行内 BoxWithConstraints 等价：卡片内容宽度减去行左右内边距，再判断 compact。
+            val rowContentWidth = maxWidth - PrismSpace.RowHorizontal * 2
+            val compact = rowContentWidth >= COMPACT_ROW_WIDTH &&
+                LocalDensity.current.fontScale < COMPACT_ROW_FONT_SCALE
+            PrismCard(
+                // 分组本身是集合节点：读屏进入时先报「共 N 门课」，每行再报行位置。
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { collectionInfo = CollectionInfo(rowCount = cells.size, columnCount = 1) },
+                containerColor = surfaceColorOf(SurfaceLevel.Card),
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                cells.forEachIndexed { index, cell ->
+                    val info = scheduleOf[cell.id]
+                    val isCurrent = current?.id == cell.id
+                    val statusText = todayCourseStatus(info, nowTick, isCurrent)
+                    val onClick = remember(cell, onOpenCourse) { { onOpenCourse(cell) } }
+                    TodayCourseRow(
+                        cell = cell,
+                        info = info,
+                        isCurrent = isCurrent,
+                        compact = compact,
+                        statusText = statusText,
+                        index = index,
+                        onClick = onClick,
+                    )
+                    if (index < cells.lastIndex) {
+                        RowDivider(horizontal = PrismSpace.RowHorizontal)
+                    }
                 }
             }
         }
+    }
+}
+
+/** 单行课程状态：在组内随分钟时钟计算，状态未变时行内可跳过重组。 */
+private fun todayCourseStatus(
+    info: CourseScheduleInfo?,
+    nowTick: Long,
+    isCurrent: Boolean,
+): String {
+    val startMs = info?.start?.let { SemesterCalc.timeToMillisToday(it, nowTick) }
+    val endMs = info?.end?.let { SemesterCalc.timeToMillisToday(it, nowTick) }
+    return when {
+        isCurrent -> "正在上课"
+        endMs != null && endMs < nowTick -> "已结束"
+        startMs != null && startMs > nowTick -> "未开始"
+        else -> ""
     }
 }
 
@@ -1347,32 +1376,27 @@ private fun TodayCourseRow(
     cell: CourseCell,
     info: CourseScheduleInfo?,
     isCurrent: Boolean,
-    nowTick: Long,
+    compact: Boolean,
+    statusText: String,
+    index: Int,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val startMs = info?.start?.let { SemesterCalc.timeToMillisToday(it, nowTick) }
-    val endMs = info?.end?.let { SemesterCalc.timeToMillisToday(it, nowTick) }
-    val statusText = when {
-        isCurrent -> "正在上课"
-        endMs != null && endMs < nowTick -> "已结束"
-        startMs != null && startMs > nowTick -> "未开始"
-        else -> ""
-    }
     val statusColor = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    val detail = listOfNotNull(
-        todaySectionsText(cell.sections),
-        displayLocation(cell.location).takeIf { it.isNotBlank() },
-        cell.teacher.takeIf { it.isNotBlank() },
-    ).joinToString(" · ")
-    val timeText = info?.let { "${it.start}–${it.end}" }.orEmpty()
+    val detail = remember(cell) {
+        listOfNotNull(
+            todaySectionsText(cell.sections),
+            displayLocation(cell.location).takeIf { it.isNotBlank() },
+            cell.teacher.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+    }
+    val timeText = remember(info) { info?.let { "${it.start}–${it.end}" }.orEmpty() }
     val interaction = remember { MutableInteractionSource() }
     val haptics = rememberPrismHaptics()
-    val fontScale = LocalDensity.current.fontScale
 
     Column(
-        modifier
+        Modifier
             .fillMaxWidth()
+            .semantics { collectionItemInfo = CollectionItemInfo(index, 1, 0, 1) }
             // 整行是一个读屏节点：课程名、时间、地点/老师与状态一起播报，
             // 否则可点击行会被拆成多段分别聚焦（与 PrismRow 同一约定）。
             .semantics(mergeDescendants = true) {}
@@ -1390,10 +1414,8 @@ private fun TodayCourseRow(
             .defaultMinSize(minHeight = 56.dp)
             .padding(horizontal = PrismSpace.RowHorizontal, vertical = 10.dp),
     ) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val compact = maxWidth >= COMPACT_ROW_WIDTH && fontScale < COMPACT_ROW_FONT_SCALE
-            // 两种排布都要纵向堆叠：Box 的槽位是叠加的，所以统一放一层 Column。
-            Column(Modifier.fillMaxWidth()) {
+        // 两种排布都要纵向堆叠：统一放一层 Column。
+        Column(Modifier.fillMaxWidth()) {
             if (compact) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -1484,7 +1506,6 @@ private fun TodayCourseRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
             }
         }
     }

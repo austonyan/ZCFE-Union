@@ -37,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -601,7 +602,7 @@ private fun GradesFilterBar(
 }
 
 @Composable
-private fun GradesContent(
+internal fun GradesContent(
     data: GradesData,
     summary: GpaSummary,
     rawFailCodes: Set<String>,
@@ -622,10 +623,9 @@ private fun GradesContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    val motion = rememberPrismMotion()
-    val haptics = rememberPrismHaptics()
-    // 成绩分段默认全部展开；点标题可收起，高度变化走 animateContentSize。
-    var collapsedGroups by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // 每个分段标题独立持有展开状态：只在对应 GradeSection 内读取，切换时不会重组 GradesContent。
+    // 普通 Map 由 remember 持有，避免组合期读取 Snapshot 状态；过滤掉再恢复同一标题时仍保留原状态。
+    val sectionExpandedStates = remember { mutableMapOf<String, MutableState<Boolean>>() }
     // 分组结果只随可见成绩变化重算，避免每次重组都重新分组排序。
     val groupedGrades = remember(visibleGrades) { groupGrades(visibleGrades) }
     if (visibleGrades.isEmpty()) {
@@ -642,65 +642,16 @@ private fun GradesContent(
     }
     groupedGrades.forEach { (title, grades) ->
         key(title) {
-            val expanded = title !in collapsedGroups
-            val interaction = remember { MutableInteractionSource() }
-            Column(
-                Modifier
-                    .fillMaxWidth(),
-            ) {
-                SectionHeader(
-                    title,
-                    action = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                "${grades.size} 门",
-                                style = footnoteStyle(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            GroupArrow(expanded = expanded)
-                        }
-                    },
-                    modifier = Modifier
-                        .prismPressChain(
-                            interaction,
-                            prismShape(PrismShapeRole.GroupInner),
-                            clipShape = null,
-                        )
-                        .clickable(
-                            interactionSource = interaction,
-                            indication = LocalIndication.current,
-                            role = Role.Button,
-                            onClickLabel = if (expanded) "收起分段" else "展开分段",
-                            onClick = {
-                                haptics.tap()
-                                collapsedGroups = if (expanded) collapsedGroups + title else collapsedGroups - title
-                            },
-                        )
-                            .semantics { stateDescription = expansionStateLabel(expanded) },
-                )
-                // 高度动画只保留 AnimatedVisibility 一套（去掉外层 animateContentSize），避免两套高度动画竞争。
-                AnimatedVisibility(
-                    visible = expanded,
-                    enter = expandVertically(animationSpec = motion.defaultSpatial()) +
-                        fadeIn(animationSpec = motion.defaultEffects()),
-                    exit = shrinkVertically(animationSpec = motion.defaultSpatial()) +
-                        fadeOut(animationSpec = motion.defaultEffects()),
-                ) {
-                    PrismGroupedList {
-                        grades.forEach { grade ->
-                            GradeRow(
-                                grade = grade,
-                                makeup = grade.courseCode in rawFailCodes &&
-                                    gradeBandOf(grade.score, grade.gpa) != GradeBand.Fail,
-                                onClick = { onOpenGrade(grade) },
-                            )
-                        }
-                    }
-                }
+            val expandedState = remember(title) {
+                sectionExpandedStates.getOrPut(title) { mutableStateOf(true) }
             }
+            GradeSection(
+                title = title,
+                grades = grades,
+                expandedState = expandedState,
+                rawFailCodes = rawFailCodes,
+                onOpenGrade = onOpenGrade,
+            )
         }
     }
     GradeDistribution(data.grades)
@@ -712,6 +663,78 @@ private fun GradesContent(
             }
         },
     )
+}
+
+/** 单个成绩分段：读取自己的展开状态，点击只触发本分段重组，其它分段与 GradesContent 不受影响。 */
+@Composable
+private fun GradeSection(
+    title: String,
+    grades: List<Grade>,
+    expandedState: MutableState<Boolean>,
+    rawFailCodes: Set<String>,
+    onOpenGrade: (Grade) -> Unit,
+) {
+    val expanded = expandedState.value
+    val motion = rememberPrismMotion()
+    val haptics = rememberPrismHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    Column(
+        Modifier
+            .fillMaxWidth(),
+    ) {
+        SectionHeader(
+            title,
+            action = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        "${grades.size} 门",
+                        style = footnoteStyle(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    GroupArrow(expanded = expanded)
+                }
+            },
+            modifier = Modifier
+                .prismPressChain(
+                    interaction,
+                    prismShape(PrismShapeRole.GroupInner),
+                    clipShape = null,
+                )
+                .clickable(
+                    interactionSource = interaction,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                    onClickLabel = if (expanded) "收起分段" else "展开分段",
+                    onClick = {
+                        haptics.tap()
+                        expandedState.value = !expandedState.value
+                    },
+                )
+                .semantics { stateDescription = expansionStateLabel(expanded) },
+        )
+        // 高度动画只保留 AnimatedVisibility 一套（去掉外层 animateContentSize），避免两套高度动画竞争。
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(animationSpec = motion.defaultSpatial()) +
+                fadeIn(animationSpec = motion.defaultEffects()),
+            exit = shrinkVertically(animationSpec = motion.defaultSpatial()) +
+                fadeOut(animationSpec = motion.defaultEffects()),
+        ) {
+            PrismGroupedList {
+                grades.forEach { grade ->
+                    GradeRow(
+                        grade = grade,
+                        makeup = grade.courseCode in rawFailCodes &&
+                            gradeBandOf(grade.score, grade.gpa) != GradeBand.Fail,
+                        onClick = { onOpenGrade(grade) },
+                    )
+                }
+            }
+        }
+    }
 }
 
 /** 折叠箭头：动画状态读取下沉到自身 graphicsLayer，折叠/展开的 spring 期间只更新这一枚图标，

@@ -17,7 +17,15 @@ class CourseInfoEntryRegressionTest {
             assertTrue(it.contains("CourseInfoDialog(cell = cell, config = scheduleConfig, onDismiss = { courseInfo = null })"))
         }
         assertEquals(1, "onOpenCourse = { courseInfo = it }".toRegex(RegexOption.LITERAL).findAll(timetable).count())
-        assertEquals(2, "onOpenCourse = { courseInfo = it }".toRegex(RegexOption.LITERAL).findAll(today).count())
+        assertEquals(1, "onOpenCourse = { courseInfo = it }".toRegex(RegexOption.LITERAL).findAll(today).count())
+        assertTrue(
+            today.contains(
+                "val openCourse: (CourseCell) -> Unit = remember {\n" +
+                    "        { cell -> courseInfo = cell }\n" +
+                    "    }",
+            ),
+        )
+        assertTrue(today.contains("onOpenCourse = openCourse"))
         assertTrue(today.contains("val courseForClick = content.course"))
         assertTrue(today.contains("{ onOpenCourse(courseForClick) }"))
         assertTrue(timetable.contains("haptics.tap()\n                                        onOpenCourse(cell)"))
